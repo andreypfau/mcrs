@@ -298,7 +298,7 @@ impl<B, V: BlockVolume> Pass<'_, B, V> {
         mut brain: Mut<'_, BrainState>,
         mut intent: Mut<'_, MobIntent>,
     ) {
-        let mut next = *brain;
+        let next = &mut *brain;
         let state = sensed.state;
         let observed = next.observe(self.panic_causes, self.players, self.tick, id, sensed);
         let kinds = [
@@ -327,7 +327,6 @@ impl<B, V: BlockVolume> Pass<'_, B, V> {
                 out.ended.push(id);
             }
         }
-        brain.set_if_neq(next);
         let tile = TileKey::at(state.body.position);
         if self.driver.tile_of(id) != Some(tile) {
             out.moves.push(Move { mob: id, tile });

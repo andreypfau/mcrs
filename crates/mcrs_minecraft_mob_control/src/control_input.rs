@@ -38,6 +38,7 @@ impl BodyFlags {
     pub const IN_LIQUID: Self = Self(1 << 1);
     pub const PASSENGER: Self = Self(1 << 2);
     pub const MOB_PASSENGER: Self = Self(1 << 3);
+    pub const CAN_FLOAT: Self = Self(1 << 4);
 
     #[must_use]
     pub const fn union(self, other: Self) -> Self {

@@ -276,7 +276,7 @@ Use the crate that owns the item. Do not write a second copy.
 - `mcrs_minecraft_lang`: A language file of the game: translation patterns by key, and the strict parser of their placeholders
 - `mcrs_minecraft_map_decoration`: The keys of the map decoration type registry
 - `mcrs_minecraft_mesh`: Section meshing: greedy cube faces, fluids, block models, the packed quad layout and the buffer arena
-- `mcrs_minecraft_mob_control`: The per-tick controls of a mob without Bevy: the path follower of a straight route, the move control, the jump control, the look control and the body rotation
+- `mcrs_minecraft_mob_control`: The per-tick controls of a mob without Bevy: the path follower, the move control, the jump control, the look control and the body rotation
 - `mcrs_minecraft_network`: Protocol library for Minecraft: Java Edition
 - `mcrs_minecraft_noise`: Perlin, simplex, normal and blended noise and the interval and grid types they sample over
 - `mcrs_minecraft_numeric`: Bit-exact numeric operations: integer division, comparisons, interpolation, angle wrap, sine tables and the arctangent

@@ -6,6 +6,8 @@ mod follower;
 mod look_control;
 mod mob_control;
 mod move_control;
+mod path_acceptance;
+mod path_result;
 
 pub use angles::*;
 pub use body_rotation::*;
@@ -15,3 +17,5 @@ pub use follower::*;
 pub use look_control::*;
 pub use mob_control::*;
 pub use move_control::*;
+pub use path_acceptance::*;
+pub use path_result::*;

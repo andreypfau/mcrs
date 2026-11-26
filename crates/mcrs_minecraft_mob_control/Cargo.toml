@@ -1,6 +1,6 @@
 [package]
 name = "mcrs_minecraft_mob_control"
-description = "The per-tick controls of a mob without Bevy: the path follower of a straight route, the move control, the jump control, the look control and the body rotation"
+description = "The per-tick controls of a mob without Bevy: the path follower, the move control, the jump control, the look control and the body rotation"
 version.workspace = true
 edition.workspace = true
 
@@ -16,8 +16,11 @@ mcrs_voxel.workspace = true
 glam = { workspace = true, features = ["std"] }
 mcrs_minecraft_brain.workspace = true
 mcrs_minecraft_numeric.workspace = true
+mcrs_minecraft_pathfind.workspace = true
+mcrs_minecraft_physics.workspace = true
 
 [dev-dependencies]
+mcrs_test_alloc.workspace = true
 criterion = { workspace = true }
 mcrs_minecraft_entity.workspace = true
 

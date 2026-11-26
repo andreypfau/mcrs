@@ -12,9 +12,10 @@ use crate::LookControl;
 use crate::LookDefaults;
 use crate::MobPassenger;
 use crate::MoveControl;
+use crate::PathEnd;
 use crate::Rotations;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct MobControl {
     defaults: LookDefaults,
     follower: Follower,
@@ -45,6 +46,11 @@ impl MobControl {
     #[must_use]
     pub const fn has_path(&self) -> bool {
         self.follower.is_running()
+    }
+
+    #[must_use]
+    pub const fn end_reason(&self) -> Option<PathEnd> {
+        self.follower.end_reason()
     }
 
     pub fn apply(&mut self, intents: &Intents, position: DVec3) {
