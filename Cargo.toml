@@ -333,7 +333,6 @@ mcrs_minecraft_console.workspace = true
 mcrs_minecraft_lang.workspace = true
 mcrs_minecraft_server_settings.workspace = true
 mcrs_minecraft_engine_server.workspace = true
-mcrs_minecraft_engine.workspace = true
 mcrs_minecraft_engine_shared.workspace = true
 mcrs_minecraft_engine_world.workspace = true
 mcrs_minecraft_vanilla_worldgen.workspace = true
