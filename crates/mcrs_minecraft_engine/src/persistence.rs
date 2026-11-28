@@ -685,49 +685,42 @@ impl PersistedSnapshotExt for PersistedSnapshot {
     }
 }
 
-pub(crate) trait CarriedSnapshotExt {
-    fn game_mode(&self) -> PlayerGameMode;
-    fn saved_game_mode(&self) -> Option<GameMode>;
-    fn flying(&self) -> PlayerFlying;
-    fn op_level(&self) -> PlayerOpLevel;
-    fn send_teleport(&mut self, destination: Transform, departed_at: GameTime) -> i32;
-    fn forget_placement(&mut self);
+pub(crate) fn game_mode(snapshot: &PersistedSnapshot) -> PlayerGameMode {
+    saved_game_mode(snapshot)
+        .map(PlayerGameMode)
+        .unwrap_or_default()
 }
 
-impl CarriedSnapshotExt for PersistedSnapshot {
-    fn game_mode(&self) -> PlayerGameMode {
-        self.saved_game_mode()
-            .map(PlayerGameMode)
-            .unwrap_or_default()
-    }
+pub(crate) fn saved_game_mode(snapshot: &PersistedSnapshot) -> Option<GameMode> {
+    get_logged::<GameType>(snapshot, GAME_TYPE_KEYS)
+        .and_then(|form| form.into_value().ok())
+        .map(|PlayerGameMode(mode)| mode)
+}
 
-    fn saved_game_mode(&self) -> Option<GameMode> {
-        get_logged::<GameType>(self, GAME_TYPE_KEYS)
-            .and_then(|form| form.into_value().ok())
-            .map(|PlayerGameMode(mode)| mode)
-    }
+pub(crate) fn flying(snapshot: &PersistedSnapshot) -> PlayerFlying {
+    PlayerFlying(
+        get_logged::<Abilities>(snapshot, ABILITIES_KEYS).is_some_and(|abilities| abilities.flying),
+    )
+}
 
-    fn flying(&self) -> PlayerFlying {
-        PlayerFlying(
-            get_logged::<Abilities>(self, ABILITIES_KEYS).is_some_and(|abilities| abilities.flying),
-        )
-    }
+pub(crate) fn op_level(snapshot: &PersistedSnapshot) -> PlayerOpLevel {
+    get_logged(snapshot, OP_LEVEL_KEYS).unwrap_or_default()
+}
 
-    fn op_level(&self) -> PlayerOpLevel {
-        get_logged(self, OP_LEVEL_KEYS).unwrap_or_default()
-    }
+pub(crate) fn send_teleport(
+    snapshot: &mut PersistedSnapshot,
+    destination: Transform,
+    departed_at: GameTime,
+) -> i32 {
+    let mut state = get_logged::<TeleportState>(snapshot, TELEPORT_KEYS).unwrap_or_default();
+    let id = state.sent(destination, departed_at);
+    put_logged(snapshot, TELEPORT_KEYS, &state);
+    id
+}
 
-    fn send_teleport(&mut self, destination: Transform, departed_at: GameTime) -> i32 {
-        let mut state = get_logged::<TeleportState>(self, TELEPORT_KEYS).unwrap_or_default();
-        let id = state.sent(destination, departed_at);
-        put_logged(self, TELEPORT_KEYS, &state);
-        id
-    }
-
-    fn forget_placement(&mut self) {
-        for key in POSE_KEYS.iter().chain(DIMENSION_KEYS) {
-            self.remove(key);
-        }
+pub(crate) fn forget_placement(snapshot: &mut PersistedSnapshot) {
+    for key in POSE_KEYS.iter().chain(DIMENSION_KEYS) {
+        snapshot.remove(key);
     }
 }
 
@@ -1403,10 +1396,10 @@ pub(crate) mod tests {
     #[test]
     fn the_saved_game_mode_is_absent_without_a_game_type() {
         let mut snapshot = PersistedSnapshot::default();
-        assert_eq!(snapshot.saved_game_mode(), None);
+        assert_eq!(saved_game_mode(&snapshot), None);
 
         snapshot.put(GAME_TYPE_KEYS, &2).unwrap();
 
-        assert_eq!(snapshot.saved_game_mode(), Some(GameMode::ALL[2]));
+        assert_eq!(saved_game_mode(&snapshot), Some(GameMode::ALL[2]));
     }
 }
