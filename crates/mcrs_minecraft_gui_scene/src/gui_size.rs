@@ -1,7 +1,7 @@
 use crate::gui_config::GuiConfig;
-use crate::gui_framebuffer::GuiFramebuffer;
 use bevy::math::UVec2;
 use bevy::prelude::*;
+use bevy::window::PrimaryWindow;
 
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GuiSize {
@@ -27,11 +27,18 @@ impl GuiSize {
 }
 
 pub(crate) fn write_gui_size(
-    framebuffer: Res<GuiFramebuffer>,
+    window: Single<&Window, With<PrimaryWindow>>,
     config: Res<GuiConfig>,
     mut size: ResMut<GuiSize>,
 ) {
-    size.set_if_neq(GuiSize::of(framebuffer.0, config.scale));
+    size.set_if_neq(GuiSize::of(window_framebuffer(&window), config.scale));
+}
+
+pub fn window_framebuffer(window: &Window) -> UVec2 {
+    UVec2::new(
+        window.physical_width().max(1),
+        window.physical_height().max(1),
+    )
 }
 
 #[cfg(test)]

@@ -252,8 +252,8 @@ pub fn run() -> AppExit {
         });
     }
 
-    if let Some(size) = offscreen {
-        app.add_plugins(offscreen::OffscreenPlugin { size });
+    if offscreen.is_some() {
+        app.add_plugins(offscreen::OffscreenPlugin);
     }
 
     let username = knobs.username();

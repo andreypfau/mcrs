@@ -1,6 +1,7 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::time::Real;
+use bevy::window::PrimaryWindow;
 use mcrs_minecraft_client_options::ClientOptions;
 use mcrs_minecraft_client_widget::{GuiExtent, GuiInput, Widget, WidgetEvent, WidgetId, Widgets};
 use mcrs_minecraft_client_world::hardcore_mode::HardcoreMode;
@@ -30,11 +31,11 @@ use crate::video_settings_screen::{self, video_settings_screen};
 use crate::world_list_error_screen::world_list_error_screen;
 use crate::world_presence::world_presence;
 use mcrs_minecraft_font::{ClientLanguage, Font, Span};
-use mcrs_minecraft_gui_scene::GuiFramebuffer;
 use mcrs_minecraft_gui_scene::GuiPointer;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::WHITE;
 use mcrs_minecraft_gui_scene::gui_clock;
+use mcrs_minecraft_gui_scene::window_framebuffer;
 #[derive(Resource)]
 pub(crate) struct SingleplayerActive(pub(crate) bool);
 
@@ -85,14 +86,14 @@ pub(crate) struct MenuSource<'w, 's> {
     form: Res<'w, NewWorldForm>,
     delete_target: Res<'w, DeleteTarget>,
     time: Res<'w, Time<Real>>,
-    framebuffer: Res<'w, GuiFramebuffer>,
+    window: Single<'w, 's, &'static Window, With<PrimaryWindow>>,
     death: Option<Res<'w, DeathScreen>>,
     hardcore: Query<'w, 's, &'static HardcoreMode, With<Player>>,
     players: Query<'w, 's, (), With<Player>>,
 }
 
-pub(crate) fn max_gui_scale(framebuffer: GuiFramebuffer) -> u32 {
-    GuiSize::auto_scale(framebuffer.0)
+pub(crate) fn max_gui_scale(window: &Window) -> u32 {
+    GuiSize::auto_scale(window_framebuffer(window))
 }
 
 #[expect(
@@ -206,7 +207,7 @@ fn screen_menu(
                     language,
                     font,
                     options,
-                    max_gui_scale(*source.framebuffer),
+                    max_gui_scale(&source.window),
                 )?,
             )?,
             vec![video_settings_screen::improved_transparency_tooltip(

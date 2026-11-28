@@ -3,8 +3,8 @@ use std::time::Duration;
 use bevy::camera::{ImageRenderTarget, RenderTarget};
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
+use bevy::window::PrimaryWindow;
 use mcrs_minecraft_gui_render::GuiCamera;
-use mcrs_minecraft_gui_scene::GuiFramebuffer;
 
 use crate::camera::PlayerCamera;
 use crate::config::{self, Knobs};
@@ -13,9 +13,7 @@ pub const OFFSCREEN_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
 
 const EXPECTED: &str = "expected <width>x<height> in pixels, each above 0";
 
-pub struct OffscreenPlugin {
-    pub size: UVec2,
-}
+pub struct OffscreenPlugin;
 
 impl Knobs {
     pub fn offscreen(&self) -> Option<UVec2> {
@@ -29,18 +27,17 @@ impl Knobs {
 
 impl Plugin for OffscreenPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(GuiFramebuffer(self.size))
-            .add_systems(PostStartup, aim_at_offscreen_image);
+        app.add_systems(PostStartup, aim_at_offscreen_image);
     }
 }
 
 fn aim_at_offscreen_image(
     mut commands: Commands,
-    framebuffer: Res<GuiFramebuffer>,
+    window: Single<&Window, With<PrimaryWindow>>,
     camera: Single<(Entity, &mut RenderTarget), With<PlayerCamera>>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    let size = framebuffer.0;
+    let size = window.physical_size().max(UVec2::ONE);
     let (entity, mut target) = camera.into_inner();
     aim_at_image(size, &mut target, &mut images);
     commands.entity(entity).insert(GuiCamera);

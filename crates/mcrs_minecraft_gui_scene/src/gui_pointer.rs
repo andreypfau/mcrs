@@ -1,5 +1,4 @@
 use crate::gui_config::GuiConfig;
-use crate::gui_framebuffer::{GuiFramebuffer, write_window_framebuffer};
 use crate::gui_pointer_systems::GuiPointerSystems;
 use crate::gui_size::{GuiSize, write_gui_size};
 use bevy::input::InputSystems;
@@ -35,22 +34,11 @@ pub struct GuiPointerPlugin;
 impl Plugin for GuiPointerPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<CursorMoved>()
-            .init_resource::<GuiFramebuffer>()
             .init_resource::<GuiSize>()
             .init_resource::<GuiPointer>()
             .add_systems(
                 PreUpdate,
-                (
-                    write_window_framebuffer,
-                    write_gui_size.run_if(
-                        resource_changed::<GuiFramebuffer>.or_else(resource_changed::<GuiConfig>),
-                    ),
-                    write_gui_pointer.run_if(
-                        on_message::<CursorMoved>
-                            .or_else(resource_changed::<GuiSize>)
-                            .or_else(resource_changed::<GuiConfig>),
-                    ),
-                )
+                (write_gui_size, write_gui_pointer)
                     .chain()
                     .after(InputSystems)
                     .in_set(GuiPointerSystems),
@@ -60,19 +48,17 @@ impl Plugin for GuiPointerPlugin {
 
 fn write_gui_pointer(
     mut moves: MessageReader<CursorMoved>,
-    window: Option<Single<(Entity, &Window), With<PrimaryWindow>>>,
+    window: Single<(Entity, &Window), With<PrimaryWindow>>,
     config: Res<GuiConfig>,
     size: Res<GuiSize>,
     mut physical: Local<DVec2>,
     mut pointer: ResMut<GuiPointer>,
 ) {
+    let (primary, window) = *window;
     let mut moved = false;
-    if let Some(window) = window {
-        let (primary, window) = *window;
-        for event in moves.read().filter(|event| event.window == primary) {
-            *physical = event.position.as_dvec2() * f64::from(window.scale_factor());
-            moved = true;
-        }
+    for event in moves.read().filter(|event| event.window == primary) {
+        *physical = event.position.as_dvec2() * f64::from(window.scale_factor());
+        moved = true;
     }
     if !moved && !size.is_changed() && !config.is_changed() {
         return;
