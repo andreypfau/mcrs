@@ -296,20 +296,18 @@ reads, and each extraction lists the rest.
 Today one cycle of 34 modules crosses four target crates: 13 player modules, 10 column modules,
 7 host modules and 4 block modules. A second cycle of 5 modules lies in `muxer/`.
 
-After cuts 1 to 7, the graph has no cycle that crosses two target crates. Six cycles stay, each
-inside one target crate. A module cycle inside one crate compiles. The map does not remove
-these, and this RFD does not claim to:
+After cuts 1 to 7, the graph has no cycle that crosses two target crates. The extraction left
+cycles inside the block, host and edge crates, and later refactors removed them. Three cycles
+stay, each inside one target crate. A module cycle inside one crate compiles. The map does not
+remove these, and this RFD does not claim to:
 
 | Crate | Modules |
 |---|---|
-| columns | `advance_production`, `cold_columns`, `column_asks`, `column_production`, `column_snapshot`, `column_store`, `column_streams`, `stored_column`, `stored_columns_landing`, `wanted_column` |
+| columns | `advance_production`, `cold_columns`, `column_asks`, `column_production`, `column_snapshot`, `column_store`, `column_store_mail`, `column_streams`, `stored_column`, `stored_columns_landing`, `wanted_column` |
 | player | `cell_crossing`, `consume_inbound_player_spawn`, `despawn_inbound_player`, `dim_player_plugin`, `minecraft_entity`, `player_dimension_change`, `publish_player_tiles` |
 | player | `persistence`, `teleport` |
-| block | `advance_digs`, `block_break` |
-| host | `coordinator/birth_clock`, `world_state` |
-| edge | `departure_routing`, `dim_outputs`, `entity_replication`, `latency`, `muxer_link` |
 
-Each of these is a refactor inside its new crate, after the extraction.
+Each of these is a refactor inside its crate.
 
 ## Migration
 
