@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use tracing::error;
 
 use crate::autosave::{AutosavePlugin, advance_autosave_cadence, autosave_due};
-use crate::coordinator::birth_clock::advance_birth_clock;
+use crate::birth_clock::advance_birth_clock;
 use mcrs_minecraft_engine_shared::{BackgroundWriter, GameTime, SavedSpawn, Weather, WriteJob};
 
 pub struct WorldStatePlugin;

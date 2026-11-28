@@ -4,7 +4,7 @@ use bevy_ecs::world::World;
 use crate::muxer::dim_inputs::DimInputs;
 use crate::muxer::dim_outputs;
 use crate::muxer::muxer_link::MuxerLink;
-use crate::to_muxer::{DimClosed, DimOpened};
+use mcrs_minecraft_engine_host::{DimClosed, DimOpened};
 
 pub(crate) fn receive(world: &mut World) {
     let opened: Vec<DimOpened> = world

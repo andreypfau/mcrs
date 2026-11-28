@@ -15,7 +15,7 @@ use mcrs_minecraft_anvil::{SavedPiece, StructureStart};
 use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_block_entity::{ContainerData, GeneratedBlockEntity};
 use mcrs_minecraft_chat_server::ChatPlugin;
-use mcrs_minecraft_engine::channel_types::ToDim;
+use mcrs_minecraft_engine_host::ToDim;
 use mcrs_minecraft_engine_item::{ItemPersistencePlugin, Slots};
 use mcrs_minecraft_engine_registries::{install_item_table, test_item_table};
 use mcrs_minecraft_engine_server::{Placement, ShutdownRequest};

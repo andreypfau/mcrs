@@ -6,7 +6,7 @@ use mcrs_minecraft_command_engine::{
     Call, CommandFailure, CommandOutput, CommandRegistrar, CommandResult, CommandTargets,
     EffectQueue, Feedback, Worlds,
 };
-use mcrs_minecraft_engine::dim_mail;
+use mcrs_minecraft_engine_host::edit_whitelist;
 use mcrs_minecraft_engine_shared::{EditWhitelist, Whitelist, WhitelistEntry};
 use mcrs_minecraft_text::{IntoText, Text};
 
@@ -57,7 +57,7 @@ pub(crate) fn build(
 }
 
 pub(crate) fn apply(worlds: &mut Worlds, edit: EditWhitelist) {
-    dim_mail::edit_whitelist(worlds.world_mut(), edit);
+    edit_whitelist(worlds.world_mut(), edit);
 }
 
 fn profile(targets: &CommandTargets, name: &str) -> WhitelistEntry {

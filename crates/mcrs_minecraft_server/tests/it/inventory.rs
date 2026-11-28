@@ -7,7 +7,7 @@ use bevy_ecs::query::With;
 use bevy_ecs::world::World;
 use bevy_math::DVec3;
 use mcrs_minecraft_container_click::{Click, ClickKind, Clicked};
-use mcrs_minecraft_engine::channel_types::ToDim;
+use mcrs_minecraft_engine_host::ToDim;
 use mcrs_minecraft_engine_item::{Dropped, ItemCommandsExt, Selected, Slots};
 use mcrs_minecraft_engine_registries::{install_item_table, test_item_table};
 use mcrs_minecraft_engine_shared::{InboundPlayerDespawn, PersistedRegistry, PersistedSnapshot};

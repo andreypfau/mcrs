@@ -1,9 +1,9 @@
 use bevy_app::{App, FixedUpdate, Plugin, Update};
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::schedule::common_conditions::{any_with_component, on_message};
-use mcrs_minecraft_engine::HeldJoins;
 use mcrs_minecraft_engine_block::BlockSimulationSet;
 use mcrs_minecraft_engine_damage::{DamageSet, RespawnRequest};
+use mcrs_minecraft_engine_host::HeldJoins;
 use mcrs_minecraft_engine_player::InboundPlayerSpawnSet;
 use mcrs_minecraft_engine_shared::{PersistScope, PersistedAppExt};
 use mcrs_minecraft_engine_world::tick::TickSet;

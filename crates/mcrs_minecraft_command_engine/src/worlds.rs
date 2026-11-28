@@ -1,6 +1,6 @@
 use crate::command_targets::CommandTargets;
 use bevy_ecs::world::World;
-use mcrs_minecraft_engine::dim_mail::{self, DimMail};
+use mcrs_minecraft_engine_host::{DimMail, edit_clock};
 use mcrs_minecraft_engine_player::{Arrival, DimensionChangeError};
 use mcrs_minecraft_engine_player::{
     OrderedPlayer, PlayerOrder, TeleportOrder, set_game_mode, teleport,
@@ -84,7 +84,7 @@ impl Worlds<'_> {
     }
 
     pub fn edit_clock(&mut self, edit: EditClock) {
-        dim_mail::edit_clock(self.world, edit);
+        edit_clock(self.world, edit);
     }
 }
 

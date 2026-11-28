@@ -1,12 +1,11 @@
-use crate::channel_types::ToDim;
 use crate::muxer::bridge::OutboundFlush;
 use crate::muxer::dim_inputs::DimInputs;
 use crate::muxer::dim_outputs;
 use crate::muxer::entity_replication;
 use crate::muxer::muxer_link::{self, Answers};
-use crate::to_muxer::{Destination, RoutedDeparture};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
+use mcrs_minecraft_engine_host::{Destination, RoutedDeparture, ToDim};
 use mcrs_minecraft_engine_player::abilities;
 use mcrs_minecraft_engine_player::enter_level_packets;
 use mcrs_minecraft_engine_player::{Departure, PlayerTransfer};

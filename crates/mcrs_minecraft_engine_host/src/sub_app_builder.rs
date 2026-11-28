@@ -11,11 +11,11 @@ use tracing::{error, warn};
 use crate::assign_global_entity_id::assign_global_entity_id;
 use crate::cell_mail::CellMailPlugin;
 use crate::command_handoff::CommandHandoff;
-use crate::coordinator::dim::DimSubAppHandle;
-use crate::coordinator::dim_cells::{ColumnDisk, DimCells};
-use crate::coordinator::entity_id_ranges::EntityIdRanges;
+use crate::dim::DimSubAppHandle;
+use crate::dim_cells::{ColumnDisk, DimCells};
 use crate::dim_mail::DimMail;
 use crate::dim_tick::{DimInbox, drain_dim_inbox, inbox_holds_messages};
+use crate::entity_id_ranges::EntityIdRanges;
 use crate::player_roster::{ForeignPlayers, OwnPlayers, report_own_players};
 use crate::to_muxer::DimOpened;
 use mcrs_minecraft_engine_player::{DepartureRequests, OrderedPlayer};
@@ -434,7 +434,7 @@ fn column_disk(world: &World, request: &DimSpawnRequest) -> Result<ColumnDisk, D
     Ok(ColumnDisk::Region(Box::new(disk)))
 }
 
-pub(crate) fn drain_dim_spawn_queue(app: &mut App) {
+pub fn drain_dim_spawn_queue(app: &mut App) {
     let Some(mut queue) = app.world_mut().get_resource_mut::<DimSpawnQueue>() else {
         return;
     };

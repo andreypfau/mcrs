@@ -8,14 +8,12 @@ use bevy_math::{DVec3, Vec2};
 use bevy_state::prelude::NextState;
 use mcrs_minecraft_assets::AppState;
 use mcrs_minecraft_engine::between_ticks::drain_dim_spawn_queue;
-use mcrs_minecraft_engine::channel_types::ToDim;
-use mcrs_minecraft_engine::coordinator::dim::DimSubAppHandle;
-use mcrs_minecraft_engine::coordinator::dim_cells::DimCells;
-use mcrs_minecraft_engine::dim_tick::{TickDimensions, TickDimensionsSet};
 use mcrs_minecraft_engine::muxer::bridge::{bridge_inbound_to_channel, bridge_player_attach};
 use mcrs_minecraft_engine::muxer::dim_inputs::DimInputs;
 use mcrs_minecraft_engine::muxer::session::HostAnchorRef;
-use mcrs_minecraft_engine::to_coordinator::RoutedInput;
+use mcrs_minecraft_engine_host::{
+    DimCells, DimSubAppHandle, RoutedInput, TickDimensions, TickDimensionsSet, ToDim,
+};
 use mcrs_minecraft_engine_player::PersistedSnapshotExt;
 use mcrs_minecraft_engine_server::LoginState;
 use mcrs_minecraft_engine_server::login::LoginPlugin;

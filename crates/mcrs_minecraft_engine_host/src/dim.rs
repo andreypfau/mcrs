@@ -10,14 +10,14 @@ use mcrs_minecraft_engine_world::world::sub_app::DimDespawnQueue;
 use mcrs_minecraft_resource::ResourceKeyBuf;
 use tracing::{debug, warn};
 
-use crate::coordinator::dim_cells::{CellMove, DimCells, DimTicked};
-use crate::coordinator::entity_id_ranges::EntityIdRanges;
-use crate::coordinator::roster::PlayerRoster;
+use crate::dim_cells::{CellMove, DimCells, DimTicked};
 use crate::dim_tick::DimOutput;
+use crate::entity_id_ranges::EntityIdRanges;
+use crate::roster::PlayerRoster;
 use crate::to_muxer::{Destination, DimClosed, DimDelivered, RoutedDeparture};
 use mcrs_minecraft_engine_shared::RunningDimensions;
 
-pub(crate) fn take_dim_outputs(world: &mut World) {
+pub fn take_dim_outputs(world: &mut World) {
     let taken = world
         .get_resource_mut::<DimCells>()
         .map(|mut cells| cells.take_outputs())
@@ -116,7 +116,7 @@ struct DimMerged {
 #[derive(bevy_ecs::component::Component)]
 pub struct DimSubAppHandle;
 
-pub(crate) fn drain_dim_despawn_queue(app: &mut App) {
+pub fn drain_dim_despawn_queue(app: &mut App) {
     let Some(mut queue) = app.world_mut().get_resource_mut::<DimDespawnQueue>() else {
         return;
     };

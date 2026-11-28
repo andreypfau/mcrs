@@ -7,8 +7,8 @@ use bevy_ecs::system::{Local, Res, ResMut};
 use bevy_ecs::world::World;
 use mcrs_engine_cell::CellId;
 use mcrs_engine_link::{Link, Placement};
-use mcrs_minecraft_engine::coordinator::dim_cells::DimCells;
 use mcrs_minecraft_engine_columns::{ForeignViews, GenerationAnswer};
+use mcrs_minecraft_engine_host::DimCells;
 
 use mcrs_minecraft_engine_world::world::dimension_builders::DimensionBuild;
 use mcrs_minecraft_worldgen_generator::stages::FillContext;

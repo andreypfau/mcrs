@@ -7,7 +7,6 @@ use mcrs_minecraft_engine_world::session::{
 use mcrs_minecraft_network::{ConnectionState, ServerSideConnection};
 use mcrs_minecraft_text::Text;
 
-use crate::channel_types::ToDim;
 use crate::muxer::column_views::DimColumns;
 use crate::muxer::departure_routing;
 use crate::muxer::dim_inputs::DimInputs;
@@ -15,7 +14,8 @@ use crate::muxer::disconnect::Departing;
 use crate::muxer::entity_replication;
 use crate::muxer::muxer_link::{self, Answers};
 use crate::muxer::session::SessionConnection;
-use crate::to_muxer::{ClientOutput, DimDelivered};
+use mcrs_minecraft_engine_host::ToDim;
+use mcrs_minecraft_engine_host::{ClientOutput, DimDelivered};
 use mcrs_minecraft_engine_player::OrderedPlayer;
 use mcrs_minecraft_engine_shared::{
     OutboundPlayerAttached, OutboundPlayerPacket, PacketPayload, PacketTarget,

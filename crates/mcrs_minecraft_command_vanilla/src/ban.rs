@@ -7,7 +7,7 @@ use mcrs_minecraft_command_engine::{
     Call, CommandFailure, CommandOutput, CommandRegistrar, CommandResult, CommandTargets,
     EffectQueue, Feedback, Worlds,
 };
-use mcrs_minecraft_engine::dim_mail;
+use mcrs_minecraft_engine_host::edit_bans;
 use mcrs_minecraft_engine_shared::{BanEntry, BanList, EditBans};
 use mcrs_minecraft_network::client::offline_player_uuid;
 use mcrs_minecraft_protocol::uuid::Uuid;
@@ -70,7 +70,7 @@ pub(crate) fn build(
 }
 
 pub(crate) fn apply(worlds: &mut Worlds, edit: EditBans) {
-    dim_mail::edit_bans(worlds.world_mut(), edit);
+    edit_bans(worlds.world_mut(), edit);
 }
 
 fn online_or_offline(targets: &CommandTargets, name: &str) -> (Uuid, String) {

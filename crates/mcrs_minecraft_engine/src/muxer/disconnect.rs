@@ -10,10 +10,10 @@ use mcrs_minecraft_engine_world::session::{
 use mcrs_minecraft_network::ServerSideConnection;
 use mcrs_minecraft_protocol::uuid::Uuid;
 
-use crate::channel_types::ToDim;
 use crate::muxer::bridge_queue::OutboundQueue;
 use crate::muxer::dim_inputs::DimInputs;
 use crate::muxer::session::{HostAnchorRef, SessionConnection};
+use mcrs_minecraft_engine_host::ToDim;
 use mcrs_minecraft_engine_shared::{GameProfile, InboundPlayerDespawn};
 
 pub type LeavingSessions<'w, 's> = Query<

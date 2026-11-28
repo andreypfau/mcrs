@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use bevy_ecs::entity::Entity;
 use mcrs_minecraft_command_engine::{CommandLimits, CommandPlugin};
 use mcrs_minecraft_command_vanilla::{VanillaCommands, VanillaCommandsPlugin};
-use mcrs_minecraft_engine::coordinator::ban_list_host_plugin::BanListHostPlugin;
+use mcrs_minecraft_engine_host::BanListHostPlugin;
 use mcrs_minecraft_engine_shared::{BanEntry, BanList, PacketPayload};
 use mcrs_minecraft_engine_world::world::sub_app::AddDimensionPlugins;
 use mcrs_minecraft_network::client::offline_player_uuid;
