@@ -113,8 +113,8 @@ pub fn fade(age: u64) -> f32 {
 }
 
 #[must_use]
-pub fn fades_at(age: u64) -> bool {
-    fade(age) != fade(age.saturating_sub(1))
+pub fn fades_between(earlier: u64, later: u64) -> bool {
+    fade(earlier) != fade(later)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

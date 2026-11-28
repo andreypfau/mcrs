@@ -368,13 +368,18 @@ fn chat_fading(
     tick: Res<GuiTick>,
     chat: Res<Chat>,
     lines: Res<crate::chat_input::ChatLines>,
+    mut drawn: Local<u64>,
 ) -> bool {
-    tick.is_changed()
-        && (lines
-            .lines
-            .lines()
-            .any(|line| mcrs_minecraft_chat_client::fades_at(tick.0.saturating_sub(line.tick)))
-            || chat.overlay.fades_at(tick.0))
+    if !tick.is_changed() {
+        return false;
+    }
+    let earlier = std::mem::replace(&mut *drawn, tick.0);
+    lines.lines.lines().any(|line| {
+        mcrs_minecraft_chat_client::fades_between(
+            earlier.saturating_sub(line.tick),
+            tick.0.saturating_sub(line.tick),
+        )
+    }) || chat.overlay.fades_between(earlier, tick.0)
 }
 
 #[derive(Component, Default)]
@@ -430,6 +435,29 @@ mod tests {
         };
         assert!(!fading(100));
         assert!(fading(185));
+    }
+
+    #[test]
+    fn a_line_that_expires_during_a_tick_jump_still_redraws_once() {
+        use mcrs_minecraft_chat_client::ChatLog;
+
+        let mut log = ChatLog::<u8>::default();
+        log.push(0, 0, None);
+        let mut lines = crate::chat_input::ChatLines::default();
+        lines
+            .lines
+            .sync(&log, None, |_, _, rows| rows.push(Vec::new()));
+        let mut world = World::new();
+        world.insert_resource(Chat::default());
+        world.insert_resource(lines);
+        let condition = world.register_system(chat_fading);
+        let mut fading = |tick: u64| {
+            world.insert_resource(GuiTick(tick));
+            world.run_system(condition).unwrap()
+        };
+        assert!(fading(190));
+        assert!(fading(202));
+        assert!(!fading(210));
     }
 
     mod jar {

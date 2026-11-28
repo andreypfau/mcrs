@@ -18,9 +18,9 @@ impl<M> Overlay<M> {
     }
 
     #[must_use]
-    pub fn fades_at(&self, now: u64) -> bool {
+    pub fn fades_between(&self, earlier: u64, later: u64) -> bool {
         let alpha = |at: u64| self.shown(at, 0.0).map(|(_, alpha)| alpha);
-        alpha(now) != alpha(now.saturating_sub(1))
+        alpha(earlier) != alpha(later)
     }
 
     pub fn shown(&self, now: u64, partial_tick: f32) -> Option<(&M, u8)> {
