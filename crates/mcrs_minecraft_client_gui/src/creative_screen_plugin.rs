@@ -5,9 +5,9 @@ use bevy::prelude::*;
 use mcrs_minecraft_client_options::ClientOptions;
 use mcrs_minecraft_client_world::game_mode::PermissionLevel;
 use mcrs_minecraft_client_world::player::Player;
-use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_creative_content::OperatorCondition;
 use mcrs_minecraft_game_mode::Abilities;
+use mcrs_minecraft_inventory_client::CreativeScreen;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_menu_geometry::CreativeTabKind;
 use mcrs_minecraft_network::client::ClientNetworkSystems;
@@ -18,7 +18,6 @@ use crate::creative_screen_draw::{
     CreativeLayer, CreativeTextTooltip, draw_creative_screen, rebuild_creative_text,
 };
 use crate::creative_screen_open::open_creative_screen;
-use crate::creative_screen_shown::creative_screen_shown;
 use crate::creative_screen_state::CreativeScreenState;
 use crate::creative_stitch_requests::creative_stitch_requests;
 use crate::creative_tab_content::CreativeInputs;
@@ -53,7 +52,7 @@ impl Plugin for CreativeScreenPlugin {
                 capture_search_keys
                     .after(InputSystems)
                     .run_if(resource_exists::<ButtonInput<KeyCode>>)
-                    .run_if(creative_screen_shown),
+                    .run_if(any_with_component::<CreativeScreen>),
             )
             .add_systems(
                 Update,
@@ -61,7 +60,7 @@ impl Plugin for CreativeScreenPlugin {
                     rebuild_creative_content.run_if(creative_inputs_changed),
                     follow_creative_content
                         .run_if(resource_changed::<CreativeTabContent>)
-                        .run_if(creative_screen_shown),
+                        .run_if(any_with_component::<CreativeScreen>),
                 )
                     .chain()
                     .in_set(CreativeContentSystems)
@@ -77,14 +76,15 @@ impl Plugin for CreativeScreenPlugin {
                     request_creative_item_tooltip
                         .after(draw_creative_screen)
                         .run_if(resource_exists::<ItemTable>)
-                        .run_if(creative_screen_shown),
+                        .run_if(any_with_component::<CreativeScreen>),
                 )
                     .chain()
                     .in_set(GuiPhase::Draw)
                     .run_if(
                         resource_exists::<GuiBatch>.and_then(
                             layer_stale::<CreativeLayer>()
-                                .or_else(resource_changed::<Screen>)
+                                .or_else(any_match_filter::<Added<CreativeScreen>>)
+                                .or_else(any_component_removed::<CreativeScreen>)
                                 .or_else(resource_changed::<CreativeScreenState>)
                                 .or_else(resource_changed::<CreativeTabContent>)
                                 .or_else(resource_changed::<CreativeTextTooltip>)

@@ -2,11 +2,12 @@ use bevy::math::{IRect, Rect};
 use bevy::prelude::*;
 use bevy::time::Real;
 use mcrs_minecraft_client_world::player::Player;
-use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_container_gesture::DragPreview;
+use mcrs_minecraft_engine_inventory_menu::Menus;
 use mcrs_minecraft_engine_item::{ItemCommandsExt, ItemPlugin, StackCommandsExt};
 use mcrs_minecraft_game_mode::{Abilities, GameMode};
 use mcrs_minecraft_inventory_click::{DragEntry, DragKind, DragSplit};
+use mcrs_minecraft_inventory_client::CreativeScreen;
 use mcrs_minecraft_inventory_file::PlayerItems;
 use mcrs_minecraft_item_component::{Count, ItemStack, Kind};
 use mcrs_minecraft_item_icon::{IconSources, Overlays, StackOverlay, resolve};
@@ -24,11 +25,9 @@ use crate::creative_screen_draw::{
     CreativeLayer, CreativeTextTooltip, draw_creative_screen, rebuild_creative_text,
 };
 use crate::creative_screen_open::open_creative_screen;
-use crate::creative_screen_shown::creative_screen_shown;
 use crate::creative_screen_state::CreativeScreenState;
 use crate::creative_screen_tests::VANILLA;
 use crate::creative_tab_content::CreativeTabContent;
-use crate::mark_creative_screen::mark_creative_screen;
 use crate::menu_test_app::{ATLAS, insert_gui_assets};
 use crate::shown_drag_preview::ShownDragPreview;
 use crate::slot_icon_plugin::SlotIconPlugin;
@@ -148,7 +147,6 @@ pub(crate) fn creative_app() -> App {
     app.insert_resource::<ItemTable>(*TABLE)
         .add_plugins((ItemPlugin::default(), PlayerHoldersPlugin, SlotIconPlugin))
         .insert_resource(MODELS.clone())
-        .insert_resource(Screen::None)
         .insert_resource(GuiSize {
             width: 427,
             height: 240,
@@ -162,11 +160,10 @@ pub(crate) fn creative_app() -> App {
         .init_resource::<CreativeTextTooltip>()
         .add_observer(open_creative_screen)
         .add_systems(
-            Update,
+            PostUpdate,
             (
-                mark_creative_screen,
                 rebuild_creative_text.run_if(resource_exists_and_changed::<ClientLanguage>),
-                draw_creative_screen.run_if(creative_screen_shown),
+                draw_creative_screen.run_if(any_with_component::<CreativeScreen>),
             )
                 .chain(),
         );
@@ -186,6 +183,21 @@ pub(crate) fn creative_app() -> App {
         world.flush();
     }
     app
+}
+
+fn inventory_menu(world: &mut World) -> Entity {
+    let mut players = world.query_filtered::<&Menus, With<Player>>();
+    players.single(world).unwrap().open().unwrap()
+}
+
+pub(crate) fn open_creative(world: &mut World) {
+    let menu = inventory_menu(world);
+    world.entity_mut(menu).insert(CreativeScreen);
+}
+
+fn close_creative(world: &mut World) {
+    let menu = inventory_menu(world);
+    world.entity_mut(menu).remove::<CreativeScreen>();
 }
 
 fn draw(app: &mut App) {
@@ -304,9 +316,7 @@ fn the_creative_screen_draws_the_tabs_the_background_and_the_slots_of_the_select
     ];
     for row in rows {
         let mut app = creative_app();
-        app.world_mut()
-            .resource_mut::<Screen>()
-            .set_if_neq(Screen::Menu);
+        open_creative(app.world_mut());
         draw(&mut app);
         creative(&mut app, |screen, content| {
             screen.select(
@@ -408,9 +418,7 @@ fn the_open_clears_the_search_and_the_scroll_and_keeps_the_tab() {
     assert_eq!(state.search_box().text(), "st", "no open while hidden");
     assert!(state.scroll() > 0.0, "the search result scrolls");
 
-    app.world_mut()
-        .resource_mut::<Screen>()
-        .set_if_neq(Screen::Menu);
+    open_creative(app.world_mut());
     draw(&mut app);
     let state = &app.world().resource::<CreativeScreenState>();
     assert_eq!(state.selected().index(), SEARCH, "the open keeps the tab");
@@ -426,13 +434,9 @@ fn the_open_clears_the_search_and_the_scroll_and_keeps_the_tab() {
         "a frame of a shown screen is not an open"
     );
 
-    app.world_mut()
-        .resource_mut::<Screen>()
-        .set_if_neq(Screen::None);
+    close_creative(app.world_mut());
     draw(&mut app);
-    app.world_mut()
-        .resource_mut::<Screen>()
-        .set_if_neq(Screen::Menu);
+    open_creative(app.world_mut());
     draw(&mut app);
     let state = &app.world().resource::<CreativeScreenState>();
     assert_eq!(state.search_box().text(), "", "each open clears the search");
@@ -441,9 +445,7 @@ fn the_open_clears_the_search_and_the_scroll_and_keeps_the_tab() {
 #[test]
 fn a_steady_frame_over_a_tab_draws_its_title_without_allocation() {
     let mut app = creative_app();
-    app.world_mut()
-        .resource_mut::<Screen>()
-        .set_if_neq(Screen::Menu);
+    open_creative(app.world_mut());
     draw(&mut app);
     let (_, colored_blocks) = TABS[1].sprite("unselected");
     let world = app.world_mut();
@@ -508,7 +510,7 @@ fn a_drag_over_the_hotbar_previews_the_split_and_the_rest_of_the_carried_stack()
     let mut shown = ShownDragPreview::default();
     shown.show(&mut drag);
     world.insert_resource(shown);
-    world.resource_mut::<Screen>().set_if_neq(Screen::Menu);
+    open_creative(world);
     let cursor = IVec2::new(400, 230);
     world
         .resource_mut::<GuiPointer>()

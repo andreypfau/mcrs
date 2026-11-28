@@ -5,7 +5,6 @@ pub enum Screen {
     #[default]
     None,
     Title,
-    Menu,
     Pause,
     Death,
     Options,

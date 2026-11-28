@@ -1,10 +1,9 @@
-use crate::creative_screen_shown::shows_creative_screen;
 use crate::menu_label_text::MenuLabelText;
 use crate::menu_screen::{MenuContents, menu_screen};
+use crate::menu_screen_kind::{MenuScreenKind, MenuScreens};
 use crate::menu_stacks::MenuStacks;
 use crate::shown_drag_preview::ShownDragPreview;
 use bevy::prelude::*;
-use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_container_gesture::DragPreview;
 use mcrs_minecraft_engine_inventory_menu::MenuParts;
 use mcrs_minecraft_engine_inventory_menu::MenuTitle;
@@ -12,7 +11,6 @@ use mcrs_minecraft_engine_inventory_menu::Menus;
 use mcrs_minecraft_engine_item::SlotRef;
 use mcrs_minecraft_engine_item::Slots;
 use mcrs_minecraft_font::{ClientLanguage, Font};
-use mcrs_minecraft_game_mode::Abilities;
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_primitives::SlotIcon;
 use mcrs_minecraft_gui_primitives::Tooltip;
@@ -37,8 +35,8 @@ pub(crate) struct ContainerStacks {
 
 #[cfg_attr(mcrs_lint, mcrs::alloc_sites(14))]
 pub(crate) fn container_draw(
-    screen: Res<Screen>,
-    player: Query<(&PlayerHolders, &Menus, Option<&Abilities>)>,
+    screens: MenuScreens,
+    player: Query<(&PlayerHolders, &Menus)>,
     menus: Query<(&MenuLayout, &MenuParts, Option<Ref<MenuTitle>>)>,
     holders: Query<&Slots>,
     atlas: Option<Res<GuiAtlasLayout>>,
@@ -55,7 +53,7 @@ pub(crate) fn container_draw(
     layer.redraw();
     tooltip.clear();
     let stacks = &mut *stacks;
-    let Ok((player, player_menus, abilities)) = player.single() else {
+    let Ok((player, player_menus)) = player.single() else {
         return;
     };
     let occupant = |slot: SlotRef| holders.get(slot.holder).ok()?.get(usize::from(slot.index));
@@ -69,7 +67,7 @@ pub(crate) fn container_draw(
     if let Some(language) = language {
         stacks.labels.follow(open, title, language.into());
     }
-    if *screen != Screen::Menu || shows_creative_screen(*screen, player_menus, abilities) {
+    if screens.shown(player_menus) != Some(MenuScreenKind::Container) {
         return;
     }
     let (Some(atlas), Some(font), Some(geometry)) = (atlas, font, MenuGeometry::of_layout(layout))

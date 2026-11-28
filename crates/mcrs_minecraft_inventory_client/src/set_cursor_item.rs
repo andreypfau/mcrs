@@ -16,7 +16,7 @@ pub(crate) fn set_cursor_item(
     creative: Query<(), With<CreativeScreen>>,
     mut bytes: Local<Vec<u8>>,
 ) {
-    if creative.contains(inventory.player()) {
+    if (inventory.inventory_menu()).is_some_and(|menu| creative.contains(menu)) {
         return;
     }
     let (Some(packet), Some(names)) = (received.packet(), names.names()) else {

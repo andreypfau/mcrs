@@ -2,7 +2,6 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use mcrs_minecraft_client_world::local_motion::LocalMotion;
 use mcrs_minecraft_client_world::player::Player;
-use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_client_world::session::InSession;
 use mcrs_minecraft_engine_inventory_menu::Menus;
 use mcrs_minecraft_entity::entity_type_keys::EntityType;
@@ -12,7 +11,7 @@ use mcrs_minecraft_entity_render::{
 use mcrs_minecraft_entity_visual::{
     EntityLight, HostLight, Living, Motion, Placement, SyncedData, host_living_entity,
 };
-use mcrs_minecraft_game_mode::Abilities;
+use mcrs_minecraft_inventory_client::CreativeScreen;
 use mcrs_minecraft_inventory_client::shows_inventory_menu;
 use mcrs_minecraft_menu_geometry::{CreativeGeometry, MenuGeometry};
 use mcrs_minecraft_network::event::Received;
@@ -21,10 +20,11 @@ use mcrs_minecraft_pose::Pose;
 use mcrs_minecraft_protocol_game::clientbound::ClientboundLogin;
 use uuid::Uuid;
 
-use crate::creative_screen_shown::shows_creative_screen;
+use crate::container_screen::ContainerScreen;
 use crate::creative_screen_state::CreativeScreenState;
 use crate::figure_placement::FigurePlacement;
 use crate::figure_projection;
+use crate::menu_screen_kind::{MenuScreenKind, MenuScreens};
 use mcrs_minecraft_gui_primitives::point;
 use mcrs_minecraft_gui_scene::GuiPointer;
 use mcrs_minecraft_gui_scene::GuiSize;
@@ -39,8 +39,12 @@ impl Plugin for InventoryFigurePlugin {
         app.add_observer(spawn_inventory_figure).add_systems(
             PostUpdate,
             pose_inventory_figure.before(EntitySlotSystems).run_if(
-                resource_exists::<FigureView>
-                    .and_then(resource_equals(Screen::Menu).or_else(resource_changed::<Screen>)),
+                resource_exists::<FigureView>.and_then(
+                    any_with_component::<ContainerScreen>
+                        .or_else(any_with_component::<CreativeScreen>)
+                        .or_else(any_component_removed::<ContainerScreen>)
+                        .or_else(any_component_removed::<CreativeScreen>),
+                ),
             ),
         );
     }
@@ -82,33 +86,22 @@ pub(crate) fn spawn_inventory_figure(
 }
 
 pub(crate) fn pose_inventory_figure(
-    screen: Res<Screen>,
+    screens: MenuScreens,
     size: Res<GuiSize>,
     pointer: Res<GuiPointer>,
     creative: Option<Res<CreativeScreenState>>,
     window: Single<&Window, With<PrimaryWindow>>,
-    player: Query<
-        (
-            &SyncedData,
-            Option<&LocalMotion>,
-            &Menus,
-            Option<&Abilities>,
-        ),
-        With<Player>,
-    >,
+    player: Query<(&SyncedData, Option<&LocalMotion>, &Menus), With<Player>>,
     mut figures: Query<
         (&mut Living, &mut Motion, &mut SyncedData),
         (With<InventoryFigure>, Without<Player>),
     >,
     mut view: ResMut<FigureView>,
 ) {
-    let shown = player
-        .single()
-        .ok()
-        .and_then(|(data, motion, menus, abilities)| {
-            let placed = placed_figure(*screen, menus, abilities, creative.as_deref(), *size)?;
-            (!data.is_invisible()).then_some((placed, motion))
-        });
+    let shown = player.single().ok().and_then(|(data, motion, menus)| {
+        let placed = placed_figure(screens.shown(menus), menus, creative.as_deref(), *size)?;
+        (!data.is_invisible()).then_some((placed, motion))
+    });
     let Some((placed, motion)) = shown else {
         view.set_if_neq(FigureView(None));
         return;
@@ -151,25 +144,24 @@ struct PlacedFigure {
 }
 
 fn placed_figure(
-    screen: Screen,
+    screen: Option<MenuScreenKind>,
     menus: &Menus,
-    abilities: Option<&Abilities>,
     creative: Option<&CreativeScreenState>,
     size: GuiSize,
 ) -> Option<PlacedFigure> {
-    if shows_creative_screen(screen, menus, abilities) {
-        let placement = FigurePlacement::for_creative_tab(creative?.selected_tab().kind)?;
-        Some(PlacedFigure {
-            origin: point(CreativeGeometry::window(size.width, size.height)),
-            placement,
-        })
-    } else if screen == Screen::Menu && shows_inventory_menu(menus) {
-        Some(PlacedFigure {
+    match screen? {
+        MenuScreenKind::Creative => {
+            let placement = FigurePlacement::for_creative_tab(creative?.selected_tab().kind)?;
+            Some(PlacedFigure {
+                origin: point(CreativeGeometry::window(size.width, size.height)),
+                placement,
+            })
+        }
+        MenuScreenKind::Container if shows_inventory_menu(menus) => Some(PlacedFigure {
             origin: inventory_window_corner(size),
             placement: FigurePlacement::SURVIVAL,
-        })
-    } else {
-        None
+        }),
+        MenuScreenKind::Container => None,
     }
 }
 

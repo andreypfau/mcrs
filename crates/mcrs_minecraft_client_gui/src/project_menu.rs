@@ -234,7 +234,7 @@ fn screen_menu(
             )?,
             Vec::new(),
         ),
-        Screen::None | Screen::Menu => {
+        Screen::None => {
             return None;
         }
     };

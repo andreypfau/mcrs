@@ -9,7 +9,6 @@ use mcrs_minecraft_client_options::ClientOptions;
 use mcrs_minecraft_client_widget::{EditBoxFrame, EditBoxPart, KeyModifiers};
 use mcrs_minecraft_client_world::game_mode::PermissionLevel;
 use mcrs_minecraft_client_world::player::Player;
-use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_creative_content::OperatorCondition;
 use mcrs_minecraft_creative_content::SearchQuery;
 use mcrs_minecraft_creative_report::CreativeReport;
@@ -17,6 +16,7 @@ use mcrs_minecraft_engine_inventory_menu::MenuOf;
 use mcrs_minecraft_game_mode::Abilities;
 use mcrs_minecraft_game_mode::GameMode;
 use mcrs_minecraft_game_registries::registry_load::test_registries;
+use mcrs_minecraft_inventory_client::CreativeScreen;
 use mcrs_minecraft_item_component::Count;
 use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Kind;
@@ -33,7 +33,6 @@ use mcrs_minecraft_registries::CurrentRegistries;
 use mcrs_minecraft_resource::rl;
 
 use crate::corpus_language::corpus_language;
-use crate::creative_screen_plugin::CreativeContentSystems;
 use crate::creative_screen_plugin::CreativeScreenPlugin;
 use crate::creative_screen_state::CreativeScreenState;
 use crate::creative_search_edit;
@@ -41,7 +40,6 @@ use crate::creative_search_index::CreativeSearchIndex;
 use crate::creative_tab_content::CreativeInputs;
 use crate::creative_tab_content::CreativeTabContent;
 use crate::loaded_creative_report::LoadedCreativeReport;
-use crate::mark_creative_screen::mark_creative_screen;
 use crate::search_input::SearchInput;
 use mcrs_minecraft_font::ClientLanguage;
 use mcrs_minecraft_gui_primitives::gui_test_assets::TABLE;
@@ -637,9 +635,7 @@ fn the_plugin_shows_the_operator_tab_only_with_the_permission_and_the_option() {
         .insert_resource(CurrentRegistries::new(test_registries().clone()))
         .insert_resource::<ItemTable>(*TABLE)
         .insert_resource(ClientLanguage::load(ResourceSet::corpus().files()).unwrap())
-        .insert_resource(Screen::Menu)
-        .init_resource::<ClientOptions>()
-        .add_systems(Update, mark_creative_screen.after(CreativeContentSystems));
+        .init_resource::<ClientOptions>();
     let player = app
         .world_mut()
         .spawn((
@@ -648,7 +644,8 @@ fn the_plugin_shows_the_operator_tab_only_with_the_permission_and_the_option() {
             PermissionLevel::GAMEMASTERS,
         ))
         .id();
-    app.world_mut().spawn(MenuOf(player));
+    let menu = app.world_mut().spawn(MenuOf(player)).id();
+    app.world_mut().entity_mut(menu).insert(CreativeScreen);
     app.update();
     let content = app.world().resource::<CreativeTabContent>();
     assert!(
@@ -698,17 +695,13 @@ fn the_plugin_shows_the_operator_tab_only_with_the_permission_and_the_option() {
         .insert(PermissionLevel::GAMEMASTERS);
     app.update();
     select(&mut app, OP_BLOCKS);
-    app.world_mut()
-        .resource_mut::<Screen>()
-        .set_if_neq(Screen::None);
+    app.world_mut().entity_mut(menu).remove::<CreativeScreen>();
     app.update();
     for level in [PermissionLevel(0), PermissionLevel::GAMEMASTERS] {
         app.world_mut().entity_mut(player).insert(level);
         app.update();
     }
-    app.world_mut()
-        .resource_mut::<Screen>()
-        .set_if_neq(Screen::Menu);
+    app.world_mut().entity_mut(menu).insert(CreativeScreen);
     app.update();
     assert_eq!(
         app.world().resource::<CreativeScreenState>().selected(),

@@ -3,11 +3,9 @@ use bevy::prelude::*;
 use bevy::time::Real;
 use mcrs_minecraft_client_widget::{EditBoxFrame, GuiPoint, GuiRect};
 use mcrs_minecraft_client_world::player::Player;
-use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_container_gesture::DragPreview;
 use mcrs_minecraft_engine_inventory_menu::{MenuParts, Menus};
 use mcrs_minecraft_engine_item::Slots;
-use mcrs_minecraft_game_mode::Abilities;
 use mcrs_minecraft_inventory_menu::MenuLayout;
 use mcrs_minecraft_item_icon::Overlays;
 use mcrs_minecraft_menu_geometry::{
@@ -15,13 +13,13 @@ use mcrs_minecraft_menu_geometry::{
 };
 use mcrs_minecraft_player_holders::PlayerHolders;
 
-use crate::creative_screen_shown::shows_creative_screen;
 use crate::creative_screen_state::CreativeScreenState;
 use crate::creative_tab_content::CreativeTabContent;
 use crate::edit_box_draw;
 use crate::figure_placement::FigurePlacement;
 use crate::menu_label_text::LABEL_COLOR;
 use crate::menu_screen;
+use crate::menu_screen_kind::{MenuScreenKind, MenuScreens};
 use crate::menu_stacks::MenuStacks;
 use crate::shown_drag_preview::ShownDragPreview;
 use mcrs_minecraft_font::{ClientLanguage, Font, Span};
@@ -55,8 +53,8 @@ const HIGHLIGHT_SIZE: i32 = 24;
 const DESTROY_SLOT_KEY: &str = "inventory.binSlot";
 
 pub(crate) fn draw_creative_screen(
-    screen: Option<Res<Screen>>,
-    player: Query<(&PlayerHolders, &Menus, Option<&Abilities>), With<Player>>,
+    screens: MenuScreens,
+    player: Query<(&PlayerHolders, &Menus), With<Player>>,
     menus: Query<(&MenuLayout, &MenuParts)>,
     holders: Query<&Slots>,
     (creative, content): (Res<CreativeScreenState>, Res<CreativeTabContent>),
@@ -78,10 +76,10 @@ pub(crate) fn draw_creative_screen(
     let (Some(atlas), Some(font), Some(language)) = (atlas, font, language) else {
         return;
     };
-    let Ok((player, player_menus, abilities)) = player.single() else {
+    let Ok((player, player_menus)) = player.single() else {
         return;
     };
-    if !screen.is_some_and(|screen| shows_creative_screen(*screen, player_menus, abilities)) {
+    if screens.shown(player_menus) != Some(MenuScreenKind::Creative) {
         return;
     }
     let Some((layout, parts)) = player_menus.open().and_then(|menu| menus.get(menu).ok()) else {

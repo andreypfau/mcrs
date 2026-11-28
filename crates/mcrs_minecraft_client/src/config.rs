@@ -345,11 +345,15 @@ impl Knobs {
         }
     }
 
+    #[must_use]
+    pub fn opens_inventory(&self) -> bool {
+        self.knob("SCREEN") == Some("inventory")
+    }
+
     pub fn start_screen(&self) -> Screen {
         match self.knob("SCREEN") {
             None | Some("title") => Screen::Title,
-            Some("none") => Screen::None,
-            Some("inventory") => Screen::Menu,
+            Some("none" | "inventory") => Screen::None,
             Some("pause") => Screen::Pause,
             Some("options") => Screen::Options,
             Some("video") => Screen::VideoSettings,

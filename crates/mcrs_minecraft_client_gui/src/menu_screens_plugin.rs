@@ -257,7 +257,6 @@ fn write_menu_options(
             Screen::MouseSettings(_) => mouse_settings_screen::write_option(&mut next, widget),
             Screen::None
             | Screen::Title
-            | Screen::Menu
             | Screen::Pause
             | Screen::Death
             | Screen::Controls(_)

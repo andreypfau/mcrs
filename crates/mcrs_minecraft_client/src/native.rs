@@ -309,6 +309,9 @@ pub fn run() -> AppExit {
     app.add_plugins(mcrs_minecraft_client_gui::hotbar::HotbarPlugin);
     app.add_plugins(death_screen_plugin::DeathScreenPlugin);
     app.add_plugins(mcrs_minecraft_client_gui::inventory_clicks::InventoryClicksPlugin);
+    if knobs.opens_inventory() {
+        app.add_observer(mcrs_minecraft_client_gui::open_start_inventory::open_start_inventory);
+    }
     app.add_plugins((
         mcrs_minecraft_client_gui::creative_screen_plugin::CreativeScreenPlugin,
         mcrs_minecraft_client_gui::inventory_figure::InventoryFigurePlugin,
