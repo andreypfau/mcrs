@@ -1,5 +1,6 @@
 mod advance_digs;
 mod block_break;
+mod block_break_plugin;
 mod block_mail;
 mod block_simulation;
 mod block_update;
@@ -14,7 +15,8 @@ mod world_kinds;
 #[cfg(feature = "world-access")]
 pub use cell_volume::CellVolume;
 
-pub use block_break::{BlockBreakPlugin, BlockBreakSet, eye_position, in_reach, reach};
+pub use block_break::{BlockBreakSet, eye_position, in_reach, reach};
+pub use block_break_plugin::BlockBreakPlugin;
 pub use block_mail::{BlockMail, BlockOutbox};
 pub use block_simulation::{
     BlockSimulation, BlockSimulationConfig, BlockSimulationPlugin, BlockSimulationSet,

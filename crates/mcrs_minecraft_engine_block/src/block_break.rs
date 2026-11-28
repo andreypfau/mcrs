@@ -1,14 +1,11 @@
-use crate::advance_digs::{advance_digs, any_digger};
 use crate::break_session::{ActiveDig, BreakSession, Crack, DelayedBreak};
 use crate::dig_rate::{dig_rate, harvests};
 use crate::diggers::Diggers;
-use crate::use_item_on_request::{UseItemOnRequest, handle_use_item_on};
-use bevy_app::{App, FixedPostUpdate, FixedUpdate, Plugin};
+use crate::use_item_on_request::UseItemOnRequest;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::message::{Message, MessageReader, MessageWriter};
 use bevy_ecs::observer::On;
-use bevy_ecs::schedule::common_conditions::on_message;
-use bevy_ecs::schedule::{IntoScheduleConfigs, SystemCondition, SystemSet};
+use bevy_ecs::schedule::SystemSet;
 use bevy_ecs::system::{Local, Query, Res, ResMut};
 use bevy_math::{DVec3, IVec3};
 use mcrs_minecraft_block::block_keys::Block;
@@ -20,17 +17,13 @@ use mcrs_minecraft_core::Direction;
 use mcrs_minecraft_engine_player::ClientOnGround;
 use mcrs_minecraft_engine_player::PlayerBody;
 use mcrs_minecraft_engine_player::player_network_id;
-use mcrs_minecraft_engine_player::process_movement;
 use mcrs_minecraft_engine_shared::{
     BlockActionAck, ColumnChange, OutboundPlayerPacket, PacketPayload, to,
 };
 use mcrs_minecraft_engine_world::block_drops::BlockBroken;
 use mcrs_minecraft_engine_world::block_update::{BlockSetRequest, remove_block};
 use mcrs_minecraft_engine_world::entity::physics::Transform;
-use mcrs_minecraft_engine_world::entity::player::Player;
 use mcrs_minecraft_engine_world::session::{Owner, PlayerSession};
-use mcrs_minecraft_engine_world::tick::TickSet;
-use mcrs_minecraft_engine_world::voxel_update::VoxelUpdateSet;
 use mcrs_minecraft_engine_world::world::dimension::InDimension;
 use mcrs_minecraft_engine_world::world::storage::view::WorldView;
 use mcrs_minecraft_entity::entity_type_keys::EntityType;
@@ -52,8 +45,6 @@ use mcrs_voxel::{BlockPos, BlockStateId, ColumnPos};
 use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 
-pub struct BlockBreakPlugin;
-
 const BREAK_EVENT: i32 = 2001;
 const EXTINGUISH_EVENT: i32 = 1009;
 const HIGHEST_STAYING_LEVEL: i32 = 8;
@@ -71,40 +62,7 @@ pub struct BlockActionRequest {
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BlockBreakSet;
 
-impl Plugin for BlockBreakPlugin {
-    fn build(&self, app: &mut App) {
-        app.add_message::<BlockActionRequest>();
-        app.add_message::<UseItemOnRequest>();
-        app.add_message::<BlockActionAck>();
-        app.add_message::<BlockBroken>();
-        app.add_observer(handle_player_action);
-        app.add_observer(handle_use_item_on);
-        app.init_resource::<Diggers>();
-        if let Err(error) = app.try_register_required_components::<Player, BreakSession>() {
-            tracing::error!("a player does not require its dig session: {error}");
-        }
-        app.add_systems(
-            FixedUpdate,
-            (
-                break_blocks
-                    .after(process_movement)
-                    .run_if(on_message::<BlockActionRequest>),
-                advance_digs.run_if(any_digger),
-            )
-                .chain()
-                .in_set(TickSet::ClientInput)
-                .in_set(BlockBreakSet),
-        );
-        app.add_systems(
-            FixedPostUpdate,
-            send_acks
-                .after(VoxelUpdateSet::NetworkSync)
-                .run_if(on_message::<BlockActionRequest>.or_eager(on_message::<UseItemOnRequest>)),
-        );
-    }
-}
-
-fn send_acks(
+pub(crate) fn send_acks(
     mut requests: MessageReader<BlockActionRequest>,
     mut uses: MessageReader<UseItemOnRequest>,
     owners: Query<&Owner>,
@@ -374,7 +332,7 @@ pub(crate) fn harvest(
     clippy::too_many_lines,
     reason = "the checks of one request run in the order that the specification states"
 )]
-fn break_blocks(
+pub(crate) fn break_blocks(
     mut requests: MessageReader<BlockActionRequest>,
     mut players: Query<(
         &Owner,
@@ -536,7 +494,7 @@ fn break_blocks(
     }
 }
 
-fn handle_player_action(
+pub(crate) fn handle_player_action(
     on: On<Received<ServerboundPlayerAction>>,
     mut writer: MessageWriter<BlockActionRequest>,
 ) {
