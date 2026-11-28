@@ -164,7 +164,7 @@ pub fn run() -> AppExit {
             ..default()
         })
         .set(WindowPlugin {
-            primary_window: (!windowless).then(|| Window {
+            primary_window: scene.is_none().then(|| Window {
                 title: match &world {
                     Some(world) => format!("mcrs — {}", world.display()),
                     None => "mcrs".to_owned(),
@@ -176,11 +176,14 @@ pub fn run() -> AppExit {
                 } else {
                     WindowLevel::Normal
                 },
-                resolution: match resolution {
-                    Some((width, height)) => {
+                resolution: match (offscreen, resolution) {
+                    (Some(size), _) => {
+                        WindowResolution::new(size.x, size.y).with_scale_factor_override(1.0)
+                    }
+                    (None, Some((width, height))) => {
                         WindowResolution::new(width, height).with_scale_factor_override(1.0)
                     }
-                    None => WindowResolution::default(),
+                    (None, None) => WindowResolution::default(),
                 },
                 present_mode: window_options::present_mode(knobs.vsync()),
                 #[cfg(feature = "dev")]

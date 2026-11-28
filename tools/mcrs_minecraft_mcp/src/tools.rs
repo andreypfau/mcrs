@@ -76,7 +76,7 @@ pub fn list() -> Value {
         ),
         tool(
             "client_input",
-            "run input actions on the client in order, each returns when done: look YAW PITCH, look_at X Y Z, look_entity ID, hold KEYS TICKS (keys: forward,back,left,right,jump,sneak,sprint), attack [TICKS], slot N, chat TEXT, command TEXT",
+            "run input actions on the client in order, each returns when done: look YAW PITCH, look_at X Y Z, look_entity ID, hold KEYS TICKS (keys: forward,back,left,right,jump,sneak,sprint), attack [TICKS], slot N, chat TEXT, command TEXT, key KEYS [FRAMES] (KEYS are key names joined with +, such as E, F3+F4, Escape; pressed in order, held FRAMES frames (1), released in reverse), press KEYS, release KEYS (held across calls until released), pointer X Y and click X Y [left|right|middle] [shift] (pixels of the GUI surface, origin top left), scroll N (wheel notches, positive is up), type TEXT",
             json!({ "id": id, "actions": { "type": "array", "items": { "type": "string" } } }),
             &["id", "actions"]
         ),

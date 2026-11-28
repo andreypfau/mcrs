@@ -1108,6 +1108,7 @@ dependencies = [
  "bevy_reflect",
  "derive_more",
  "log",
+ "serde",
  "smol_str",
  "thiserror 2.0.18",
 ]
@@ -4467,8 +4468,10 @@ version = "0.5.8"
 dependencies = [
  "bevy_app",
  "bevy_ecs",
+ "bevy_input",
  "bevy_log",
  "bevy_math",
+ "bevy_window",
  "mcrs_minecraft_block",
  "mcrs_minecraft_chat",
  "mcrs_minecraft_chat_client",
