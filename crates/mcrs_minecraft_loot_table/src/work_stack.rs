@@ -2,6 +2,8 @@ use std::borrow::Cow;
 
 use mcrs_minecraft_item_component::{Count, ItemComponent, Kind, MaxStackSize};
 use mcrs_minecraft_item_stack::ItemStack;
+use mcrs_minecraft_item_stack::StackView;
+use mcrs_minecraft_item_stack::StackWithTable;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_predicate::{BakedItemPredicate, ItemSubject};
 
@@ -81,11 +83,11 @@ impl<'a> WorkStack<'a> {
     }
 
     fn max_stack_size(&self, items: &ItemTable) -> u8 {
-        Count::capacity(
-            self.item
-                .as_deref()
-                .and_then(|stack| items.effective::<MaxStackSize>(stack)),
-        )
+        let view = self
+            .item
+            .as_deref()
+            .map(|stack| StackWithTable::new(stack, items));
+        Count::capacity(view.as_ref().and_then(StackWithTable::get::<MaxStackSize>))
     }
 
     pub(crate) fn divide(&self, items: &ItemTable, stacks: &mut Vec<Option<ItemStack>>) {

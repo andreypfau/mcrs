@@ -5,6 +5,8 @@ use mcrs_minecraft_item::enchantment::Enchantment;
 use mcrs_minecraft_item_component::{
     Damage, EnchantmentId, EnchantmentLevel, Enchantments, Kind, MaxDamage, Unbreakable,
 };
+use mcrs_minecraft_item_stack::StackView;
+use mcrs_minecraft_item_stack::StackWithTable;
 use mcrs_minecraft_loot_condition::{
     Condition, ContextParam, ContextParams, FloatProvider, IntProvider, LootWorld, Tool, between,
     binomial, bounded, equipment_level,
@@ -330,13 +332,13 @@ fn set_damage<E: Copy, W: LootWorld<E>, R: Random>(
     let Some(read) = stack.read() else {
         return;
     };
-    if items.effective::<Unbreakable>(read).is_some() {
+    let view = StackWithTable::new(read, items);
+    if view.get::<Unbreakable>().is_some() {
         return;
     }
-    let (Some(&MaxDamage(max @ 0..)), Some(&Damage(current))) = (
-        items.effective::<MaxDamage>(read),
-        items.effective::<Damage>(read),
-    ) else {
+    let (Some(&MaxDamage(max @ 0..)), Some(&Damage(current))) =
+        (view.get::<MaxDamage>(), view.get::<Damage>())
+    else {
         return;
     };
     let value = damage.read(evaluation.inputs(), random, scratch);
@@ -361,10 +363,8 @@ fn raised_enchantments<E, W>(
     if Some(read.kind()) == evaluation.rules.enchanted_book {
         return None;
     }
-    evaluation
-        .rules
-        .items
-        .effective::<Enchantments>(read)
+    StackWithTable::new(read, &evaluation.rules.items)
+        .get::<Enchantments>()
         .cloned()
 }
 

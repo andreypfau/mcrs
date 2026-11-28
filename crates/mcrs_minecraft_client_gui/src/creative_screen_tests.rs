@@ -199,11 +199,7 @@ fn the_wheel_scrolls_by_rows_only_when_the_content_exceeds_the_grid() {
         for (slot, index) in row.slots {
             let expected = index.and_then(|index| list.get(index));
             let shown = state.grid_stack(*slot, &content);
-            let same = match (shown, expected) {
-                (Some(shown), Some(expected)) => shown.exact(expected),
-                (None, None) => true,
-                _ => false,
-            };
+            let same = ItemStack::exact_option(shown, expected);
             assert!(
                 same,
                 "{case}: grid slot {slot}: {shown:?}, expected {expected:?}"

@@ -10,6 +10,8 @@ use mcrs_minecraft_item_component::TooltipDisplay;
 use mcrs_minecraft_item_component::Unbreakable;
 use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::NameLookup;
+use mcrs_minecraft_item_stack::StackView;
+use mcrs_minecraft_item_stack::StackWithTable;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_text::Color;
 use mcrs_minecraft_text::IntoText;
@@ -35,15 +37,15 @@ pub fn append_tooltip_parts<N: NameLookup>(
     inputs: &TooltipInputs<'_>,
     parts: &mut Vec<Text>,
 ) {
-    let display = items
-        .effective::<TooltipDisplay>(stack)
+    let view = StackWithTable::new(stack, items);
+    let display = view
+        .get::<TooltipDisplay>()
         .unwrap_or(<TooltipDisplay as Neutral>::NEUTRAL);
     if display.hide_tooltip && inputs.view != TooltipView::Creative {
         return;
     }
     let visible = Visible {
-        stack,
-        items,
+        view,
         names,
         display,
     };

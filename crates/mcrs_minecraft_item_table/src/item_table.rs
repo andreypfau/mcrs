@@ -2,10 +2,7 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 use mcrs_minecraft_item_component::Builtin;
-use mcrs_minecraft_item_component::ItemComponent;
 use mcrs_minecraft_item_component::Kind;
-use mcrs_minecraft_item_component::PatchEntry;
-use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
 use mcrs_minecraft_item_stack::Prototype;
@@ -48,26 +45,6 @@ impl ItemTable {
     #[must_use]
     pub fn prototypes(&self) -> &'static [Prototype] {
         self.prototypes
-    }
-
-    #[must_use]
-    pub fn effective<'stack, T: ItemComponent + 'static>(
-        &self,
-        stack: &'stack ItemStack,
-    ) -> Option<&'stack T> {
-        let entry = stack.patch().iter().find(|entry| T::is_entry_of(entry));
-        match entry {
-            Some(PatchEntry::Value(value)) => T::from_builtin(value),
-            Some(PatchEntry::Undecoded(_) | PatchEntry::UndecodedWire(_)) => None,
-            Some(
-                PatchEntry::Removal(_) | PatchEntry::UndecodedRemoval(_) | PatchEntry::Custom(_),
-            ) => None,
-            None => self
-                .prototypes
-                .prototype(stack.kind())?
-                .get()
-                .or_else(T::neutral),
-        }
     }
 }
 

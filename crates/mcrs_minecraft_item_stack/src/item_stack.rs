@@ -96,6 +96,15 @@ impl ItemStack {
     pub fn exact(&self, other: &Self) -> bool {
         self.same_components(other) && self.count() == other.count()
     }
+
+    #[must_use]
+    pub fn exact_option(left: Option<&Self>, right: Option<&Self>) -> bool {
+        match (left, right) {
+            (Some(left), Some(right)) => left.exact(right),
+            (None, None) => true,
+            (Some(_), None) | (None, Some(_)) => false,
+        }
+    }
 }
 
 fn has_effect(entry: &PatchEntry, prototype: Option<&Prototype>) -> bool {

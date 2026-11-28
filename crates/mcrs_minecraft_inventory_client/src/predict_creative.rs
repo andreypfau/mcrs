@@ -36,6 +36,8 @@ use mcrs_minecraft_item_component::Count;
 use mcrs_minecraft_item_component::MaxStackSize;
 use mcrs_minecraft_item_component::PatchEntry;
 use mcrs_minecraft_item_stack::ItemStack;
+use mcrs_minecraft_item_stack::StackView;
+use mcrs_minecraft_item_stack::StackWithTable;
 use mcrs_minecraft_item_stack::WireStackWithLength;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_player_holders::PlayerHolders;
@@ -410,11 +412,7 @@ fn plan_grid(
         }
         ClickKind::PickUp | ClickKind::QuickMove => {
             let next = grid_cursor(shown, cursor.as_ref(), click, table);
-            let unchanged = match (&next, &cursor) {
-                (Some(next), Some(cursor)) => next.exact(cursor),
-                (None, None) => true,
-                _ => false,
-            };
+            let unchanged = ItemStack::exact_option(next.as_ref(), cursor.as_ref());
             if !unchanged {
                 scratch.writes.push(SlotWrite {
                     slot: cursor_slot,
@@ -479,7 +477,7 @@ fn slot_locked(stack: &ItemStack) -> bool {
 }
 
 fn capacity(table: &ItemTable, stack: &ItemStack) -> u8 {
-    Count::capacity(table.effective::<MaxStackSize>(stack))
+    Count::capacity(StackWithTable::new(stack, table).get::<MaxStackSize>())
 }
 
 fn with_count(stack: &ItemStack, count: u8) -> Option<ItemStack> {

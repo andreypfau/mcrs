@@ -186,9 +186,6 @@ impl ClockView for Around<'_> {
 
 pub fn exact_stacks(left: &[Option<ItemStack>], right: &[Option<ItemStack>]) -> bool {
     left.len() == right.len()
-        && left.iter().zip(right).all(|pair| match pair {
-            (Some(left), Some(right)) => left.exact(right),
-            (None, None) => true,
-            _ => false,
-        })
+        && (left.iter().zip(right))
+            .all(|(left, right)| ItemStack::exact_option(left.as_ref(), right.as_ref()))
 }
