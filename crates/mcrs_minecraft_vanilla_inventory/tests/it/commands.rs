@@ -24,7 +24,6 @@ use crate::fixture::holders;
 use crate::fixture::patched_stone;
 use crate::fixture::put;
 use crate::fixture::restore;
-use crate::fixture::same_items;
 use crate::fixture::stacks;
 
 fn stack(kind: Kind, count: u8) -> ItemStack {
@@ -95,7 +94,7 @@ fn capture_gives_back_the_restored_items() {
         captured
             .0
             .as_ref()
-            .is_some_and(|captured| same_items(captured, &items)),
+            .is_some_and(|captured| captured.exact(&items)),
         "the restored values come back"
     );
     assert!(

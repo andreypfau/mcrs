@@ -30,8 +30,6 @@ use mcrs_minecraft_vanilla_inventory::PlayerInventoryCommandsExt;
 use mcrs_minecraft_vanilla_inventory::VanillaInventoryPlugin;
 use mcrs_minecraft_vanilla_inventory::VanillaInventoryRequests;
 
-use crate::same_items::same_items;
-
 #[derive(Resource)]
 struct TestSource(RequestSource);
 
@@ -106,7 +104,7 @@ fn a_player_in_the_game_cannot_take_from_the_locked_slot() {
     });
     assert_eq!(outcome, Err(Some(Reason::TakeDenied)));
     assert!(
-        same_items(&capture(world, player), &items()),
+        capture(world, player).exact(&items()),
         "a refused take changes no slot"
     );
 
@@ -141,7 +139,7 @@ fn a_request_of_a_frozen_player_is_denied_with_the_source_of_the_plugin() {
         "the plugin counts its denial"
     );
     assert!(
-        same_items(&capture(world, frozen), &items()),
+        capture(world, frozen).exact(&items()),
         "a denied request changes no slot"
     );
 

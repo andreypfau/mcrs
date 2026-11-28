@@ -30,7 +30,6 @@ use mcrs_minecraft_engine_world::session::PlayerSession;
 use mcrs_minecraft_entity_key::EntityUuid;
 use mcrs_minecraft_game_mode::PlayerGameMode;
 use mcrs_minecraft_game_registries::registry_load::test_registries;
-use mcrs_minecraft_inventory_file::PlayerItems;
 use mcrs_minecraft_item_component::Count;
 use mcrs_minecraft_item_component::CustomName;
 use mcrs_minecraft_item_component::EnchantmentId;
@@ -211,15 +210,4 @@ pub fn dropped(world: &mut World) -> Vec<(Kind, u8, i16)> {
         .collect();
     dropped.sort_unstable_by_key(|(kind, count, _)| (*kind, *count));
     dropped
-}
-
-pub(crate) fn same_items(left: &PlayerItems, right: &PlayerItems) -> bool {
-    let same_slots = |left: &[Option<ItemStack>], right: &[Option<ItemStack>]| {
-        (left.iter().zip(right))
-            .all(|(left, right)| ItemStack::exact_option(left.as_ref(), right.as_ref()))
-    };
-    left.selected == right.selected
-        && ItemStack::exact_option(left.cursor.as_ref(), right.cursor.as_ref())
-        && same_slots(&left.slots, &right.slots)
-        && same_slots(&left.craft_grid, &right.craft_grid)
 }
