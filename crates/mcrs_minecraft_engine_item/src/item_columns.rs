@@ -24,6 +24,7 @@ use crate::column::Column;
 use crate::item_components::ItemComponents;
 use crate::row::Row;
 use crate::row::row_mask;
+use crate::row_mask::RowMask;
 
 pub(crate) struct ItemColumns<'w, 's> {
     entities: &'w Entities,
@@ -36,7 +37,7 @@ pub(crate) struct ColumnsState {
     registry: ComponentId,
     rows: Vec<Row>,
     removed: Column<Removed>,
-    masks: Vec<Option<u128>>,
+    masks: Vec<Option<RowMask>>,
 }
 
 impl<'w> ItemColumns<'w, '_> {
@@ -58,7 +59,7 @@ impl<'w> ItemColumns<'w, '_> {
         Some(unsafe { Cells::new(table, location.table_row, mask, self.state.removed) })
     }
 
-    fn mask(&mut self, table: TableId, has: impl Fn(ComponentId) -> bool) -> u128 {
+    fn mask(&mut self, table: TableId, has: impl Fn(ComponentId) -> bool) -> RowMask {
         let index = table.as_usize();
         if let Some(Some(mask)) = self.state.masks.get(index) {
             return *mask;

@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 
 use crate::SlotView;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct ClientView {
     entries: Vec<SlotView>,
     cursor: SlotView,

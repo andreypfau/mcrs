@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 mcrs_minecraft_item_component = { workspace = true, features = ["bevy"] }
+mcrs_minecraft_item_stack.workspace = true
 mcrs_minecraft_pose = { workspace = true, features = ["bevy"] }
 glam.workspace = true
 mcrs_minecraft_chat_server.workspace = true
@@ -95,7 +96,6 @@ mcrs_minecraft_container_click.workspace = true
 mcrs_minecraft_damage = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_entity_attribute.workspace = true
 mcrs_minecraft_probe.workspace = true
-mcrs_minecraft_item_stack.workspace = true
 mcrs_minecraft_lang.workspace = true
 mcrs_minecraft_move_validate.workspace = true
 mcrs_minecraft_text_flatten.workspace = true

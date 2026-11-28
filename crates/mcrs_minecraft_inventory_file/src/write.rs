@@ -1,6 +1,5 @@
 use mcrs_minecraft_inventory_player::MAIN;
 use mcrs_minecraft_item_stack::NameLookup;
-use mcrs_minecraft_item_stack::SlotStack;
 use mcrs_minecraft_item_stack::write_saved;
 use mcrs_minecraft_item_stack::write_saved_with_slot;
 use mcrs_minecraft_nbt::compound::NbtCompound;
@@ -29,22 +28,21 @@ pub fn write<L: NameLookup>(
         let Some(stack) = stack else {
             continue;
         };
-        let slotted = SlotStack {
-            slot,
-            stack: stack.clone(),
-        };
-        let saved = write_saved_with_slot(&slotted, names).map_err(|cause| FileError::Stack {
-            key: INVENTORY_KEY,
-            cause,
+        let saved = write_saved_with_slot(slot, stack.as_template(), names).map_err(|cause| {
+            FileError::Stack {
+                key: INVENTORY_KEY,
+                cause,
+            }
         })?;
         saved_file.inventory.push(saved);
     }
     for EquipmentKey { key, index } in EQUIPMENT {
         if let Some(Some(stack)) = items.slots.get(usize::from(index)) {
-            let saved = write_saved(stack, names).map_err(|cause| FileError::Stack {
-                key: EQUIPMENT_KEY,
-                cause,
-            })?;
+            let saved =
+                write_saved(stack.as_template(), names).map_err(|cause| FileError::Stack {
+                    key: EQUIPMENT_KEY,
+                    cause,
+                })?;
             saved_file.equipment.put(key, NbtTag::Compound(saved));
         }
     }

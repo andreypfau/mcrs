@@ -4,7 +4,7 @@ use mcrs_minecraft_inventory_client_view::StateId;
 
 use crate::close_origin::CloseOrigin;
 
-#[derive(Component, Clone, Debug, PartialEq)]
+#[derive(Component, Clone, Debug)]
 pub struct MenuSync {
     pub(crate) state_id: StateId,
     pub(crate) view: ClientView,

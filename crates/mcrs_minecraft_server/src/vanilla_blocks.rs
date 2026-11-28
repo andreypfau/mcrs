@@ -10,8 +10,8 @@ use mcrs_minecraft_engine_block::{
     BlockSimulationConfig, BlockSimulationPlugin, DimensionBlockRules, InertBlocks,
 };
 use mcrs_minecraft_engine_world::block_drops::{BlockDrops, DroppingBlock};
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_key::item_keys::Item;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_loot::context_key_set_keys::ContextKeySet;
 use mcrs_minecraft_loot_condition::{LootContext, Tool};
@@ -132,11 +132,9 @@ impl BlockDrops for VanillaBlocks {
             tracing::warn!("a block table did not roll: {error}");
             return;
         }
-        drops.extend(
-            stacks.into_iter().flatten().filter_map(|stack| {
-                Id::<Item>::checked(stack.kind.0, self.item_count).map(|_| stack)
-            }),
-        );
+        drops.extend(stacks.into_iter().flatten().filter_map(|stack| {
+            Id::<Item>::checked(stack.kind().0, self.item_count).map(|_| stack)
+        }));
     }
 }
 

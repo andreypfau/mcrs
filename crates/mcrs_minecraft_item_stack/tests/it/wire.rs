@@ -22,7 +22,7 @@ use mcrs_minecraft_item_component::EnchantmentLevel;
 use mcrs_minecraft_item_component::Enchantments;
 use mcrs_minecraft_item_component::Food;
 use mcrs_minecraft_item_component::ItemModel;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_component::ItemTemplate;
 use mcrs_minecraft_item_component::Lore;
 use mcrs_minecraft_item_component::MapDecorations;
 use mcrs_minecraft_item_component::MaxDamage;
@@ -163,20 +163,23 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn wire(stack: Option<&ItemStack>) -> Vec<u8> {
+fn wire(stack: Option<&ItemTemplate>) -> Vec<u8> {
     let mut output = Vec::new();
     write_wire(stack, &Names, &mut output).expect("the test stack has a wire form");
     output
 }
 
-fn wire_with_length(stack: Option<&ItemStack>) -> Vec<u8> {
+fn wire_with_length(stack: Option<&ItemTemplate>) -> Vec<u8> {
     WireStackWithLength::write(stack, &Names)
         .expect("the test stack has a wire form")
         .bytes()
         .to_vec()
 }
 
-fn read_wire_with_length(input: &mut &[u8], names: &Names) -> Result<Option<ItemStack>, WireError> {
+fn read_wire_with_length(
+    input: &mut &[u8],
+    names: &Names,
+) -> Result<Option<ItemTemplate>, WireError> {
     WireStackWithLength::decode(input)
         .map_err(|error| frame_error(&error))?
         .read(names)
@@ -241,7 +244,7 @@ fn tool() -> Tool {
     tool
 }
 
-fn one_entry_cases() -> Vec<(&'static str, ItemStack, &'static str, &'static str)> {
+fn one_entry_cases() -> Vec<(&'static str, ItemTemplate, &'static str, &'static str)> {
     let stone = || stack(STONE, 1);
     let model = ResourceLocationBuf::read("minecraft:stone").expect("an identifier");
     vec![
@@ -373,7 +376,7 @@ fn removals_follow_the_values_and_the_empty_stack_is_one_byte() {
 
 #[test]
 fn a_repeated_enchantment_on_the_wire_keeps_the_last_level() {
-    type Read = fn(&mut &[u8], &Names) -> Result<Option<ItemStack>, WireError>;
+    type Read = fn(&mut &[u8], &Names) -> Result<Option<ItemTemplate>, WireError>;
     let cases: [(&str, Read); 2] = [
         ("01 01 01 00 0d 02 21 01 21 03", read_wire),
         ("01 01 01 00 0d 05 02 21 01 21 03", read_wire_with_length),
@@ -413,7 +416,7 @@ fn the_count_of_each_wire_form_follows_the_table_of_the_count_rules() {
         };
         assert_eq!(frame.bytes(), &bytes[..end], "{count}");
         assert_eq!(frame.count(), raw, "{count}");
-        let count_of = |stack: Option<ItemStack>| stack.map(|stack| stack.count.get());
+        let count_of = |stack: Option<ItemTemplate>| stack.map(|stack| stack.count.get());
         assert_eq!(frame.read(&Names).map(count_of), expected, "{count}");
         let mut input = bytes.as_slice();
         assert_eq!(
@@ -612,7 +615,7 @@ struct Row {
     expect: Expect,
 }
 
-fn read_json(json: &str) -> Result<ItemStack, SavedError> {
+fn read_json(json: &str) -> Result<ItemTemplate, SavedError> {
     let mut deserializer = serde_json::Deserializer::from_str(json);
     deserializer.disable_recursion_limit();
     let compound = NbtCompound::deserialize(&mut deserializer).expect("the chain is valid JSON");
@@ -763,7 +766,7 @@ fn each_reader_refuses_a_stack_deeper_than_512_nbt_levels() {
         assert_eq!(read_saved(&written, &Names).as_ref(), Ok(&read), "{label}");
         assert!(hash(&read).is_ok_and(|hashed| hashed.is_some()), "{label}");
 
-        let deeper = Container::new(vec![Some(read)]).expect("one slot");
+        let deeper = Container::new(vec![Some(template(read))]).expect("one slot");
         let deeper = stack(STONE, 1).set(deeper);
         assert_eq!(
             write_wire(Some(&deeper), &Names, &mut Vec::new()),
@@ -816,7 +819,7 @@ fn nested_compound(levels: usize) -> NbtCompound {
     compound
 }
 
-type Read = fn(&mut &[u8], &Names) -> Result<Option<ItemStack>, WireError>;
+type Read = fn(&mut &[u8], &Names) -> Result<Option<ItemTemplate>, WireError>;
 
 fn error_reads() -> [(&'static str, Read, WireError); 15] {
     let bare: Read = read_wire;
@@ -905,7 +908,7 @@ fn each_error_names_the_rule_that_the_input_breaks() {
     }
 
     let with_entity_data = saved(r#"{id:"stone",components:{"minecraft:entity_data":{x:1}}}"#);
-    let writes: [(ItemStack, WireError); 2] = [
+    let writes: [(ItemTemplate, WireError); 2] = [
         (stack(999, 1), WireError::UnnamedId(NameTable::Item)),
         (
             read_saved(&with_entity_data, &Names).expect("a saved stack with entity data"),
@@ -1365,7 +1368,7 @@ fn the_stacks_of_the_inventory_packets_read_and_write_back() {
     assert_eq!(decoded, 117);
 }
 
-fn hash(stack: &ItemStack) -> Result<Option<HashedStack>, HashError> {
+fn hash(stack: &ItemTemplate) -> Result<Option<HashedStack>, HashError> {
     hash_stack(Some(stack), &Names, &mut HashScratch::default())
 }
 
@@ -1410,7 +1413,8 @@ fn a_writer_measures_the_depth_past_a_component_that_only_the_wire_form_holds() 
     let deepest = read_all(&deepest.wire().0, read_wire)
         .expect("a stack of 512 levels")
         .expect("a stone");
-    let slots = Container::new(vec![Some(wire_only), Some(deepest)]).expect("two slots");
+    let slots = Container::new(vec![Some(template(wire_only)), Some(template(deepest))])
+        .expect("two slots");
     let outer = stack(STONE, 1).set(slots);
     assert_eq!(
         write_wire(Some(&outer), &Names, &mut Vec::new()),
@@ -1610,4 +1614,13 @@ fn swing_animation_rejects_invalid_kind_and_negative_duration_on_wire() {
         write_wire(Some(&negative_stack), &Names, &mut Vec::new()),
         Err(WireError::OutOfRange(BuiltinKey::AttackAnimation))
     );
+}
+
+fn template(stack: ItemTemplate) -> ItemTemplate {
+    let empty = ItemTemplate::new(stack.kind, stack.count);
+    stack
+        .patch()
+        .iter()
+        .cloned()
+        .fold(empty, ItemTemplate::with_entry)
 }

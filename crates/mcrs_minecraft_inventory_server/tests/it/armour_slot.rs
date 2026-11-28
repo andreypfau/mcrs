@@ -12,7 +12,7 @@ use mcrs_minecraft_item_component::EntityTypeSet;
 use mcrs_minecraft_item_component::EntityTypeTagId;
 use mcrs_minecraft_item_component::Equippable;
 use mcrs_minecraft_item_component::EquippableSlot;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
 use mcrs_minecraft_item_table::ItemTable;
@@ -21,6 +21,7 @@ use mcrs_minecraft_resource::ResourceLocation;
 
 use crate::click::joined;
 use crate::fixture::STONE;
+use crate::fixture::TABLE;
 use crate::fixture::app;
 
 const HEAD: u16 = 39;
@@ -136,7 +137,7 @@ fn inv_slt_003_the_head_slot_takes_a_stack_whose_equippable_admits_the_player() 
         if let Some(slot) = slot {
             let mut equippable = Equippable::new(slot);
             equippable.allowed_entities = allowed_entities;
-            stack = stack.set(equippable);
+            stack = stack.set(equippable, &*TABLE);
         }
         let stack = world.commands().spawn_stack(stack).id();
         world.flush();

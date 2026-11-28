@@ -22,13 +22,15 @@ use mcrs_minecraft_inventory_minigame::ArenaRulesPlugin;
 use mcrs_minecraft_inventory_minigame::EnterGame;
 use mcrs_minecraft_inventory_minigame::Frozen;
 use mcrs_minecraft_item_component::Count;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Kind;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_vanilla_inventory::PlayerInventories;
 use mcrs_minecraft_vanilla_inventory::PlayerInventoryCommandsExt;
 use mcrs_minecraft_vanilla_inventory::VanillaInventoryPlugin;
 use mcrs_minecraft_vanilla_inventory::VanillaInventoryRequests;
+
+use crate::same_items::same_items;
 
 #[derive(Resource)]
 struct TestSource(RequestSource);
@@ -103,9 +105,8 @@ fn a_player_in_the_game_cannot_take_from_the_locked_slot() {
         _ => None,
     });
     assert_eq!(outcome, Err(Some(Reason::TakeDenied)));
-    assert_eq!(
-        capture(world, player),
-        items(),
+    assert!(
+        same_items(&capture(world, player), &items()),
         "a refused take changes no slot"
     );
 
@@ -139,9 +140,8 @@ fn a_request_of_a_frozen_player_is_denied_with_the_source_of_the_plugin() {
         Some(&Frozen { denied: 1 }),
         "the plugin counts its denial"
     );
-    assert_eq!(
-        capture(world, frozen),
-        items(),
+    assert!(
+        same_items(&capture(world, frozen), &items()),
         "a denied request changes no slot"
     );
 

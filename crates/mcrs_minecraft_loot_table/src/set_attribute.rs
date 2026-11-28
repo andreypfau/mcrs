@@ -4,6 +4,8 @@ use mcrs_minecraft_entity_attribute::ModifierOperation;
 use mcrs_minecraft_item_component::{
     AttributeId, AttributeModifier, AttributeModifiers, SlotGroup,
 };
+use mcrs_minecraft_item_stack::StackView;
+use mcrs_minecraft_item_stack::StackWithTable;
 use mcrs_minecraft_loot_condition::{FloatProvider, LootWorld, bounded};
 use mcrs_minecraft_predicate::PredicateScratch;
 use mcrs_minecraft_random::Random;
@@ -31,8 +33,8 @@ pub(crate) fn set_attributes<E: Copy, W: LootWorld<E>, R: Random>(
 ) {
     let items = &evaluation.rules.items;
     let mut list = match (replace, stack.read()) {
-        (false, Some(read)) => items
-            .effective::<AttributeModifiers>(read)
+        (false, Some(read)) => StackWithTable::new(read, items)
+            .get::<AttributeModifiers>()
             .map(|modifiers| modifiers.modifiers.to_vec())
             .unwrap_or_default(),
         _ => Vec::new(),

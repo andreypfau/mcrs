@@ -6,7 +6,7 @@ use mcrs_minecraft_item_component::CustomData;
 use mcrs_minecraft_item_component::Damage;
 use mcrs_minecraft_item_component::EntityData;
 use mcrs_minecraft_item_component::EntityTypeId;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_component::ItemTemplate;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::Rarity;
 use mcrs_minecraft_item_component::RepairCost;
@@ -65,19 +65,19 @@ fn bee(data: NbtCompound) -> Bees {
     }])
 }
 
-fn stack(kind: u16, count: u8) -> ItemStack {
+fn template(kind: u16, count: u8) -> ItemTemplate {
     let count = Count::new(count).expect("the test counts are not zero");
-    ItemStack::new(Kind(kind), count)
+    ItemTemplate::new(Kind(kind), count)
 }
 
 #[test]
-fn stacks_are_equal_when_item_count_and_patch_entries_are_equal() {
-    let plain = || stack(7, 1);
+fn templates_are_equal_when_item_count_and_patch_entries_are_equal() {
+    let plain = || template(7, 1);
     let one = NbtTag::Int(1);
     let half = NbtTag::Float(0.5);
     let xy = NbtTag::Compound(compound(&[("x", one.clone()), ("y", half.clone())]));
     let yx = NbtTag::Compound(compound(&[("y", half), ("x", one.clone())]));
-    let cases: [(&str, ItemStack, ItemStack, bool); 14] = [
+    let cases: [(&str, ItemTemplate, ItemTemplate, bool); 14] = [
         (
             "the order of two built-in values has no effect",
             plain().set(Damage(12)).set(Rarity::Epic),
@@ -158,46 +158,18 @@ fn stacks_are_equal_when_item_count_and_patch_entries_are_equal() {
         ),
         (
             "different items",
-            stack(7, 1).set(Damage(1)),
-            stack(8, 1).set(Damage(1)),
+            template(7, 1).set(Damage(1)),
+            template(8, 1).set(Damage(1)),
             false,
         ),
         (
             "different counts",
-            stack(7, 1).set(Damage(1)),
-            stack(7, 2).set(Damage(1)),
+            template(7, 1).set(Damage(1)),
+            template(7, 2).set(Damage(1)),
             false,
         ),
     ];
     for (name, left, right, equal) in cases {
         assert_eq!(left == right, equal, "{name}");
-    }
-}
-
-#[test]
-fn stacks_are_mergeable_when_item_and_patch_are_equal() {
-    let cases: [(&str, ItemStack, ItemStack, bool); 4] = [
-        (
-            "different counts",
-            stack(7, 1).set(Rarity::Rare).unset::<Damage>(),
-            stack(7, 64).unset::<Damage>().set(Rarity::Rare),
-            true,
-        ),
-        ("different items", stack(7, 1), stack(8, 1), false),
-        (
-            "different values of one type",
-            stack(7, 1).set(Damage(1)),
-            stack(7, 1).set(Damage(2)),
-            false,
-        ),
-        (
-            "a custom value against no entry",
-            stack(7, 1).set(Owner(3)),
-            stack(7, 1),
-            false,
-        ),
-    ];
-    for (name, left, right, mergeable) in cases {
-        assert_eq!(left.mergeable(&right), mergeable, "{name}");
     }
 }

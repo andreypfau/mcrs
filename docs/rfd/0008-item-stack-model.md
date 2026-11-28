@@ -217,9 +217,10 @@ before its code. `ItemStack::mergeable` goes away in the pull request that adds
 `RowMask([u64; 4])` replaces the `u128` row mask and the cap `MAX_ROWS = 128`. It gives 256 rows.
 That holds the 123 rows of a full model and leaves 133 rows for custom types.
 
-Proposed: `Removed` uses the same mask. Today `Removed` is a `u32`, and a test requires that each
-type with a neutral value has a row index below 32. That cap is a second limit beside `MAX_ROWS`.
-A stack has `Removed` only when its patch has a removal, so the larger component is rare.
+`Removed` uses the same mask. Before this change `Removed` was a `u32`, and a test required that
+each type with a neutral value had a row index below 32. That cap was a second limit beside
+`MAX_ROWS`. A stack has `Removed` only when its patch has a removal, so the larger component is
+rare.
 
 ### Change of the item
 
@@ -395,15 +396,34 @@ These options were considered.
 
 1. The form of a live stack: an ECS entity or a value. The bench of the section above decides.
    The maintainer sets its threshold.
-2. The place of `Prototype` and `Prototypes` in `mcrs_minecraft_item_stack`, and of
-   `ItemTemplate` in `mcrs_minecraft_item_component`, is proposed, not decided.
+2. Decided: `Prototype` and `Prototypes` live in `mcrs_minecraft_item_stack`, and `ItemTemplate`
+   lives in `mcrs_minecraft_item_component`.
 3. Does a draft hold an `ItemTemplate` with a count that has no effect, or a type with an item and
    a patch only? The first reuses the template codecs. The second has no unused field.
-4. Does `Removed` move to `RowMask` in the same step as the row mask?
+4. Decided: `Removed` moves to `RowMask` in the same step as the row mask, and that step did it.
 5. Is a 64-bit digest acceptable for each snapshot that cannot borrow its stack?
 6. The rules of `exact_ignoring` and `subset` need a specification before code. Which document
-   owns them?
+   owns them? Until a rule exists, the two functions are not built.
 7. U6: is the proposed limit to 99 at the edge of a slot the answer for trades?
+
+## Decisions of step 2
+
+The maintainer gave these answers before step 2. Step 2 is two pull requests: the first adds
+`ItemTemplate` and moves `Prototype`, and the second adds the normal `ItemStack`.
+
+1. `exact_ignoring` and `subset` wait for a rule of a specification (open question 6).
+2. `StackView::get` follows STK-PAT-002. It gives no component when the patch and the prototype
+   have none. A caller that needs a neutral value, such as the repair cost, applies that value
+   itself.
+3. A reader of a format gives an `ItemTemplate`. The caller makes the stack with
+   `ItemStack::normalize(template, &table)`.
+4. `normalize` keeps each undecoded entry, each undecoded removal and each custom entry.
+5. `from_template` and its strict validation are not part of step 2.
+6. Step 2 has no view of an entity row. `Stacks::mergeable` of `mcrs_minecraft_engine_item` stays.
+7. The item of `ItemStack` is private and has an accessor. `ItemStack` has no `PartialEq`, and a
+   test compares with `exact`. `ItemTemplate` keeps the derived `PartialEq` of its raw form.
+8. The stack view of `mcrs_minecraft_model` becomes the implementation of `StackView` for a stack
+   and the prototype table, and it moves to `mcrs_minecraft_item_stack`.
 
 ## What would reopen this
 

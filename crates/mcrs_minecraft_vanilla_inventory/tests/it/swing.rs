@@ -8,11 +8,13 @@ use mcrs_minecraft_engine_world::entity::player::Player;
 use mcrs_minecraft_engine_world::session::{Owner, PlayerSession};
 use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
 use mcrs_minecraft_item_component::{
-    AttackAnimation, Count, InteractAnimation, ItemStack, SwingAnimation, SwingKind,
+    AttackAnimation, Count, InteractAnimation, SwingAnimation, SwingKind,
 };
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_player_holders::HandAction;
 use mcrs_minecraft_vanilla_inventory::PlayerInventoryCommandsExt;
 
+use crate::fixture::TABLE;
 use crate::fixture::{STONE, gameplay_app, put};
 
 fn setup_player(app: &mut App, mode: GameMode) -> Entity {
@@ -57,14 +59,20 @@ fn hand_drop_triggers_default_main_whack_6_cooldown_and_ignores_empty_and_specta
 
     app.world_mut().resource_mut::<BirthClock>().0 = 20;
     let stack = ItemStack::new(STONE, Count::new(3).unwrap())
-        .set(AttackAnimation(SwingAnimation {
-            kind: SwingKind::Stab,
-            duration: 20,
-        }))
-        .set(InteractAnimation(SwingAnimation {
-            kind: SwingKind::None,
-            duration: 20,
-        }));
+        .set(
+            AttackAnimation(SwingAnimation {
+                kind: SwingKind::Stab,
+                duration: 20,
+            }),
+            &*TABLE,
+        )
+        .set(
+            InteractAnimation(SwingAnimation {
+                kind: SwingKind::None,
+                duration: 20,
+            }),
+            &*TABLE,
+        );
     app.world_mut()
         .commands()
         .spawn_stack(stack)

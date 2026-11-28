@@ -9,18 +9,18 @@ use mcrs_minecraft_engine_registries::RegistryNames;
 use mcrs_minecraft_engine_registries::test_item_table;
 use mcrs_minecraft_game_registries::registry_load::test_registries;
 use mcrs_minecraft_item_component::Count;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_icon::{IconMeshes, IconSources, ItemIcon, resolve};
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
+use mcrs_minecraft_item_stack::StackWithTable;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_model::atlas::SpriteRegistry;
 use mcrs_minecraft_model::item_model_asset::DisplayContext;
 use mcrs_minecraft_model::item_model_bake::{ItemModels, bake_all};
 use mcrs_minecraft_model::item_model_context::ItemModelContext;
 use mcrs_minecraft_model::resource_set::ResourceSet;
-use mcrs_minecraft_model::stack_view::StackView;
 use mcrs_minecraft_resource::ResourceLocation;
 
 const CREATIVE_REPORT: &str = concat!(
@@ -70,11 +70,8 @@ pub fn stack(path: &str, count: u8) -> ItemStack {
     ItemStack::new(kind, Count::new(count).expect("the test count is valid"))
 }
 
-pub fn view(stack: &ItemStack) -> StackView<'_> {
-    StackView {
-        stack,
-        table: &TABLE,
-    }
+pub fn view(stack: &ItemStack) -> StackWithTable<'_, ItemTable> {
+    StackWithTable::new(stack, &TABLE)
 }
 
 pub fn sources() -> IconSources<'static> {

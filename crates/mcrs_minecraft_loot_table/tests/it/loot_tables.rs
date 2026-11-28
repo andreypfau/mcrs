@@ -491,7 +491,7 @@ fn loot_ctx_012_a_context_without_a_required_parameter_is_refused() {
         );
         assert_eq!(rolled, expected);
         if expected.is_err() {
-            assert_eq!(stacks, []);
+            assert!(stacks.is_empty(), "{stacks:?}");
         }
     }
 }

@@ -17,13 +17,13 @@ use mcrs_minecraft_item_component::Count;
 use mcrs_minecraft_item_component::CustomComponent;
 use mcrs_minecraft_item_component::Damage;
 use mcrs_minecraft_item_component::Food;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::Lore;
 use mcrs_minecraft_item_component::MaxDamage;
 use mcrs_minecraft_item_component::MaxStackSize;
 use mcrs_minecraft_item_component::Rarity;
 use mcrs_minecraft_item_component::Tool;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_text::Text;
 

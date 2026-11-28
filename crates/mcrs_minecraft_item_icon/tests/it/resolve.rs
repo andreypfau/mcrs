@@ -3,6 +3,7 @@ use mcrs_minecraft_item_component::FireworkExplosion;
 use mcrs_minecraft_item_component::FireworkShape;
 use mcrs_minecraft_item_icon::{Durability, StackOverlay};
 
+use crate::corpus::TABLE;
 use crate::corpus::{icon, stack, view};
 
 #[test]
@@ -13,7 +14,7 @@ fn item_stacks_resolve_against_the_corpus() {
 }
 
 fn an_overlay_carries_the_count_and_the_durability() {
-    let pick = stack("diamond_pickaxe", 1).set(Damage(100));
+    let pick = stack("diamond_pickaxe", 1).set(Damage(100), &*TABLE);
     assert_eq!(
         StackOverlay::of(view(&pick)),
         StackOverlay {
@@ -34,13 +35,16 @@ fn an_overlay_carries_the_count_and_the_durability() {
 }
 
 fn a_firework_star_tints_only_its_overlay() {
-    let star = stack("firework_star", 1).set(FireworkExplosion {
-        shape: FireworkShape::SmallBall,
-        colors: vec![0x112233, 0x445566, 0x778899],
-        fade_colors: Vec::new(),
-        has_trail: false,
-        has_twinkle: false,
-    });
+    let star = stack("firework_star", 1).set(
+        FireworkExplosion {
+            shape: FireworkShape::SmallBall,
+            colors: vec![0x112233, 0x445566, 0x778899],
+            fade_colors: Vec::new(),
+            has_trail: false,
+            has_twinkle: false,
+        },
+        &*TABLE,
+    );
     let tints: Vec<[u32; 4]> = icon(&star).layers().map(|layer| layer.tints).collect();
     assert_eq!(
         tints,

@@ -2,4 +2,5 @@
 
 mod arena_rules;
 mod kit;
+mod same_items;
 mod shop;

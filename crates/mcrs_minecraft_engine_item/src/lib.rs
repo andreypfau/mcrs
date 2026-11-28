@@ -41,6 +41,7 @@ mod request_result;
 mod request_source;
 mod request_sources;
 mod row;
+mod row_mask;
 mod selected;
 mod slot_access;
 mod slot_changed;
