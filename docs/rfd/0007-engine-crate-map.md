@@ -255,6 +255,7 @@ cut is one pull request and lands before the extraction that needs it.
 | 6 | `block_simulation` and `column_store` to `cell_mail` | The block simulation and the column store each own the type of their part of the mail. `CellMail` holds the parts. | columns, block |
 | 7 | `cold_columns` to `block_simulation` | The columns side writes a `ColumnTicksAsk` for each cooling column and for each column of a save request. The block side answers each ask with a `ColumnTicksAnswer` in its system `hand_over_column_ticks`, which lives in `block_simulation`. `write_cold_columns` and the two save systems drain the asks and the answers. | columns |
 | 8 | `persistence` to `persisted_registry` (E0116) | `from_dat` moves into `persisted_registry`. The methods of `PersistedSnapshot` that read player types move to the extension trait `PersistedSnapshotExt` (public) and to six crate-private functions in `persistence`. Callers of the trait change only an import line. | shared |
+| 9 | `persistence` to `persisted_registry` (E0117) | The form of `AttributeInstances` in the save becomes the local newtype `SavedPlayerAttributes` over `SavedAttributes`. The newtype is transparent to serde, so the saved bytes do not change. | shared |
 
 Cut 7 is the only cut that changes the shape of a system. Section "The tick exchange of cut 7" describes it.
 
@@ -323,6 +324,7 @@ with no edit besides `use` paths, visibility, `mod` lines and `Cargo.toml`. Each
 | 6 | cut | Cut 6 | the access of `block_simulation` and `column_store` to the fields of `CellMail` |
 | 7 | cut | Cut 7 | the import of `BlockSimulation` in `cold_columns.rs`, `ColumnTickHolder`, `NoColumnTicks` and `CopiedTicks` |
 | 7a | cut | Cut 8 | the inherent methods of `PersistedSnapshot` in `persistence.rs` |
+| 7b | cut | Cut 9 | the impl of `PersistedForm` for `SavedAttributes` in `persistence.rs` |
 | 8 | extraction | Add `mcrs_minecraft_engine_shared` | the 25 shared files and the moved items from the engine crate |
 | 9 | extraction | Add `mcrs_minecraft_engine_columns` | the 24 column files and `src/heightmap/` |
 | 10 | extraction | Add `mcrs_minecraft_engine_player` | the 36 player files |
@@ -331,7 +333,7 @@ with no edit besides `use` paths, visibility, `mod` lines and `Cargo.toml`. Each
 | 13 | extraction | Add `mcrs_minecraft_engine_edge` | `src/muxer/`, `muxer.rs` and `view_radius.rs` |
 | 14 | cleanup | Regenerate `docs/crates.md` with `cargo run -p xtask -- crate-map` | the old description of `mcrs_minecraft_engine` |
 
-Steps 1 to 7a can land in any order. Step 8 needs steps 2, 4 and 7a. Step 9 needs steps 6 and 7.
+Steps 1 to 7b can land in any order. Step 8 needs steps 2, 4, 7a and 7b. Step 9 needs steps 6 and 7.
 Step 10 needs steps 1 and 5. Each extraction needs the extractions before it in the table,
 because each new crate depends only on crates that exist.
 

@@ -104,7 +104,7 @@ impl Plugin for PlayerPersistencePlugin {
                 PersistScope::TravelOnly,
             )
             .register_persisted::<TeleportState>(TELEPORT_KEYS, PersistScope::TravelOnly)
-            .register_persisted_as::<AttributeInstances, SavedAttributes>(
+            .register_persisted_as::<AttributeInstances, SavedPlayerAttributes>(
                 SAVED_ATTRIBUTES_KEYS,
                 PersistScope::Persisted,
             )
@@ -340,15 +340,19 @@ impl PersistedForm<PlayerViewDistance> for ViewDistance {
     }
 }
 
-impl PersistedForm<AttributeInstances> for SavedAttributes {
+#[derive(Serialize, Deserialize)]
+#[serde(transparent)]
+struct SavedPlayerAttributes(SavedAttributes);
+
+impl PersistedForm<AttributeInstances> for SavedPlayerAttributes {
     fn from_value(instances: &AttributeInstances) -> Self {
-        Self::from_instances(instances)
+        Self(SavedAttributes::from_instances(instances))
     }
 
     fn into_value(self) -> Result<AttributeInstances, String> {
         let bases = mcrs_minecraft_entity::attribute_bases(EntityType::Player)
             .ok_or("the type `player` has no attribute bases")?;
-        Ok(self.into_instances(bases))
+        Ok(self.0.into_instances(bases))
     }
 }
 
