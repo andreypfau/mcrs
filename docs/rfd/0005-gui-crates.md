@@ -106,7 +106,7 @@ The maintainer decided these points. The numbers are the numbers of this page.
    it, so no marker for it exists. The container crates do not depend on `gui_chat`.
 7. **`gui_render` is separate.** A headless client and a bot take no wgpu.
 8. **`sign_text` moves into `mcrs_minecraft_client`.** It lays out sign text and draws no GUI.
-9. **The migration lands as one pull request.** Each step is one commit in it, and each commit
+9. **The migration lands in a series of pull requests.** Each step is one commit, and each commit
    builds and passes the tests. A step may touch any crate group. The maintainer is a code owner,
    so the limits on the size and the crate groups of a pull request do not apply.
 10. **The scene is retained.** Each screen or HUD entity owns a `GuiLayer`. A draw system writes
@@ -1041,8 +1041,8 @@ local server while the top screen has `Pause`. Step 10 adds the reader with the 
 
 ## Migration
 
-The migration is one pull request. Each step is one commit, and each commit builds and passes
-the tests. The step that moves the last caller of a path deletes the path. The old crate loses
+The migration lands in a series of pull requests. Each step is one commit, and each commit builds
+and passes the tests. The step that moves the last caller of a path deletes the path. The old crate loses
 modules as they leave. A step that changes a client crate runs the skill `run-client`.
 
 Determination 13 gives the order. A redesign comes before the move of its part. A move comes as
@@ -1059,7 +1059,7 @@ Line counts are estimates of the added lines, from `wc -l` of the modules that c
 | 4 | `container_gesture` | Done with step 3: move the kernel as a `no_std` crate | about 500 |
 | 5 | `client_gui`, `client` | Done: the stitch requests; `menu_background` out of the atlas; `sprite_draw`; `in_game_gradient`; `gui_clock`; `debug_chord`; `GuiPlugin` loses `screen` | about 500 |
 | 6 | `resource_pack`, `model_file`, `model`, `font`, `client` | Done: `resource_pack` with `PackFiles`, the PNG decoder and the missing texture; the font loader takes `PackFiles` and returns errors and notices; ids through `ResourceLocation`; the font moves; `client` reads the jar | about 2,000 |
-| 7 | `gui_atlas`, `gui_scene`, `gui_primitives` | Move the atlas, the scene and the primitives; split `menu_test_app` and `slot_icon` | about 2,700 |
+| 7 | `gui_atlas`, `gui_scene`, `gui_primitives` | Part done: the atlas and the scene. Open: move the primitives; split `menu_test_app` and `slot_icon` | about 2,700 |
 | 8 | `gui_render` | Move the batch, the pipeline, the extract and the panorama spin | about 1,500 |
 | 9 | `gui_screen`, `client_world`, `chat_client`, `inventory_client`, `client_gui`, `gui_render`, `client` | The stack (`no_std`), chat, container, creative and the game mode switcher as entities; `ShowsFigure`; the split of `inventory_clicks` | about 2,100 |
 | 10 | `gui_screen`, `client_gui`, `gui_render`, `client` | `Menu` as a component, the session screens, title, pause and options as entities; `project_backdrop` in `gui_render` | about 2,200 |
@@ -1161,6 +1161,25 @@ The step is done. It adds two crates of layer 3 (determination 2).
 - `mcrs_minecraft_font` holds the font modules. It has 19 files, because each error enum and the
   notice have their own file. It depends on `bevy_math`, so it is not in the list of crates
   without Bevy. Its `bevy` feature adds the `Resource` derives.
+
+### Step 7: the atlas and the scene
+
+The atlas and the scene are done. The primitives are open.
+
+- `mcrs_minecraft_gui_atlas` holds the atlas layout, the sprites, the ids, the stitch requests and
+  the atlas load. It does not depend on `bevy_render`. `GuiImages` has no extract derive.
+  `GuiPlugin` holds the extract of `GuiImages` and adds its `ExtractResourcePlugin`. The texture
+  types come from `wgpu-types`. Step 8 gives that extract to `GuiRenderPlugin`.
+- The atlas also makes these names public: `build_gui_atlas`, `BLANK`, `GUI_TEXTURES`, `Border`,
+  `background_region` and the accessors of `GuiAtlasLayout`, `GuiSprite` and `GuiImages`.
+- `mcrs_minecraft_gui_scene` holds the size, the pointer, the layers, the quads, the phases, the
+  fade, the generic draw gates and the state of the F3 chord. `GuiScenePlugin` has the field
+  `config`, and `GuiPlugin` adds it. `toggle_overlay` stays in `client_gui` until step 22.
+- The scene also makes these names public: `GuiPointerPlugin`, `GuiPointerSystems`, `spawn_layer`,
+  `GuiLayerOrder`, `sprite`, `WHITE` and `window_framebuffer`. `MenuInputSystems` runs after
+  `GuiPointerSystems`, so the pointer does not name a set of the menu.
+- The lint driver follows an event condition helper of a dependency crate. A crate writes the key
+  of each exported helper that runs only on an event into its facts.
 
 ### Steps 9 to 12: the screen entities
 
