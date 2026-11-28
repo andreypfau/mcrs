@@ -60,6 +60,14 @@ pub fn count_ages(ages: &Query<&Age>) -> usize {
     values.len()
 }
 
+pub fn count_aged(ages: &Query<(Entity, &Age)>) -> usize {
+    let mut total = 0;
+    for (entity, _) in ages {
+        total += fixture_base::entity_bits(&[entity]);
+    }
+    total
+}
+
 pub fn wait_for_file() {
     read_fixture();
 }

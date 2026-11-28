@@ -10,6 +10,7 @@ use fixture_sets::Age;
 use fixture_sets::Enabled;
 use fixture_sets::arrives_or_enabled;
 use fixture_sets::arrives_or_enabled_changed;
+use fixture_sets::count_aged;
 use fixture_sets::count_ages;
 use fixture_sets::enabled_changed;
 use fixture_sets::wait_for_file;
@@ -64,6 +65,12 @@ fn allocates_through_dependency(ages: Query<&Age>) {
     let total = count_ages(&ages) + count_ages(&ages);
     let values: Vec<usize> = ages.iter().map(|_| total).collect();
     drop(values);
+}
+
+#[cfg_attr(mcrs_lint, expect(mcrs::alloc_in_tick, reason = "fixture"))]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(1))]
+fn allocates_through_two_dependencies(ages: Query<(Entity, &Age)>) {
+    let _aged = count_aged(&ages);
 }
 
 fn load() {
@@ -453,7 +460,11 @@ pub fn build_tick_rules(app: &mut App) {
             schedule_clock,
             writes,
             writes_on_change,
-            (reads_file_through_dependency, allocates_through_dependency),
+            (
+                reads_file_through_dependency,
+                allocates_through_dependency,
+                allocates_through_two_dependencies,
+            ),
         )
             .run_if(gate),
     )

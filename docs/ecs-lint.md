@@ -231,7 +231,7 @@ MCRS_LINT_DEBUG=1 cargo check -p <crate>                 # shows each configurat
   new value checks the crates again.
 - `lints/fixture` is the test of the linter. Each expected lint has an `#[expect]`, so
   `cargo check --all-targets --config 'build.warnings="deny"'` in `lints/fixture` fails on a missing lint and on an
-  extra lint. The fixture has two crates, so it also tests the facts files.
+  extra lint. The fixture has three crates, so it also tests the facts files.
 
 ## 9. Cost
 

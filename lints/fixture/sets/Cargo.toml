@@ -7,3 +7,4 @@ publish.workspace = true
 [dependencies]
 bevy_app.workspace = true
 bevy_ecs.workspace = true
+fixture_base = { path = "../base" }

@@ -14,6 +14,7 @@ pub struct Facts {
     pub writes: Vec<SystemWrites>,
     pub always_changed: Vec<AlwaysChanged>,
     pub event_conditions: Vec<String>,
+    #[serde(default)]
     pub reaches: Vec<FunctionReach>,
 }
 
