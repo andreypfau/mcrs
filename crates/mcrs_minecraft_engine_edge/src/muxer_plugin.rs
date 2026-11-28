@@ -15,8 +15,8 @@ use crate::bridge;
 use crate::bridge_queue::OutboundQueue;
 use crate::dim_inputs::DimInputsPlugin;
 use crate::disconnect::DisconnectProtocolPlugin;
+use crate::forward_latency;
 use crate::game_packets;
-use crate::latency;
 use crate::muxer_link;
 use crate::online_count;
 use mcrs_minecraft_engine_shared::{
@@ -76,7 +76,7 @@ impl Plugin for MuxerPlugin {
                             .or_eager(any_component_removed::<SessionPlacement>),
                     )
                     .before(announce_tick_state),
-                latency::forward_latency,
+                forward_latency::forward_latency,
             )
                 .chain(),
         );

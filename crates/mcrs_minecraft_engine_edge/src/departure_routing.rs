@@ -1,8 +1,7 @@
 use crate::bridge::OutboundFlush;
 use crate::dim_inputs::DimInputs;
-use crate::dim_outputs;
-use crate::entity_replication;
 use crate::muxer_link::{self, Answers};
+use crate::packet_delivery;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use mcrs_minecraft_engine_host::{Destination, RoutedDeparture, ToDim};
@@ -55,7 +54,7 @@ fn send(host: &mut World, dim: Entity, transfer: PlayerTransfer) {
 }
 
 fn announce(host: &mut World, anchor: Entity, destination: Destination, departure: &mut Departure) {
-    entity_replication::leave(host, departure.session);
+    muxer_link::leave(host, departure.session);
     muxer_link::flush(host);
     muxer_link::deliver_answers(host, Answers::All);
     if let Err(error) = host.try_run_schedule(OutboundFlush) {
@@ -68,7 +67,7 @@ fn announce(host: &mut World, anchor: Entity, destination: Destination, departur
     let pace = host.get_resource::<TickPace>().cloned();
     let carried = &mut departure.carried;
     let teleport_id = carried.send_teleport(departure.arrival.transform);
-    dim_outputs::deliver(
+    packet_delivery::deliver(
         host,
         mcrs_minecraft_engine_shared::to(
             session,
@@ -86,10 +85,10 @@ fn announce(host: &mut World, anchor: Entity, destination: Destination, departur
         departure.arrival.position_packet(teleport_id),
         abilities(carried.game_mode(), carried.flying()),
         pace.as_ref(),
-        |packet| dim_outputs::deliver(host, packet),
+        |packet| packet_delivery::deliver(host, packet),
     );
     if let Some(look_at) = departure.arrival.look_at.clone() {
-        dim_outputs::deliver(
+        packet_delivery::deliver(
             host,
             mcrs_minecraft_engine_shared::to(session, PacketPayload::PlayerLookAt(look_at)),
         );

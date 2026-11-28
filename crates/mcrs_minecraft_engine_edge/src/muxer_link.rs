@@ -4,23 +4,26 @@ use bevy_ecs::prelude::{Query, ResMut, Resource};
 use bevy_ecs::world::{FromWorld, Mut, World};
 use bevy_tasks::block_on;
 use mcrs_engine_link::{Link, Placement};
-use mcrs_engine_muxer::ViewerBytes;
+use mcrs_engine_muxer::{EntityEvent, TileDeltas, ViewerBytes};
 use mcrs_minecraft_engine_world::session::{
     PlayerSession, Session, SessionAnchors, SessionPlacement,
 };
 use mcrs_minecraft_network::event::Received;
 use mcrs_minecraft_protocol_game::serverbound::ServerboundChunkBatchReceived;
-use mcrs_minecraft_replication::Backlog;
+use mcrs_minecraft_replication::{Backlog, PlayerData, ReplicationData};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::column_views::{DimColumns, DimRequests};
 use crate::dim_inputs::DimInputs;
-use crate::dim_outputs;
 use crate::entity_replication::EntityReplication;
+use crate::latency::Latency;
 use crate::muxer_placement::MuxerPlacement;
 use crate::muxer_stage::{MuxerCall, MuxerOutput, MuxerStage};
-use crate::session::HostAnchorRef;
+use crate::packet_delivery;
+use crate::session::{HostAnchorRef, SessionConnection};
 use crate::tick_wake::TickWake;
+#[cfg(feature = "world-access")]
+use crate::tile_delta_log::{LoggedDeltas, TileDeltaLog};
 use mcrs_minecraft_engine_shared::{PacketPayload, to};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -163,7 +166,7 @@ pub fn deliver_answers(world: &mut World, answers: Answers) {
             }
         }
         if !packets.is_empty() {
-            dim_outputs::deliver_all(world, packets);
+            packet_delivery::deliver_all(world, packets);
         }
     });
 }
@@ -183,4 +186,45 @@ pub fn acknowledge_batch(
     if let Ok(&Session(session)) = sessions.get(anchor) {
         link.acknowledge_batch(session, ack.desired_chunks_per_tick);
     }
+}
+
+pub fn publish(world: &mut World, label: Entity, deltas: TileDeltas<ReplicationData>) {
+    #[cfg(feature = "world-access")]
+    if let Some(mut log) = world.get_resource_mut::<TileDeltaLog>() {
+        log.0.push(LoggedDeltas {
+            dimension: label,
+            deltas: deltas.clone(),
+        });
+    }
+    let latencies: Vec<(PlayerSession, i32)> = deltas
+        .tiles
+        .iter()
+        .flat_map(|delta| &delta.events)
+        .filter_map(|event| match &event.event {
+            EntityEvent::Spawn(ReplicationData::Player(PlayerData::Spawn(spawn))) => {
+                let session = PlayerSession(spawn.viewer.0);
+                Some((session, latency_of(world, session)?))
+            }
+            _ => None,
+        })
+        .collect();
+    let mut muxer = world.get_resource_or_init::<MuxerLink>();
+    let MuxerLink { link, entities, .. } = &mut *muxer;
+    entities.publish(link, label, deltas);
+    for (session, latency) in latencies {
+        entities.send_latency(link, session, latency);
+    }
+}
+
+pub fn leave(world: &mut World, session: PlayerSession) {
+    if let Some(mut muxer) = world.get_resource_mut::<MuxerLink>() {
+        let MuxerLink { link, entities, .. } = &mut *muxer;
+        entities.leave(link, session);
+    }
+}
+
+fn latency_of(world: &World, session: PlayerSession) -> Option<i32> {
+    let anchor = world.get_resource::<SessionAnchors>()?.get(session)?;
+    let connection = world.get::<SessionConnection>(anchor)?.entity();
+    world.get::<Latency>(connection).map(|latency| latency.0)
 }

@@ -1,21 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy_ecs::entity::Entity;
-use bevy_ecs::world::World;
 use mcrs_engine_link::Link;
 use mcrs_engine_muxer::{
     EntityEvent, EntityId, MuxerInput, SubjectEvent, TileDeltas, TileKey, View, ViewerId, WorldId,
 };
-use mcrs_minecraft_engine_world::session::{PlayerSession, SessionAnchors};
+use mcrs_minecraft_engine_world::session::PlayerSession;
 use mcrs_minecraft_entity_key::TILE_WIDTH;
 use mcrs_minecraft_replication::{Backlog, EntityCodec, PlayerData, PlayerInput, ReplicationData};
 
-use crate::latency::Latency;
-use crate::muxer_link::MuxerLink;
 use crate::muxer_stage::{MuxerCall, MuxerStage};
-use crate::session::SessionConnection;
-#[cfg(feature = "world-access")]
-use crate::tile_delta_log::{LoggedDeltas, TileDeltaLog};
 use crate::view_radius::VIEW_RADIUS;
 
 #[derive(Default)]
@@ -35,12 +29,13 @@ struct WorldPlayer {
 }
 
 impl EntityReplication {
-    fn publish(
+    pub(crate) fn publish(
         &mut self,
         link: &mut Link<MuxerStage>,
-        world: WorldId,
+        label: Entity,
         deltas: TileDeltas<ReplicationData>,
     ) {
+        let world = world_of(label);
         if self.worlds.insert(world) {
             link.send(MuxerCall::Entities(MuxerInput::Open {
                 world,
@@ -114,7 +109,7 @@ impl EntityReplication {
         }
     }
 
-    fn leave(&mut self, link: &mut Link<MuxerStage>, session: PlayerSession) {
+    pub(crate) fn leave(&mut self, link: &mut Link<MuxerStage>, session: PlayerSession) {
         let viewer = ViewerId(session.0);
         if let Some(watch) = self.viewers.remove(&viewer) {
             link.send(MuxerCall::Entities(MuxerInput::Unsubscribe {
@@ -183,45 +178,4 @@ fn subscribe(
             subject: Some(subject),
         },
     }
-}
-
-pub fn publish(world: &mut World, label: Entity, deltas: TileDeltas<ReplicationData>) {
-    #[cfg(feature = "world-access")]
-    if let Some(mut log) = world.get_resource_mut::<TileDeltaLog>() {
-        log.0.push(LoggedDeltas {
-            dimension: label,
-            deltas: deltas.clone(),
-        });
-    }
-    let latencies: Vec<(PlayerSession, i32)> = deltas
-        .tiles
-        .iter()
-        .flat_map(|delta| &delta.events)
-        .filter_map(|event| match &event.event {
-            EntityEvent::Spawn(ReplicationData::Player(PlayerData::Spawn(spawn))) => {
-                let session = PlayerSession(spawn.viewer.0);
-                Some((session, latency_of(world, session)?))
-            }
-            _ => None,
-        })
-        .collect();
-    let mut muxer = world.get_resource_or_init::<MuxerLink>();
-    let MuxerLink { link, entities, .. } = &mut *muxer;
-    entities.publish(link, world_of(label), deltas);
-    for (session, latency) in latencies {
-        entities.send_latency(link, session, latency);
-    }
-}
-
-pub fn leave(world: &mut World, session: PlayerSession) {
-    if let Some(mut muxer) = world.get_resource_mut::<MuxerLink>() {
-        let MuxerLink { link, entities, .. } = &mut *muxer;
-        entities.leave(link, session);
-    }
-}
-
-fn latency_of(world: &World, session: PlayerSession) -> Option<i32> {
-    let anchor = world.get_resource::<SessionAnchors>()?.get(session)?;
-    let connection = world.get::<SessionConnection>(anchor)?.entity();
-    world.get::<Latency>(connection).map(|latency| latency.0)
 }
