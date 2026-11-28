@@ -485,7 +485,6 @@ fn read_flat_value<L: NameLookup>(
                 .unwrap_or_default(),
             })
         }
-        _ => return Err(SavedError::BadValue(component)),
     })
 }
 

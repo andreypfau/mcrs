@@ -3,7 +3,6 @@ use mcrs_minecraft_resource::ResourceLocation;
 macro_rules! builtin_key {
     ($($name:ident => $path:literal),* $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-        #[non_exhaustive]
         pub enum BuiltinKey {
             $($name,)*
         }

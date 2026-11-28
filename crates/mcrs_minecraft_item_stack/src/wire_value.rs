@@ -286,7 +286,6 @@ fn read_flat_value<L: NameLookup>(
         }
         BuiltinKey::Bees => Builtin::Bees(Bees(reader.list(input, Reader::bee)?)),
         BuiltinKey::ContainerLoot => reader.saved_form_as_nbt(input)?,
-        _ => return Err(WireError::BadValue(component)),
     })
 }
 
@@ -938,7 +937,6 @@ pub(crate) fn write_value<L: NameLookup>(
         Builtin::Container(container) => writer.container(container, output)?,
         Builtin::Bees(value) => writer.list(&value.0, output, Writer::bee)?,
         Builtin::ContainerLoot(_) => writer.saved_form_as_nbt(value, output)?,
-        _ => return Err(WireError::BadValue(writer.component)),
     }
     Ok(())
 }

@@ -269,7 +269,6 @@ fn flat_saved_form<S: SavedSink, L: NameLookup>(
             ]))
         }),
         Builtin::ContainerLoot(loot) => Ok(walk.container_loot(sink, loot)),
-        _ => Err(Fault::BadValue(value.key())),
     }
 }
 
