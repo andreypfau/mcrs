@@ -39,11 +39,10 @@ pub(crate) struct ListRows {
 }
 
 pub(crate) fn list_rows(size: GuiSize, font: &Font, screen: &ChatScreen) -> Option<ListRows> {
-    let list = screen.commands.list()?;
-    let entries = list.entries();
-    let width = entries.iter().map(|text| font.str_width(text)).max()?;
-    let rows = entries.len().min(LIST_ROWS) as i32;
-    let x = column(size, font, screen.input(), entries.range().start, width);
+    let list = screen.suggestion_list()?;
+    let width = list.texts().map(|text| font.str_width(text)).max()?;
+    let rows = list.len().min(LIST_ROWS) as i32;
+    let x = column(size, font, screen.input(), list.start(), width);
     let top = size.height - 15 - ROW * rows;
     Some(ListRows {
         rect: IRect::new(x - 1, top, x + width, top + ROW * rows),
@@ -57,7 +56,7 @@ pub(super) fn suggestion_list(
     rows: &ListRows,
     out: &mut Vec<GuiQuad>,
 ) {
-    let count = list.entries().len();
+    let count = list.len();
     let rect = rows.rect;
     if count > LIST_ROWS {
         for (y, dotted) in [
@@ -105,27 +104,18 @@ pub(super) fn hint_lines(
     screen: &ChatScreen,
     out: &mut Vec<GuiQuad>,
 ) {
-    let commands = &screen.commands;
-    let hints = commands.hints();
+    let hints = screen.hints();
     let width = |hint: &Hint| match hint {
-        Hint::Error(_) => font.width(&error_spans(commands.input(), hint, language)),
-        Hint::Usage(range) => font.str_width(commands.usage_text(range.clone())),
+        Hint::Error(_) => font.width(&error_spans(screen.hinted_input(), hint, language)),
+        Hint::Usage(range) => font.str_width(screen.usage_text(range.clone())),
         Hint::Restriction(key) => font.str_width(language.get(key)),
     };
     let Some(width) = hints.iter().map(width).max() else {
         return;
     };
-    let x = if !commands.is_command() {
-        0
-    } else {
-        column(
-            size,
-            font,
-            commands.input(),
-            commands.suggestions().range().start,
-            width,
-        )
-    };
+    let x = screen.hint_start().map_or(0, |start| {
+        column(size, font, screen.hinted_input(), start, width)
+    });
     for (index, hint) in hints.iter().enumerate() {
         let top = size.height - 27 - ROW * index as i32;
         out.push(GuiQuad::Fill {
@@ -138,7 +128,7 @@ pub(super) fn hint_lines(
                 draw_text(
                     font,
                     at,
-                    &error_spans(commands.input(), hint, language),
+                    &error_spans(screen.hinted_input(), hint, language),
                     out,
                 );
             }
@@ -146,7 +136,7 @@ pub(super) fn hint_lines(
                 draw_str(
                     font,
                     at.as_vec2(),
-                    commands.usage_text(range.clone()),
+                    screen.usage_text(range.clone()),
                     GRAY,
                     false,
                     out,

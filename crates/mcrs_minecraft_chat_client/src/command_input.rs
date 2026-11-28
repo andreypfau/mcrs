@@ -134,11 +134,11 @@ impl CommandInput {
         self.open
     }
 
-    pub fn list(&self) -> Option<&SuggestionMenu> {
+    pub(crate) fn list(&self) -> Option<&SuggestionMenu> {
         self.list.as_ref()
     }
 
-    pub fn list_mut(&mut self) -> Option<&mut SuggestionMenu> {
+    pub(crate) fn list_mut(&mut self) -> Option<&mut SuggestionMenu> {
         self.list.as_mut()
     }
 

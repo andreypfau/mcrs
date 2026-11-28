@@ -220,11 +220,11 @@ fn input_runs(screen: &ChatScreen, runs: &mut Vec<EditBoxRun>) {
     if screen.is_draft() {
         return runs.push(EditBoxRun::new(0..input.len(), GRAY));
     }
-    if !screen.commands.is_command() || screen.commands.input() != input {
+    let Some(highlights) = screen.command_highlights() else {
         return runs.push(EditBoxRun::new(0..input.len(), INPUT_TEXT));
-    }
+    };
     let mut at = 0;
-    for &(span, highlight) in screen.commands.highlights() {
+    for &(span, highlight) in highlights {
         if span.start > at {
             runs.push(EditBoxRun::new(at..span.start, GRAY));
         }
@@ -256,12 +256,11 @@ fn input_box(
         rect: IRect::new(2, size.height - 14, size.width - 2, size.height - 2),
         color: INPUT_FILL,
     });
-    let input = screen.input();
     runs.clear();
     input_runs(screen, runs);
-    screen.edit().draw(
+    screen.draw_input(
         EditBoxFrame {
-            suggestion: screen.commands.list().and_then(|list| list.ghost(input)),
+            suggestion: screen.ghost_suggestion(),
             ..EditBoxFrame::new(input_bounds(size), now_ms)
         },
         &|text| font.str_width(text),
@@ -325,16 +324,14 @@ pub fn draw(
     }
     let screen = &input.0;
     let now_ms = gui_clock(&time);
-    let blink = screen.edit().next_blink_ms(now_ms);
+    let blink = screen.next_blink_ms(now_ms);
     input_box(size, &atlas, font, screen, now_ms, &mut runs, out);
     if let Some((list, rows)) = screen
-        .commands
-        .list()
+        .suggestion_list()
         .zip(chat_suggestions::list_rows(size, font, screen))
     {
         chat_suggestions::suggestion_list(font, list, &rows, out);
-        let tip =
-            chat_suggestions::row_at(rows.rect, mouse).and(list.entries().tooltip(list.selected()));
+        let tip = chat_suggestions::row_at(rows.rect, mouse).and(list.selected_tooltip());
         if let Some(tip) = tip {
             tooltip.request(mouse, |rows| {
                 rows.push(match tip {

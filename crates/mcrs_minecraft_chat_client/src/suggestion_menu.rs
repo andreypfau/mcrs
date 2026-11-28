@@ -1,4 +1,4 @@
-use crate::entries::Entries;
+use crate::entries::{Entries, Tooltip};
 
 pub const LIST_ROWS: usize = 10;
 
@@ -26,8 +26,24 @@ impl SuggestionMenu {
         menu
     }
 
-    pub fn entries(&self) -> &Entries {
-        &self.entries
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn texts(&self) -> impl Iterator<Item = &str> {
+        self.entries.iter()
+    }
+
+    pub fn start(&self) -> usize {
+        self.entries.range().start
+    }
+
+    pub fn selected_tooltip(&self) -> Option<&Tooltip> {
+        self.entries.tooltip(self.selected)
     }
 
     pub fn selected(&self) -> usize {

@@ -1,6 +1,6 @@
 use crate::click_mode::ClickMode;
 use crate::closed::Closed;
-use crate::command_input::{CommandInput, Context, Request};
+use crate::command_input::{CommandInput, Context, Highlight, Hint, Request};
 use crate::history::{History, Recall};
 use crate::history_change::HistoryChange;
 use crate::input_style::InputStyle;
@@ -9,19 +9,25 @@ use crate::outcome::Outcome;
 use crate::outgoing::Outgoing;
 use crate::signing::Signing;
 use crate::style_click::StyleClick;
+use crate::suggestion_menu::SuggestionMenu;
 use crate::tab_direction::TabDirection;
+use mcrs_command::Span;
 use mcrs_minecraft_chat::{MAX_INPUT, normalize};
-use mcrs_minecraft_client_widget::{Anchor, EditBox, EditBoxLook, GuiRect, LengthUnit};
+use mcrs_minecraft_client_widget::{
+    Anchor, EditBox, EditBoxFrame, EditBoxLook, EditBoxPart, EditBoxRun, GuiRect, LengthUnit,
+};
 use mcrs_minecraft_command_argument_vanilla::VanillaLookup;
+use mcrs_minecraft_protocol_game::CommandSuggestion;
 use mcrs_minecraft_protocol_game::text::{ClickEvent, TextTypes};
 use mcrs_minecraft_wire::utf16_len;
+use std::ops::Range;
 
 #[derive(Debug)]
 pub struct ChatScreen {
     edit: EditBox,
     recall: Recall,
     draft: bool,
-    pub commands: CommandInput,
+    commands: CommandInput,
     sent: String,
     request: Option<Request>,
 }
@@ -66,8 +72,89 @@ impl ChatScreen {
         self.edit.text()
     }
 
-    pub fn edit(&self) -> &EditBox {
-        &self.edit
+    pub fn selected_input(&self) -> &str {
+        self.edit.selected()
+    }
+
+    pub fn next_blink_ms(&self, now_ms: u64) -> Option<u64> {
+        self.edit.next_blink_ms(now_ms)
+    }
+
+    pub fn draw_input<'a, H>(
+        &'a self,
+        frame: EditBoxFrame<'a, H>,
+        width: &impl Fn(&str) -> i32,
+        runs: &[EditBoxRun],
+        out: &mut impl FnMut(EditBoxPart<'a, H>),
+    ) {
+        self.edit.draw(frame, width, runs, out);
+    }
+
+    pub fn ghost_suggestion(&self) -> Option<&str> {
+        self.commands
+            .list()
+            .and_then(|list| list.ghost(self.edit.text()))
+    }
+
+    pub fn suggestion_list(&self) -> Option<&SuggestionMenu> {
+        self.commands.list()
+    }
+
+    pub fn scroll_suggestions(&mut self, step: isize) {
+        if let Some(list) = self.commands.list_mut() {
+            list.scroll(step);
+        }
+    }
+
+    pub fn hover_suggestion(&mut self, index: usize) {
+        if let Some(list) = self.commands.list_mut()
+            && list.selected() != index
+        {
+            list.select(index as isize);
+        }
+    }
+
+    pub fn click_suggestion<L: VanillaLookup>(
+        &mut self,
+        index: usize,
+        cx: &Context<'_, L>,
+    ) -> Outcome {
+        match self.commands.list_mut() {
+            Some(list) if index < list.len() => {
+                list.select(index as isize);
+                self.insert_suggestion(cx)
+            }
+            _ => Outcome::Ignored,
+        }
+    }
+
+    pub fn reply_suggestions<L: VanillaLookup>(
+        &mut self,
+        id: i32,
+        start: usize,
+        length: usize,
+        suggestions: &[CommandSuggestion<'_>],
+        cx: &Context<'_, L>,
+    ) -> bool {
+        self.commands.reply(id, start, length, suggestions, cx)
+    }
+
+    pub fn hints(&self) -> &[Hint] {
+        self.commands.hints()
+    }
+
+    pub fn hinted_input(&self) -> &str {
+        self.commands.input()
+    }
+
+    pub fn usage_text(&self, range: Range<usize>) -> &str {
+        self.commands.usage_text(range)
+    }
+
+    pub fn hint_start(&self) -> Option<usize> {
+        self.commands
+            .is_command()
+            .then(|| self.commands.suggestions().range().start)
     }
 
     pub fn click_input(
@@ -94,6 +181,11 @@ impl ChatScreen {
 
     pub fn is_draft(&self) -> bool {
         self.draft
+    }
+
+    pub fn command_highlights(&self) -> Option<&[(Span, Highlight)]> {
+        (self.commands.is_command() && self.commands.input() == self.edit.text())
+            .then(|| self.commands.highlights())
     }
 
     fn refresh<L: VanillaLookup>(&mut self, cx: &Context<'_, L>) {

@@ -30,12 +30,16 @@ fn normalization_trims_and_collapses_whitespace() {
 
 #[test]
 fn the_input_box_rejects_section_signs_and_control_codes_and_holds_256_characters() {
-    let mut edit = ChatScreen::default().edit().clone();
-    edit.insert("a\u{a7}b\u{7f}c\nd");
-    assert_eq!(edit.text(), "abcd");
-    edit.set("");
-    edit.insert(&"\u{1f600}".repeat(300));
-    assert_eq!(edit.text().chars().count(), 256);
+    let tree = Tree::new().build();
+    let source = source();
+    let cx = context(&tree, &source);
+    let mut screen = ChatScreen::default();
+    screen.open("", InputStyle::Plain, 0, &cx);
+    screen.type_text("a\u{a7}b\u{7f}c\nd", &cx);
+    assert_eq!(screen.input(), "abcd");
+    screen.open("", InputStyle::Plain, 0, &cx);
+    screen.type_text(&"\u{1f600}".repeat(300), &cx);
+    assert_eq!(screen.input().chars().count(), 256);
 }
 
 #[test]
@@ -50,15 +54,11 @@ fn pointer_click_drag_and_double_click_select_chat_input() {
 
     screen.click_input(rect, 5.0, Anchor::Move, &width);
     screen.drag_input(rect, 7.0, &width);
-    assert_eq!(
-        screen.edit().selected(),
-        "oo",
-        "drag selects the input text"
-    );
+    assert_eq!(screen.selected_input(), "oo", "drag selects the input text");
 
     screen.select_input_word(rect, 9.0, &width);
     assert_eq!(
-        screen.edit().selected(),
+        screen.selected_input(),
         "bar",
         "double click selects the word"
     );
@@ -66,7 +66,7 @@ fn pointer_click_drag_and_double_click_select_chat_input() {
     screen.click_input(rect, 4.0, Anchor::Move, &width);
     screen.click_input(rect, 7.0, Anchor::Keep, &width);
     assert_eq!(
-        screen.edit().selected(),
+        screen.selected_input(),
         "foo",
         "shift click keeps the anchor"
     );
@@ -352,7 +352,7 @@ fn the_caret_blinks_from_the_time_that_the_chat_opened() {
     let rect = GuiRect::new(4, 0, 100, 12);
     let shows = |now_ms: u64| {
         let mut parts: Vec<EditBoxPart<'_>> = Vec::new();
-        screen.edit().draw(
+        screen.draw_input(
             EditBoxFrame::new(rect, now_ms),
             &|text| text.chars().count() as i32 * 6,
             &[],

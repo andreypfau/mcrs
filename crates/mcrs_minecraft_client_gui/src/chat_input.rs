@@ -419,10 +419,10 @@ fn mouse(
     let hovered = rows
         .and_then(|rows| chat_suggestions::row_at(rows.rect, cursor).map(|row| rows.first + row));
     let step = keys.scroll.delta.y.clamp(-1.0, 1.0);
-    match (over, screen.commands.list_mut()) {
-        (Some(_), Some(list)) => {
+    match (over, screen.suggestion_list()) {
+        (Some(_), Some(_)) => {
             if step as isize != 0 {
-                list.scroll(step as isize);
+                screen.scroll_suggestions(step as isize);
             }
         }
         _ => {
@@ -433,23 +433,15 @@ fn mouse(
             }
         }
     }
-    let mut inserted = false;
-    if let Some(list) = screen.commands.list_mut() {
-        if let Some(index) = hovered
-            && moved
-            && list.selected() != index
-        {
-            list.select(index as isize);
-        }
-        if let Some(index) = over.filter(|&index| index < list.entries().len())
-            && left
-        {
-            list.select(index as isize);
-            screen.insert_suggestion(cx);
-            inserted = true;
-        }
+    if let Some(index) = hovered
+        && moved
+    {
+        screen.hover_suggestion(index);
     }
-    if inserted {
+    if let Some(index) = over
+        && left
+        && screen.click_suggestion(index, cx) == Outcome::Handled
+    {
         return true;
     }
     if over.is_some() || !left {

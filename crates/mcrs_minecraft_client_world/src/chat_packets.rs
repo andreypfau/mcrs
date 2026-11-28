@@ -73,8 +73,7 @@ pub(crate) fn on_suggestions(
     let length = usize::try_from(reply.length.0).unwrap_or_default();
     input
         .0
-        .commands
-        .reply(reply.id.0, start, length, &reply.suggestions, &cx);
+        .reply_suggestions(reply.id.0, start, length, &reply.suggestions, &cx);
 }
 
 pub(crate) fn server_text(raw: &RawText<'_>) -> Option<Text> {

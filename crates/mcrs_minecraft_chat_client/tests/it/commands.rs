@@ -243,21 +243,18 @@ fn tab_inserts_each_entry_in_turn_and_shows_its_rest_as_ghost_text() {
     let mut screen = ChatScreen::default();
     screen.open("/", InputStyle::Plain, 0, &cx);
     assert!(
-        screen.commands.list().is_none(),
+        screen.suggestion_list().is_none(),
         "no list until the player types"
     );
 
     screen.type_text("gam", &cx);
-    let list = screen.commands.list().unwrap();
-    assert_eq!(list.ghost(screen.input()), Some("emode"));
+    assert_eq!(screen.ghost_suggestion(), Some("emode"));
 
     screen.type_text("emode s", &cx);
     let entries: Vec<String> = screen
-        .commands
-        .list()
+        .suggestion_list()
         .unwrap()
-        .entries()
-        .iter()
+        .texts()
         .map(str::to_owned)
         .collect();
     assert_eq!(entries, ["spectator", "survival"]);
@@ -277,11 +274,7 @@ fn tab_inserts_each_entry_in_turn_and_shows_its_rest_as_ghost_text() {
         &cx,
     );
     assert_eq!(screen.input(), "/gamemode survival");
-    assert_eq!(
-        screen.commands.hints(),
-        [],
-        "an insert clears the hint lines"
-    );
+    assert_eq!(screen.hints(), [], "an insert clears the hint lines");
 }
 
 #[test]
@@ -293,7 +286,7 @@ fn chat_text_suggests_player_names_only_after_tab() {
     let mut screen = ChatScreen::default();
     screen.open("", InputStyle::Plain, 0, &cx);
     screen.type_text("hi al", &cx);
-    assert!(screen.commands.list().is_none());
+    assert!(screen.suggestion_list().is_none());
     screen.key(
         Key::Tab {
             direction: TabDirection::Forward,
@@ -303,11 +296,9 @@ fn chat_text_suggests_player_names_only_after_tab() {
     );
     assert_eq!(
         screen
-            .commands
-            .list()
+            .suggestion_list()
             .unwrap()
-            .entries()
-            .iter()
+            .texts()
             .collect::<Vec<_>>(),
         ["Alex"]
     );
