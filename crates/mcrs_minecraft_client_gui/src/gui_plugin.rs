@@ -13,6 +13,8 @@ use crate::item_icons::build_icon_meshes;
 use crate::tooltip::Tooltip;
 use crate::tooltip_layer::{TooltipLayer, draw_tooltip};
 use bevy::prelude::*;
+use bevy::render::RenderApp;
+use bevy::render::extract_resource::ExtractResource;
 use bevy::render::extract_resource::ExtractResourcePlugin;
 use mcrs_minecraft_font::GlyphCache;
 use mcrs_minecraft_gui_atlas::GuiImages;
@@ -34,7 +36,7 @@ impl Plugin for GuiPlugin {
             .init_resource::<GlyphCache>()
             .init_resource::<StitchRequests>()
             .add_plugins(GuiPointerPlugin)
-            .add_plugins(ExtractResourcePlugin::<GuiImages>::default())
+            .add_plugins(ExtractResourcePlugin::<GuiImages, GuiPlugin>::default())
             .add_plugins(ExtractResourcePlugin::<GuiGlint>::default())
             .add_systems(Startup, spawn_layer::<TooltipLayer>)
             .add_systems(
@@ -68,5 +70,13 @@ impl Plugin for GuiPlugin {
                         .run_if(batch_has_glint),
                 ),
             );
+    }
+}
+
+impl ExtractResource<RenderApp, GuiPlugin> for GuiImages {
+    type Source = GuiImages;
+
+    fn extract_resource(source: &Self::Source) -> Self {
+        *source
     }
 }

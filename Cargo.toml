@@ -85,6 +85,7 @@ bytemuck = "1"
 futures-lite = "2"
 naga = "30"
 wgpu = "30"
+wgpu-types = "30"
 wesl = "0.6"
 wgsl-parse = "0.6"
 

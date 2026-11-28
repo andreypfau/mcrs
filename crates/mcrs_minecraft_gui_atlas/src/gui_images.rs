@@ -1,11 +1,8 @@
 use bevy::asset::AssetId;
 use bevy::math::UVec2;
 use bevy::prelude::*;
-use bevy::render::RenderApp;
-use bevy::render::extract_resource::ExtractResource;
 
-#[derive(Resource, Clone, Copy, ExtractResource)]
-#[extract_app(RenderApp)]
+#[derive(Resource, Clone, Copy)]
 pub struct GuiImages {
     atlas: AssetId<Image>,
     glint: AssetId<Image>,

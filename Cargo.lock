@@ -5828,6 +5828,7 @@ dependencies = [
  "mcrs_minecraft_resource_pack",
  "serde",
  "serde_json",
+ "wgpu-types",
 ]
 
 [[package]]

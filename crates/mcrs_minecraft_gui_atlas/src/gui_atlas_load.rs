@@ -11,10 +11,10 @@ use bevy::asset::RenderAssetUsages;
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::math::{IRect, IVec2, UVec2};
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use mcrs_minecraft_font::{CELL, COLUMNS, Font, MISSING_GLYPH_SIZE, ROWS, missing_glyph_pixels};
 use mcrs_minecraft_resource_pack::{MISSING_SIZE, PackFiles, RgbaImage, missing_pixels};
 use std::collections::HashMap;
+use wgpu_types::{Extent3d, TextureDimension, TextureFormat};
 
 pub(crate) const ATLAS_WIDTH: u32 = 512;
 pub(crate) const SWITCHER_WIDTH: u32 = 125;
