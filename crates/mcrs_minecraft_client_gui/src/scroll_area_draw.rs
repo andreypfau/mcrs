@@ -1,19 +1,20 @@
 use bevy::math::{IRect, IVec2};
 use mcrs_minecraft_client_widget::{SelectionList, Widget, WidgetKind, WidgetPlacement};
 
-use crate::gui_atlas_layout::GuiAtlasLayout;
 use crate::gui_quad::GuiQuad;
 use crate::gui_quad::WHITE;
-use crate::gui_sprite_id::GuiSpriteId;
-use crate::gui_texture_id::GuiTextureId;
 use crate::irect::{irect, point};
 use crate::leaf_draw::draw_leaf;
 use crate::menu::Menu;
 use crate::outlined_box::BLACK;
 use crate::sprite_draw::draw_sprite;
 use crate::text_draw::draw_text;
+use crate::texture_tile::tile_texture;
 use crate::world_presence::WorldPresence;
 use mcrs_minecraft_font::Font;
+use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
+use mcrs_minecraft_gui_atlas::GuiSpriteId;
+use mcrs_minecraft_gui_atlas::GuiTextureId;
 
 const BACKGROUND_TILE: i32 = 32;
 const ROW_INSET: i32 = 2;
@@ -44,7 +45,7 @@ pub(crate) fn draw_scroll_area(
     if let Some(frame) = frame {
         let start = rect.min.saturating_sub(point(frame.background_origin));
         let tile = IVec2::splat(BACKGROUND_TILE);
-        atlas.tile(background, rect, start, tile, out);
+        tile_texture(atlas, background, rect, start, tile, out);
     }
     out.push(GuiQuad::Clip { rect });
     if let WidgetKind::SelectionList(list) = widget.kind() {
@@ -70,7 +71,7 @@ pub(crate) fn draw_scroll_area(
         ] {
             let separator = irect(separator);
             let tile = IVec2::new(BACKGROUND_TILE, separator.height());
-            atlas.tile(texture, separator, separator.min, tile, out);
+            tile_texture(atlas, texture, separator, separator.min, tile, out);
         }
     }
     if let Some(scrollbar) = widget.scrollbar() {
@@ -128,10 +129,7 @@ fn draw_rows(
             continue;
         };
         let inner = bounds.inflate(-ROW_INSET);
-        if let Some(region) = content
-            .icon
-            .and_then(|icon| atlas.textures.get(icon as usize))
-        {
+        if let Some(region) = content.icon.and_then(|icon| atlas.texture(icon)) {
             let side = inner.height();
             out.push(GuiQuad::Texels {
                 rect: IRect::new(

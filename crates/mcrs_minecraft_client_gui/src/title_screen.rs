@@ -4,9 +4,9 @@ use mcrs_minecraft_client_widget::{
 use mcrs_minecraft_core::VERSION;
 
 use crate::gui_quad::WHITE;
-use crate::gui_sprite_id::GuiSpriteId;
 use crate::menu::{WidgetIcon, WidgetTooltip};
 use mcrs_minecraft_font::{ClientLanguage, Font, Span};
+use mcrs_minecraft_gui_atlas::GuiSpriteId;
 
 pub(crate) const SINGLEPLAYER: WidgetId = WidgetId(0);
 pub(crate) const ACCESSIBILITY: WidgetId = WidgetId(1);

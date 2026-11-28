@@ -1,8 +1,8 @@
 use bevy::asset::AssetEvent;
 use bevy::prelude::*;
 
-use crate::gui_images::GuiImages;
 use mcrs_minecraft_font::{CELL_BYTES, Font, GlyphCache};
+use mcrs_minecraft_gui_atlas::GuiImages;
 
 pub(crate) struct GlyphCell {
     pub(crate) cell: usize,
@@ -33,7 +33,7 @@ pub(crate) fn queue_glyphs(
     let mut prepared = false;
     for event in events.read() {
         prepared |= matches!(event, AssetEvent::Added { id } | AssetEvent::Modified { id }
-            if *id == images.atlas);
+            if *id == images.atlas());
     }
     if prepared || images.is_changed() {
         sent.clear();
@@ -85,11 +85,7 @@ mod tests {
         let world = app.world_mut();
         world.insert_resource(font);
         world.insert_resource(cache);
-        world.insert_resource(GuiImages {
-            atlas,
-            glint: atlas,
-            glyph_origin: UVec2::ZERO,
-        });
+        world.insert_resource(GuiImages::new(atlas, atlas, UVec2::ZERO));
         world.init_resource::<GlyphUploads>();
         let system = world.register_system(queue_glyphs);
 

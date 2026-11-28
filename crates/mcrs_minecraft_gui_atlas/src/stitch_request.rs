@@ -4,7 +4,7 @@ use mcrs_minecraft_resource::ResourceLocation;
 use crate::background_region::background_region;
 
 #[derive(Clone, Copy)]
-pub(crate) enum StitchRequest {
+pub enum StitchRequest {
     Sprite(ResourceLocation<'static>),
     Background {
         texture: ResourceLocation<'static>,
@@ -14,7 +14,7 @@ pub(crate) enum StitchRequest {
 }
 
 impl StitchRequest {
-    pub(crate) fn background(texture: ResourceLocation<'static>, extent: UVec2) -> Option<Self> {
+    pub fn background(texture: ResourceLocation<'static>, extent: UVec2) -> Option<Self> {
         let region = background_region(texture)?;
         Some(Self::Background {
             texture,
@@ -23,7 +23,7 @@ impl StitchRequest {
         })
     }
 
-    pub(crate) const fn region(self) -> &'static str {
+    pub const fn region(self) -> &'static str {
         match self {
             Self::Sprite(location) => location.path(),
             Self::Background { region, .. } => region,

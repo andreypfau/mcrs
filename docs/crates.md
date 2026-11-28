@@ -254,6 +254,7 @@ Use the crate that owns the item. Do not write a second copy.
 - `mcrs_minecraft_font`: The fonts, glyphs, text layout and client translations of a resource pack, on bevy_math without the Bevy app
 - `mcrs_minecraft_goal_world`: The read-only block world of the goals of mobs: the ground cell of a block position, the build height, the line of sight and the straight route on walkable ground
 - `mcrs_minecraft_goals`: The goals of passive mobs for the AI stage: float, panic, random stroll, look at a player and look around, the random position searches, the goal list of the pig and the brain of each mob type with goals
+- `mcrs_minecraft_gui_atlas`: The GUI atlas of a resource pack: the sprites, the textures and the font pages stitched into one Bevy image, with the stitch requests and the image handles
 - `mcrs_minecraft_heightmap`: The four column heightmaps, the block state predicates they test, and the descent that builds them
 - `mcrs_minecraft_instrument`: The Instrument value of the instrument registry: its sound event, use duration, range, description and durability damage.
 - `mcrs_minecraft_jukebox_song`: The JukeboxSong value of the jukebox song registry: its sound event, description, length in seconds and comparator output.

@@ -12,7 +12,6 @@ use crate::chat_view::{
 };
 use crate::draw_gate::layer_stale;
 use crate::edit_box_draw;
-use crate::gui_atlas_layout::GuiAtlasLayout;
 use crate::gui_band::GuiBand;
 use crate::gui_config::GuiConfig;
 use crate::gui_layer::{GuiLayer, spawn_layer};
@@ -29,6 +28,7 @@ use mcrs_minecraft_client_world::GuiTick;
 use mcrs_minecraft_client_world::chat::{Chat, ChatInput};
 use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_font::{ClientLanguage, Font, Hover, Span, SpanEvents, Wrap, text_spans, wrap};
+use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 
 const INPUT_FILL: u32 = 0x8000_0000;
 const INPUT_TEXT: u32 = 0xFFE0_E0E0;
@@ -302,7 +302,7 @@ pub fn draw(
         at: mouse,
         language: &language,
         tooltip: &mut *tooltip,
-        icon: atlas.chat_modified.size(),
+        icon: atlas.chat_modified().size(),
     });
     let hovered = chat_lines(
         size,

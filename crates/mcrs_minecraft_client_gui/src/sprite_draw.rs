@@ -2,8 +2,8 @@ use bevy::math::{IRect, IVec2, Rect};
 
 use crate::gui_quad::GuiQuad;
 use crate::gui_quad::WHITE;
-use crate::sprite::GuiSprite;
-use crate::sprite::Scaling;
+use mcrs_minecraft_gui_atlas::GuiSprite;
+use mcrs_minecraft_gui_atlas::Scaling;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PartFill {
@@ -12,12 +12,12 @@ enum PartFill {
 }
 
 pub fn draw_sprite(sprite: &GuiSprite, target: IRect, out: &mut Vec<GuiQuad>) {
-    match sprite.scaling {
+    match sprite.scaling() {
         Scaling::Stretch => {
             if target.width() > 0 && target.height() > 0 {
                 out.push(GuiQuad::Texels {
                     rect: target,
-                    texels: sprite.texels,
+                    texels: sprite.texels(),
                     color: WHITE,
                 });
             }
@@ -100,8 +100,9 @@ fn fill_part(
 }
 
 fn part_quad(sprite: &GuiSprite, size: IVec2, rect: IRect, part: IRect) -> GuiQuad {
-    let scale = sprite.texels.size() / size.as_vec2();
-    let texel = |at: IVec2| sprite.texels.min + at.as_vec2() * scale;
+    let texels = sprite.texels();
+    let scale = texels.size() / size.as_vec2();
+    let texel = |at: IVec2| texels.min + at.as_vec2() * scale;
     GuiQuad::Texels {
         rect,
         texels: Rect::from_corners(texel(part.min), texel(part.max)),
@@ -112,9 +113,9 @@ fn part_quad(sprite: &GuiSprite, size: IVec2, rect: IRect, part: IRect) -> GuiQu
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::gui_sprite_id::GuiSpriteId;
     use crate::menu_test_app::ATLAS;
-    use crate::sprite::Border;
+    use mcrs_minecraft_gui_atlas::Border;
+    use mcrs_minecraft_gui_atlas::GuiSpriteId;
 
     type Quad = ([i32; 4], [i32; 4]);
 

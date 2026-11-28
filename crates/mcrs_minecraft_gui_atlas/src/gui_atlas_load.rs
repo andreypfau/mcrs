@@ -4,7 +4,6 @@ use crate::gui_image_handles::GuiImageHandles;
 use crate::gui_images::GuiImages;
 use crate::gui_sprite_id::GuiSpriteId;
 use crate::gui_texture_id::GuiTextureId;
-use crate::inflate_zip::inflate_zip;
 use crate::sprite::{GuiSprite, Scaling};
 use crate::stitch_request::StitchRequest;
 use crate::stitch_requests::StitchRequests;
@@ -13,23 +12,19 @@ use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerD
 use bevy::math::{IRect, IVec2, UVec2};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use mcrs_minecraft_font::{
-    CELL, COLUMNS, ClientLanguage, Font, FontOptions, MISSING_GLYPH_SIZE, ROWS,
-    missing_glyph_pixels,
-};
-use mcrs_minecraft_model::resource_set::ResourceSet;
-use mcrs_minecraft_resource_pack::{MISSING_SIZE, RgbaImage, missing_pixels};
+use mcrs_minecraft_font::{CELL, COLUMNS, Font, MISSING_GLYPH_SIZE, ROWS, missing_glyph_pixels};
+use mcrs_minecraft_resource_pack::{MISSING_SIZE, PackFiles, RgbaImage, missing_pixels};
 use std::collections::HashMap;
 
 pub(crate) const ATLAS_WIDTH: u32 = 512;
 pub(crate) const SWITCHER_WIDTH: u32 = 125;
 pub(crate) const SWITCHER_HEIGHT: u32 = 75;
-pub(crate) const BLANK: &str = "blank";
+pub const BLANK: &str = "blank";
 pub(crate) const MISSING: &str = "missing";
 pub(crate) const MISSING_GLYPH: &str = "font/missing";
 pub(crate) const GLYPH_CACHE: &str = "glyph cache";
 
-pub(crate) const GUI_TEXTURES: [&str; 26] = [
+pub const GUI_TEXTURES: [&str; 26] = [
     "hud/hotbar",
     "hud/hotbar_selection",
     "hud/hotbar_offhand_left",
@@ -81,32 +76,19 @@ pub(crate) enum Packed {
 }
 
 pub fn load_gui_atlas(
-    pack: &ResourceSet,
+    pack: &PackFiles,
+    font: &Font,
     requests: &StitchRequests,
     mut commands: Commands,
 ) -> Result<(), GuiAtlasError> {
-    let loaded =
-        Font::load(pack.files(), FontOptions::default(), inflate_zip).map_err(|failure| {
-            for notice in &failure.notices {
-                warn!("{notice}");
-            }
-            GuiAtlasError::Font(failure.error)
-        })?;
-    for notice in &loaded.notices {
-        warn!("{notice}");
-    }
-    let font = loaded.font;
-    let parts = build_gui_atlas(pack, &font, requests).map_err(GuiAtlasError::Textures)?;
-    let language = ClientLanguage::load(pack.files()).map_err(GuiAtlasError::Translations)?;
+    let parts = build_gui_atlas(pack, font, requests).map_err(GuiAtlasError::Textures)?;
     let GuiAtlasParts {
         layout,
         atlas,
         glint,
     } = parts;
     let glyph_origin = layout.glyph_origin.as_uvec2();
-    commands.insert_resource(font);
     commands.insert_resource(layout);
-    commands.insert_resource(language);
     commands.queue(move |world: &mut World| {
         let Some(mut assets) = world.get_resource_mut::<Assets<Image>>() else {
             error!("the GUI atlas has no Assets<Image> to enter");
@@ -116,11 +98,7 @@ pub fn load_gui_atlas(
             atlas: assets.add(atlas),
             glint: assets.add(glint),
         };
-        let images = GuiImages {
-            atlas: handles.atlas.id(),
-            glint: handles.glint.id(),
-            glyph_origin,
-        };
+        let images = GuiImages::new(handles.atlas.id(), handles.glint.id(), glyph_origin);
         world.insert_resource(handles);
         world.insert_resource(images);
     });
@@ -159,7 +137,7 @@ fn glint_image(width: u32, height: u32, pixels: Vec<u8>) -> Image {
     reason = "one load packs every texture in the order each placement depends on the last"
 )]
 pub fn build_gui_atlas(
-    pack: &ResourceSet,
+    pack: &PackFiles,
     font: &Font,
     requests: &StitchRequests,
 ) -> Result<GuiAtlasParts, String> {
@@ -331,7 +309,7 @@ pub fn build_gui_atlas(
 }
 
 pub(crate) fn load_widget_images(
-    pack: &ResourceSet,
+    pack: &PackFiles,
     images: &mut Vec<(Packed, Vec<u8>, u32, u32)>,
 ) -> [(GuiSpriteId, Option<Scaling>); GuiSpriteId::ALL.len()] {
     for id in GuiTextureId::ALL {
@@ -346,7 +324,7 @@ pub(crate) fn load_widget_images(
 }
 
 pub(crate) fn load_image(
-    pack: &ResourceSet,
+    pack: &PackFiles,
     name: &'static str,
     path: &str,
     scaling: Result<Scaling, String>,
@@ -387,64 +365,25 @@ pub(crate) fn crop(pixels: &[u8], stride: u32, width: u32, height: u32) -> Vec<u
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::corpus_font::corpus_font;
-    use crate::menu_test_app::{ATLAS, stitch_requests};
-
-    #[test]
-    fn the_gui_atlas_holds_every_region_and_the_digit_widths() {
-        let GuiAtlasParts {
-            layout: atlas,
-            atlas: image,
-            glint,
-        } = &*ATLAS;
-        for name in GUI_TEXTURES
-            .iter()
-            .filter(|n| **n != "misc/enchanted_glint_item")
-        {
-            assert!(atlas.regions.contains_key(name), "{name}");
-        }
-        for request in stitch_requests().iter() {
-            let region = request.region();
-            assert!(atlas.regions.contains_key(region), "{region}");
-            if let StitchRequest::Background { extent, .. } = request {
-                assert_eq!(atlas.region(region).size().as_uvec2(), extent, "{region}");
-            }
-        }
-        assert_eq!(
-            atlas.region("container/generic_54").size(),
-            IVec2::new(176, 222)
-        );
-        assert_eq!(
-            atlas
-                .region("container/creative_inventory/tab_items")
-                .size(),
-            IVec2::new(195, 136)
-        );
-        assert_eq!(atlas.region("hud/hotbar").size(), IVec2::new(182, 22));
-        assert_eq!(
-            atlas.region("container/inventory").size(),
-            IVec2::new(176, 166)
-        );
-        assert_eq!(
-            atlas.region("container/gamemode_switcher").size(),
-            IVec2::new(125, 75)
-        );
-        assert_eq!(
-            atlas.region("gamemode_switcher/slot").size(),
-            IVec2::new(26, 26)
-        );
-        assert_eq!(corpus_font().advance('7', false), 6.0);
-        assert_eq!(glint.width(), 128);
-        assert!(image.height() <= 2048);
-        let blank = atlas.region(BLANK);
-        let start = (blank.min.y as usize * image.width() as usize + blank.min.x as usize) * 4;
-        let pixels = image.data.as_deref().unwrap();
-        assert_eq!(&pixels[start..start + 4], &[255, 255, 255, 255]);
-    }
+    use crate::inflate_zip::inflate_zip;
+    use mcrs_minecraft_font::FontOptions;
+    use mcrs_minecraft_model::resource_set::ResourceSet;
 
     #[test]
     fn every_sprite_id_is_stitched_and_a_sprite_the_pack_lacks_is_the_missing_sprite() {
-        let atlas = &ATLAS.layout;
+        let font = Font::load(
+            ResourceSet::corpus().files(),
+            FontOptions::default(),
+            inflate_zip,
+        )
+        .unwrap()
+        .font;
+        let GuiAtlasParts { layout: atlas, .. } = build_gui_atlas(
+            ResourceSet::corpus().files(),
+            &font,
+            &StitchRequests::default(),
+        )
+        .unwrap();
         for id in GuiSpriteId::ALL {
             assert_ne!(atlas.sprite(id), atlas.missing, "{}", id.name());
         }
@@ -464,7 +403,7 @@ mod tests {
             .cloned()
             .collect();
         let GuiAtlasParts { layout: atlas, .. } =
-            build_gui_atlas(&without_button, corpus_font(), &StitchRequests::default()).unwrap();
+            build_gui_atlas(without_button.files(), &font, &StitchRequests::default()).unwrap();
         assert_eq!(atlas.sprite(GuiSpriteId::Button), atlas.missing);
         assert_ne!(atlas.sprite(GuiSpriteId::ButtonHighlighted), atlas.missing);
     }

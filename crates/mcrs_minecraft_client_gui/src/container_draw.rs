@@ -1,5 +1,4 @@
 use crate::creative_screen_shown::shows_creative_screen;
-use crate::gui_atlas_layout::GuiAtlasLayout;
 use crate::gui_band::GuiBand;
 use crate::gui_layer::GuiLayer;
 use crate::gui_pointer::GuiPointer;
@@ -21,6 +20,7 @@ use mcrs_minecraft_engine_item::SlotRef;
 use mcrs_minecraft_engine_item::Slots;
 use mcrs_minecraft_font::{ClientLanguage, Font};
 use mcrs_minecraft_game_mode::Abilities;
+use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_inventory_menu::MenuLayout;
 use mcrs_minecraft_menu_geometry::MenuGeometry;
 use mcrs_minecraft_player_holders::PlayerHolders;

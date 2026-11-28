@@ -3,20 +3,21 @@ use bevy::prelude::*;
 use bevy::time::Real;
 use mcrs_minecraft_client_widget::{TOOLTIP_WRAP_WIDTH, Widget, WidgetKind, WidgetPlacement};
 
-use crate::gui_atlas_layout::GuiAtlasLayout;
 use crate::gui_band::GuiBand;
 use crate::gui_layer::GuiLayer;
 use crate::gui_quad::GuiQuad;
 use crate::gui_size::GuiSize;
-use crate::gui_texture_id::GuiTextureId;
 use crate::in_game_gradient::{DIM_BOTTOM, DIM_TOP};
 use crate::layer_due::gui_clock;
 use crate::leaf_draw::draw_leaf;
 use crate::menu::{Menu, MenuBackground};
 use crate::scroll_area_draw::draw_scroll_area;
+use crate::texture_tile::tile_texture;
 use crate::tooltip::{LineGap, Tooltip};
 use crate::world_presence::WorldPresence;
 use mcrs_minecraft_font::{Font, Wrap, wrap};
+use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
+use mcrs_minecraft_gui_atlas::GuiTextureId;
 
 const ERROR_GRADIENT_TOP: u32 = 0xFF40_2020;
 const ERROR_GRADIENT_BOTTOM: u32 = 0xFF50_1010;
@@ -137,7 +138,7 @@ fn draw_background(menu: &Menu, size: GuiSize, atlas: &GuiAtlasLayout, out: &mut
         }),
         MenuBackground::Texture => {
             let tile = IVec2::splat(BACKGROUND_TILE);
-            atlas.tile(background, screen, IVec2::ZERO, tile, out);
+            tile_texture(atlas, background, screen, IVec2::ZERO, tile, out);
         }
     }
     let Some(separators) = menu.separators else {
@@ -150,7 +151,7 @@ fn draw_background(menu: &Menu, size: GuiSize, atlas: &GuiAtlasLayout, out: &mut
     for (texture, top) in tops.into_iter().flatten() {
         let rect = IRect::new(0, top, size.width, top + SEPARATOR_HEIGHT);
         let tile = IVec2::new(BACKGROUND_TILE, SEPARATOR_HEIGHT);
-        atlas.tile(texture, rect, IVec2::new(0, top), tile, out);
+        tile_texture(atlas, texture, rect, IVec2::new(0, top), tile, out);
     }
 }
 
@@ -159,7 +160,6 @@ mod tests {
     use super::*;
     use crate::corpus_font::corpus_font;
     use crate::gui_quad::WHITE;
-    use crate::gui_sprite_id::GuiSpriteId;
     use crate::irect::irect;
     use crate::menu::WidgetTooltip;
     use crate::sprite_draw::draw_sprite;
@@ -169,6 +169,7 @@ mod tests {
         Overflow, Slider, TooltipDelay as Delay, WidgetId, Widgets,
     };
     use mcrs_minecraft_font::Span;
+    use mcrs_minecraft_gui_atlas::GuiSpriteId;
 
     const GUI: GuiSize = GuiSize {
         width: 320,

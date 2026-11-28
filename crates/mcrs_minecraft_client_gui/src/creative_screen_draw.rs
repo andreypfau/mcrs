@@ -20,7 +20,6 @@ use crate::creative_screen_state::CreativeScreenState;
 use crate::creative_tab_content::CreativeTabContent;
 use crate::edit_box_draw;
 use crate::figure_placement::FigurePlacement;
-use crate::gui_atlas_layout::GuiAtlasLayout;
 use crate::gui_band::GuiBand;
 use crate::gui_layer::GuiLayer;
 use crate::gui_pointer::GuiPointer;
@@ -39,6 +38,7 @@ use crate::slot_icon::SlotIcon;
 use crate::text_draw;
 use crate::tooltip::Tooltip;
 use mcrs_minecraft_font::{ClientLanguage, Font, Span};
+use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 
 #[derive(Component, Default)]
 #[require(GuiLayer = GuiLayer::new(GuiBand::Screen, 4), Tooltip)]

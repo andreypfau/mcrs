@@ -6,7 +6,7 @@ use crate::stitch_request::StitchRequest;
 pub struct StitchRequests(Vec<StitchRequest>);
 
 impl StitchRequests {
-    pub(crate) fn iter(&self) -> impl Iterator<Item = StitchRequest> + '_ {
+    pub fn iter(&self) -> impl Iterator<Item = StitchRequest> + '_ {
         self.0.iter().copied()
     }
 

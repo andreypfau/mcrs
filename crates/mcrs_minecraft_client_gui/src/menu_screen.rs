@@ -8,9 +8,7 @@ use mcrs_minecraft_item::slots;
 use mcrs_minecraft_item_icon::{Overlays, StackOverlay};
 use mcrs_minecraft_menu_geometry::{BackgroundPart, MenuGeometry};
 
-use crate::background_region::background_region;
 use crate::figure_placement::FigurePlacement;
-use crate::gui_atlas_layout::GuiAtlasLayout;
 use crate::gui_layer::GuiLayer;
 use crate::gui_quad::WHITE;
 use crate::gui_quad::{GuiQuad, sprite};
@@ -22,6 +20,8 @@ use crate::menu_label_text::MenuLabelText;
 use crate::menu_stacks::MenuStacks;
 use crate::slot_icon::SlotIcon;
 use mcrs_minecraft_font::Font;
+use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
+use mcrs_minecraft_gui_atlas::background_region;
 
 const RECIPE_BOOK_BUTTON: GuiRect = GuiRect::new(104, 61, 20, 18);
 const DRAG_FILL: u32 = 0x80FF_FFFF;
@@ -201,7 +201,7 @@ pub(crate) fn background(
     part: BackgroundPart,
     out: &mut Vec<GuiQuad>,
 ) {
-    let Some(region) = background_region(part.texture).and_then(|name| atlas.regions.get(name))
+    let Some(region) = background_region(part.texture).and_then(|name| atlas.find_region(name))
     else {
         return;
     };

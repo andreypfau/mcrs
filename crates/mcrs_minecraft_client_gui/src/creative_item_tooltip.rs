@@ -18,7 +18,6 @@ use mcrs_minecraft_text::{Color, IntoText, Text};
 use crate::creative_screen_draw::{self, CreativeLayer, ENTRY_SIZE};
 use crate::creative_screen_state::CreativeScreenState;
 use crate::creative_tab_content::CreativeTabContent;
-use crate::gui_atlas_layout::GuiAtlasLayout;
 use crate::gui_config::GuiConfig;
 use crate::gui_layer::GuiLayer;
 use crate::gui_pointer::GuiPointer;
@@ -29,6 +28,7 @@ use crate::menu_item_tooltip::{
 };
 use crate::tooltip::Tooltip;
 use mcrs_minecraft_font::{ClientLanguage, Font};
+use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AddedParts {

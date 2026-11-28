@@ -1,22 +1,20 @@
 use bevy::math::{IRect, IVec2, Rect};
 
-use crate::gui_atlas_layout::GuiAtlasLayout;
 use crate::gui_quad::GuiQuad;
 use crate::gui_quad::WHITE;
-use crate::gui_texture_id::GuiTextureId;
+use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
+use mcrs_minecraft_gui_atlas::GuiTextureId;
 
-impl GuiAtlasLayout {
-    pub fn tile(
-        &self,
-        texture: GuiTextureId,
-        rect: IRect,
-        start: IVec2,
-        size: IVec2,
-        out: &mut Vec<GuiQuad>,
-    ) {
-        let texels = self.textures.get(texture as usize).copied();
-        tile(texels.unwrap_or_default().as_rect(), rect, start, size, out);
-    }
+pub(crate) fn tile_texture(
+    atlas: &GuiAtlasLayout,
+    texture: GuiTextureId,
+    rect: IRect,
+    start: IVec2,
+    size: IVec2,
+    out: &mut Vec<GuiQuad>,
+) {
+    let texels = atlas.texture(texture);
+    tile(texels.unwrap_or_default().as_rect(), rect, start, size, out);
 }
 
 fn tile(texels: Rect, rect: IRect, start: IVec2, size: IVec2, out: &mut Vec<GuiQuad>) {

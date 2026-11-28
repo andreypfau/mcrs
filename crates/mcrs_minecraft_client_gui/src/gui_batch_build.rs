@@ -1,7 +1,5 @@
 use crate::atlas_quad::AtlasQuad;
 use crate::batch_glint::BatchGlint;
-use crate::gui_atlas_layout::GuiAtlasLayout;
-use crate::gui_atlas_load::BLANK;
 use crate::gui_batch::{GLINT_BIT, GUI_ATLAS_BIT, GuiBatch, GuiDraw, GuiDrawKind};
 use crate::gui_fade::GuiFade;
 use crate::gui_layer::GuiLayer;
@@ -15,6 +13,8 @@ use crate::scene_icon::SceneIcon;
 use bevy::math::{IRect, IVec2};
 use bevy::prelude::*;
 use mcrs_minecraft_font::{Font, GlyphCache};
+use mcrs_minecraft_gui_atlas::BLANK;
+use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_item_icon::{GuiVertex, IconLayer, IconMeshes, ItemIcon, Overlays};
 use mcrs_minecraft_model::atlas::rgba;
 

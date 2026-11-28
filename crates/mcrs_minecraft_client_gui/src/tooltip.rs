@@ -5,11 +5,11 @@ use mcrs_minecraft_client_widget::{GuiExtent, TooltipRequest, WidgetId};
 use crate::sprite_draw::draw_sprite;
 use mcrs_minecraft_font::{Font, Span};
 
-use crate::gui_atlas_layout::GuiAtlasLayout;
 use crate::gui_quad::GuiQuad;
 use crate::gui_size::GuiSize;
-use crate::gui_sprite_id::GuiSpriteId;
 use crate::text_draw;
+use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
+use mcrs_minecraft_gui_atlas::GuiSpriteId;
 
 const LINE: i32 = 10;
 const OFFSET: i32 = 12;

@@ -57,8 +57,8 @@ use crate::menu_screen;
 use crate::menu_stacks::MenuStacks;
 use crate::search_input::SearchInput;
 use crate::shown_drag_preview::ShownDragPreview;
-use crate::stitch_requests::StitchRequests;
 use crate::wheel_notches;
+use mcrs_minecraft_gui_atlas::StitchRequests;
 
 const INVENTORY: KeyCode = KeyCode::KeyE;
 

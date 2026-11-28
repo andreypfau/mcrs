@@ -6,18 +6,18 @@ use bevy::time::Real;
 use mcrs_minecraft_client_widget::GuiExtent;
 use mcrs_minecraft_client_world::screen::Screen;
 
-use crate::gui_atlas_layout::GuiAtlasLayout;
 use crate::gui_band::GuiBand;
 use crate::gui_fade::GuiFade;
 use crate::gui_layer::GuiLayer;
 use crate::gui_quad::GuiQuad;
 use crate::gui_quad::WHITE;
 use crate::gui_size::GuiSize;
-use crate::gui_texture_id::GuiTextureId;
 use crate::layer_due::gui_clock;
 use crate::text_draw::draw_str;
 use crate::title_screen::{TitleText, notice_lines, version_text};
 use mcrs_minecraft_font::Font;
+use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
+use mcrs_minecraft_gui_atlas::GuiTextureId;
 
 const FADE_DELAY_MS: u64 = 1000;
 const FADE_MS: u64 = 1000;
@@ -147,7 +147,7 @@ fn draw_top(
     share: f32,
     out: &mut Vec<GuiQuad>,
 ) {
-    let Some(region) = atlas.textures.get(texture as usize) else {
+    let Some(region) = atlas.texture(texture) else {
         return;
     };
     let region = region.as_rect();

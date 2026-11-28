@@ -156,6 +156,16 @@ impl GuiSprite {
             scaling,
         }
     }
+
+    #[must_use]
+    pub const fn texels(&self) -> Rect {
+        self.texels
+    }
+
+    #[must_use]
+    pub const fn scaling(&self) -> Scaling {
+        self.scaling
+    }
 }
 
 #[cfg(test)]

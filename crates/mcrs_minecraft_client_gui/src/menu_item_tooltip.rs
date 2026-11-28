@@ -25,7 +25,6 @@ use mcrs_minecraft_registries::CurrentRegistries;
 use mcrs_minecraft_text::Text;
 
 use crate::container_draw::ContainerLayer;
-use crate::gui_atlas_layout::GuiAtlasLayout;
 use crate::gui_config::GuiConfig;
 use crate::gui_layer::GuiLayer;
 use crate::gui_pointer::GuiPointer;
@@ -34,6 +33,7 @@ use crate::gui_size::GuiSize;
 use crate::layer_due;
 use crate::tooltip::{LineGap, Tooltip};
 use mcrs_minecraft_font::{ClientLanguage, Font, Span, Wrap, text_spans, wrap};
+use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 
 const GRID_WIDGETS: u32 = 1 << 16;
 

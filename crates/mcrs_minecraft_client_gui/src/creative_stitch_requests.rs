@@ -1,7 +1,7 @@
 use mcrs_minecraft_menu_geometry::{CREATIVE_TABS, CreativeBackground, CreativeGeometry};
 
 use crate::menu_background::background_request;
-use crate::stitch_request::StitchRequest;
+use mcrs_minecraft_gui_atlas::StitchRequest;
 
 pub(crate) fn creative_stitch_requests() -> impl Iterator<Item = StitchRequest> {
     CREATIVE_TABS

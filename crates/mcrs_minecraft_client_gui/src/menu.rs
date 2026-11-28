@@ -2,10 +2,10 @@ use bevy::math::IVec2;
 use bevy::prelude::Resource;
 use mcrs_minecraft_client_widget::{WidgetId, Widgets};
 
-use crate::gui_sprite_id::GuiSpriteId;
-use crate::gui_texture_id::GuiTextureId;
 use crate::world_presence::WorldPresence;
 use mcrs_minecraft_font::Span;
+use mcrs_minecraft_gui_atlas::GuiSpriteId;
+use mcrs_minecraft_gui_atlas::GuiTextureId;
 
 #[derive(Resource, Debug)]
 pub struct Menu {

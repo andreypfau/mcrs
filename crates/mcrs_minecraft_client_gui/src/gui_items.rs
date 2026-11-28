@@ -28,9 +28,9 @@ use crate::glyph_uploads::{GlyphCell, GlyphUploads, glyphs_pending, queue_glyphs
 use crate::gui_batch::{GuiBatch, GuiDraw, GuiDrawKind};
 use crate::gui_batch_extract::{extract_gui_batch, gui_batch_extract_due};
 use crate::gui_glint::{GLINT_ALPHA, GuiGlint};
-use crate::gui_images::GuiImages;
 use crate::gui_phase::GuiPhase;
 use mcrs_minecraft_font::{CELL, GlyphCache, cell_origin};
+use mcrs_minecraft_gui_atlas::GuiImages;
 
 pub struct GuiItemsPlugin;
 
@@ -200,8 +200,8 @@ fn gui_pass_stale(
     };
     let (Some(view), Some(atlas), Some(glint)) = (
         window_view(&views),
-        gpu.get(images.atlas),
-        gpu.get(images.glint),
+        gpu.get(images.atlas()),
+        gpu.get(images.glint()),
     ) else {
         return false;
     };
@@ -227,8 +227,8 @@ pub(super) fn prepare_gui_pass(
     };
     let (Some(view), Some(atlas), Some(glint)) = (
         window_view(&views),
-        gpu.get(images.atlas),
-        gpu.get(images.glint),
+        gpu.get(images.atlas()),
+        gpu.get(images.glint()),
     ) else {
         return;
     };
@@ -346,7 +346,7 @@ pub(super) fn upload_glyphs(
     let Some(images) = images else {
         return;
     };
-    let Some(atlas) = gpu.get(images.atlas) else {
+    let Some(atlas) = gpu.get(images.atlas()) else {
         return;
     };
     for GlyphCell { cell, pixels } in uploads.cells.drain(..) {
@@ -356,8 +356,8 @@ pub(super) fn upload_glyphs(
                 texture: &atlas.texture,
                 mip_level: 0,
                 origin: wgpu::Origin3d {
-                    x: images.glyph_origin.x + x,
-                    y: images.glyph_origin.y + y,
+                    x: images.glyph_origin().x + x,
+                    y: images.glyph_origin().y + y,
                     z: 0,
                 },
                 aspect: wgpu::TextureAspect::All,

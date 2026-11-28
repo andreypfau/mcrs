@@ -22,7 +22,6 @@ use crate::draw_gate::layer_stale;
 use crate::follow_create_world::{follow_create_world, on_create_world};
 use crate::follow_list_answer::follow_list_answer;
 use crate::follow_menu_events::{DeleteTarget, follow_menu_events};
-use crate::gui_atlas_layout::GuiAtlasLayout;
 use crate::gui_layer::spawn_layer;
 use crate::gui_phase::GuiPhase;
 use crate::gui_size::GuiSize;
@@ -46,6 +45,7 @@ use crate::world_entry::LocalOffset;
 use crate::world_presence::world_presence;
 use crate::world_rows::{PreselectedWorld, project_world_rows};
 use mcrs_minecraft_font::ClientLanguage;
+use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 
 pub struct MenuScreensPlugin {
     pub preselected_world: Option<String>,

@@ -20,7 +20,6 @@ use crate::chat_suggestions;
 use crate::chat_view::{self, ChatFocus};
 use crate::cursor_grab::grab;
 use crate::edit_input::{clipboard_text, copy_text, pastes, screen_key};
-use crate::gui_atlas_layout::GuiAtlasLayout;
 use crate::gui_pointer::GuiPointer;
 use crate::gui_quad::WHITE;
 use crate::gui_size::GuiSize;
@@ -35,6 +34,7 @@ use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_font::{
     ClientLanguage, Font, Span, SpanEvents, Wrap, text_spans_with_events, wrap,
 };
+use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 
 #[derive(Resource, Default)]
 pub struct ChatLines {

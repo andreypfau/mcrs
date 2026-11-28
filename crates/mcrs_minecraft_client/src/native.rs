@@ -210,7 +210,7 @@ pub fn run() -> AppExit {
     .add_systems(
         Update,
         mcrs_minecraft_client::stream::load_gui_atlas.run_if(not(resource_exists::<
-            mcrs_minecraft_client_gui::scene::GuiAtlasLayout,
+            mcrs_minecraft_gui_atlas::GuiAtlasLayout,
         >)),
     )
     .add_systems(

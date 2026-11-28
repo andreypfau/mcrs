@@ -26,6 +26,11 @@ impl GuiAtlasLayout {
     }
 
     #[must_use]
+    pub fn find_region(&self, name: &str) -> Option<IRect> {
+        self.regions.get(name).copied()
+    }
+
+    #[must_use]
     pub fn sprite(&self, id: GuiSpriteId) -> GuiSprite {
         self.sprites
             .get(id as usize)
@@ -33,11 +38,21 @@ impl GuiAtlasLayout {
             .unwrap_or(self.missing)
     }
 
-    pub(crate) fn uv(&self, pixel: IRect) -> [[f32; 2]; 4] {
+    #[must_use]
+    pub fn texture(&self, id: GuiTextureId) -> Option<IRect> {
+        self.textures.get(id as usize).copied()
+    }
+
+    #[must_use]
+    pub const fn chat_modified(&self) -> IRect {
+        self.chat_modified
+    }
+
+    pub fn uv(&self, pixel: IRect) -> [[f32; 2]; 4] {
         self.texel_uv(pixel.as_rect())
     }
 
-    pub(crate) fn glyph_texels(
+    pub fn glyph_texels(
         &self,
         source: ImageSource,
         glyph: char,
@@ -63,7 +78,7 @@ impl GuiAtlasLayout {
         }
     }
 
-    pub(crate) fn texel_uv(&self, texels: Rect) -> [[f32; 2]; 4] {
+    pub fn texel_uv(&self, texels: Rect) -> [[f32; 2]; 4] {
         let (w, h) = (self.width as f32, self.height as f32);
         let (x0, y0, x1, y1) = (
             texels.min.x / w,

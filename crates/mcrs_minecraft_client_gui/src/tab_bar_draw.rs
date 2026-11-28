@@ -1,15 +1,16 @@
 use bevy::math::{IRect, IVec2};
 use mcrs_minecraft_client_widget::{TabBar, TabSprite, Widget, WidgetKind};
 
-use crate::gui_atlas_layout::GuiAtlasLayout;
 use crate::gui_quad::GuiQuad;
-use crate::gui_sprite_id::GuiSpriteId;
-use crate::gui_texture_id::GuiTextureId;
 use crate::irect::{irect, point};
 use crate::menu::Menu;
 use crate::sprite_draw::draw_sprite;
 use crate::text_draw::draw_str;
+use crate::texture_tile::tile_texture;
 use mcrs_minecraft_font::Font;
+use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
+use mcrs_minecraft_gui_atlas::GuiSpriteId;
+use mcrs_minecraft_gui_atlas::GuiTextureId;
 
 const HEADER_TILE: i32 = 16;
 const BACKGROUND_TILE: i32 = 32;
@@ -29,7 +30,8 @@ pub(crate) fn draw_tab_bar(
     let rect = irect(widget.rect());
     let header = IRect::new(0, rect.min.y, screen_width, rect.max.y);
     let tile = IVec2::splat(HEADER_TILE);
-    atlas.tile(
+    tile_texture(
+        atlas,
         GuiTextureId::TabHeaderBackground,
         header,
         IVec2::ZERO,
@@ -39,7 +41,8 @@ pub(crate) fn draw_tab_bar(
     for separator in TabBar::separators(widget.rect(), screen_width) {
         let separator = irect(separator);
         let tile = IVec2::new(BACKGROUND_TILE, separator.height());
-        atlas.tile(
+        tile_texture(
+            atlas,
             GuiTextureId::HeaderSeparator,
             separator,
             separator.min,
@@ -61,7 +64,8 @@ pub(crate) fn draw_tab_bar(
             if let Some(background) = bar.current_background(widget.rect()) {
                 let background = irect(background);
                 let tile = IVec2::splat(BACKGROUND_TILE);
-                atlas.tile(
+                tile_texture(
+                    atlas,
                     GuiTextureId::MenuBackground,
                     background,
                     background.min,

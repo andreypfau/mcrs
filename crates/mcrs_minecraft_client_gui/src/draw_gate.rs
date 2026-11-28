@@ -11,7 +11,6 @@ use mcrs_minecraft_model::item_model_bake::ItemModels;
 use mcrs_minecraft_player_holders::PlayerHolders;
 use mcrs_minecraft_registries::CurrentRegistries;
 
-use crate::gui_atlas_layout::GuiAtlasLayout;
 use crate::gui_config::GuiConfig;
 use crate::gui_pointer::GuiPointer;
 use crate::gui_size::GuiSize;
@@ -19,6 +18,7 @@ use crate::layer_due::layer_due;
 use crate::shown_drag_preview::ShownDragPreview;
 use crate::slot_icon::SlotIcon;
 use mcrs_minecraft_font::{ClientLanguage, Font};
+use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 
 type HolderChanged = Or<(
     Changed<PlayerHolders>,
