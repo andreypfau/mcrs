@@ -3,12 +3,15 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use mcrs_minecraft_engine_inventory_menu::Menus;
 use mcrs_minecraft_game_mode::Abilities;
+use mcrs_minecraft_gui_screen::EscapeRule;
 use mcrs_minecraft_gui_screen::ScreenEntry;
+use mcrs_minecraft_gui_screen::ScreenReplace;
 use mcrs_minecraft_gui_screen::ShowsFigure;
 use mcrs_minecraft_inventory_client::CreativeScreen;
 use mcrs_minecraft_inventory_client::shows_inventory_menu;
 
 use crate::container_screen::ContainerScreen;
+use crate::creative_tab_content::CreativeTabContent;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuScreenKind {
@@ -43,21 +46,44 @@ impl MenuScreenKind {
     }
 
     pub fn close(mut menu: EntityCommands) {
-        menu.try_remove::<(ContainerScreen, CreativeScreen, ScreenEntry, ShowsFigure)>();
+        menu.try_remove::<MenuScreenMarkers>();
+    }
+
+    pub(crate) fn require_screen_entries(app: &mut App) {
+        if let Err(error) = app
+            .try_register_required_components_with::<CreativeScreen, ScreenEntry>(|| ScreenEntry {
+                replace: ScreenReplace::All,
+            })
+            .and_then(|()| {
+                app.try_register_required_components_with::<CreativeScreen, EscapeRule>(|| {
+                    EscapeRule::Refuse
+                })
+            })
+            .and_then(|()| app.try_register_required_components::<CreativeScreen, ShowsFigure>())
+        {
+            error!("the creative inventory does not require its screen entry: {error}");
+        }
+    }
+
+    pub(crate) fn on_any_menu(self) -> impl FnMut(MenuScreens) -> bool + Clone {
+        move |screens: MenuScreens| screens.any(self)
     }
 }
 
-type ScreenKinds = (Entity, Has<CreativeScreen>);
+pub(crate) type MenuScreenMarkers = (ContainerScreen, CreativeScreen);
+
+type ScreenKinds = (Entity, Has<ContainerScreen>, Has<CreativeScreen>);
 type AnyKind = Or<(With<ContainerScreen>, With<CreativeScreen>)>;
 
 #[derive(SystemParam)]
 pub(crate) struct MenuScreens<'w, 's> {
     screens: Query<'w, 's, ScreenKinds, AnyKind>,
+    creative_content: Option<Res<'w, CreativeTabContent>>,
 }
 
 impl MenuScreens<'_, '_> {
     pub(crate) fn shown(&self, menus: &Menus) -> Option<MenuScreenKind> {
-        let (_, creative) = self.screens.get(menus.open()?).ok()?;
+        let (_, _, creative) = self.screens.get(menus.open()?).ok()?;
         Some(if creative {
             MenuScreenKind::Creative
         } else {
@@ -65,11 +91,63 @@ impl MenuScreens<'_, '_> {
         })
     }
 
+    pub(crate) fn clicked(&self, menus: &Menus) -> Option<MenuScreenKind> {
+        match self.shown(menus)? {
+            MenuScreenKind::Creative if self.creative_content.is_some() => {
+                Some(MenuScreenKind::Creative)
+            }
+            MenuScreenKind::Container | MenuScreenKind::Creative => Some(MenuScreenKind::Container),
+        }
+    }
+
+    pub(crate) fn swaps(&self, screen: Entity) -> bool {
+        matches!(self.screens.get(screen), Ok((_, true, true)))
+    }
+
+    fn any(&self, kind: MenuScreenKind) -> bool {
+        self.screens
+            .iter()
+            .any(|(_, container, creative)| match kind {
+                MenuScreenKind::Container => container,
+                MenuScreenKind::Creative => creative,
+            })
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         self.screens.is_empty()
     }
 
     pub(crate) fn iter(&self) -> impl Iterator<Item = Entity> + '_ {
-        self.screens.iter().map(|(screen, _)| screen)
+        self.screens.iter().map(|(screen, ..)| screen)
     }
+}
+
+pub(crate) fn leave_stack_with_kind(
+    remove: On<Remove<MenuScreenMarkers>>,
+    screens: MenuScreens,
+    mut commands: Commands,
+) {
+    let menu = remove.event().entity;
+    if !screens.swaps(menu) {
+        commands
+            .entity(menu)
+            .try_remove::<(ScreenEntry, ShowsFigure)>();
+    }
+}
+
+pub(crate) fn lose_kind_with_entry(
+    remove: On<Remove<ScreenEntry>>,
+    kinds: Query<(), AnyKind>,
+    mut commands: Commands,
+) {
+    let menu = remove.event().entity;
+    if kinds.contains(menu) {
+        commands
+            .entity(menu)
+            .try_remove::<(ContainerScreen, CreativeScreen, ShowsFigure)>();
+    }
+}
+
+pub(crate) fn any_menu_screen(screens: MenuScreens) -> bool {
+    !screens.is_empty()
 }

@@ -6,6 +6,7 @@ pub mod chat_input;
 pub mod chat_suggestions;
 mod chat_view;
 pub mod chunk_map;
+pub mod click_state;
 mod close_menu_screen;
 mod container_draw;
 pub mod container_screen;
@@ -15,6 +16,7 @@ mod corpus_language;
 mod create_world_screen;
 mod creative_clicks;
 mod creative_grid;
+mod creative_inventory_clicks;
 mod creative_item_tooltip;
 #[cfg(test)]
 mod creative_item_tooltip_tests;

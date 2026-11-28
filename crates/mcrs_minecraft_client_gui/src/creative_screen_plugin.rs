@@ -14,6 +14,8 @@ use mcrs_minecraft_menu_geometry::{CreativeGeometry, CreativeTabKind};
 use mcrs_minecraft_network::client::ClientNetworkSystems;
 use mcrs_minecraft_registries::CurrentRegistries;
 
+use crate::click_state::InventoryClickSystems;
+use crate::creative_inventory_clicks::CreativeInventoryClicksPlugin;
 use crate::creative_item_tooltip::request_creative_item_tooltip;
 use crate::creative_screen_draw::{
     CreativeLayer, CreativeTextTooltip, draw_creative_screen, rebuild_creative_text,
@@ -46,7 +48,8 @@ impl Plugin for CreativeScreenPlugin {
         app.world_mut()
             .get_resource_or_init::<StitchRequests>()
             .extend(creative_stitch_requests());
-        app.insert_resource(LoadedCreativeReport::embedded())
+        app.add_plugins(CreativeInventoryClicksPlugin)
+            .insert_resource(LoadedCreativeReport::embedded())
             .init_resource::<CreativeTabContent>()
             .init_resource::<CreativeScreenState>()
             .init_resource::<CreativeTextTooltip>()
@@ -70,6 +73,7 @@ impl Plugin for CreativeScreenPlugin {
                     .in_set(CreativeContentSystems)
                     .after(ClientNetworkSystems::Receive),
             )
+            .configure_sets(Update, CreativeContentSystems.before(InventoryClickSystems))
             .add_systems(
                 PostUpdate,
                 place_creative_figure.run_if(
