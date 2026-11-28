@@ -17,7 +17,7 @@ use mcrs_minecraft_volume::{BlockVolume, SectionBlocks};
 use mcrs_voxel::{BlockPos, ColumnPos, LocalPos, SectionPos};
 use rustc_hash::FxHashMap;
 
-use crate::column_streams::ColumnStreams;
+use mcrs_minecraft_engine_columns::ColumnStreams;
 use mcrs_minecraft_engine_shared::{ColumnChange, PacketPayload};
 
 #[derive(Resource, Default)]

@@ -20,23 +20,23 @@ use rustc_hash::FxHashMap;
 pub struct HotTicket {
     pub(crate) center: ColumnPos,
     pub(crate) radius: i32,
-    pub(crate) simulation: SimulationArea,
+    pub simulation: SimulationArea,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TicketUpdate {
-    pub(crate) session: PlayerSession,
-    pub(crate) ticket: Option<HotTicket>,
+    pub session: PlayerSession,
+    pub ticket: Option<HotTicket>,
 }
 
 #[derive(Resource, Debug, Default)]
-pub(crate) struct TicketMail(pub(crate) Vec<TicketUpdate>);
+pub struct TicketMail(pub Vec<TicketUpdate>);
 
 #[derive(Component, Clone, Copy, Debug)]
-pub(crate) struct RemoteTicket;
+pub struct RemoteTicket;
 
 #[derive(Resource, Debug, Default)]
-pub(crate) struct RemoteTickets(pub(crate) FxHashMap<PlayerSession, Entity>);
+pub struct RemoteTickets(pub FxHashMap<PlayerSession, Entity>);
 
 #[derive(Component, Clone, Copy, Debug, Default)]
 #[component(storage = "SparseSet")]
@@ -126,7 +126,7 @@ fn post(mail: Option<&mut TicketMail>, session: PlayerSession, ticket: Option<Ho
     }
 }
 
-pub(crate) fn move_remote_ticket(world: &mut World, holder: Entity, new: HotTicket) {
+pub fn move_remote_ticket(world: &mut World, holder: Entity, new: HotTicket) {
     let Some(old) = world.get::<HotTicket>(holder).copied() else {
         return;
     };

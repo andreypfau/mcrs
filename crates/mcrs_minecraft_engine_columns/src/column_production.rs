@@ -55,7 +55,7 @@ impl ColumnProduction {
         self.lit.push(light);
     }
 
-    pub(crate) fn is_idle(&self) -> bool {
+    pub fn is_idle(&self) -> bool {
         self.wanted.is_empty()
             && self.fetching.is_empty()
             && self.lit_world.is_empty()
@@ -69,7 +69,7 @@ impl ColumnProduction {
         mem::take(&mut self.halo_changes)
     }
 
-    pub(crate) fn note_halo_changes(&mut self, changes: impl IntoIterator<Item = BlockChange>) {
+    pub fn note_halo_changes(&mut self, changes: impl IntoIterator<Item = BlockChange>) {
         self.halo_changes.extend(changes);
     }
 

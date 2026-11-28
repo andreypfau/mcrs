@@ -17,7 +17,7 @@ impl ForeignViews {
         }
     }
 
-    pub(crate) fn forget(&mut self, session: PlayerSession) {
+    pub fn forget(&mut self, session: PlayerSession) {
         self.0.remove(&session.0);
     }
 

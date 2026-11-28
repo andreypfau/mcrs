@@ -18,20 +18,20 @@ use mcrs_voxel::{ColumnPos, SectionPos};
 use crate::cell_mail;
 use crate::cell_mail::{CellInbox, CellMail};
 use crate::channel_types::ToDim;
-use crate::column_production::ColumnProduction;
-use crate::column_store::{ColumnStoreInput, ColumnStoreLink, ColumnStoreOutput};
-use crate::column_streams::ColumnRequests;
 use crate::command_handoff::CommandHandoff;
 use crate::departure::{Departure, PlayerTransfer};
 use crate::dim_mail::DimMail;
 use crate::held_joins::HeldJoins;
-use crate::hot_ticket::RemoteTicket;
 use crate::persistence;
 use crate::persistence::{PersistedSnapshotExt, PlayerSaveQueue};
 use crate::player_dimension_change;
 use crate::player_order::OrderedPlayer;
 use crate::player_roster::{ForeignPlayers, OwnPlayers, RosterRow};
 use crate::to_muxer::ClientOutput;
+use mcrs_minecraft_engine_columns::{
+    ColumnProduction, ColumnRequests, ColumnStoreInput, ColumnStoreLink, ColumnStoreOutput,
+    RemoteTicket,
+};
 use mcrs_minecraft_engine_shared::{
     BanList, ColumnRequest, EditBans, EditClock, EditOps, EditWhitelist, GameTime,
     InboundPlayerDespawn, InboundPlayerPacket, InboundPlayerSpawn, OpList, OutboundPlayerReleased,
@@ -54,7 +54,7 @@ pub enum TickDimensionsSet {
 pub type DimWorld = SubAppWorld<DimInput, DimOutput>;
 
 pub struct DimInput {
-    pub(crate) save: Option<crate::cold_columns::SaveRequest>,
+    pub(crate) save: Option<mcrs_minecraft_engine_columns::SaveRequest>,
     pub(crate) game_time: GameTime,
     pub(crate) birth_clock: BirthClock,
     pub(crate) clocks: Option<WorldClocks>,
@@ -221,7 +221,7 @@ fn apply_input(world: &mut World, _tick: Tick, input: DimInput) {
 
 fn take_output(world: &mut World) -> DimOutput {
     let mut output = DimOutput::default();
-    world.remove_resource::<crate::cold_columns::SaveRequest>();
+    world.remove_resource::<mcrs_minecraft_engine_columns::SaveRequest>();
     player_dimension_change::depart_players(world, &mut output.departures);
     cell_mail::take_cell_mail(world, &mut output.cell_mail);
     if !output.departures.is_empty() || !output.cell_mail.crossings.is_empty() {
@@ -330,7 +330,7 @@ pub(crate) fn inbox_holds_messages(inbox: Res<DimInbox>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cold_columns::SaveRequest;
+    use mcrs_minecraft_engine_columns::SaveRequest;
 
     fn input(save: Option<SaveRequest>) -> DimInput {
         DimInput {

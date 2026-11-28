@@ -19,11 +19,11 @@ use mcrs_minecraft_text::{Color, IntoText, RawText, Text};
 
 use crate::cell_crossing::CrossedAt;
 use crate::game_mode::ListedGameMode;
-use crate::hot_ticket::CellCrossing;
 use crate::network_id::player_network_id;
 use crate::player_sprinting::PlayerSprinting;
 use crate::publish_pose::pose_entries;
 use crate::shift_key::ShiftKey;
+use mcrs_minecraft_engine_columns::CellCrossing;
 use mcrs_minecraft_engine_shared::{GameProfile, Replicated, TileEvents, Visibility};
 
 #[derive(Component, Clone, Copy, Debug, Default)]

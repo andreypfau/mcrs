@@ -1,6 +1,6 @@
 [package]
 name = "mcrs_minecraft_engine"
-description = "The packet bus, the bridge between the network and the dimension worlds, sessions, the host side of the dimension channels, the player state that the host and the dimensions share, the world clocks of the host, and heightmap upkeep"
+description = "The packet bus, the bridge between the network and the dimension worlds, sessions, the host side of the dimension channels, the player state that the host and the dimensions share and the world clocks of the host"
 version.workspace = true
 edition.workspace = true
 
@@ -26,11 +26,8 @@ mcrs_minecraft_engine_registries.workspace = true
 mcrs_minecraft_resource.workspace = true
 mcrs_voxel.workspace = true
 mcrs_minecraft_assets.workspace = true
-mcrs_minecraft_biome_file.workspace = true
-mcrs_minecraft_block_entity.workspace = true
 mcrs_minecraft_dimension_environment = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_nbt.workspace = true
-mcrs_minecraft_anvil.workspace = true
 mcrs_minecraft_simulation.workspace = true
 mcrs_minecraft_volume.workspace = true
 mcrs_minecraft_game_registries.workspace = true
@@ -49,15 +46,14 @@ serde.workspace = true
 mcrs_minecraft_game_mode = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_block = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_block_break.workspace = true
-mcrs_minecraft_chunk = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_core = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_damage = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_dimension.workspace = true
 mcrs_minecraft_environment = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_game_rule.workspace = true
-mcrs_minecraft_heightmap = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_engine_world.workspace = true
 mcrs_minecraft_engine_shared.workspace = true
+mcrs_minecraft_engine_columns.workspace = true
 mcrs_minecraft_entity.workspace = true
 mcrs_minecraft_network = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_move_validate.workspace = true
@@ -75,10 +71,9 @@ tracing.workspace = true
 [dev-dependencies]
 mcrs_minecraft_engine_shared = { workspace = true, features = ["test-support"] }
 bevy_time.workspace = true
-mcrs_minecraft_engine_registries = { workspace = true, features = ["test-support"] }
 mcrs_minecraft_worldgen_generator = { workspace = true, features = ["test-support"] }
 mcrs_minecraft_game_registries = { workspace = true, features = ["test-support"] }
 
 [features]
 telemetry-tracy = []
-world-access = []
+world-access = ["mcrs_minecraft_engine_columns/world-access"]

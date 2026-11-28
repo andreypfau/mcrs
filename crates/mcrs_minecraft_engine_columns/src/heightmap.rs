@@ -202,4 +202,5 @@ fn block_at(index: &SectionIndex, col: ColumnPos, x: usize, y: i32, z: usize) ->
 }
 
 #[cfg(test)]
+#[path = "heightmap_tests.rs"]
 mod tests;

@@ -138,7 +138,7 @@ impl ColumnStoreLink {
         self.generation == Generation::World
     }
 
-    pub(crate) fn take_generation_asks(&mut self, out: &mut Vec<ColumnPos>) {
+    pub fn take_generation_asks(&mut self, out: &mut Vec<ColumnPos>) {
         out.append(&mut self.generation_asks);
     }
 
@@ -165,7 +165,7 @@ impl ColumnStoreLink {
         }
     }
 
-    pub(crate) fn is_idle(&self) -> bool {
+    pub fn is_idle(&self) -> bool {
         self.sent.is_empty()
             && self.answers.is_empty()
             && self.reads.is_empty()
@@ -187,11 +187,11 @@ impl ColumnStoreLink {
         }
     }
 
-    pub(crate) fn note_hold(&mut self, hold: ColumnHold) {
+    pub fn note_hold(&mut self, hold: ColumnHold) {
         self.others.note(hold);
     }
 
-    pub(crate) fn receive_ask(&mut self, ask: ColumnAsk) {
+    pub fn receive_ask(&mut self, ask: ColumnAsk) {
         self.asked.push(ask);
     }
 
@@ -214,7 +214,7 @@ impl ColumnStoreLink {
         });
     }
 
-    pub(crate) fn receive_answer(&mut self, answer: ColumnAnswer) {
+    pub fn receive_answer(&mut self, answer: ColumnAnswer) {
         let key = answer.column;
         match answer.reply {
             OwnerReply::Snapshot(chunk) => self.answers.push(StoreOutput::Found {
@@ -235,7 +235,7 @@ impl ColumnStoreLink {
         }
     }
 
-    pub(crate) fn take_mail(&mut self, mail: &mut ColumnStoreMail) {
+    pub fn take_mail(&mut self, mail: &mut ColumnStoreMail) {
         mail.asks.append(&mut self.out_asks);
         mail.answers.append(&mut self.out_answers);
         mail.holds.append(&mut self.out_holds);
@@ -245,11 +245,11 @@ impl ColumnStoreLink {
         self.written_columns.get(&column).copied()
     }
 
-    pub(crate) fn take_sent(&mut self, out: &mut Vec<ColumnStoreInput>) {
+    pub fn take_sent(&mut self, out: &mut Vec<ColumnStoreInput>) {
         out.append(&mut self.sent);
     }
 
-    pub(crate) fn receive(&mut self, answers: Vec<ColumnStoreOutput>) {
+    pub fn receive(&mut self, answers: Vec<ColumnStoreOutput>) {
         self.answers.extend(answers);
     }
 

@@ -27,13 +27,14 @@ use mcrs_minecraft_engine_world::block_update::{BlockPlaced, BlockSetRequest};
 use mcrs_minecraft_engine_world::entity_ids::CellEntityIds;
 
 use crate::block_simulation::{BlockSimulationConfig, DimensionBlockRules};
-use crate::column_store::ColumnStorePlugin;
-use crate::heightmap::{BlockHeightmapPredicates, DimHeightmapPlugin};
 use crate::minecraft_entity::MinecraftEntityPlugin;
 use crate::player_tracker::PlayerTrackerPlugin;
 use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_dimension_environment::dimension_type::DimensionTypeFile;
 use mcrs_minecraft_dimension_environment::environment::DimensionEnvironment;
+use mcrs_minecraft_engine_columns::{
+    BlockHeightmapPredicates, ColumnStorePlugin, DimHeightmapPlugin,
+};
 use mcrs_minecraft_engine_world::owned_columns::{OwnedColumns, region_partition};
 use mcrs_minecraft_engine_world::server_loop::run_schedules_on_one_thread;
 use mcrs_minecraft_engine_world::tick::TickSet;
@@ -196,11 +197,11 @@ fn spawn_dim_subapp(app: &mut App, request: &DimSpawnRequest) -> Result<Entity, 
         );
         sub_app.add_systems(
             FixedUpdate,
-            crate::heightmap::prime_column_heightmaps
+            mcrs_minecraft_engine_columns::prime_column_heightmaps
                 .run_if(heightmaps_pending)
                 .in_set(TickSet::Project)
                 .after(ColumnLifecycleSet)
-                .before(crate::column_streams::ColumnStreamSet),
+                .before(mcrs_minecraft_engine_columns::ColumnStreamSet),
         );
         sub_app.add_plugins(DimensionPlugin);
         sub_app.init_resource::<bevy_ecs::reflect::AppTypeRegistry>();
@@ -382,7 +383,9 @@ fn spawn_dim_subapp(app: &mut App, request: &DimSpawnRequest) -> Result<Entity, 
     Ok(label_entity)
 }
 
-fn heightmaps_pending(pending: Res<crate::heightmap::PendingColumnHeightmaps>) -> bool {
+fn heightmaps_pending(
+    pending: Res<mcrs_minecraft_engine_columns::PendingColumnHeightmaps>,
+) -> bool {
     !pending.0.is_empty()
 }
 

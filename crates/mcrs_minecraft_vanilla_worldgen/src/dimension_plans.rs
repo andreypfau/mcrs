@@ -4,7 +4,7 @@ use bevy_app::AppExit;
 use bevy_asset::{AssetServer, Assets};
 use bevy_ecs::prelude::{Commands, MessageWriter, Res, Resource};
 use mcrs_minecraft_block::definition::Blocks;
-use mcrs_minecraft_engine::heightmap::BlockHeightmapPredicates;
+use mcrs_minecraft_engine_columns::BlockHeightmapPredicates;
 use mcrs_minecraft_engine_shared::DimensionGenerators;
 use mcrs_minecraft_engine_world::world::dimension_list::DimensionList;
 use mcrs_minecraft_engine_world::world_seed::WorldSeed;

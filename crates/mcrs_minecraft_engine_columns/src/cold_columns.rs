@@ -90,7 +90,7 @@ enum Origin {
     Generated,
 }
 
-pub(crate) fn columns_cooling(dims: Query<&ColumnLoading>) -> bool {
+pub fn columns_cooling(dims: Query<&ColumnLoading>) -> bool {
     dims.iter().any(|loading| !loading.cooling().is_empty())
 }
 

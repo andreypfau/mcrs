@@ -13,13 +13,13 @@ use mcrs_minecraft_region_disk::stored_column::StoredColumn;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ColumnAsk {
     pub(crate) from: CellIndex,
-    pub(crate) column: ColumnPos,
+    pub column: ColumnPos,
 }
 
 #[derive(Clone, Debug)]
 pub struct ColumnAnswer {
-    pub(crate) to: CellIndex,
-    pub(crate) column: ColumnPos,
+    pub to: CellIndex,
+    pub column: ColumnPos,
     pub(crate) reply: OwnerReply,
 }
 

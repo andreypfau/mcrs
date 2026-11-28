@@ -14,10 +14,11 @@ use mcrs_voxel::ColumnPos;
 
 use crate::departure::{Carriable, CarriedPlayer};
 use crate::dimension_change::DimensionChangeError;
-use crate::hot_ticket;
-use crate::hot_ticket::{CellCrossing, HotTicket, RemoteTicket, RemoteTickets};
 use crate::loaded_client::UnloadedClient;
 use crate::player_dimension_change;
+use mcrs_minecraft_engine_columns::{
+    CellCrossing, HotTicket, RemoteTicket, RemoteTickets, move_remote_ticket,
+};
 use mcrs_minecraft_engine_shared::{CaptureCause, Replicated};
 
 #[derive(Clone, Debug)]
@@ -135,7 +136,7 @@ pub(crate) fn update_remote(world: &mut World, session: PlayerSession, ticket: O
         .get_resource::<RemoteTickets>()
         .and_then(|tickets| tickets.0.get(&session).copied());
     match (ticket, held) {
-        (Some(ticket), Some(holder)) => hot_ticket::move_remote_ticket(world, holder, ticket),
+        (Some(ticket), Some(holder)) => move_remote_ticket(world, holder, ticket),
         (Some(ticket), None) => {
             hold_remote(world, session, ticket);
         }
