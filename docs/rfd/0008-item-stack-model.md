@@ -217,9 +217,10 @@ before its code. `ItemStack::mergeable` goes away in the pull request that adds
 `RowMask([u64; 4])` replaces the `u128` row mask and the cap `MAX_ROWS = 128`. It gives 256 rows.
 That holds the 123 rows of a full model and leaves 133 rows for custom types.
 
-Proposed: `Removed` uses the same mask. Today `Removed` is a `u32`, and a test requires that each
-type with a neutral value has a row index below 32. That cap is a second limit beside `MAX_ROWS`.
-A stack has `Removed` only when its patch has a removal, so the larger component is rare.
+`Removed` uses the same mask. Before this change `Removed` was a `u32`, and a test required that
+each type with a neutral value had a row index below 32. That cap was a second limit beside
+`MAX_ROWS`. A stack has `Removed` only when its patch has a removal, so the larger component is
+rare.
 
 ### Change of the item
 
@@ -399,7 +400,7 @@ These options were considered.
    `ItemTemplate` in `mcrs_minecraft_item_component`, is proposed, not decided.
 3. Does a draft hold an `ItemTemplate` with a count that has no effect, or a type with an item and
    a patch only? The first reuses the template codecs. The second has no unused field.
-4. Does `Removed` move to `RowMask` in the same step as the row mask?
+4. Decided: `Removed` moves to `RowMask` in the same step as the row mask, and that step did it.
 5. Is a 64-bit digest acceptable for each snapshot that cannot borrow its stack?
 6. The rules of `exact_ignoring` and `subset` need a specification before code. Which document
    owns them?
