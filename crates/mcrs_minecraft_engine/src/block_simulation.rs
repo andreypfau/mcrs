@@ -42,12 +42,13 @@ use mcrs_minecraft_volume::{BlockVolume, PalettedSection};
 use mcrs_voxel::{BlockPos, ColumnPos, SectionPos};
 use rustc_hash::FxHashSet;
 
+use crate::block_mail::BlockOutbox;
 use crate::block_update::{BroadcastMarks, remove_replaced_block_entities};
 use crate::bus::PacketPayload;
-use crate::cell_mail::CellOutbox;
 use crate::cell_volume::CellVolume;
 use crate::column_change::ColumnChange;
 use crate::column_streams::ColumnStreams;
+use crate::column_tick_holder::{ColumnTickHolder, CopiedTicks, TakenTicks};
 use crate::column_ticks::LandedTicks;
 use crate::coordinator::clock::GameTime;
 use crate::random_tick_speed::RandomTickSpeed;
@@ -70,6 +71,9 @@ impl BlockDrops for InertBlocks {}
 
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct BlockRules<B>(pub B);
+
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BlockSimulationConfig(pub KernelConfig);
 
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct DimensionBlockRules(pub fn(&mut SubApp));
@@ -101,6 +105,7 @@ impl<B: BlockBehaviour<WorldKinds> + BlockDrops + Clone + Send + 'static> Plugin
 {
     fn build(&self, app: &mut App) {
         app.insert_resource(BlockRules(self.rules.clone()));
+        app.init_resource::<BlockSimulationConfig>();
         app.init_resource::<BlockSimulation>();
         app.init_resource::<RandomTickSpeed>();
         app.init_resource::<LandedTicks>();
@@ -128,18 +133,6 @@ impl<B: BlockBehaviour<WorldKinds> + BlockDrops + Clone + Send + 'static> Plugin
                 .run_if(on_message::<BlockPlaced>),
         );
     }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TakenTicks {
-    pub ticks: ColumnTicks,
-    pub changed: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CopiedTicks {
-    pub ticks: ColumnTicks,
-    pub changed: bool,
 }
 
 #[derive(Resource, Default)]
@@ -191,8 +184,10 @@ impl BlockSimulation {
             !runs
         });
     }
+}
 
-    pub fn copy_column(
+impl ColumnTickHolder for BlockSimulation {
+    fn copy_column(
         &self,
         column: ColumnPos,
         rows: impl IntoIterator<Item = i32>,
@@ -219,7 +214,7 @@ impl BlockSimulation {
         }
     }
 
-    pub fn take_column(
+    fn take_column(
         &mut self,
         column: ColumnPos,
         rows: impl IntoIterator<Item = i32>,
@@ -330,7 +325,7 @@ impl<T: TickKind> Taken<T> {
 #[derive(SystemParam)]
 struct CellLinks<'w> {
     owned: Option<Res<'w, OwnedColumns>>,
-    outbox: Option<ResMut<'w, CellOutbox>>,
+    outbox: Option<ResMut<'w, BlockOutbox>>,
 }
 
 #[derive(SystemParam)]
@@ -340,6 +335,7 @@ struct Kernel<'w, B: BlockBehaviour<WorldKinds> + Send + 'static> {
     rules: Res<'w, BlockRules<B>>,
     definitions: Option<Res<'w, Blocks>>,
     time: Res<'w, GameTime>,
+    config: Res<'w, BlockSimulationConfig>,
 }
 
 #[derive(SystemParam)]
@@ -495,7 +491,7 @@ fn run_block_simulation<B: BlockBehaviour<WorldKinds> + BlockDrops + Send + 'sta
     });
 
     let facts = WorldFacts::new(definitions);
-    let config = KernelConfig::default();
+    let config = kernel.config.0;
     let env = Env {
         partition,
         facts: &facts,
