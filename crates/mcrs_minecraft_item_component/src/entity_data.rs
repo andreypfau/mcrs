@@ -6,7 +6,8 @@ use mcrs_minecraft_nbt::compound::NbtCompound;
 use crate::EntityTypeId;
 use crate::custom_data::compounds_equal;
 
-pub(crate) const ENTITY_TYPE_KEY: &str = "id";
+#[doc(hidden)]
+pub const ENTITY_TYPE_KEY: &str = "id";
 
 #[derive(Clone, Debug)]
 pub struct EntityData {
