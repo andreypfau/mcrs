@@ -181,7 +181,7 @@ exists for each item.
 | `mcrs_minecraft_gui_scene` | 6 | no: Bevy window | Layers, GUI size, pointer, phases, fade, the generic draw gates, the F3 chord | Dependency: Bevy window and `client_widget`. Boundary: the frame that each draw writes into. |
 | `mcrs_minecraft_gui_primitives` | 6 | no: Bevy | Text, tooltip, item icon, decorations, sprite draw, tile, box, the in-game gradient | Dependency: the font layout and the item crates (`item_stack`, `item_table`, `registries`, `model`). The scene takes none of them. |
 | `mcrs_minecraft_gui_render` | 6 | no: wgpu | The batch, the pipeline, the extract, the background and the panorama view | Dependency: wgpu (determination 7). |
-| `mcrs_minecraft_gui_screen` | 6 | yes, checked in step 9 | The screen stack, the shared parts of a screen, `Backdrop`, `WorldShown`, `ShowsFigure` | Dependency: Bevy ECS, app and input only (determination 5). A dialog takes it. |
+| `mcrs_minecraft_gui_screen` | 6 | yes, not checked: Bevy 0.20 has no build for `wasm32v1-none` | The screen stack, the shared parts of a screen, `Backdrop`, `WorldShown`, `ShowsFigure` | Dependency: Bevy ECS, app, input and math only (determination 5). A dialog takes it. |
 | `mcrs_minecraft_gui_menu` | 6 | no: Bevy | The host of a widget menu: layout state, draw, input, cursor | Boundary: the widget host that every screen crate and a dialog share. It reads no client world. |
 | `mcrs_minecraft_gui_chat` | 7 | no: Bevy | Chat lines, chat screen, chat key, suggestions | Dependency: `chat_client` with `bevy`, `command`. |
 | `mcrs_minecraft_gui_figure` | 7 | no: Bevy | The inventory figure: placement, projection, pose | Dependency: `pose`, `entity_visual` and `entity_render` (determination 22). |
@@ -457,10 +457,12 @@ Three kinds reuse a type that exists.
 | `close_top_screen` | The one Escape system. |
 
 **Open, close and replace are observers.** To open a screen, a system spawns an entity with the
-kind component. The add observer of `ScreenEntry` reads `replace`. For `Top` it despawns the old
-top, and for `All` it despawns every entity of the stack. Then it pushes the new entity and moves
-`TopScreen` to it. For `At(target)`, it puts the new entity at the index of `target` and
-despawns `target`. `TopScreen` moves only when `target` was the top.
+kind component. The add observer of `ScreenEntry` reads `replace`. For `Top` it removes
+`ScreenEntry` from the old top, and for `All` it removes `ScreenEntry` from every entity of the
+stack. Then it pushes the new entity and moves `TopScreen` to it. For `At(target)`, it puts the
+new entity at the index of `target` and removes `ScreenEntry` from `target`. `TopScreen` moves
+only when `target` was the top. The stack and Escape never despawn an entity. The owner of the
+kind reacts to the removal: a screen that owns its entity despawns it, and a menu entity loses its kind.
 
 The game has one current screen, and every open replaces it. So each screen that the network or
 the session opens states its mode. A container, a disconnect, level loading, reconfiguration and
@@ -515,9 +517,9 @@ into the existing widgets and keeps the focus. A kind that builds its widgets ag
   `gui_container`. `FigurePlacement` moves to `gui_screen` as the value of `ShowsFigure`.
 
 **Escape.** `close_top_screen` runs on `input_just_pressed(KeyCode::Escape)`. It takes
-`Single<(Entity, &EscapeRule), With<TopScreen>>` and despawns the entity when the rule is
-`Close`. With `Refuse`, the key goes to the focused widget (WID-SCR-002), or the kind reads it
-itself. The title, the connection, disconnect, message, level loading, reconfiguration and death
+`Single<(Entity, &EscapeRule), With<TopScreen>>` and removes `ScreenEntry` from the entity
+when the rule is `Close`. With `Refuse`, the key goes to the focused widget (WID-SCR-002), or the
+kind reads it itself. The title, the connection, disconnect, message, level loading, reconfiguration and death
 screens refuse, and so do the confirm screens. A container screen refuses and sends the close
 request through its own path. A dialog refuses and runs its cancel action (DLG-KEY-002). The
 waiting screen spawns with `Refuse` and writes `Close` when its button becomes active
@@ -801,9 +803,10 @@ after step 10). Modules: `atlas_quad`, `gui_batch`, `gui_batch_build`, `gui_item
 - Items: the table "The shared parts" of section "The screen model", and `FigurePlacement`: a
   rect and a scale. Its creative placement goes to `gui_creative`, and its feet and eye points
   stay in `gui_figure`.
-- Dependencies: `bevy_ecs`, `bevy_app`, `bevy_input`, `bevy_math`. It is `#![no_std]`:
-  `bevy_ecs` and `bevy_app` already serve `no_std` crates such as `engine_inventory_click`. No
-  crate of the workspace takes `bevy_input` yet. Step 9 checks that it builds without `std`.
+- Dependencies: `bevy_ecs`, `bevy_app`, `bevy_input`, `bevy_math`. It is `#![no_std]`, but no
+  check builds it without `std`. The check of `xtask portability` builds for `wasm32v1-none`,
+  and on that target `bevy_tasks` always takes `std` through `web-task`. So no crate with a
+  dependency on `bevy_ecs` builds there.
 
 **`mcrs_minecraft_container_gesture`** (12 files, new). Modules: `gesture_frame` (the kernel
 half), `hover` (becomes the resolved hit), `viewer` (the kernel half), `modifiers`, `last_press`,
@@ -1061,7 +1064,7 @@ Line counts are estimates of the added lines, from `wc -l` of the modules that c
 | 6 | `resource_pack`, `model_file`, `model`, `font`, `client` | Done: `resource_pack` with `PackFiles`, the PNG decoder and the missing texture; the font loader takes `PackFiles` and returns errors and notices; ids through `ResourceLocation`; the font moves; `client` reads the jar | about 2,000 |
 | 7 | `gui_atlas`, `gui_scene`, `gui_primitives` | Done: move the atlas, the scene and the primitives; split `menu_test_app` and `slot_icon` | about 2,700 |
 | 8 | `gui_render` | Done: move the batch, the pipeline, the extract and the panorama spin | about 1,500 |
-| 9 | `gui_screen`, `client_world`, `chat_client`, `inventory_client`, `client_gui`, `gui_render`, `client` | The stack (`no_std`), chat, container, creative and the game mode switcher as entities; `ShowsFigure`; the split of `inventory_clicks` | about 2,100 |
+| 9 | `gui_screen`, `client_world`, `chat_client`, `inventory_client`, `client_gui`, `gui_render`, `client` | Done: the stack, chat, container, creative and the game mode switcher as entities; `ShowsFigure`; the split of `inventory_clicks`; the batch reads the stack | about 2,100 |
 | 10 | `gui_screen`, `client_gui`, `gui_render`, `client` | `Menu` as a component, the session screens, title, pause and options as entities; `project_backdrop` in `gui_render` | about 2,200 |
 | 11 | `client_gui`, `client_world`, `client` | The world screens as entities; `SingleplayerEntry`; `ScreenMessage` as data of `MessageScreen`; delete `Screen`, `next_screen`, `follow_menu_events`, `project_menu` | about 1,700 |
 | 12 | `mcrs_minecraft_render`, `client_options`, `client_gui`, `gui_render` | The option "Menu Background Blur" and its slider; `BackdropBlur`; the blur node after the HUD band; the split of the batch draw; the radius in `project_backdrop` | about 900 |
@@ -1208,6 +1211,36 @@ The step is done.
 - The render crate also makes these names public: `GuiItemsPlugin`, `draw_gui` and
   `panorama_shows`. `client_gui` depends on `gui_render`, because two of its plugins draw only
   when `GuiBatch` exists. Step 9 removes that edge.
+
+### Step 9: the screen stack
+
+The step is done.
+
+- `mcrs_minecraft_gui_screen` holds `ScreenEntry`, `ScreenReplace`, `ScreenStack`, `TopScreen`,
+  `EscapeRule`, `close_top_screen`, `CHAT_KEY`, `ShowsFigure` and `FigurePlacement`. The mode
+  is `ScreenReplace`, because `Replace` is also a lifecycle event of `bevy_ecs`. An `At` with a
+  target outside the stack pushes the new screen on top.
+- The game mode switcher, the chat, the container and the creative inventory are screen
+  entities. `Screen` loses `GameModeSwitcher`, `Chat` and `Menu`. Until step 11, a system that
+  asks "is a screen open" reads `Screen` and `ScreenStack`, and a temporary system closes these
+  kinds when `Screen` stops being `None`.
+- `chat_client` and `inventory_client` take no dependency on `gui_screen`. `client_gui` registers
+  `ScreenEntry`, `EscapeRule` and `ShowsFigure` as required components of `ChatScreen` and
+  `CreativeScreen`. The chat refuses Escape and handles the key itself. The counter of the
+  suggestion requests lives in `Chat`. The chat screen borrows it for each call that creates or
+  matches a request.
+- A replacement removes `ScreenEntry` and keeps the entity. The chat and the game mode switcher
+  then despawn their entity, and the menu entity loses its kind and `ShowsFigure`. A close of a
+  menu kind removes only the kind.
+- The inventory menu entity holds `ContainerScreen` or `CreativeScreen`, never both. A change of
+  the creative flag swaps the kind on the same entity and keeps its stack entry. Each half of the
+  clicks owns its gesture state, so the replaced screen starts with no pending input
+  (CCI-OPEN-003 calls this a replacement).
+- The batch derives the depth of a screen layer from `ScreenStack` and skips the screen layers of
+  a screen below the top. A screen layer with no screen entity keeps the depth 0 until step 11.
+  The two `GuiBatch` gates end. `client_gui` still depends on `gui_render` for
+  `panorama_shows`, which step 10 moves.
+- `gesture_input` and `hover` still name two creative modules. Step 20 removes that edge.
 
 ### Steps 9 to 12: the screen entities
 
