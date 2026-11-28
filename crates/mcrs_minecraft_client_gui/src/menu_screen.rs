@@ -8,8 +8,6 @@ use mcrs_minecraft_item::slots;
 use mcrs_minecraft_item_icon::{Overlays, StackOverlay};
 use mcrs_minecraft_menu_geometry::{BackgroundPart, MenuGeometry};
 
-use crate::container_screen::SURVIVAL_FIGURE;
-use crate::figure_points::placed_at;
 use crate::menu_label_text::MenuLabelText;
 use crate::menu_stacks::MenuStacks;
 use mcrs_minecraft_font::Font;
@@ -53,6 +51,7 @@ pub(crate) struct MenuContents<'a> {
     pub drag: &'a DragPreview,
     pub size: GuiSize,
     pub cursor: IVec2,
+    pub figure: Option<IRect>,
 }
 
 pub(crate) fn menu_screen(
@@ -69,6 +68,7 @@ pub(crate) fn menu_screen(
         drag,
         size,
         cursor,
+        figure,
     } = contents;
     let corner = geometry.window(size.width, size.height);
     let top_left = point(corner);
@@ -83,8 +83,11 @@ pub(crate) fn menu_screen(
     for part in geometry.background() {
         background(atlas, top_left, part, out);
     }
+    if let Some(rect) = figure {
+        out.push(GuiQuad::Figure { rect });
+    }
     if inventory {
-        inventory_extras(out, corner, pointer);
+        recipe_book(out, corner, pointer);
     }
     if let Some(positions) = geometry.labels() {
         labels.draw(font, top_left, &geometry, positions, out);
@@ -178,11 +181,7 @@ pub(crate) fn draw_carried(
     }
 }
 
-fn inventory_extras(out: &mut Vec<GuiQuad>, corner: GuiPoint, pointer: GuiPoint) {
-    let top_left = point(corner);
-    out.push(GuiQuad::Figure {
-        rect: placed_at(SURVIVAL_FIGURE, top_left).rect,
-    });
+fn recipe_book(out: &mut Vec<GuiQuad>, corner: GuiPoint, pointer: GuiPoint) {
     let button = recipe_book_button(corner);
     let button_area = irect(button);
     out.push(sprite(
@@ -260,7 +259,8 @@ mod tests {
     use mcrs_minecraft_player_holders::restore_holders;
     use mcrs_minecraft_resource::ResourceLocation;
 
-    use crate::container_screen::inventory_window_corner;
+    use crate::container_screen::{SURVIVAL_FIGURE, inventory_window_corner};
+    use crate::figure_points::placed_at;
     use mcrs_minecraft_gui_scene::GuiSize;
     use mcrs_minecraft_text::Text;
 
@@ -461,6 +461,7 @@ mod tests {
                 drag: &DragPreview::default(),
                 size: SIZE,
                 cursor,
+                figure: Some(placed_at(SURVIVAL_FIGURE, inventory_window_corner(SIZE)).rect),
             },
             &MenuLabelText::default(),
             &ATLAS.layout,
@@ -559,6 +560,7 @@ mod tests {
                 drag: &drag,
                 size: SIZE,
                 cursor,
+                figure: None,
             },
             &MenuLabelText::default(),
             &ATLAS.layout,
@@ -624,6 +626,7 @@ mod tests {
                 drag: &DragPreview::default(),
                 size: SIZE,
                 cursor,
+                figure: None,
             },
             &labels,
             &ATLAS.layout,

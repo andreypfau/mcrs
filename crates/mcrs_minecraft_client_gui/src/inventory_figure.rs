@@ -157,6 +157,46 @@ pub(crate) fn pose_inventory_figure(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::container_screen::SURVIVAL_FIGURE;
+    use crate::figure_points::placed_at;
+    use mcrs_minecraft_gui_screen::{GuiScreenPlugin, ScreenEntry, ScreenReplace};
+
+    #[test]
+    fn the_figure_view_follows_the_figure_of_the_top_screen() {
+        let mut app = App::new();
+        app.add_plugins((GuiScreenPlugin, InventoryFigurePlugin))
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<FigureView>()
+            .init_resource::<GuiPointer>()
+            .insert_resource(GuiSize {
+                width: 427,
+                height: 240,
+                scale: 1,
+            });
+        let world = app.world_mut();
+        world.spawn((Window::default(), PrimaryWindow));
+        world.spawn((Player, SyncedData::default()));
+        let entry = ScreenEntry {
+            replace: ScreenReplace::None,
+        };
+        let inventory = world
+            .spawn((
+                entry,
+                ShowsFigure(Some(placed_at(SURVIVAL_FIGURE, IVec2::new(125, 37)))),
+            ))
+            .id();
+        let shown = |app: &mut App| {
+            app.update();
+            app.world().resource::<FigureView>().0.is_some()
+        };
+        assert!(shown(&mut app), "the inventory on top");
+        let chat = app.world_mut().spawn(entry).id();
+        assert!(!shown(&mut app), "a screen without a figure on top");
+        app.world_mut().despawn(chat);
+        assert!(shown(&mut app), "the inventory on top again");
+        app.world_mut().despawn(inventory);
+        assert!(!shown(&mut app), "the inventory closed");
+    }
 
     #[test]
     fn the_figure_of_a_session_ends_with_the_session() {

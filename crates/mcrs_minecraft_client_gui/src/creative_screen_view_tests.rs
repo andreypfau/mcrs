@@ -29,6 +29,7 @@ use crate::creative_screen_plugin::place_creative_figure;
 use crate::creative_screen_state::CreativeScreenState;
 use crate::creative_screen_tests::VANILLA;
 use crate::creative_tab_content::CreativeTabContent;
+use crate::menu_screen_kind::MenuScreenKind;
 use crate::menu_test_app::{ATLAS, insert_gui_assets};
 use crate::shown_drag_preview::ShownDragPreview;
 use crate::slot_icon_plugin::SlotIconPlugin;
@@ -161,17 +162,17 @@ pub(crate) fn creative_app() -> App {
         .init_resource::<CreativeScreenState>()
         .init_resource::<Time<Real>>()
         .init_resource::<CreativeTextTooltip>()
-        .register_required_components::<CreativeScreen, ShowsFigure>()
         .add_observer(open_creative_screen)
-        .add_systems(PostUpdate, place_creative_figure)
         .add_systems(
             PostUpdate,
             (
+                place_creative_figure,
                 rebuild_creative_text.run_if(resource_exists_and_changed::<ClientLanguage>),
                 draw_creative_screen.run_if(any_with_component::<CreativeScreen>),
             )
                 .chain(),
         );
+    MenuScreenKind::require_screen_entries(&mut app);
     let world = app.world_mut();
     world.spawn(CreativeLayer);
     let player = world.spawn_empty().id();

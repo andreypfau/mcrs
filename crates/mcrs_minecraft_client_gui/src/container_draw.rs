@@ -19,6 +19,7 @@ use mcrs_minecraft_gui_scene::GuiBand;
 use mcrs_minecraft_gui_scene::GuiLayer;
 use mcrs_minecraft_gui_scene::GuiPointer;
 use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_screen::ShowsFigure;
 use mcrs_minecraft_inventory_menu::MenuLayout;
 use mcrs_minecraft_menu_geometry::MenuGeometry;
 use mcrs_minecraft_player_holders::PlayerHolders;
@@ -37,7 +38,12 @@ pub(crate) struct ContainerStacks {
 pub(crate) fn container_draw(
     screens: MenuScreens,
     player: Query<(&PlayerHolders, &Menus)>,
-    menus: Query<(&MenuLayout, &MenuParts, Option<Ref<MenuTitle>>)>,
+    menus: Query<(
+        &MenuLayout,
+        &MenuParts,
+        Option<Ref<MenuTitle>>,
+        Option<&ShowsFigure>,
+    )>,
     holders: Query<&Slots>,
     atlas: Option<Res<GuiAtlasLayout>>,
     font: Option<Res<Font>>,
@@ -61,7 +67,7 @@ pub(crate) fn container_draw(
     let Some(open) = player_menus.open() else {
         return;
     };
-    let Ok((layout, parts, title)) = menus.get(open) else {
+    let Ok((layout, parts, title, figure)) = menus.get(open) else {
         return;
     };
     if let Some(language) = language {
@@ -84,6 +90,9 @@ pub(crate) fn container_draw(
             drag: drag.as_deref().map_or(&no_drag, ShownDragPreview::preview),
             size: *size,
             cursor: point(pointer.point()),
+            figure: figure
+                .and_then(|figure| figure.0)
+                .map(|placement| placement.rect),
         },
         &stacks.labels,
         &atlas,

@@ -5875,6 +5875,7 @@ dependencies = [
  "mcrs_minecraft_gui_atlas",
  "mcrs_minecraft_gui_primitives",
  "mcrs_minecraft_gui_scene",
+ "mcrs_minecraft_gui_screen",
  "mcrs_minecraft_item_component",
  "mcrs_minecraft_item_icon",
  "mcrs_minecraft_item_stack",

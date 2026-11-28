@@ -32,7 +32,6 @@ use crate::menu_input;
 use mcrs_minecraft_font::ClientLanguage;
 use mcrs_minecraft_gui_atlas::StitchRequests;
 use mcrs_minecraft_gui_primitives::point;
-use mcrs_minecraft_gui_render::GuiBatch;
 use mcrs_minecraft_gui_scene::GuiPhase;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::layer_stale;
@@ -76,7 +75,7 @@ impl Plugin for CreativeScreenPlugin {
             .configure_sets(Update, CreativeContentSystems.before(InventoryClickSystems))
             .add_systems(
                 PostUpdate,
-                place_creative_figure.run_if(
+                place_creative_figure.before(GuiPhase::Draw).run_if(
                     resource_exists::<GuiSize>.and_then(
                         any_match_filter::<Added<CreativeScreen>>
                             .or_else(resource_changed::<CreativeScreenState>)
@@ -99,15 +98,14 @@ impl Plugin for CreativeScreenPlugin {
                     .chain()
                     .in_set(GuiPhase::Draw)
                     .run_if(
-                        resource_exists::<GuiBatch>.and_then(
-                            layer_stale::<CreativeLayer>()
-                                .or_else(any_match_filter::<Added<CreativeScreen>>)
-                                .or_else(any_component_removed::<CreativeScreen>)
-                                .or_else(resource_changed::<CreativeScreenState>)
-                                .or_else(resource_changed::<CreativeTabContent>)
-                                .or_else(resource_changed::<CreativeTextTooltip>)
-                                .or_else(slot_view_changed()),
-                        ),
+                        layer_stale::<CreativeLayer>()
+                            .or_else(any_match_filter::<Added<CreativeScreen>>)
+                            .or_else(any_component_removed::<CreativeScreen>)
+                            .or_else(any_match_filter::<Changed<ShowsFigure>>)
+                            .or_else(resource_changed::<CreativeScreenState>)
+                            .or_else(resource_changed::<CreativeTabContent>)
+                            .or_else(resource_changed::<CreativeTextTooltip>)
+                            .or_else(slot_view_changed()),
                     ),
             )
             .add_systems(Startup, spawn_layer::<CreativeLayer>);

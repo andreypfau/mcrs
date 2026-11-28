@@ -13,10 +13,9 @@ use mcrs_minecraft_menu_geometry::{
 };
 use mcrs_minecraft_player_holders::PlayerHolders;
 
-use crate::creative_screen_state::{CreativeScreenState, creative_figure};
+use crate::creative_screen_state::CreativeScreenState;
 use crate::creative_tab_content::CreativeTabContent;
 use crate::edit_box_draw;
-use crate::figure_points::placed_at;
 use crate::menu_label_text::LABEL_COLOR;
 use crate::menu_screen;
 use crate::menu_screen_kind::{MenuScreenKind, MenuScreens};
@@ -37,6 +36,7 @@ use mcrs_minecraft_gui_scene::GuiQuad;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::WHITE;
 use mcrs_minecraft_gui_scene::gui_clock;
+use mcrs_minecraft_gui_screen::{FigurePlacement, ShowsFigure};
 
 #[derive(Component, Default)]
 #[require(GuiLayer = GuiLayer::new(GuiBand::Screen, 4), Tooltip)]
@@ -55,7 +55,7 @@ const DESTROY_SLOT_KEY: &str = "inventory.binSlot";
 pub(crate) fn draw_creative_screen(
     screens: MenuScreens,
     player: Query<(&PlayerHolders, &Menus), With<Player>>,
-    menus: Query<(&MenuLayout, &MenuParts)>,
+    menus: Query<(&MenuLayout, &MenuParts, Option<&ShowsFigure>)>,
     holders: Query<&Slots>,
     (creative, content): (Res<CreativeScreenState>, Res<CreativeTabContent>),
     atlas: Option<Res<GuiAtlasLayout>>,
@@ -82,7 +82,8 @@ pub(crate) fn draw_creative_screen(
     if screens.shown(player_menus) != Some(MenuScreenKind::Creative) {
         return;
     }
-    let Some((layout, parts)) = player_menus.open().and_then(|menu| menus.get(menu).ok()) else {
+    let Some((layout, parts, figure)) = player_menus.open().and_then(|menu| menus.get(menu).ok())
+    else {
         return;
     };
     stacks.collect(layout, parts, player.cursor, |slot| {
@@ -102,6 +103,7 @@ pub(crate) fn draw_creative_screen(
         now_ms,
         size: *size,
         pointer: *pointer,
+        figure: figure.and_then(|figure| figure.0),
     };
     creative_screen(&frame, &icons, &text_tooltip, layer, request);
     if creative.selected_tab().kind == CreativeTabKind::Search
@@ -165,6 +167,7 @@ struct CreativeFrame<'a> {
     now_ms: u64,
     size: GuiSize,
     pointer: GuiPointer,
+    figure: Option<FigurePlacement>,
 }
 
 impl CreativeFrame<'_> {
@@ -205,9 +208,9 @@ fn creative_screen(
         ));
     }
     menu_screen::background(frame.atlas, top_left, tab.kind.background().part(), out);
-    if let Some(placement) = creative_figure(tab.kind) {
+    if let Some(placement) = frame.figure {
         out.push(GuiQuad::Figure {
-            rect: placed_at(placement, top_left).rect,
+            rect: placement.rect,
         });
     }
     if tab.kind == CreativeTabKind::Search {

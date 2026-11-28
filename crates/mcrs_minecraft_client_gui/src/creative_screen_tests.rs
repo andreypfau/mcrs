@@ -43,6 +43,9 @@ use crate::loaded_creative_report::LoadedCreativeReport;
 use crate::search_input::SearchInput;
 use mcrs_minecraft_font::ClientLanguage;
 use mcrs_minecraft_gui_primitives::gui_test_assets::TABLE;
+use mcrs_minecraft_gui_scene::GuiConfig;
+use mcrs_minecraft_gui_scene::GuiPointer;
+use mcrs_minecraft_gui_scene::GuiSize;
 
 const BUILDING_BLOCKS: CreativeTabIndex = tab(0);
 const COLORED_BLOCKS: CreativeTabIndex = tab(1);
@@ -635,6 +638,15 @@ fn the_plugin_shows_the_operator_tab_only_with_the_permission_and_the_option() {
         .insert_resource(CurrentRegistries::new(test_registries().clone()))
         .insert_resource::<ItemTable>(*TABLE)
         .insert_resource(ClientLanguage::load(ResourceSet::corpus().files()).unwrap())
+        .insert_resource(GuiConfig {
+            scale: 1,
+            cursor: None,
+            frozen_ticks: None,
+            advanced_tooltips: false,
+        })
+        .init_resource::<GuiSize>()
+        .init_resource::<GuiPointer>()
+        .init_resource::<Time<Real>>()
         .init_resource::<ClientOptions>();
     let player = app
         .world_mut()

@@ -30,12 +30,12 @@ use crate::menu_screen_kind::{self, MenuScreenKind, MenuScreenMarkers, MenuScree
 use crate::menu_stacks::MenuStacks;
 use crate::shown_drag_preview::ShownDragPreview;
 use mcrs_minecraft_gui_atlas::StitchRequests;
-use mcrs_minecraft_gui_render::GuiBatch;
 use mcrs_minecraft_gui_scene::GuiPhase;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::layer_stale;
 use mcrs_minecraft_gui_scene::spawn_layer;
 use mcrs_minecraft_gui_screen::ScreenStack;
+use mcrs_minecraft_gui_screen::ShowsFigure;
 
 pub struct InventoryClicksPlugin;
 
@@ -68,7 +68,7 @@ impl Plugin for InventoryClicksPlugin {
             .add_systems(
                 PostUpdate,
                 (
-                    place_container_figure.run_if(
+                    place_container_figure.before(GuiPhase::Draw).run_if(
                         resource_exists::<GuiSize>.and_then(
                             any_match_filter::<Added<ContainerScreen>>
                                 .or_else(resource_changed::<GuiSize>),
@@ -87,13 +87,12 @@ impl Plugin for InventoryClicksPlugin {
                         .chain()
                         .in_set(GuiPhase::Draw)
                         .run_if(
-                            resource_exists::<GuiBatch>.and_then(
-                                layer_stale::<ContainerLayer>()
-                                    .or_else(any_match_filter::<Added<ContainerScreen>>)
-                                    .or_else(any_component_removed::<ContainerScreen>)
-                                    .or_else(slot_view_changed())
-                                    .or_else(any_component_removed::<MenuTitle>),
-                            ),
+                            layer_stale::<ContainerLayer>()
+                                .or_else(any_match_filter::<Added<ContainerScreen>>)
+                                .or_else(any_component_removed::<ContainerScreen>)
+                                .or_else(any_match_filter::<Changed<ShowsFigure>>)
+                                .or_else(slot_view_changed())
+                                .or_else(any_component_removed::<MenuTitle>),
                         ),
                 ),
             )
@@ -232,7 +231,7 @@ mod tests {
     use mcrs_minecraft_engine_inventory_menu::MenuOf;
     use mcrs_minecraft_game_mode::GameMode;
     use mcrs_minecraft_gui_screen::{
-        EscapeRule, GuiScreenPlugin, ScreenEntry, ScreenReplace, ShowsFigure, TopScreen,
+        EscapeRule, GuiScreenPlugin, ScreenEntry, ScreenReplace, TopScreen,
     };
 
     use super::*;

@@ -18,6 +18,7 @@ use mcrs_minecraft_gui_scene::GuiLayer;
 use mcrs_minecraft_gui_scene::GuiPhase;
 use mcrs_minecraft_gui_scene::spawn_layer;
 use mcrs_minecraft_gui_scene::{gui_frame_changed, layer_stale};
+use mcrs_minecraft_gui_screen::ScreenStack;
 use mcrs_minecraft_item_icon::IconMeshes;
 use mcrs_minecraft_model::item_model_bake::ItemModels;
 use mcrs_minecraft_render::PanoramaView;
@@ -55,7 +56,8 @@ impl Plugin for GuiRenderPlugin {
                             .or_else(resource_changed::<GuiConfig>)
                             .or_else(gui_frame_changed())
                             .or_else(resource_exists_and_changed::<ItemModels>)
-                            .or_else(resource_exists_and_changed::<IconMeshes>),
+                            .or_else(resource_exists_and_changed::<IconMeshes>)
+                            .or_else(resource_exists_and_changed::<ScreenStack>),
                     ),
                     write_gui_glint
                         .in_set(GuiPhase::Batch)
