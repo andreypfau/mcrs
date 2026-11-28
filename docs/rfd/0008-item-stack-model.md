@@ -405,6 +405,10 @@ These options were considered.
 6. The rules of `exact_ignoring` and `subset` need a specification before code. Which document
    owns them? Until a rule exists, the two functions are not built.
 7. U6: is the proposed limit to 99 at the edge of a slot the answer for trades?
+8. The entity form in `mcrs_minecraft_engine_item` (`row.rs`, `needed`) drops a value that equals
+   the neutral value when the prototype lacks that component. `ItemStack::normalize` keeps that
+   value. The entity form cannot tell an explicit neutral entry from no entry. The choice of the
+   entity form decides this gap, and that choice waits for the bench of the live stack.
 
 ## Decisions of step 2
 
