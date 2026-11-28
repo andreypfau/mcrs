@@ -8,12 +8,13 @@ use mcrs_minecraft_item_component::ItemComponent;
 use crate::Removed;
 use crate::column::Column;
 use crate::effective;
+use crate::row_mask::RowMask;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Cells<'w> {
     table: &'w Table,
     row: TableRow,
-    mask: u128,
+    mask: RowMask,
     removed: Option<&'w Removed>,
 }
 
@@ -24,7 +25,7 @@ impl<'w> Cells<'w> {
     pub(crate) unsafe fn new(
         table: &'w Table,
         row: TableRow,
-        mask: u128,
+        mask: RowMask,
         removed: Column<Removed>,
     ) -> Self {
         let mut cells = Self {
@@ -40,7 +41,7 @@ impl<'w> Cells<'w> {
     pub(crate) fn in_world(
         world: &'w World,
         stack: Entity,
-        mask: impl FnOnce(&Table) -> u128,
+        mask: impl FnOnce(&Table) -> RowMask,
     ) -> Option<Self> {
         let location = world.entities().get(stack).ok()??;
         let table = world.storages().tables.get(location.table_id)?;
@@ -59,8 +60,9 @@ impl<'w> Cells<'w> {
         self.removed
     }
 
-    pub(crate) fn present(&self) -> u128 {
-        self.mask | self.removed.map_or(0, |removed| u128::from(removed.bits()))
+    pub(crate) fn present(&self) -> RowMask {
+        self.removed
+            .map_or(self.mask, |removed| self.mask.union(removed.rows()))
     }
 
     pub(crate) fn get<T: Component>(&self, column: Column<T>) -> Option<&'w T> {

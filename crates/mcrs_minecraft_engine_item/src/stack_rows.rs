@@ -17,8 +17,6 @@ use crate::cells::Cells;
 use crate::item_columns::ItemColumns;
 use crate::row::Row;
 use crate::row::RowKey;
-use crate::row::bit;
-use crate::row::bits;
 
 #[derive(SystemParam)]
 pub struct StackRows<'w, 's> {
@@ -97,13 +95,15 @@ impl<'w, 's> StackRows<'w, 's> {
         let rows = self.columns.rows();
         let mut candidates = cells.present();
         for component in prototype.map_or(&[][..], Prototype::components) {
-            candidates |= bit(component.key().index());
+            candidates = candidates.with(component.key().index());
         }
         let mut in_place = true;
         for entry in value.patch() {
             match entry {
-                PatchEntry::Value(component) => candidates |= bit(component.key().index()),
-                PatchEntry::Removal(key) => candidates |= bit(key.index()),
+                PatchEntry::Value(component) => {
+                    candidates = candidates.with(component.key().index())
+                }
+                PatchEntry::Removal(key) => candidates = candidates.with(key.index()),
                 _ => in_place = false,
             }
         }
@@ -111,8 +111,8 @@ impl<'w, 's> StackRows<'w, 's> {
             Some((row, RowKey::Builtin(key))) => Some((row, key)),
             _ => None,
         };
-        if in_place && bits(candidates).all(|index| builtin(index).is_some()) {
-            return bits(candidates).all(|index| {
+        if in_place && candidates.iter().all(|index| builtin(index).is_some()) {
+            return candidates.iter().all(|index| {
                 builtin(index).is_some_and(|(row, key)| {
                     let entry =
                         (value.patch().iter()).find(|entry| entry.builtin_key() == Some(key));
@@ -137,14 +137,16 @@ pub(crate) fn value_of(
 }
 
 fn equal(rows: &[Row], left: &Cells, right: &Cells) -> bool {
-    bits(left.present() | right.present())
+    left.present()
+        .union(right.present())
+        .iter()
         .all(|index| rows.get(index).is_some_and(|row| row.equal(left, right)))
 }
 
 fn row_hash(rows: &[Row], kind: Kind, cells: &Cells) -> u64 {
     let mut hasher = FxHasher::default();
     hasher.write_u16(kind.0);
-    for index in bits(cells.present()) {
+    for index in cells.present().iter() {
         if let Some(row) = rows.get(index) {
             row.hash(cells, index, &mut hasher);
         }

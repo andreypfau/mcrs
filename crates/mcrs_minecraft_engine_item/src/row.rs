@@ -15,6 +15,7 @@ use rustc_hash::FxHasher;
 
 use crate::cells::Cells;
 use crate::column::Column;
+use crate::row_mask::RowMask;
 use crate::undecoded::Undecoded;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -141,28 +142,10 @@ impl Row {
     }
 }
 
-pub(crate) fn row_mask(rows: &[Row], has: impl Fn(ComponentId) -> bool) -> u128 {
+pub(crate) fn row_mask(rows: &[Row], has: impl Fn(ComponentId) -> bool) -> RowMask {
     (rows.iter().enumerate())
         .filter(|(_, row)| has(row.id()))
-        .fold(0, |mask, (index, _)| mask | bit(index))
-}
-
-pub(crate) fn bit(index: usize) -> u128 {
-    u32::try_from(index)
-        .ok()
-        .and_then(|index| 1u128.checked_shl(index))
-        .unwrap_or(0)
-}
-
-pub(crate) fn bits(mut mask: u128) -> impl Iterator<Item = usize> {
-    core::iter::from_fn(move || {
-        if mask == 0 {
-            return None;
-        }
-        let index = mask.trailing_zeros();
-        mask &= mask - 1;
-        usize::try_from(index).ok()
-    })
+        .fold(RowMask::EMPTY, |mask, (index, _)| mask.with(index))
 }
 
 fn column<T>(row: &Row) -> Column<T> {

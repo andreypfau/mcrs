@@ -50,7 +50,7 @@ pub(crate) fn store<T: ItemComponent + Component>(mut entity: EntityWorldMut, ta
         } else {
             current.without(key)
         };
-        if next.bits() == 0 {
+        if next.rows().is_empty() {
             if removed.is_some() {
                 entity.remove::<Removed>();
                 changed = true;
