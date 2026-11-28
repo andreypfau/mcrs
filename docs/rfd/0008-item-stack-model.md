@@ -408,7 +408,10 @@ These options were considered.
 8. The entity form in `mcrs_minecraft_engine_item` (`row.rs`, `needed`) drops a value that equals
    the neutral value when the prototype lacks that component. `ItemStack::normalize` keeps that
    value. The entity form cannot tell an explicit neutral entry from no entry. The choice of the
-   entity form decides this gap, and that choice waits for the bench of the live stack.
+   entity form decides this gap, and that choice waits for the bench of the live stack. The free
+   function `effective` in `effective.rs` gives the neutral value for an absent row that has no
+   removal. Thus the entity form reads `Some(neutral)` where `StackView::get` reads `None`. The
+   decision on the entity form closes both gaps.
 
 ## Decisions of step 2
 

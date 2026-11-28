@@ -324,7 +324,7 @@ struct FrameClocks<'w> {
     mcrs_lint,
     expect(
         mcrs::alloc_in_tick,
-        reason = "evaluating the modifier stack of a sky attribute clones its base value on each frame, one attribute for each field of the sky frame"
+        reason = "the lint counts the clone of the AttributeValue base value of each sky attribute; the sky fields are colors and floats and never hold a heap variant"
     )
 )]
 #[cfg_attr(mcrs_lint, mcrs::alloc_sites(5))]
