@@ -54,3 +54,16 @@ pub fn add_every_frame<M>(app: &mut App, systems: impl IntoScheduleConfigs<Sched
 pub fn add_gated<M>(app: &mut App, systems: impl IntoScheduleConfigs<ScheduleSystem, M>) {
     app.add_systems(Update, systems.run_if(resource_exists::<Enabled>));
 }
+
+pub fn count_ages(ages: &Query<&Age>) -> usize {
+    let values: Vec<u32> = ages.iter().map(|age| age.0).collect();
+    values.len()
+}
+
+pub fn wait_for_file() {
+    read_fixture();
+}
+
+fn read_fixture() {
+    drop(std::fs::read("fixture"));
+}
