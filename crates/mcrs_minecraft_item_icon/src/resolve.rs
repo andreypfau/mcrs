@@ -19,8 +19,7 @@ pub fn resolve(
 ) -> ItemIcon {
     let models = sources.models;
     let root = view
-        .table
-        .effective::<ItemModel>(view.stack)
+        .get::<ItemModel>()
         .and_then(|model| models.by_id.get(&model.get()))
         .unwrap_or(&models.missing);
     let mut walk = Walk {

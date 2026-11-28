@@ -8,10 +8,11 @@ use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::PatchEntry;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
+use mcrs_minecraft_item_stack::Prototype;
+use mcrs_minecraft_item_stack::Prototypes;
 use mcrs_minecraft_resource::ResourceLocation;
 use mcrs_minecraft_resource::ResourceLocationBuf;
 
-use crate::Prototype;
 use crate::item_names::ItemNames;
 
 #[derive(Clone, Copy, Debug)]
@@ -45,8 +46,8 @@ impl ItemTable {
     }
 
     #[must_use]
-    pub fn prototype(&self, kind: Kind) -> Option<&'static Prototype> {
-        self.prototypes.get(usize::from(kind.0))
+    pub fn prototypes(&self) -> &'static [Prototype] {
+        self.prototypes
     }
 
     #[must_use]
@@ -61,8 +62,18 @@ impl ItemTable {
             Some(
                 PatchEntry::Removal(_) | PatchEntry::UndecodedRemoval(_) | PatchEntry::Custom(_),
             ) => None,
-            None => self.prototype(stack.kind)?.get().or_else(T::neutral),
+            None => self
+                .prototypes
+                .prototype(stack.kind)?
+                .get()
+                .or_else(T::neutral),
         }
+    }
+}
+
+impl Prototypes for ItemTable {
+    fn prototype(&self, kind: Kind) -> Option<&Prototype> {
+        self.prototypes.prototype(kind)
     }
 }
 

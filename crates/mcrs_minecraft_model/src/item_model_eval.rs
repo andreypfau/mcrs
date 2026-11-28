@@ -193,9 +193,11 @@ impl Evaluator<'_> {
                 self.stack.damage_value() as f32,
                 self.stack.max_damage() as f32,
             ),
-            RangeProperty::Count { normalize } => {
-                scaled(*normalize, self.stack.count(), self.stack.max_stack_size())
-            }
+            RangeProperty::Count { normalize } => scaled(
+                *normalize,
+                f32::from(self.stack.count().get()),
+                self.stack.max_stack_size(),
+            ),
             RangeProperty::CustomModelData { index } => self
                 .stack
                 .get::<StackCustomModelData>()

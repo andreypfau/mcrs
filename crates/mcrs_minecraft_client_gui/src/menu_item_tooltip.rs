@@ -15,7 +15,9 @@ use mcrs_minecraft_entity_attribute::attribute_keys::Attribute;
 use mcrs_minecraft_inventory_menu::MenuLayout;
 use mcrs_minecraft_item::ItemHoverMap;
 use mcrs_minecraft_item_component::ItemStack;
-use mcrs_minecraft_item_table::{ItemTable, Prototype};
+use mcrs_minecraft_item_stack::Prototype;
+use mcrs_minecraft_item_stack::Prototypes;
+use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_item_tooltip::{
     AttackBases, TooltipDetail, TooltipInputs, TooltipView, append_tooltip_parts,
 };

@@ -3,6 +3,7 @@ use std::borrow::Cow;
 use mcrs_minecraft_item_component::{
     Builtin, Count, ItemComponent, ItemStack, Kind, MaxStackSize, PatchEntry,
 };
+use mcrs_minecraft_item_stack::Prototypes;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_predicate::{BakedItemPredicate, ItemSubject};
 

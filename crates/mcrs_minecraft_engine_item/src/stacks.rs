@@ -9,6 +9,7 @@ use mcrs_minecraft_item_component::ItemComponent;
 use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::Neutral;
+use mcrs_minecraft_item_stack::Prototypes;
 use mcrs_minecraft_item_table::ItemTable;
 
 use crate::ComponentState;
@@ -51,7 +52,8 @@ impl<'w> Stacks<'w, '_> {
         let Some(kind) = self.kind(stack) else {
             return ComponentState::Absent;
         };
-        self.rows.state(stack, self.table.prototype(kind))
+        self.rows
+            .state(stack, self.table.prototypes().prototype(kind))
     }
 
     #[must_use]
@@ -59,14 +61,17 @@ impl<'w> Stacks<'w, '_> {
         let kind = self.kind(stack)?;
         let count = self.count(stack)?;
         self.rows
-            .value(stack, self.table.prototype(kind), kind, count)
+            .value(stack, self.table.prototypes().prototype(kind), kind, count)
     }
 
     #[must_use]
     pub fn value_in(world: &World, stack: Entity) -> Option<ItemStack> {
         let kind = *world.get::<Kind>(stack)?;
         let count = *world.get::<Count>(stack)?;
-        let prototype = world.get_resource::<ItemTable>()?.prototype(kind);
+        let prototype = world
+            .get_resource::<ItemTable>()?
+            .prototypes()
+            .prototype(kind);
         let rows = world.get_resource::<ItemComponents>()?.rows();
         let cells = Cells::in_world(world, stack, |table| {
             row_mask(rows, |id| table.has_column(id))
@@ -80,7 +85,7 @@ impl<'w> Stacks<'w, '_> {
             return false;
         }
         self.rows
-            .equals_value(stack, value, self.table.prototype(value.kind))
+            .equals_value(stack, value, self.table.prototypes().prototype(value.kind))
     }
 
     #[must_use]

@@ -42,10 +42,7 @@ fn stack(path: &str, count: u8) -> ItemStack {
 
 fn eval(stack: &ItemStack) -> Evaluator<'_> {
     Evaluator {
-        stack: StackView {
-            stack,
-            table: &TABLE,
-        },
+        stack: StackView::new(stack, &TABLE),
         registries: None,
         grass_colormap: Some(&GRASS),
         context: ItemModelContext::new(DisplayContext::Gui),

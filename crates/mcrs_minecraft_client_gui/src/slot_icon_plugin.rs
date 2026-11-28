@@ -77,10 +77,7 @@ fn project_slot_icons(
         let Some(value) = stacks.to_value(stack) else {
             continue;
         };
-        let view = StackView {
-            stack: &value,
-            table: &table,
-        };
+        let view = StackView::new(&value, &table);
         let projected = SlotIcon::of(view, &sources);
         match icons.get_mut(stack) {
             Ok(mut slot) => {
@@ -243,10 +240,7 @@ mod tests {
             let projected = occupant(&app, holder, 0);
             let icon = |app: &App| app.world().get::<SlotIcon>(projected).unwrap().icon;
             let expected = |registries| {
-                let view = StackView {
-                    stack: &chestplate,
-                    table: &TABLE,
-                };
+                let view = StackView::new(&chestplate, &TABLE);
                 let sources = IconSources {
                     models: &MODELS,
                     registries,

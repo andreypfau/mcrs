@@ -12,7 +12,7 @@ impl StackOverlay {
     #[must_use]
     pub fn of(view: StackView<'_>) -> Self {
         Self {
-            count: view.stack.count.get(),
+            count: view.count().get(),
             durability: view.is_damaged().then(|| Durability {
                 damage: view.damage_value(),
                 max_damage: view.max_damage(),

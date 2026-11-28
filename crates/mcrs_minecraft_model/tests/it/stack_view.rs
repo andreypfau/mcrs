@@ -20,6 +20,7 @@ use mcrs_minecraft_item_component::Enchantments;
 use mcrs_minecraft_item_component::FireworkExplosion;
 use mcrs_minecraft_item_component::FireworkShape;
 use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_component::ItemTemplate;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::LodestoneTracker;
 use mcrs_minecraft_item_component::MaxStackSize;
@@ -112,6 +113,10 @@ fn one(kind: Kind) -> ItemStack {
     stack(kind, 1)
 }
 
+fn template(kind: Kind, count: u8) -> ItemTemplate {
+    ItemTemplate::new(kind, Count::new(count).unwrap())
+}
+
 fn enchanted(kind: Kind) -> ItemStack {
     let level = EnchantmentLevel {
         enchantment: EnchantmentId(0),
@@ -176,10 +181,7 @@ fn tint(source: &str) -> String {
 
 fn evaluate(stack: &ItemStack, model: &str) -> Option<Outcome> {
     let evaluator = Evaluator {
-        stack: StackView {
-            stack,
-            table: &TABLE,
-        },
+        stack: StackView::new(stack, &TABLE),
         registries: None,
         grass_colormap: None,
         context: ItemModelContext::new(DisplayContext::Gui),
@@ -266,7 +268,7 @@ fn a_stack_view_evaluates_the_item_model_properties() {
             value: value.to_owned(),
         }])
     };
-    let inner_bundle = one(BUNDLE).set(BundleContents(vec![stack(ARROW, 32)]));
+    let inner_bundle = template(BUNDLE, 1).set(BundleContents(vec![template(ARROW, 32)]));
     let explosion = |colors: Vec<i32>| FireworkExplosion {
         shape: FireworkShape::SmallBall,
         colors,
@@ -386,13 +388,16 @@ fn a_stack_view_evaluates_the_item_model_properties() {
         ),
         (
             "a crossbow with an arrow",
-            one(CROSSBOW).set(ChargedProjectiles(vec![one(ARROW)])),
+            one(CROSSBOW).set(ChargedProjectiles(vec![template(ARROW, 1)])),
             &charge,
             Outcome::Select(Some(1)),
         ),
         (
             "a crossbow with a rocket",
-            one(CROSSBOW).set(ChargedProjectiles(vec![one(ARROW), one(ROCKET)])),
+            one(CROSSBOW).set(ChargedProjectiles(vec![
+                template(ARROW, 1),
+                template(ROCKET, 1),
+            ])),
             &charge,
             Outcome::Select(Some(2)),
         ),
@@ -458,7 +463,10 @@ fn a_stack_view_evaluates_the_item_model_properties() {
         ),
         (
             "a bundle of arrows and a sword",
-            one(BUNDLE).set(BundleContents(vec![stack(ARROW, 16), one(SWORD)])),
+            one(BUNDLE).set(BundleContents(vec![
+                template(ARROW, 16),
+                template(SWORD, 1),
+            ])),
             &fullness,
             Outcome::Range(1.25),
         ),

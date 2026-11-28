@@ -61,6 +61,7 @@ use mcrs_minecraft_item_component::InteractAnimation;
 use mcrs_minecraft_item_component::ItemModel;
 use mcrs_minecraft_item_component::ItemName;
 use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_component::ItemTemplate;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::LodestoneTracker;
 use mcrs_minecraft_item_component::MapDecoration;
@@ -148,8 +149,8 @@ const AIR: &str = "air";
 
 pub fn read_saved<L: NameLookup>(saved: &NbtCompound, names: &L) -> Result<ItemStack, SavedError> {
     let stack = read_stack(saved, names, STACK_LEVEL)?;
-    check_nbt_depth(&stack, names).map_err(Fault::into_saved)?;
-    Ok(stack)
+    check_nbt_depth(stack.patch(), names).map_err(Fault::into_saved)?;
+    Ok(ItemStack::from(stack))
 }
 
 fn named<T: Copy>(all: &[T], name: fn(T) -> &'static str, text: &str) -> Option<T> {
@@ -173,7 +174,7 @@ fn read_stack<L: NameLookup>(
     saved: &NbtCompound,
     names: &L,
     depth: u32,
-) -> Result<ItemStack, SavedError> {
+) -> Result<ItemTemplate, SavedError> {
     let Some(NbtTag::String(id)) = saved.get(ID) else {
         return Err(SavedError::BadItemId);
     };
@@ -186,7 +187,7 @@ fn read_stack<L: NameLookup>(
         .ok()
         .and_then(Count::new)
         .ok_or(SavedError::BadCount)?;
-    let mut stack = ItemStack::new(kind, count);
+    let mut stack = ItemTemplate::new(kind, count);
     match saved.get(COMPONENTS) {
         None => {}
         Some(NbtTag::Compound(patch)) => {
@@ -211,7 +212,7 @@ pub fn write_saved<L: NameLookup>(stack: &ItemStack, names: &L) -> Result<NbtCom
         return Err(SavedError::AirItem);
     }
     let count = stack.count.get();
-    check_nbt_depth(stack, names).map_err(Fault::into_saved)?;
+    check_nbt_depth(stack.patch(), names).map_err(Fault::into_saved)?;
     let mut saved = NbtCompound::new();
     saved.put(ID, NbtTag::String(item.to_string()));
     saved.put(COUNT, NbtTag::Int(i32::from(count)));
@@ -1007,21 +1008,21 @@ impl<L: NameLookup> Reader<'_, L> {
         Ok(values)
     }
 
-    fn templates(&self, list: &[NbtTag]) -> Result<Vec<ItemStack>, SavedError> {
-        let mut stacks: Vec<ItemStack> = Vec::new();
+    fn templates(&self, list: &[NbtTag]) -> Result<Vec<ItemTemplate>, SavedError> {
+        let mut stacks: Vec<ItemTemplate> = Vec::new();
         for element in list {
             stacks.push(self.template(element, LIST_TEMPLATE_LEVELS)?);
         }
         Ok(stacks)
     }
 
-    fn template(&self, tag: &NbtTag, levels: u32) -> Result<ItemStack, SavedError> {
+    fn template(&self, tag: &NbtTag, levels: u32) -> Result<ItemTemplate, SavedError> {
         let depth = self.depth.saturating_add(levels);
         if depth > MAX_DEPTH {
             return Err(SavedError::TooDeep);
         }
         match tag {
-            NbtTag::String(id) => Ok(ItemStack::new(read_item(id, self.names)?, Count::ONE)),
+            NbtTag::String(id) => Ok(ItemTemplate::new(read_item(id, self.names)?, Count::ONE)),
             NbtTag::Compound(map) => read_stack(map, self.names, depth),
             _ => Err(self.bad()),
         }
@@ -1032,7 +1033,7 @@ impl<L: NameLookup> Reader<'_, L> {
         if list.len() > Container::MAX_SLOTS {
             return Err(SavedError::OutOfRange(self.component));
         }
-        let mut slots: Vec<Option<ItemStack>> = Vec::new();
+        let mut slots: Vec<Option<ItemTemplate>> = Vec::new();
         for element in list {
             let map = self.map(element)?;
             let slot = self.int(self.necessary(map, "slot")?, 0..=255)?;

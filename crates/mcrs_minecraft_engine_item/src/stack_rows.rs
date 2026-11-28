@@ -9,7 +9,7 @@ use mcrs_minecraft_item_component::ItemComponent;
 use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::PatchEntry;
-use mcrs_minecraft_item_table::Prototype;
+use mcrs_minecraft_item_stack::Prototype;
 use rustc_hash::FxHasher;
 
 use crate::ComponentState;

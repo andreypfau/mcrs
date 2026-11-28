@@ -2,9 +2,10 @@ use alloc::vec::Vec;
 
 use crate::Count;
 use crate::ItemComponent;
+use crate::ItemTemplate;
 use crate::Kind;
 use crate::PatchEntry;
-use crate::patch_key::PatchKey;
+use crate::patch_edit;
 
 #[derive(Clone, Debug, PartialEq, Hash)]
 pub struct ItemStack {
@@ -25,13 +26,13 @@ impl ItemStack {
 
     #[must_use]
     pub fn set<T: ItemComponent>(mut self, value: T) -> Self {
-        self.put(T::patch_key(), Some(value.into_entry()));
+        patch_edit::set(&mut self.patch, value);
         self
     }
 
     #[must_use]
     pub fn unset<T: ItemComponent>(mut self) -> Self {
-        self.put(T::patch_key(), T::builtin_key().map(PatchEntry::Removal));
+        patch_edit::unset::<T>(&mut self.patch);
         self
     }
 
@@ -53,30 +54,16 @@ impl ItemStack {
     }
 
     pub fn put_entry(&mut self, entry: PatchEntry) {
-        let found = self
-            .patch
-            .binary_search_by(|present| present.key().cmp(&entry.key()));
-        match found {
-            Ok(index) => {
-                if let Some(present) = self.patch.get_mut(index) {
-                    *present = entry;
-                }
-            }
-            Err(index) => self.patch.insert(index, entry),
-        }
+        patch_edit::put_entry(&mut self.patch, entry);
     }
+}
 
-    fn put(&mut self, key: PatchKey<'static>, entry: Option<PatchEntry>) {
-        match entry {
-            Some(entry) => self.put_entry(entry),
-            None => {
-                if let Ok(index) = self
-                    .patch
-                    .binary_search_by(|present| present.key().cmp(&key))
-                {
-                    self.patch.remove(index);
-                }
-            }
+impl From<ItemTemplate> for ItemStack {
+    fn from(template: ItemTemplate) -> Self {
+        Self {
+            kind: template.kind,
+            count: template.count,
+            patch: template.patch,
         }
     }
 }

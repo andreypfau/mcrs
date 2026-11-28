@@ -71,10 +71,7 @@ pub fn stack(path: &str, count: u8) -> ItemStack {
 }
 
 pub fn view(stack: &ItemStack) -> StackView<'_> {
-    StackView {
-        stack,
-        table: &TABLE,
-    }
+    StackView::new(stack, &TABLE)
 }
 
 pub fn sources() -> IconSources<'static> {

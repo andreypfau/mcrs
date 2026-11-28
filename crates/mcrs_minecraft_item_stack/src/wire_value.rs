@@ -56,7 +56,7 @@ use mcrs_minecraft_item_component::InstrumentId;
 use mcrs_minecraft_item_component::InteractAnimation;
 use mcrs_minecraft_item_component::ItemModel;
 use mcrs_minecraft_item_component::ItemName;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_component::ItemTemplate;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::LodestoneTracker;
 use mcrs_minecraft_item_component::Lore;
@@ -648,13 +648,17 @@ impl<L: NameLookup> Reader<'_, L> {
         self.list(input, read)
     }
 
-    fn list_templates(&self, input: &mut &[u8], max: usize) -> Result<Vec<ItemStack>, WireError> {
+    fn list_templates(
+        &self,
+        input: &mut &[u8],
+        max: usize,
+    ) -> Result<Vec<ItemTemplate>, WireError> {
         self.templates(input, max, |reader, input| {
             reader.template(input, LIST_TEMPLATE_LEVELS)
         })
     }
 
-    fn template(&self, input: &mut &[u8], levels: u32) -> Result<ItemStack, WireError> {
+    fn template(&self, input: &mut &[u8], levels: u32) -> Result<ItemTemplate, WireError> {
         let depth = self.depth.saturating_add(levels);
         if depth > MAX_DEPTH {
             return Err(WireError::TooDeep);
@@ -666,7 +670,7 @@ impl<L: NameLookup> Reader<'_, L> {
             .ok_or(WireError::UnknownItem)?;
         let air = is_air(item);
         let count = self.var_int(input)?;
-        let mut stack = ItemStack::new(Kind(kind), Count::ONE);
+        let mut stack = ItemTemplate::new(Kind(kind), Count::ONE);
         read_patch(input, self.names, Entries::Bare, depth, &mut stack)?;
         if air {
             return Err(WireError::EmptyStack);
@@ -1207,13 +1211,13 @@ impl<L: NameLookup> Writer<'_, L> {
         }
     }
 
-    fn list_template(&self, stack: &ItemStack, output: &mut Vec<u8>) -> Result<(), WireError> {
+    fn list_template(&self, stack: &ItemTemplate, output: &mut Vec<u8>) -> Result<(), WireError> {
         self.template(stack, output, LIST_TEMPLATE_LEVELS)
     }
 
     fn template(
         &self,
-        stack: &ItemStack,
+        stack: &ItemTemplate,
         output: &mut Vec<u8>,
         levels: u32,
     ) -> Result<(), WireError> {
@@ -1230,7 +1234,7 @@ impl<L: NameLookup> Writer<'_, L> {
         }
         put_var_int(output, i32::from(stack.kind.0));
         put_var_int(output, i32::from(stack.count.get()));
-        write_patch(stack, self.names, Entries::Bare, depth, output)
+        write_patch(stack.patch(), self.names, Entries::Bare, depth, output)
     }
 
     fn charged_projectiles(

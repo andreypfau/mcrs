@@ -31,7 +31,7 @@ impl ItemIcons<'_> {
         let (Some(models), Some(table)) = (self.models.as_deref(), self.table.as_deref()) else {
             return;
         };
-        let view = StackView { stack, table };
+        let view = StackView::new(stack, table);
         let sources = IconSources {
             models,
             registries: self.registries.as_deref().map(|registries| &**registries),

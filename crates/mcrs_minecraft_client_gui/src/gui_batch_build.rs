@@ -360,10 +360,7 @@ mod tests {
         let location = ResourceLocation::read("minecraft:stone").unwrap();
         let kind = Kind(TABLE.id(NameTable::Item, location).unwrap());
         let stack = ItemStack::new(kind, Count::new(17).unwrap());
-        let view = StackView {
-            stack: &stack,
-            table: &TABLE,
-        };
+        let view = StackView::new(&stack, &TABLE);
         let sources = IconSources {
             models: &MODELS,
             registries: None,

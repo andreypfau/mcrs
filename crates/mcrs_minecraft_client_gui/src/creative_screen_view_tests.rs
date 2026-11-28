@@ -124,10 +124,7 @@ pub(crate) fn item(name: &str) -> Kind {
 
 fn tab_icon(name: &str) -> SceneIcon {
     let stack = ItemStack::new(item(name), Count::new(1).unwrap());
-    let view = StackView {
-        stack: &stack,
-        table: &TABLE,
-    };
+    let view = StackView::new(&stack, &TABLE);
     let sources = IconSources {
         models: &MODELS,
         registries: None,

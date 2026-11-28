@@ -1,18 +1,18 @@
 use alloc::vec::Vec;
 
-use crate::ItemStack;
+use crate::ItemTemplate;
 
 #[derive(Clone, Debug, Default, PartialEq, Hash)]
 #[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
 pub struct Container {
-    slots: Vec<Option<ItemStack>>,
+    slots: Vec<Option<ItemTemplate>>,
 }
 
 impl Container {
     pub const MAX_SLOTS: usize = 256;
 
     #[must_use]
-    pub fn new(mut slots: Vec<Option<ItemStack>>) -> Option<Self> {
+    pub fn new(mut slots: Vec<Option<ItemTemplate>>) -> Option<Self> {
         while slots.last().is_some_and(Option::is_none) {
             slots.pop();
         }
@@ -20,7 +20,7 @@ impl Container {
     }
 
     #[must_use]
-    pub fn slots(&self) -> &[Option<ItemStack>] {
+    pub fn slots(&self) -> &[Option<ItemTemplate>] {
         &self.slots
     }
 }

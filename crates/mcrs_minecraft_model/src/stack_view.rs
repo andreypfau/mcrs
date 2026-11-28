@@ -4,50 +4,85 @@ use mcrs_minecraft_item_component::Builtin;
 use mcrs_minecraft_item_component::BuiltinKey;
 use mcrs_minecraft_item_component::BundleContents;
 use mcrs_minecraft_item_component::ChargedProjectiles;
+use mcrs_minecraft_item_component::Count;
 use mcrs_minecraft_item_component::Damage;
 use mcrs_minecraft_item_component::EnchantmentGlintOverride;
 use mcrs_minecraft_item_component::Enchantments;
 use mcrs_minecraft_item_component::ItemComponent;
 use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_component::ItemTemplate;
+use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::MaxDamage;
 use mcrs_minecraft_item_component::MaxStackSize;
 use mcrs_minecraft_item_component::PatchEntry;
 use mcrs_minecraft_item_key::item_keys::Item;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
+use mcrs_minecraft_item_stack::Prototypes;
 use mcrs_minecraft_item_table::ItemTable;
 
 use crate::item_model_asset::ChargeType;
 
 #[derive(Clone, Copy, Debug)]
 pub struct StackView<'a> {
-    pub stack: &'a ItemStack,
-    pub table: &'a ItemTable,
+    kind: Kind,
+    count: Count,
+    patch: &'a [PatchEntry],
+    table: &'a ItemTable,
 }
 
 impl<'a> StackView<'a> {
-    fn nested(&self, stack: &'a ItemStack) -> Self {
+    #[must_use]
+    pub fn new(stack: &'a ItemStack, table: &'a ItemTable) -> Self {
         Self {
-            stack,
+            kind: stack.kind,
+            count: stack.count,
+            patch: stack.patch(),
+            table,
+        }
+    }
+
+    fn nested(&self, template: &'a ItemTemplate) -> Self {
+        Self {
+            kind: template.kind,
+            count: template.count,
+            patch: template.patch(),
             table: self.table,
         }
     }
 
     fn is_item(&self, item: Item) -> bool {
-        self.table.name(NameTable::Item, self.stack.kind.0) == Some(item.location())
+        self.table.name(NameTable::Item, self.kind.0) == Some(item.location())
     }
 
-    pub(crate) fn count(&self) -> f32 {
-        f32::from(self.stack.count.get())
+    #[must_use]
+    pub fn count(&self) -> Count {
+        self.count
     }
 
-    pub(crate) fn get<T: ItemComponent + 'static>(&self) -> Option<&'a T> {
-        self.table.effective::<T>(self.stack)
+    #[must_use]
+    pub fn get<T: ItemComponent + 'static>(&self) -> Option<&'a T> {
+        match self.patch.iter().find(|entry| T::is_entry_of(entry)) {
+            Some(PatchEntry::Value(value)) => T::from_builtin(value),
+            Some(
+                PatchEntry::Removal(_)
+                | PatchEntry::Undecoded(_)
+                | PatchEntry::UndecodedRemoval(_)
+                | PatchEntry::UndecodedWire(_)
+                | PatchEntry::Custom(_),
+            ) => None,
+            None => self
+                .table
+                .prototypes()
+                .prototype(self.kind)?
+                .get()
+                .or_else(T::neutral),
+        }
     }
 
     fn patch_entry(&self, kind: DataComponentType) -> Option<&'a PatchEntry> {
         let builtin = BuiltinKey::from_location(kind.location());
-        self.stack.patch().iter().find(|entry| {
+        self.patch.iter().find(|entry| {
             let by_name = match entry {
                 PatchEntry::Undecoded(value) => value.name.as_location() == kind.location(),
                 PatchEntry::UndecodedRemoval(name) => name.as_location() == kind.location(),
@@ -59,7 +94,7 @@ impl<'a> StackView<'a> {
     }
 
     fn prototype_value(&self, key: BuiltinKey) -> Option<&'static Builtin> {
-        let prototype = self.table.prototype(self.stack.kind)?;
+        let prototype = self.table.prototypes().prototype(self.kind)?;
         prototype
             .components()
             .iter()
@@ -161,7 +196,7 @@ impl<'a> StackView<'a> {
                 } else {
                     1.0 / child.max_stack_size()
                 };
-                child.count() * weight
+                f32::from(child.count().get()) * weight
             })
             .sum()
     }

@@ -12,6 +12,7 @@ use mcrs_minecraft_game_registries::registry_load::{
 use mcrs_minecraft_item_component::{
     AttributeId, AttributeModifier, AttributeModifiers, Count, Damage, ItemStack, SlotGroup,
 };
+use mcrs_minecraft_item_stack::Prototypes;
 use mcrs_minecraft_loot::context_key_set_keys::ContextKeySet;
 use mcrs_minecraft_loot::loot::LootTable;
 use mcrs_minecraft_loot_condition::{
@@ -505,6 +506,7 @@ fn loot_mod_026_set_attributes_draws_the_slot_of_each_element() {
     };
     let sword = item("minecraft:iron_sword");
     let mut modifiers: Vec<AttributeModifier> = test_item_table()
+        .prototypes()
         .prototype(sword)
         .and_then(|prototype| prototype.get::<AttributeModifiers>())
         .expect("the attribute modifiers of a sword")

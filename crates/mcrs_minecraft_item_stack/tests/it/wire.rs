@@ -23,6 +23,7 @@ use mcrs_minecraft_item_component::Enchantments;
 use mcrs_minecraft_item_component::Food;
 use mcrs_minecraft_item_component::ItemModel;
 use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_component::ItemTemplate;
 use mcrs_minecraft_item_component::Lore;
 use mcrs_minecraft_item_component::MapDecorations;
 use mcrs_minecraft_item_component::MaxDamage;
@@ -763,7 +764,7 @@ fn each_reader_refuses_a_stack_deeper_than_512_nbt_levels() {
         assert_eq!(read_saved(&written, &Names).as_ref(), Ok(&read), "{label}");
         assert!(hash(&read).is_ok_and(|hashed| hashed.is_some()), "{label}");
 
-        let deeper = Container::new(vec![Some(read)]).expect("one slot");
+        let deeper = Container::new(vec![Some(template(read))]).expect("one slot");
         let deeper = stack(STONE, 1).set(deeper);
         assert_eq!(
             write_wire(Some(&deeper), &Names, &mut Vec::new()),
@@ -1410,7 +1411,8 @@ fn a_writer_measures_the_depth_past_a_component_that_only_the_wire_form_holds() 
     let deepest = read_all(&deepest.wire().0, read_wire)
         .expect("a stack of 512 levels")
         .expect("a stone");
-    let slots = Container::new(vec![Some(wire_only), Some(deepest)]).expect("two slots");
+    let slots = Container::new(vec![Some(template(wire_only)), Some(template(deepest))])
+        .expect("two slots");
     let outer = stack(STONE, 1).set(slots);
     assert_eq!(
         write_wire(Some(&outer), &Names, &mut Vec::new()),
@@ -1610,4 +1612,13 @@ fn swing_animation_rejects_invalid_kind_and_negative_duration_on_wire() {
         write_wire(Some(&negative_stack), &Names, &mut Vec::new()),
         Err(WireError::OutOfRange(BuiltinKey::AttackAnimation))
     );
+}
+
+fn template(stack: ItemStack) -> ItemTemplate {
+    let empty = ItemTemplate::new(stack.kind, stack.count);
+    stack
+        .patch()
+        .iter()
+        .cloned()
+        .fold(empty, ItemTemplate::with_entry)
 }

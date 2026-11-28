@@ -3,6 +3,7 @@ use alloc::vec::Vec;
 use bevy_ecs::world::EntityWorldMut;
 use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::PatchEntry;
+use mcrs_minecraft_item_stack::Prototypes;
 use mcrs_minecraft_item_table::ItemTable;
 
 use crate::Removed;
@@ -12,8 +13,8 @@ use crate::row_mask::RowMask;
 use crate::undecoded::Undecoded;
 
 pub(crate) fn spawn_stack(mut entity: EntityWorldMut, value: ItemStack) {
-    let prototype =
-        (entity.world().get_resource::<ItemTable>()).and_then(|table| table.prototype(value.kind));
+    let prototype = (entity.world().get_resource::<ItemTable>())
+        .and_then(|table| table.prototypes().prototype(value.kind));
     let Some(prototype) = prototype else {
         entity.despawn();
         return;
