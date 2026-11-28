@@ -14,9 +14,8 @@ use mcrs_minecraft_engine_item::{ItemCommandsExt, ItemPlugin, Selected, Slots, S
 use mcrs_minecraft_engine_world::birth_clock::BirthClock;
 use mcrs_minecraft_engine_world::session::{Owner, PlayerSession};
 use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
-use mcrs_minecraft_item_component::{
-    AttackAnimation, Count, ItemStack, Kind, SwingAnimation, SwingKind,
-};
+use mcrs_minecraft_item_component::{AttackAnimation, Count, Kind, SwingAnimation, SwingKind};
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_table::{DefinitionFile, ItemTable, bake};
 use mcrs_minecraft_network::event::Received;
 use mcrs_minecraft_protocol::{Encode, VarInt};
@@ -135,11 +134,13 @@ fn punch_requires_loaded_alive_non_spectator_and_reads_attack_animation() {
     );
 
     let alive = spawn_player(app.world_mut(), true, GameMode::Survival);
-    let custom =
-        ItemStack::new(STICK, Count::new(1).unwrap()).set(AttackAnimation(SwingAnimation {
+    let custom = ItemStack::new(STICK, Count::new(1).unwrap()).set(
+        AttackAnimation(SwingAnimation {
             kind: SwingKind::Stab,
             duration: 10,
-        }));
+        }),
+        app.world().resource::<ItemTable>(),
+    );
     app.world_mut()
         .commands()
         .spawn_stack(custom)

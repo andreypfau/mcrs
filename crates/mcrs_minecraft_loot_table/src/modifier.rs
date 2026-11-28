@@ -358,7 +358,7 @@ fn raised_enchantments<E, W>(
     evaluation: &Evaluation<'_, '_, E, W>,
 ) -> Option<Enchantments> {
     let read = stack.read()?;
-    if Some(read.kind) == evaluation.rules.enchanted_book {
+    if Some(read.kind()) == evaluation.rules.enchanted_book {
         return None;
     }
     evaluation

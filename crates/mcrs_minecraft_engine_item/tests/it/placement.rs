@@ -9,12 +9,13 @@ use mcrs_minecraft_engine_item::InSlot;
 use mcrs_minecraft_engine_item::Slots;
 use mcrs_minecraft_engine_item::StackCommandsExt;
 use mcrs_minecraft_item_component::Count;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Kind;
+use mcrs_minecraft_item_stack::ItemStack;
 
 use crate::fixture::LORED;
 use crate::fixture::PLAIN;
 use crate::fixture::SWORD;
+use crate::fixture::TABLE;
 use crate::fixture::app;
 use crate::fixture::count;
 use crate::fixture::lore;
@@ -332,7 +333,7 @@ fn load_inventory_spawns_the_values_in_their_slots_and_replaces_the_old_stacks()
     let old = plain(world, 1);
     put_at(world, old, player, 1);
     let values = vec![
-        Some(ItemStack::new(LORED, count(5)).set(lore(&["new"]))),
+        Some(ItemStack::new(LORED, count(5)).set(lore(&["new"]), &*TABLE)),
         None,
         Some(ItemStack::new(SWORD, count(1))),
         Some(ItemStack::new(Kind(999), count(1))),
@@ -347,5 +348,10 @@ fn load_inventory_spawns_the_values_in_their_slots_and_replaces_the_old_stacks()
     let loaded: Vec<Option<ItemStack>> = (slots(world, player).into_iter())
         .map(|stack| stack.and_then(|stack| value(world, stack)))
         .collect();
-    assert_eq!(loaded, [values[0].clone(), None, values[2].clone(), None]);
+    assert!(
+        matches!(&loaded[..], [Some(first), None, Some(third), None]
+            if values[0].as_ref().is_some_and(|value| value.exact(first))
+                && values[2].as_ref().is_some_and(|value| value.exact(third))),
+        "{loaded:?}"
+    );
 }

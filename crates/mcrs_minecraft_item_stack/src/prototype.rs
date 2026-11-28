@@ -26,8 +26,12 @@ impl Prototype {
 
     #[must_use]
     pub fn get<T: ItemComponent>(&self) -> Option<&T> {
-        let slot = (*self.slots.get(T::builtin_key()?.index())?)?;
-        T::from_builtin(self.components.get(usize::from(slot))?)
+        T::from_builtin(self.component(T::builtin_key()?)?)
+    }
+
+    pub(crate) fn component(&self, key: BuiltinKey) -> Option<&Builtin> {
+        let slot = (*self.slots.get(key.index())?)?;
+        self.components.get(usize::from(slot))
     }
 
     #[doc(hidden)]

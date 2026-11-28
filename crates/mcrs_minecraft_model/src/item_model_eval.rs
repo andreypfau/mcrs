@@ -17,14 +17,17 @@ use mcrs_minecraft_potion::potion_keys::Potion;
 
 use crate::colormap::colormap_rgba;
 use crate::item_model_context::ItemModelContext;
-use crate::stack_view::StackView;
+use crate::model_stack_ext::ModelStackExt;
+use mcrs_minecraft_item_stack::StackView;
+use mcrs_minecraft_item_stack::StackWithTable;
+use mcrs_minecraft_item_table::ItemTable;
 
 fn opaque(color: i32) -> u32 {
     color as u32 | 0xFF00_0000
 }
 
 pub struct Evaluator<'a> {
-    pub stack: StackView<'a>,
+    pub stack: StackWithTable<'a, ItemTable>,
     pub registries: Option<&'a Registries>,
     pub grass_colormap: Option<&'a [u8]>,
     pub context: ItemModelContext,
@@ -195,7 +198,7 @@ impl Evaluator<'_> {
             ),
             RangeProperty::Count { normalize } => scaled(
                 *normalize,
-                f32::from(self.stack.count().get()),
+                self.stack.count() as f32,
                 self.stack.max_stack_size(),
             ),
             RangeProperty::CustomModelData { index } => self

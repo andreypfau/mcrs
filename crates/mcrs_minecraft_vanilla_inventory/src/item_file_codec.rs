@@ -6,15 +6,15 @@ use mcrs_minecraft_engine::persisted_registry::PersistScope;
 use mcrs_minecraft_engine::persisted_registry::PersistedAppExt;
 use mcrs_minecraft_engine::persisted_registry::PersistedError;
 use mcrs_minecraft_engine_registries::RegistryNames;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::SlotStack;
-use mcrs_minecraft_item_stack::read_saved_with_slot;
-use mcrs_minecraft_item_stack::write_saved_with_slot;
 use mcrs_minecraft_nbt::tag::NbtTag;
 
 use crate::EnderItems;
 use crate::player_file_codec::decode_error;
 use crate::player_file_codec::encode_error;
 use crate::player_file_codec::registry_names;
+use crate::saved_stack;
 
 const ENDER_SLOTS: u8 = 27;
 
@@ -33,7 +33,7 @@ fn slot_stacks(
     tag: &NbtTag,
     names: &RegistryNames<'_>,
     key: &'static str,
-) -> Result<Vec<SlotStack>, PersistedError> {
+) -> Result<Vec<SlotStack<ItemStack>>, PersistedError> {
     let NbtTag::List(entries) = tag else {
         return Err(decode_error(key, "expected a list of slot stacks"));
     };
@@ -43,7 +43,7 @@ fn slot_stacks(
             let NbtTag::Compound(compound) = entry else {
                 return Err(decode_error(key, "expected a slot stack compound"));
             };
-            read_saved_with_slot(compound, names).map_err(|error| decode_error(key, error))
+            saved_stack::from_saved_with_slot(key, compound, names)
         })
         .collect()
 }
@@ -61,9 +61,8 @@ fn capture_ender_items(
         .0
         .iter()
         .map(|slotted| {
-            write_saved_with_slot(slotted, &names)
+            saved_stack::to_saved_with_slot(ENDER_ITEMS, slotted.slot, &slotted.stack, &names)
                 .map(NbtTag::Compound)
-                .map_err(|error| encode_error(ENDER_ITEMS, error))
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Some(NbtTag::List(list)))

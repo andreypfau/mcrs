@@ -2,13 +2,13 @@ use alloc::vec::Vec;
 
 use mcrs_minecraft_item_component::AttributeModifiers;
 use mcrs_minecraft_item_component::Enchantments;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Lore;
 use mcrs_minecraft_item_component::MapId;
 use mcrs_minecraft_item_component::Neutral;
 use mcrs_minecraft_item_component::Profile;
 use mcrs_minecraft_item_component::TooltipDisplay;
 use mcrs_minecraft_item_component::Unbreakable;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_text::Color;

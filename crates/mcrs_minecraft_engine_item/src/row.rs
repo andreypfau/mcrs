@@ -8,7 +8,7 @@ use mcrs_minecraft_item_component::Builtin;
 use mcrs_minecraft_item_component::BuiltinKey;
 use mcrs_minecraft_item_component::CustomComponent;
 use mcrs_minecraft_item_component::ItemComponent;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_component::ItemTemplate;
 use mcrs_minecraft_item_component::PatchEntry;
 use mcrs_minecraft_item_stack::Prototype;
 use rustc_hash::FxHasher;
@@ -32,7 +32,7 @@ pub(crate) struct Row {
     neutral: bool,
     equal: fn(&Row, &Cells, &Cells) -> bool,
     hash: fn(&Row, &Cells, usize, &mut FxHasher),
-    diff: fn(&Row, &Cells, Option<&'static Prototype>, ItemStack) -> ItemStack,
+    diff: fn(&Row, &Cells, Option<&'static Prototype>, ItemTemplate) -> ItemTemplate,
     gives: fn(&Row, &Cells, Option<&'static Prototype>, Option<&PatchEntry>) -> bool,
     insert_entry: fn(&mut EntityWorldMut, &PatchEntry) -> bool,
     insert_static: fn(&mut EntityWorldMut, &'static Builtin),
@@ -82,12 +82,11 @@ impl Row {
                     entries.hash(hasher);
                 }
             },
-            diff: |row, cells, _, stack| match cells.get(undecoded(row)) {
-                Some(entries) => entries
-                    .0
-                    .iter()
-                    .fold(stack, |stack, entry| stack.with_entry(entry.clone())),
-                None => stack,
+            diff: |row, cells, _, template| match cells.get(undecoded(row)) {
+                Some(entries) => entries.0.iter().fold(template, |template, entry| {
+                    template.with_entry(entry.clone())
+                }),
+                None => template,
             },
             gives: |_, _, _, _| false,
             insert_entry: |_, _| false,
@@ -119,9 +118,9 @@ impl Row {
         &self,
         cells: &Cells,
         prototype: Option<&'static Prototype>,
-        stack: ItemStack,
-    ) -> ItemStack {
-        (self.diff)(self, cells, prototype, stack)
+        template: ItemTemplate,
+    ) -> ItemTemplate {
+        (self.diff)(self, cells, prototype, template)
     }
 
     pub(crate) fn gives(
@@ -201,12 +200,12 @@ fn diff<T: ItemComponent + Component>(
     row: &Row,
     cells: &Cells,
     prototype: Option<&'static Prototype>,
-    stack: ItemStack,
-) -> ItemStack {
+    template: ItemTemplate,
+) -> ItemTemplate {
     match needed::<T>(row, cells, prototype) {
-        Needed::Nothing => stack,
-        Needed::Value(value) => stack.set(value.clone()),
-        Needed::Removal => stack.unset::<T>(),
+        Needed::Nothing => template,
+        Needed::Value(value) => template.set(value.clone()),
+        Needed::Removal => template.unset::<T>(),
     }
 }
 

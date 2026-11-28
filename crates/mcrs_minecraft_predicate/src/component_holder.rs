@@ -23,7 +23,6 @@ use mcrs_minecraft_item_component::InteractAnimation;
 use mcrs_minecraft_item_component::ItemComponent;
 use mcrs_minecraft_item_component::ItemModel;
 use mcrs_minecraft_item_component::ItemName;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::LodestoneTracker;
 use mcrs_minecraft_item_component::Lore;
 use mcrs_minecraft_item_component::MapDecorations;
@@ -43,6 +42,7 @@ use mcrs_minecraft_item_component::Tool;
 use mcrs_minecraft_item_component::TooltipDisplay;
 use mcrs_minecraft_item_component::Trim;
 use mcrs_minecraft_item_component::Unbreakable;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_table::ItemTable;
 
 use mcrs_minecraft_item::data_component_type_keys::DataComponentType;

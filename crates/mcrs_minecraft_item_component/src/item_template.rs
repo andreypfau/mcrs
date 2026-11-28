@@ -50,4 +50,8 @@ impl ItemTemplate {
     pub fn put_entry(&mut self, entry: PatchEntry) {
         patch_edit::put_entry(&mut self.patch, entry);
     }
+
+    pub fn retain(&mut self, keep: impl FnMut(&PatchEntry) -> bool) {
+        self.patch.retain(keep);
+    }
 }

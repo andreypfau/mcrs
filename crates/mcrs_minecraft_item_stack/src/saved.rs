@@ -60,7 +60,6 @@ use mcrs_minecraft_item_component::InstrumentId;
 use mcrs_minecraft_item_component::InteractAnimation;
 use mcrs_minecraft_item_component::ItemModel;
 use mcrs_minecraft_item_component::ItemName;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::ItemTemplate;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::LodestoneTracker;
@@ -147,10 +146,13 @@ const COMPONENTS: &str = "components";
 const SLOT: &str = "Slot";
 const AIR: &str = "air";
 
-pub fn read_saved<L: NameLookup>(saved: &NbtCompound, names: &L) -> Result<ItemStack, SavedError> {
+pub fn read_saved<L: NameLookup>(
+    saved: &NbtCompound,
+    names: &L,
+) -> Result<ItemTemplate, SavedError> {
     let stack = read_stack(saved, names, STACK_LEVEL)?;
     check_nbt_depth(stack.patch(), names).map_err(Fault::into_saved)?;
-    Ok(ItemStack::from(stack))
+    Ok(stack)
 }
 
 fn named<T: Copy>(all: &[T], name: fn(T) -> &'static str, text: &str) -> Option<T> {
@@ -204,7 +206,10 @@ fn read_stack<L: NameLookup>(
     Ok(stack)
 }
 
-pub fn write_saved<L: NameLookup>(stack: &ItemStack, names: &L) -> Result<NbtCompound, SavedError> {
+pub fn write_saved<L: NameLookup>(
+    stack: &ItemTemplate,
+    names: &L,
+) -> Result<NbtCompound, SavedError> {
     let item = names
         .name(NameTable::Item, stack.kind.0)
         .ok_or(SavedError::UnnamedId(NameTable::Item))?;
@@ -229,7 +234,7 @@ pub fn write_saved<L: NameLookup>(stack: &ItemStack, names: &L) -> Result<NbtCom
 pub fn read_saved_optional<L: NameLookup>(
     saved: &NbtCompound,
     names: &L,
-) -> Result<Option<ItemStack>, SavedError> {
+) -> Result<Option<ItemTemplate>, SavedError> {
     if saved.is_empty() {
         Ok(None)
     } else {
@@ -238,7 +243,7 @@ pub fn read_saved_optional<L: NameLookup>(
 }
 
 pub fn write_saved_optional<L: NameLookup>(
-    stack: Option<&ItemStack>,
+    stack: Option<&ItemTemplate>,
     names: &L,
 ) -> Result<NbtCompound, SavedError> {
     match stack {
@@ -250,7 +255,7 @@ pub fn write_saved_optional<L: NameLookup>(
 pub fn read_saved_with_slot<L: NameLookup>(
     saved: &NbtCompound,
     names: &L,
-) -> Result<SlotStack, SavedError> {
+) -> Result<SlotStack<ItemTemplate>, SavedError> {
     let slot = match saved.get(SLOT) {
         None => 0,
         Some(NbtTag::Byte(slot)) => slot.cast_unsigned(),
@@ -261,11 +266,12 @@ pub fn read_saved_with_slot<L: NameLookup>(
 }
 
 pub fn write_saved_with_slot<L: NameLookup>(
-    slotted: &SlotStack,
+    slot: u8,
+    stack: &ItemTemplate,
     names: &L,
 ) -> Result<NbtCompound, SavedError> {
-    let mut saved = write_saved(&slotted.stack, names)?;
-    saved.put(SLOT, NbtTag::Byte(slotted.slot.cast_signed()));
+    let mut saved = write_saved(stack, names)?;
+    saved.put(SLOT, NbtTag::Byte(slot.cast_signed()));
     Ok(saved)
 }
 

@@ -3,13 +3,13 @@ use std::sync::LazyLock;
 use mcrs_minecraft_item_component::Builtin;
 use mcrs_minecraft_item_component::Count;
 use mcrs_minecraft_item_component::Damage;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::MaxDamage;
 use mcrs_minecraft_item_component::MaxStackSize;
 use mcrs_minecraft_item_component::Neutral;
 use mcrs_minecraft_item_component::Rarity;
 use mcrs_minecraft_item_component::RepairCost;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::Prototypes;
 use mcrs_minecraft_item_table::ItemTable;
 
@@ -42,14 +42,14 @@ fn the_effective_value_is_the_patch_entry_or_else_the_prototype() {
         ("no patch", stack(SWORD), Some(Damage(0))),
         (
             "an override",
-            stack(SWORD).set(Damage(12)),
+            stack(SWORD).set(Damage(12), &*TABLE),
             Some(Damage(12)),
         ),
-        ("a removal", stack(SWORD).unset::<Damage>(), None),
+        ("a removal", stack(SWORD).unset::<Damage>(&*TABLE), None),
         ("a type the prototype lacks", stack(STICK), None),
         (
             "a value the prototype lacks",
-            stack(STICK).set(Damage(3)),
+            stack(STICK).set(Damage(3), &*TABLE),
             Some(Damage(3)),
         ),
     ];
@@ -69,7 +69,9 @@ fn the_effective_value_is_the_patch_entry_or_else_the_prototype() {
 
 #[test]
 fn an_entry_of_another_type_leaves_the_prototype_value() {
-    let stack = stack(STONE).set(Damage(4)).unset::<Rarity>();
+    let stack = stack(STONE)
+        .set(Damage(4), &*TABLE)
+        .unset::<Rarity>(&*TABLE);
     assert_eq!(
         TABLE.effective::<MaxStackSize>(&stack),
         Some(&MaxStackSize(64))

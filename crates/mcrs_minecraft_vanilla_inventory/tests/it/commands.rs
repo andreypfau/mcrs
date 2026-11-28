@@ -9,8 +9,8 @@ use mcrs_minecraft_inventory_file::PlayerItems;
 use mcrs_minecraft_inventory_menu::MenuEntry;
 use mcrs_minecraft_inventory_menu::MenuLayout;
 use mcrs_minecraft_item_component::Count;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Kind;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_menu_key::menu_keys::MenuType;
 use mcrs_minecraft_player_holders::HandAction;
 use mcrs_minecraft_vanilla_inventory::PlayerInventories;
@@ -90,8 +90,17 @@ fn capture_gives_back_the_restored_items() {
         })
         .expect("the capture runs");
 
-    assert_eq!(captured.0, Some(items), "the restored values come back");
-    assert_eq!(captured.1, None, "an entity without holders is no player");
+    assert!(
+        captured
+            .0
+            .as_ref()
+            .is_some_and(|captured| captured.exact(&items)),
+        "the restored values come back"
+    );
+    assert!(
+        captured.1.is_none(),
+        "an entity without holders is no player"
+    );
 }
 
 #[test]

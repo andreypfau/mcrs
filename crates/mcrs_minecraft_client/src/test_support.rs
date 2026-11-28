@@ -15,8 +15,8 @@ use mcrs_minecraft_engine_item::StackCommandsExt;
 use mcrs_minecraft_engine_registries::RegistryNames;
 use mcrs_minecraft_game_mode::GameMode;
 use mcrs_minecraft_game_mode::PlayerGameMode;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Kind;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
 use mcrs_minecraft_item_stack::WireStackWithLength;
@@ -86,7 +86,7 @@ pub struct CreativeSlotTap(Sender<ServerboundSetCreativeModeSlot>);
 #[derive(Resource)]
 struct CreativeSlotReceiver(SyncCell<Receiver<ServerboundSetCreativeModeSlot>>);
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct ReceivedCreativeSlot {
     pub slot: i16,
     pub stack: Option<ItemStack>,
@@ -113,7 +113,8 @@ pub fn received_creative_slots(world: &mut World) -> Vec<ReceivedCreativeSlot> {
         .into_iter()
         .map(|packet| ReceivedCreativeSlot {
             slot: packet.slot,
-            stack: packet.item.read(&names).unwrap(),
+            stack: (packet.item.read(&names).unwrap())
+                .map(|stack| ItemStack::normalize(stack, &names)),
         })
         .collect()
 }
@@ -213,7 +214,8 @@ pub fn give(world: &mut World, viewer: Entity, entry: u16, value: Option<ItemSta
         world.resource::<CurrentRegistries>(),
         world.resource::<ItemTable>(),
     );
-    let item = WireStackWithLength::write(value.as_ref(), &names).unwrap();
+    let item =
+        WireStackWithLength::write(value.as_ref().map(ItemStack::as_template), &names).unwrap();
     connection(world).write_packet(&ServerboundSetCreativeModeSlot {
         slot: i16::try_from(entry).unwrap(),
         item,

@@ -2,8 +2,8 @@ use alloc::vec;
 
 use mcrs_minecraft_item_component::CustomName;
 use mcrs_minecraft_item_component::ItemName;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Profile;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
 use mcrs_minecraft_item_table::ItemTable;
@@ -23,7 +23,7 @@ pub fn item_name(stack: &ItemStack, items: &ItemTable) -> Option<Text> {
 }
 
 fn head_name(stack: &ItemStack, items: &ItemTable) -> Option<Text> {
-    let item = items.name(NameTable::Item, stack.kind.0)?;
+    let item = items.name(NameTable::Item, stack.kind().0)?;
     if item.namespace() != "minecraft" || item.path() != "player_head" {
         return None;
     }

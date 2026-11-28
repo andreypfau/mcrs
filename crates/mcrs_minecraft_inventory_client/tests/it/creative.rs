@@ -15,7 +15,7 @@ use mcrs_minecraft_inventory_client::CreativeArea;
 use mcrs_minecraft_inventory_client::CreativeClick;
 use mcrs_minecraft_inventory_client::MenuAction;
 use mcrs_minecraft_inventory_client::MenuInput;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::WireStackWithLength;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_network::client::ClientConnection;
@@ -56,7 +56,8 @@ fn with_length(world: &World, stack: &ItemStack) -> WireStackWithLength {
         world.resource::<CurrentRegistries>(),
         world.resource::<ItemTable>(),
     );
-    WireStackWithLength::write(Some(stack), &names).expect("the stack has a wire form")
+    WireStackWithLength::write(Some(stack.as_template()), &names)
+        .expect("the stack has a wire form")
 }
 
 #[test]

@@ -2,8 +2,8 @@ use std::ops::Range;
 
 use mcrs_minecraft_creative_content::SearchQuery;
 use mcrs_minecraft_engine_registries::RegistryNames;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_key::item_keys::Item;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
 use mcrs_minecraft_item_table::ItemTable;
@@ -70,7 +70,7 @@ impl CreativeSearchIndex {
                 index.push_parts(stack, &sources, &mut tooltip);
             }
             let tags_start = index.tags.len();
-            if let (Some(tags), Some(id)) = (&item_tags, Id::checked(stack.kind.0, item_count)) {
+            if let (Some(tags), Some(id)) = (&item_tags, Id::checked(stack.kind().0, item_count)) {
                 let held = tag_ids.iter().enumerate();
                 index.tags.extend(
                     held.filter(|(_, tag)| tags.contains(**tag, id))
@@ -79,7 +79,7 @@ impl CreativeSearchIndex {
             }
             index.entries.push(SearchEntry {
                 item: items
-                    .name(NameTable::Item, stack.kind.0)
+                    .name(NameTable::Item, stack.kind().0)
                     .map(|name| name.to_buf()),
                 parts: parts_start..index.parts.len(),
                 tags: tags_start..index.tags.len(),

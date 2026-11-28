@@ -6,10 +6,12 @@ use bevy_ecs::system::Query;
 use bevy_ecs::system::SystemParam;
 use mcrs_minecraft_item_component::Count;
 use mcrs_minecraft_item_component::ItemComponent;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_component::ItemTemplate;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::PatchEntry;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::Prototype;
+use mcrs_minecraft_item_stack::Prototypes;
 use rustc_hash::FxHasher;
 
 use crate::ComponentState;
@@ -69,7 +71,7 @@ impl<'w, 's> StackRows<'w, 's> {
     pub(crate) fn value(
         &mut self,
         stack: Entity,
-        prototype: Option<&'static Prototype>,
+        prototypes: &'static [Prototype],
         kind: Kind,
         count: Count,
     ) -> Option<ItemStack> {
@@ -77,7 +79,7 @@ impl<'w, 's> StackRows<'w, 's> {
         Some(value_of(
             self.columns.rows(),
             &cells,
-            prototype,
+            prototypes,
             kind,
             count,
         ))
@@ -87,8 +89,9 @@ impl<'w, 's> StackRows<'w, 's> {
         &mut self,
         stack: Entity,
         value: &ItemStack,
-        prototype: Option<&'static Prototype>,
+        prototypes: &'static [Prototype],
     ) -> bool {
+        let prototype = prototypes.prototype(value.kind());
         let Some(cells) = self.columns.cells(stack) else {
             return false;
         };
@@ -120,20 +123,22 @@ impl<'w, 's> StackRows<'w, 's> {
                 })
             });
         }
-        value_of(rows, &cells, prototype, value.kind, value.count) == *value
+        value_of(rows, &cells, prototypes, value.kind(), value.count()).exact(value)
     }
 }
 
 pub(crate) fn value_of(
     rows: &[Row],
     cells: &Cells,
-    prototype: Option<&'static Prototype>,
+    prototypes: &'static [Prototype],
     kind: Kind,
     count: Count,
 ) -> ItemStack {
-    (rows.iter()).fold(ItemStack::new(kind, count), |value, row| {
-        row.diff(cells, prototype, value)
-    })
+    let prototype = prototypes.prototype(kind);
+    let template = (rows.iter()).fold(ItemTemplate::new(kind, count), |template, row| {
+        row.diff(cells, prototype, template)
+    });
+    ItemStack::normalize(template, prototypes)
 }
 
 fn equal(rows: &[Row], left: &Cells, right: &Cells) -> bool {

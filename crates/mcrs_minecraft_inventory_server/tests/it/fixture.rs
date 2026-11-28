@@ -25,9 +25,9 @@ use mcrs_minecraft_item_component::CustomName;
 use mcrs_minecraft_item_component::EnchantmentId;
 use mcrs_minecraft_item_component::EnchantmentLevel;
 use mcrs_minecraft_item_component::Enchantments;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_entity::ItemEntity;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_table::DefinitionFile;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_item_table::bake;
@@ -44,7 +44,7 @@ use mcrs_minecraft_vanilla_inventory::VanillaInventoryPlugin;
 pub const STONE: Kind = Kind(1);
 pub const DIRT: Kind = Kind(2);
 
-static TABLE: LazyLock<ItemTable> = LazyLock::new(|| {
+pub(crate) static TABLE: LazyLock<ItemTable> = LazyLock::new(|| {
     let files = ["air", "stone", "dirt"].iter().zip(0..).map(|(name, id)| {
         format!(
             r#"{{"minecraft:item":{{"description":{{"identifier":"minecraft:{name}","protocol_id":{id}}},"components":{{"minecraft:max_stack_size":64}}}}}}"#
@@ -131,8 +131,11 @@ pub fn patched_stone() -> ItemStack {
         level: NonZeroU8::new(2).expect("a level above 0"),
     };
     ItemStack::new(STONE, Count::new(3).expect("a count above 0"))
-        .set(CustomName(Text::text("Rock")))
-        .set(Enchantments::new([enchantment]).expect("one enchantment"))
+        .set(CustomName(Text::text("Rock")), &*TABLE)
+        .set(
+            Enchantments::new([enchantment]).expect("one enchantment"),
+            &*TABLE,
+        )
 }
 
 pub fn slot_stack(world: &mut World, holder: Entity, index: usize) -> Option<ItemStack> {

@@ -4,10 +4,10 @@ use alloc::vec::Vec;
 
 use mcrs_minecraft_item_component::BuiltinKey;
 use mcrs_minecraft_item_component::Damage;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::MaxDamage;
 use mcrs_minecraft_item_component::PatchEntry;
 use mcrs_minecraft_item_component::Unbreakable;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
 use mcrs_minecraft_item_stack::Prototypes;
@@ -28,7 +28,7 @@ pub(crate) fn advanced_parts<N: NameLookup>(
         parts.extend(durability_part(visible.stack, visible.items));
     }
     let stack = visible.stack;
-    if let Some(item) = visible.items.name(NameTable::Item, stack.kind.0) {
+    if let Some(item) = visible.items.name(NameTable::Item, stack.kind().0) {
         parts.push(Text::text(item.to_string()).color(Color::DARK_GRAY));
     }
     let components = effective_components(stack, visible.items, prototype_components);
@@ -63,7 +63,7 @@ fn effective_components(
     items: &ItemTable,
     prototype_components: usize,
 ) -> usize {
-    let prototype = items.prototype(stack.kind);
+    let prototype = items.prototype(stack.kind());
     let in_prototype = |key: BuiltinKey| {
         prototype.is_some_and(|prototype| {
             prototype

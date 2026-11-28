@@ -200,7 +200,7 @@ fn pick_up(
         }
         (Some((index, filled)), Some(rest)) => {
             if let Some(mut value) = stacks.p0().to_value(offer.stack) {
-                value.count = filled;
+                value.set_count(filled);
                 commands.spawn_stack(value).put_at(offer.collector, index);
             }
             keep_or_destroy(

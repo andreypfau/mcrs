@@ -12,8 +12,8 @@ use mcrs_minecraft_inventory_client::InventoryClientPlugin;
 use mcrs_minecraft_inventory_client::RemoteMenu;
 use mcrs_minecraft_inventory_file::PlayerItems;
 use mcrs_minecraft_item_component::Count;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Kind;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::write_wire;
 use mcrs_minecraft_item_table::DefinitionFile;
 use mcrs_minecraft_item_table::ItemTable;
@@ -97,7 +97,8 @@ pub(crate) fn wire(world: &World, stack: Option<&ItemStack>) -> ProtoStack<Wire>
         world.resource::<ItemTable>(),
     );
     let mut bytes = Vec::new();
-    write_wire(stack, &names, &mut bytes).expect("the stack has a wire form");
+    write_wire(stack.map(ItemStack::as_template), &names, &mut bytes)
+        .expect("the stack has a wire form");
     ProtoStack::decode(&mut bytes.as_slice()).expect("the wire form decodes")
 }
 

@@ -2,8 +2,8 @@ use mcrs_minecraft_inventory_player::Slot;
 use mcrs_minecraft_inventory_player::Stacking;
 use mcrs_minecraft_item_component::Count;
 use mcrs_minecraft_item_component::Damage;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::MaxStackSize;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_table::ItemTable;
 
 use crate::close_place::Place;
@@ -25,7 +25,7 @@ pub(crate) fn insert_stack(
     } else {
         Stacking::Stacks
     };
-    let mut rest = stack.count.get();
+    let mut rest = stack.count().get();
     let mut received: u64 = 0;
     while rest > 0 {
         let mut merged: u64 = 0;
@@ -79,8 +79,8 @@ fn slot(
     }
     match inventory.get(usize::from(index)) {
         Some(None) => Slot::Empty,
-        Some(Some(held)) if held.mergeable(stack) => Slot::Alike {
-            room: capacity(place, max).saturating_sub(held.count.get()),
+        Some(Some(held)) if held.same_components(stack) => Slot::Alike {
+            room: capacity(place, max).saturating_sub(held.count().get()),
         },
         _ => Slot::Other,
     }

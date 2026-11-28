@@ -117,9 +117,8 @@ fn inv_sav_001_002_a_stack_keeps_its_patch_through_the_file() {
     let mut loading = app();
     let loading = loading.world_mut();
     let player = restore(loading, &file);
-    assert_eq!(
-        slot_stack(loading, player, 9),
-        Some(patched_stone()),
+    assert!(
+        slot_stack(loading, player, 9).is_some_and(|stack| stack.exact(&patched_stone())),
         "the loaded stack holds the patch"
     );
 }

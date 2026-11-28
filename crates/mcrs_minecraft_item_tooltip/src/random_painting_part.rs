@@ -16,7 +16,7 @@ const PAINTING: ResourceLocation<'static> = rl!("minecraft:painting");
 
 pub(crate) fn random_painting_part<N: NameLookup>(visible: &Visible<'_, N>) -> Option<Text> {
     let painting = visible.items.id(NameTable::Item, PAINTING)?;
-    let random = visible.stack.kind.0 == painting
+    let random = visible.stack.kind().0 == painting
         && visible
             .items
             .effective::<PaintingVariant>(visible.stack)
