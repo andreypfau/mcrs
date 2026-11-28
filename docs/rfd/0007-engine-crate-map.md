@@ -151,16 +151,16 @@ A module name is the file name in `crates/mcrs_minecraft_engine/src/` today.
 The host plugins of `banlist`, `whitelist`, `coordinator/ops`, `coordinator/clock` and
 `server_edit` do not stay here. They move to the host (cut 2).
 `persisted_registry` holds `PersistedSnapshot` with its methods that use only shared types and
-`PlayerDat`. The methods that read player types are in `PersistedSnapshotExt` and
-`CarriedSnapshotExt`, in `persistence` (cut 8).
+`PlayerDat`. The methods that read player types are in `PersistedSnapshotExt` and in six
+crate-private functions, in `persistence` (cut 8).
 
-**`mcrs_minecraft_engine_columns`** (26 modules): `advance_production`, `block_entity_packet`,
+**`mcrs_minecraft_engine_columns`** (25 modules): `advance_production`, `block_entity_packet`,
 `cold_columns`, `cold_light_edit`, `column_asks`, `column_generation`, `column_light`,
 `column_packet`, `column_production`, `column_snapshot`, `column_store`, `column_store_mail`,
 `column_streams`, `column_ticks`, `column_ticks_answer`, `column_ticks_ask`,
 `column_ticks_exchange`, `foreign_views`, `heightmap`, `held_light`, `hot_ticket`,
-`light_codec`, `stored_column`, `stored_columns_landing`, `taken_ticks`, `wanted_column`.
-Cut 6 made `column_store_mail`. Cut 7 made the four files of the tick exchange.
+`light_codec`, `stored_column`, `stored_columns_landing`, `wanted_column`.
+Cut 6 made `column_store_mail`. Cut 7 made the three files of the tick exchange.
 
 **`mcrs_minecraft_engine_player`** (36 modules): `carried_attributes`, `cell_crossing`,
 `client_info`, `client_on_ground`, `client_view_distance`, `consume_inbound_player_spawn`,
@@ -172,10 +172,10 @@ Cut 6 made `column_store_mail`. Cut 7 made the four files of the tick exchange.
 `publish_pose`, `respawn_packet`, `send_own_attributes`, `shift_key`, `swing`, `teleport`.
 The autosave part of `persistence` moves to the host (cut 3).
 
-**`mcrs_minecraft_engine_block`** (13 modules): `advance_digs`, `block_break`, `block_mail`,
+**`mcrs_minecraft_engine_block`** (12 modules): `advance_digs`, `block_break`, `block_mail`,
 `block_simulation`, `block_update`, `break_session`, `cell_volume`, `dig_rate`, `diggers`,
-`hand_over_column_ticks`, `random_tick_speed`, `use_item_on_request`, `world_kinds`.
-Cut 6 made `block_mail`, and cut 7 made `hand_over_column_ticks`.
+`random_tick_speed`, `use_item_on_request`, `world_kinds`.
+Cut 6 made `block_mail`.
 
 **`mcrs_minecraft_engine_host`** (25 modules):
 `assign_global_entity_id`, `autosave`, `cell_mail`, `channel_types`, `command_handoff`,
@@ -194,7 +194,7 @@ files lose the prefix `muxer/`.
 `between_ticks` stays in the facade because it calls the host and the edge. `coordinator.rs`
 and `muxer.rs` hold only `mod` lines, so they go away.
 
-Each of the 154 files has one target crate. Section "Open questions" lists the assignments
+Each of the 152 files has one target crate. Section "Open questions" lists the assignments
 that are a choice and not a consequence of the graph.
 
 ### Features
@@ -253,8 +253,8 @@ cut is one pull request and lands before the extraction that needs it.
 | 4 | `consume_inbound_player_spawn` to `world_state` | `SavedSpawn` moves to a file of its own. | shared |
 | 5 | `dim_player_plugin` to `block_break` | The host adds `BlockBreakPlugin` to the dimension sub-app. `DimPlayerPlugin` stops adding it. | player |
 | 6 | `block_simulation` and `column_store` to `cell_mail` | The block simulation and the column store each own the type of their part of the mail. `CellMail` holds the parts. | columns, block |
-| 7 | `cold_columns` to `block_simulation` | The columns side writes a `ColumnTicksAsk` for each cooling column and for each column of a save request. The block side answers each ask with a `ColumnTicksAnswer` in its system `hand_over_column_ticks`. `write_cold_columns` and the two save systems drain the asks and the answers. | columns |
-| 8 | `persistence` to `persisted_registry` (E0116) | `from_dat` moves into `persisted_registry`. The methods of `PersistedSnapshot` that read player types move to the extension traits `PersistedSnapshotExt` (public) and `CarriedSnapshotExt` (crate-private) in `persistence`. Callers change only an import line. | shared |
+| 7 | `cold_columns` to `block_simulation` | The columns side writes a `ColumnTicksAsk` for each cooling column and for each column of a save request. The block side answers each ask with a `ColumnTicksAnswer` in its system `hand_over_column_ticks`, which lives in `block_simulation`. `write_cold_columns` and the two save systems drain the asks and the answers. | columns |
+| 8 | `persistence` to `persisted_registry` (E0116) | `from_dat` moves into `persisted_registry`. The methods of `PersistedSnapshot` that read player types move to the extension trait `PersistedSnapshotExt` (public) and to six crate-private functions in `persistence`. Callers of the trait change only an import line. | shared |
 
 Cut 7 is the only cut that changes the shape of a system. Section "The tick exchange of cut 7" describes it.
 
@@ -271,10 +271,10 @@ in `Last`, after `update_column_heightmaps`. One tick holds the three steps in t
 1. `ask_cold_column_ticks` and `ask_saved_column_ticks` write a `ColumnTicksAsk` with the column,
    its entity, its section rows and the handoff, `Take` or `Copy`. The hold report of a cooling
    column stays in the ask step.
-2. `hand_over_column_ticks` of the block crate takes or copies the ticks of each ask from
+2. `hand_over_column_ticks` in `block_simulation` of the block crate takes or copies the ticks of each ask from
    `BlockSimulation`. It writes one `ColumnTicksAnswer` for each ask, in the order of the asks.
 3. `write_cold_columns`, `save_dirty_loaded_columns` and `save_all_loaded_columns` drain the
-   asks and the answers. An answer pairs with the ask of the same column. A column without an
+   asks and the answers. An answer carries the entity of its ask and pairs with the ask of the same entity. A column without an
    answer keeps empty ticks, so a dimension without a block simulation needs no empty host.
 
 The consumer drains both buffers, so no reader sees an ask or an answer of an earlier step.
