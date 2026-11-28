@@ -51,12 +51,10 @@ use crate::column_change::ColumnChange;
 use crate::column_streams::ColumnStreams;
 use crate::column_ticks::LandedTicks;
 use crate::column_ticks_answer::ColumnTicksAnswer;
-use crate::column_ticks_ask::ColumnTicksAsk;
+use crate::column_ticks_ask::{ColumnTicksAsk, TickHandoff};
 use crate::column_ticks_exchange::ColumnTicksExchange;
 use crate::coordinator::clock::GameTime;
-use crate::hand_over_column_ticks::hand_over_column_ticks;
 use crate::random_tick_speed::RandomTickSpeed;
-use crate::taken_ticks::TakenTicks;
 use crate::world_kinds::{WorldFacts, WorldKinds};
 use mcrs_minecraft_engine_world::block_drops::{
     BlockBroken, BlockDrops, DroppingBlock, ItemDropped,
@@ -205,15 +203,11 @@ impl BlockSimulation {
         });
     }
 
-    pub(crate) fn copy_column(
-        &self,
-        column: ColumnPos,
-        rows: impl IntoIterator<Item = i32>,
-        now: GameTick,
-    ) -> TakenTicks {
+    fn copy_column(&self, ask: &ColumnTicksAsk, now: GameTick) -> ColumnTicksAnswer {
+        let column = ask.column;
         let mut block = Taken::default();
         let mut fluid = Taken::default();
-        for y in rows {
+        for y in ask.rows.clone() {
             let section = SectionPos::new(column.x, y, column.z);
             if let Some(ticks) = self.shard.block_ticks().section_ticks(section) {
                 block.add(ticks, now);
@@ -223,7 +217,9 @@ impl BlockSimulation {
             }
         }
         let changed = self.activated.contains(&column) || block.has_active() || fluid.has_active();
-        TakenTicks {
+        ColumnTicksAnswer {
+            entity: ask.entity,
+            column,
             ticks: ColumnTicks {
                 block: block.into_list(),
                 fluid: fluid.into_list(),
@@ -232,15 +228,11 @@ impl BlockSimulation {
         }
     }
 
-    pub(crate) fn take_column(
-        &mut self,
-        column: ColumnPos,
-        rows: impl IntoIterator<Item = i32>,
-        now: GameTick,
-    ) -> TakenTicks {
+    fn take_column(&mut self, ask: &ColumnTicksAsk, now: GameTick) -> ColumnTicksAnswer {
+        let column = ask.column;
         let mut block = Taken::default();
         let mut fluid = Taken::default();
-        for y in rows {
+        for y in ask.rows.clone() {
             let section = SectionPos::new(column.x, y, column.z);
             self.held.remove(&section);
             if let Some(ticks) = self.shard.block_ticks_mut().take_section(section) {
@@ -252,13 +244,39 @@ impl BlockSimulation {
         }
         let activated = self.activated.remove(&column);
         let changed = activated || block.has_active() || fluid.has_active();
-        TakenTicks {
+        ColumnTicksAnswer {
+            entity: ask.entity,
+            column,
             ticks: ColumnTicks {
                 block: block.into_list(),
                 fluid: fluid.into_list(),
             },
             changed,
         }
+    }
+}
+
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::alloc_in_tick,
+        reason = "runs only for a column that cools or is saved in this tick, and the ticks move into the column store"
+    )
+)]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(5))]
+fn hand_over_column_ticks(
+    mut asks: MessageReader<ColumnTicksAsk>,
+    mut simulation: ResMut<BlockSimulation>,
+    mut answers: MessageWriter<ColumnTicksAnswer>,
+    time: Res<GameTime>,
+) {
+    let now = GameTick(time.0);
+    for ask in asks.read() {
+        let answer = match ask.handoff {
+            TickHandoff::Copy => simulation.copy_column(ask, now),
+            TickHandoff::Take => simulation.take_column(ask, now),
+        };
+        answers.write(answer);
     }
 }
 
@@ -826,14 +844,20 @@ mod tests {
             key,
         });
 
-        let copied = simulation.copy_column(column, 4..5, GameTick(1));
+        let ask = |rows| ColumnTicksAsk {
+            column,
+            entity: Entity::PLACEHOLDER,
+            rows,
+            handoff: TickHandoff::Copy,
+        };
+        let copied = simulation.copy_column(&ask(4..5), GameTick(1));
         assert!(
             copied.changed,
             "a scheduled tick is not reported as a change"
         );
         assert_eq!(copied.ticks.block.len(), 1);
         assert!(
-            !simulation.copy_column(column, 0..1, GameTick(1)).changed,
+            !simulation.copy_column(&ask(0..1), GameTick(1)).changed,
             "a tick in another section marks the column changed"
         );
     }

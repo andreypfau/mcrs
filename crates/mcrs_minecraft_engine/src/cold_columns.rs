@@ -179,9 +179,7 @@ pub(crate) fn write_cold_columns(
     let now = GameTick(time.0);
     let mut answers = answers.drain().peekable();
     for ask in asks.drain() {
-        let taken = answers
-            .next_if(|answer| answer.column == ask.column)
-            .map(|answer| answer.taken);
+        let taken = answers.next_if(|answer| answer.entity == ask.entity);
         let Ok((column_sections, light_final)) = columns.get(ask.entity) else {
             continue;
         };
@@ -230,9 +228,7 @@ pub(crate) fn save_dirty_loaded_columns(
     let now = GameTick(time.0);
     let mut answers = answers.drain().peekable();
     for ask in asks.drain() {
-        let copied = answers
-            .next_if(|answer| answer.column == ask.column)
-            .map(|answer| answer.taken);
+        let copied = answers.next_if(|answer| answer.entity == ask.entity);
         let Ok((column_sections, _)) = columns.get(ask.entity) else {
             continue;
         };
@@ -294,9 +290,7 @@ pub(crate) fn save_all_loaded_columns(
     let now = GameTick(time.0);
     let mut answers = answers.drain().peekable();
     for ask in asks.drain() {
-        let taken = answers
-            .next_if(|answer| answer.column == ask.column)
-            .map(|answer| answer.taken);
+        let taken = answers.next_if(|answer| answer.entity == ask.entity);
         if let Some(mut stored) = snapshots.take_unlit(ask.entity) {
             stored.last_update = now.0;
             if let Some(taken) = taken {
