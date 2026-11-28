@@ -320,6 +320,14 @@ struct FrameClocks<'w> {
     fixed: Option<Res<'w, Time<Fixed>>>,
 }
 
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::alloc_in_tick,
+        reason = "evaluating the modifier stack of a sky attribute clones its base value on each frame, one attribute for each field of the sky frame"
+    )
+)]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(5))]
 fn evaluate_sky(
     environment: Res<SkyEnvironment>,
     frame_clocks: FrameClocks,

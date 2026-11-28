@@ -6,10 +6,13 @@ use bevy_ecs::schedule::SystemCondition;
 use bevy_time::Fixed;
 use bevy_time::Real;
 use bevy_time::Time;
+use fixture_sets::Age;
 use fixture_sets::Enabled;
 use fixture_sets::arrives_or_enabled;
 use fixture_sets::arrives_or_enabled_changed;
+use fixture_sets::count_ages;
 use fixture_sets::enabled_changed;
+use fixture_sets::wait_for_file;
 
 #[derive(Component, PartialEq)]
 pub struct Score(pub u8);
@@ -48,6 +51,19 @@ fn reads_clock() {
 #[cfg_attr(mcrs_lint, expect(mcrs::blocking_in_system, reason = "fixture"))]
 fn reads_file_through_helper() {
     load();
+}
+
+#[cfg_attr(mcrs_lint, expect(mcrs::blocking_in_system, reason = "fixture"))]
+fn reads_file_through_dependency() {
+    wait_for_file();
+}
+
+#[cfg_attr(mcrs_lint, expect(mcrs::alloc_in_tick, reason = "fixture"))]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(2))]
+fn allocates_through_dependency(ages: Query<&Age>) {
+    let total = count_ages(&ages) + count_ages(&ages);
+    let values: Vec<usize> = ages.iter().map(|_| total).collect();
+    drop(values);
 }
 
 fn load() {
@@ -437,6 +453,7 @@ pub fn build_tick_rules(app: &mut App) {
             schedule_clock,
             writes,
             writes_on_change,
+            (reads_file_through_dependency, allocates_through_dependency),
         )
             .run_if(gate),
     )

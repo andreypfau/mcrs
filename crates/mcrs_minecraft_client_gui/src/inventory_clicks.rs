@@ -519,10 +519,10 @@ type Outputs<'w, 's> = (
     mcrs_lint,
     expect(
         mcrs::alloc_in_tick,
-        reason = "allocates only when the player copies or cuts the selected search text"
+        reason = "allocates the copied or cut search text and the search query of the creative screen"
     )
 )]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(1))]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(4))]
 fn click_in_menu(
     mut gestures: Gestures,
     pointer: ScreenPointer,

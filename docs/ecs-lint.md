@@ -96,7 +96,10 @@ A facts file holds only the facts that a dependent crate cannot read from metada
 - the set configurations of the crate;
 - the components that each function of the crate writes through `Mut`;
 - the components that an ungated tick system of the crate writes on each run;
-- the run conditions of the crate that have the attribute `mcrs::event_condition` (§10).
+- the run conditions of the crate that have the attribute `mcrs::event_condition` (§10);
+- the reaches of the functions of the crate. A reach holds the allocation sites and the blocking
+  calls of the function and of its closures, and the functions that it calls. The list has only
+  the functions that reach a site or a blocking call, in this crate or in a dependency.
 
 The facts file is next to the metadata file of the crate, with the extension
 `.mcrs-lint.json`. The pass finds the files of its dependencies through the paths of their
@@ -140,11 +143,16 @@ fn mesh_chunks(chunks: Query<&Chunk>) { /* ... */ }
   at N sites, the expectation states M", and it labels each site. `#[expect]` of
   `alloc_in_tick` does not suppress `alloc_site_count`.
 - Several sites in one macro call count as one site.
+- The sites of a function in a dependency crate join the set of sites of the system. Each site
+  counts once, also when the system calls the function more than once. The lint labels the local
+  call into the dependency, not the site in the dependency.
 - A new allocation in a system with an expectation changes the number. The author of the change
   reads the sites and updates the number.
 
 Rules on systems. A "tick system" is a system in a tick schedule. "Reach" is the body of the
-system, its closures, and the local functions that it calls, at any depth. An `async` block and a closure in `observe` or `add_observer` are not in the reach. A task
+system, its closures, and the functions that it calls, at any depth. A function of another crate
+is in the reach when its crate has a facts file (§4). A finding in a dependency is reported at the
+local call that leads to it. An `async` block and a closure in `observe` or `add_observer` are not in the reach. A task
 pool or an event runs them outside the system.
 
 | Lint | Rule | Check |
@@ -254,8 +262,9 @@ The pass selects calls by the crate of the callee.
   not visible (§4).
 - Observers are checked only for `exclusive_observer`. The rules on tick systems do not apply
   to observers.
-- The reach of a system does not include functions of other crates, trait methods or calls
-  through a function pointer.
+- The reach of a system does not include trait methods or calls through a function pointer. It
+  does not include a crate that has no facts file, for example a crate that does not depend on
+  `bevy_ecs`.
 - `missed_set_if_neq` accepts a write after any guard that compares, also when the comparison
   is about another value.
 - `alloc_in_tick` and `per_frame_insert_resource` know the Bevy run conditions that fire on

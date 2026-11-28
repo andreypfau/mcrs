@@ -195,7 +195,7 @@ fn set_panic_causes<B: Send + Sync + 'static>(
         reason = "the tile tasks borrow the rows of this tick and move to the compute pool, so their lists cannot live in a reused buffer"
     )
 )]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(2))]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(19))]
 fn prepare<B>(
     dimension: Single<Entity, With<Dimension>>,
     world: WorldView,
@@ -228,6 +228,14 @@ fn prepare<B>(
         reason = "the wall clock measures the AI stage for the periodic mob AI profile log"
     )
 )]
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::alloc_in_tick,
+        reason = "the stage driver builds the tile work lists, which borrow the rows of this tick and move to the compute pool"
+    )
+)]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(2))]
 fn run_stage<B>(
     dimension: Single<Entity, With<Dimension>>,
     world: WorldView,

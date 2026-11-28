@@ -24,6 +24,8 @@ use crate::callbacks::TICK_SCHEDULES_ENV;
 use crate::collect::Leaf;
 use crate::collect::LeafKind;
 use crate::collect::key;
+use crate::dep_reach::DepReach;
+use crate::dep_reach::Reached;
 use crate::facts::AlwaysChanged;
 use crate::lints::ALLOC_IN_TICK;
 use crate::lints::ALLOC_SITE_COUNT;
@@ -61,6 +63,7 @@ pub struct Context<'a, 'tcx> {
     pub bodies: &'a BodyMap,
     pub tick_schedules: &'a [String],
     pub dep_writes: &'a FxHashMap<String, Vec<String>>,
+    pub dep_reach: &'a DepReach<'a>,
 }
 
 struct Target {
@@ -187,10 +190,24 @@ fn check_system<'tcx>(
         return always_changed;
     };
     let deep = reach(cx.bodies, local, Follow::Calls);
+    let foreign: Vec<(Span, Reached<'_>)> = deep
+        .iter()
+        .flat_map(|facts| &facts.foreign_calls)
+        .map(|(span, callee)| (*span, cx.dep_reach.walk(&key(tcx, *callee))))
+        .collect();
 
-    if let Some((span, callee)) = deep.iter().flat_map(|facts| &facts.blocking).next() {
-        let callee = tcx.def_path_str(*callee);
-        emit(tcx, BLOCKING_IN_SYSTEM, &target, *span, |diag| {
+    let blocking = deep
+        .iter()
+        .flat_map(|facts| &facts.blocking)
+        .map(|(span, callee)| (*span, tcx.def_path_str(*callee)))
+        .next()
+        .or_else(|| {
+            foreign.iter().find_map(|(span, reached)| {
+                reached.blocking.map(|callee| (*span, callee.to_owned()))
+            })
+        });
+    if let Some((span, callee)) = blocking {
+        emit(tcx, BLOCKING_IN_SYSTEM, &target, span, |diag| {
             diag.primary_message(format!(
                 "system `{}` calls `{callee}` in `{schedule}`",
                 target.name
@@ -205,8 +222,21 @@ fn check_system<'tcx>(
         .collect();
     let mut seen_sites = FxHashSet::default();
     sites.retain(|site| seen_sites.insert(*site));
-    if !on_event && !sites.is_empty() {
-        let count = sites.len();
+    let foreign_sites: FxHashSet<&str> = foreign
+        .iter()
+        .flat_map(|(_, reached)| reached.allocs.iter().copied())
+        .collect();
+    let entries: Vec<Span> = foreign
+        .iter()
+        .filter(|(_, reached)| !reached.allocs.is_empty())
+        .map(|(span, _)| *span)
+        .collect();
+    let count = sites.len() + foreign_sites.len();
+    let sites = Sites {
+        local: &sites,
+        entries: &entries,
+    };
+    if !on_event && count > 0 {
         let noun = if count == 1 { "site" } else { "sites" };
         emit_sites(tcx, ALLOC_IN_TICK, &target, &sites, |diag| {
             diag.primary_message(format!(
@@ -319,12 +349,12 @@ fn clock_of(anchors: &Anchors, time: DefId, ty: Ty<'_>) -> Option<DefId> {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Follow {
+pub enum Follow {
     Closures,
     Calls,
 }
 
-fn reach(bodies: &BodyMap, root: LocalDefId, follow: Follow) -> Vec<&BodyFacts> {
+pub fn reach(bodies: &BodyMap, root: LocalDefId, follow: Follow) -> Vec<&BodyFacts> {
     let mut seen = FxHashSet::default();
     let mut stack = vec![root];
     let mut out = Vec::new();
@@ -386,19 +416,30 @@ fn emit(
     crate::lints::emit(tcx, lint, target.hir_id, spans, decorate);
 }
 
+struct Sites<'a> {
+    local: &'a [Span],
+    entries: &'a [Span],
+}
+
 fn emit_sites(
     tcx: TyCtxt<'_>,
     lint: &'static Lint,
     target: &Target,
-    sites: &[Span],
+    sites: &Sites<'_>,
     decorate: impl FnOnce(&mut Diag<'_, ()>),
 ) {
-    let Some(first) = sites.first() else {
+    let Some(first) = sites.local.first().or(sites.entries.first()) else {
         return;
     };
     let mut spans = MultiSpan::from_span(first.source_callsite());
-    for site in sites {
+    for site in sites.local {
         spans.push_span_label(site.source_callsite(), "allocation site");
+    }
+    for entry in sites.entries {
+        spans.push_span_label(
+            entry.source_callsite(),
+            "calls a function of another crate that allocates",
+        );
     }
     spans.push_span_label(target.span, "the system");
     crate::lints::emit(tcx, lint, target.hir_id, spans, decorate);
