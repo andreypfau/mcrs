@@ -1,6 +1,6 @@
 use std::mem;
 
-use bevy_app::{App, FixedPostUpdate, FixedUpdate, Plugin, SubApp};
+use bevy_app::{App, FixedPostUpdate, FixedUpdate, Last, Plugin, SubApp};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::message::{MessageReader, MessageWriter};
 use bevy_ecs::prelude::{Has, Query, With};
@@ -46,12 +46,17 @@ use crate::block_mail::BlockOutbox;
 use crate::block_update::{BroadcastMarks, remove_replaced_block_entities};
 use crate::bus::PacketPayload;
 use crate::cell_volume::CellVolume;
+use crate::cold_columns::{SaveRequest, columns_cooling};
 use crate::column_change::ColumnChange;
 use crate::column_streams::ColumnStreams;
-use crate::column_tick_holder::{ColumnTickHolder, CopiedTicks, TakenTicks};
 use crate::column_ticks::LandedTicks;
+use crate::column_ticks_answer::ColumnTicksAnswer;
+use crate::column_ticks_ask::ColumnTicksAsk;
+use crate::column_ticks_exchange::ColumnTicksExchange;
 use crate::coordinator::clock::GameTime;
+use crate::hand_over_column_ticks::hand_over_column_ticks;
 use crate::random_tick_speed::RandomTickSpeed;
+use crate::taken_ticks::TakenTicks;
 use crate::world_kinds::{WorldFacts, WorldKinds};
 use mcrs_minecraft_engine_world::block_drops::{
     BlockBroken, BlockDrops, DroppingBlock, ItemDropped,
@@ -112,6 +117,8 @@ impl<B: BlockBehaviour<WorldKinds> + BlockDrops + Clone + Send + 'static> Plugin
         app.init_resource::<BroadcastMarks>();
         app.add_message::<ItemDropped>();
         app.add_message::<BlockBroken>();
+        app.add_message::<ColumnTicksAsk>();
+        app.add_message::<ColumnTicksAnswer>();
         app.add_plugins(RandomTickIndexPlugin);
         app.add_systems(
             FixedUpdate,
@@ -126,6 +133,18 @@ impl<B: BlockBehaviour<WorldKinds> + BlockDrops + Clone + Send + 'static> Plugin
                 .in_set(BlockSimulationSet),
         );
         app.configure_sets(FixedUpdate, BlockSimulationSet.in_set(TickSet::WorldWrite));
+        app.add_systems(
+            FixedUpdate,
+            hand_over_column_ticks
+                .run_if(columns_cooling)
+                .in_set(ColumnTicksExchange::Answer),
+        );
+        app.add_systems(
+            Last,
+            hand_over_column_ticks
+                .run_if(resource_exists::<SaveRequest>)
+                .in_set(ColumnTicksExchange::Answer),
+        );
         app.add_systems(
             FixedPostUpdate,
             remove_replaced_block_entities
@@ -184,15 +203,13 @@ impl BlockSimulation {
             !runs
         });
     }
-}
 
-impl ColumnTickHolder for BlockSimulation {
-    fn copy_column(
+    pub(crate) fn copy_column(
         &self,
         column: ColumnPos,
         rows: impl IntoIterator<Item = i32>,
         now: GameTick,
-    ) -> CopiedTicks {
+    ) -> TakenTicks {
         let mut block = Taken::default();
         let mut fluid = Taken::default();
         for y in rows {
@@ -205,7 +222,7 @@ impl ColumnTickHolder for BlockSimulation {
             }
         }
         let changed = self.activated.contains(&column) || block.has_active() || fluid.has_active();
-        CopiedTicks {
+        TakenTicks {
             ticks: ColumnTicks {
                 block: block.into_list(),
                 fluid: fluid.into_list(),
@@ -214,7 +231,7 @@ impl ColumnTickHolder for BlockSimulation {
         }
     }
 
-    fn take_column(
+    pub(crate) fn take_column(
         &mut self,
         column: ColumnPos,
         rows: impl IntoIterator<Item = i32>,
