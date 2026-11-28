@@ -135,8 +135,8 @@ pub use dim_inbox_drain::DimInboxDrain;
 pub use held_joins::HeldJoins;
 pub use max_health::max_health;
 pub use persistence::{
-    PlayerPersistencePlugin, UnreadablePlayerDat, apply_join_snapshot, load_player, save_player,
-    write_player,
+    PersistedSnapshotExt, PlayerPersistencePlugin, UnreadablePlayerDat, apply_join_snapshot,
+    load_player, save_player, write_player,
 };
 pub use player_dimension_change::{check_departure, is_own_dimension};
 pub use player_dimensions::{PlayerBody, PlayerBodyItem, player_dimensions, player_scale};

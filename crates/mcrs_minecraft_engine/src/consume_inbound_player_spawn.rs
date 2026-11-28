@@ -16,6 +16,7 @@ use crate::network_id;
 use crate::op_level::AnnouncedOpLevel;
 use crate::persisted_registry::PersistedSnapshot;
 use crate::persistence;
+use crate::persistence::{CarriedSnapshotExt, PersistedSnapshotExt};
 use crate::player_bundle::PlayerBundle;
 use crate::publish_player_tiles::AnnounceJoin;
 use crate::saved_spawn::SavedSpawn;
