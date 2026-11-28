@@ -12,6 +12,7 @@ use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_container_click::{Click, ClickKind, Clicked};
 use mcrs_minecraft_game_mode::GameMode;
 use mcrs_minecraft_gui_scene::{GuiConfig, GuiPointerPlugin};
+use mcrs_minecraft_gui_screen::ScreenStack;
 use mcrs_minecraft_inventory_client::{HandInput, MenuAction, MenuInput};
 use mcrs_minecraft_menu_geometry::MenuGeometry;
 use mcrs_minecraft_menu_key::menu_keys::MenuType;
@@ -684,6 +685,7 @@ fn add_input(app: &mut App) {
         app.add_plugins(InputPlugin);
     }
     app.add_plugins((InventoryClicksPlugin, HandKeysPlugin, GuiPointerPlugin))
+        .init_resource::<ScreenStack>()
         .insert_resource(GuiConfig {
             scale: GUI_SCALE,
             cursor: None,

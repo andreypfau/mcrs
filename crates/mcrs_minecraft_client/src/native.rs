@@ -205,7 +205,8 @@ pub fn run() -> AppExit {
             .add_before::<sky::SkyPlugin>(
                 mcrs_minecraft_client_gui::slot_icon_plugin::SlotIconPlugin,
             )
-            .add_before::<sky::SkyPlugin>(knobs.gui());
+            .add_before::<sky::SkyPlugin>(knobs.gui())
+            .add_before::<sky::SkyPlugin>(mcrs_minecraft_gui_screen::GuiScreenPlugin);
         if scene.is_none() {
             plugins.add_before::<sky::SkyPlugin>(mcrs_minecraft_gui_render::GuiRenderPlugin)
         } else {

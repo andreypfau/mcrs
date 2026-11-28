@@ -14,6 +14,7 @@ use mcrs_minecraft_chat_client::{
 };
 use mcrs_minecraft_client_widget::{Anchor, DOUBLE_CLICK_MS, GuiPoint, KeyModifiers};
 use mcrs_minecraft_command::Source;
+use mcrs_minecraft_gui_screen::ScreenStack;
 use mcrs_minecraft_protocol_game::text::Text;
 
 use crate::chat_suggestions;
@@ -155,15 +156,17 @@ struct ChatState<'w> {
     input: ResMut<'w, ChatInput>,
     history_file: Option<ResMut<'w, CommandHistoryFile>>,
     lines: ResMut<'w, ChatLines>,
+    stack: Res<'w, ScreenStack>,
 }
 
 fn opening(
     keys: &ButtonInput<KeyCode>,
     screen: Screen,
+    stack: &ScreenStack,
     joined: bool,
     chat: &mut Chat,
 ) -> Option<(String, InputStyle)> {
-    if screen != Screen::None || !joined {
+    if screen != Screen::None || !stack.is_empty() || !joined {
         return None;
     }
     if keys.just_pressed(CHAT) {
@@ -207,7 +210,13 @@ fn chat_keys(
     let chat = &mut *state.chat;
     let opened = if *state.screen == Screen::Chat {
         None
-    } else if let opened @ Some(_) = opening(&keys.keys, *state.screen, world.has_joined(), chat) {
+    } else if let opened @ Some(_) = opening(
+        &keys.keys,
+        *state.screen,
+        &state.stack,
+        world.has_joined(),
+        chat,
+    ) {
         opened
     } else {
         return;

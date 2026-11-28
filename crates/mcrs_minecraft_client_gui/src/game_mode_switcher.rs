@@ -25,12 +25,17 @@ use mcrs_minecraft_gui_primitives::ItemIcons;
 use mcrs_minecraft_gui_primitives::draw_centered_text;
 use mcrs_minecraft_gui_primitives::item_icons_changed;
 use mcrs_minecraft_gui_scene::GuiBand;
+use mcrs_minecraft_gui_scene::GuiLayer;
 use mcrs_minecraft_gui_scene::GuiPhase;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::layer_stale;
 use mcrs_minecraft_gui_scene::sprite;
 use mcrs_minecraft_gui_scene::{DebugModifier, DebugOverlayToggle};
-use mcrs_minecraft_gui_scene::{GuiLayer, spawn_layer};
+use mcrs_minecraft_gui_screen::ScreenEntry;
+use mcrs_minecraft_gui_screen::ScreenStack;
+use mcrs_minecraft_gui_screen::TopScreen;
+use mcrs_minecraft_gui_screen::close_top_screen;
+use mcrs_minecraft_gui_screen::despawn_without_entry;
 
 const MODIFIER: KeyCode = KeyCode::F3;
 const SWITCH: KeyCode = KeyCode::F4;
@@ -96,44 +101,57 @@ fn debug_feedback(key: &'static str) -> Text {
         .add_child(Text::translate(key, vec![]))
 }
 
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[require(ScreenEntry, GuiLayer = GuiLayer::new(GuiBand::Screen, 5))]
+pub struct GameModeSwitcher(pub GameMode);
+
 pub struct GameModeSwitcherPlugin;
 
 impl Plugin for GameModeSwitcherPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<ChatMessage>()
             .init_resource::<SwitcherText>()
+            .add_observer(despawn_without_entry::<GameModeSwitcher>)
             .add_systems(
                 Update,
                 switch_game_mode
                     .after(ClientNetworkSystems::Receive)
                     .before(ClientNetworkSystems::Flush)
-                    .before(DebugOverlayToggle),
+                    .before(DebugOverlayToggle)
+                    .before(close_top_screen),
             )
             .add_systems(
                 PostUpdate,
                 (
-                    rebuild_switcher_text
-                        .before(draw)
-                        .run_if(resource_exists_and_changed::<ClientLanguage>),
-                    draw,
-                )
-                    .chain()
-                    .in_set(GuiPhase::Draw)
-                    .run_if(
-                        layer_stale::<SwitcherLayer>()
-                            .or_else(resource_changed::<Screen>)
-                            .or_else(resource_exists_and_changed::<ClientLanguage>)
-                            .or_else(item_icons_changed())
-                            .or_else(resource_changed::<SwitcherText>),
+                    close_under_another_screen.before(GuiPhase::Draw).run_if(
+                        any_with_component::<GameModeSwitcher>
+                            .and_then(not(resource_equals(Screen::None))),
                     ),
-            )
-            .add_systems(Startup, spawn_layer::<SwitcherLayer>);
+                    (
+                        rebuild_switcher_text
+                            .before(draw)
+                            .run_if(resource_exists_and_changed::<ClientLanguage>),
+                        draw,
+                    )
+                        .chain()
+                        .in_set(GuiPhase::Draw)
+                        .run_if(
+                            layer_stale::<GameModeSwitcher>()
+                                .or_else(any_match_filter::<Changed<GameModeSwitcher>>)
+                                .or_else(any_match_filter::<Added<TopScreen>>)
+                                .or_else(resource_exists_and_changed::<ClientLanguage>)
+                                .or_else(item_icons_changed())
+                                .or_else(resource_changed::<SwitcherText>),
+                        ),
+                ),
+            );
     }
 }
 
 fn switch_game_mode(
     keys: Res<ButtonInput<KeyCode>>,
-    mut screen: ResMut<Screen>,
+    screen: Res<Screen>,
+    stack: Res<ScreenStack>,
     mut modifier: ResMut<DebugModifier>,
     player: Query<
         (
@@ -142,44 +160,58 @@ fn switch_game_mode(
         ),
         With<Player>,
     >,
+    mut switchers: Query<(Entity, &mut GameModeSwitcher)>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
     connection: Option<Single<&mut ClientConnection>>,
     mut chat: MessageWriter<ChatMessage>,
+    mut commands: Commands,
 ) {
     let Ok((mode, permission)) = player.single() else {
         return;
     };
-    match *screen {
-        Screen::GameModeSwitcher(selected) => {
-            if keys.just_released(MODIFIER) {
-                if let Some(send) =
-                    mode_to_send(selected, mode.map(|(current, _)| current), permission)
-                    && let Some(mut connection) = connection
-                {
-                    connection.write_packet(&ServerboundChangeGameMode { mode: send });
-                }
-                screen.set_if_neq(Screen::None);
-                grab(&mut cursor, true);
-            } else if keys.just_pressed(KeyCode::Escape) {
-                screen.set_if_neq(Screen::None);
-                grab(&mut cursor, true);
-            } else if keys.just_pressed(SWITCH) {
-                screen.set_if_neq(Screen::GameModeSwitcher(next(selected)));
+    if let Ok((entity, mut switcher)) = switchers.single_mut() {
+        let selected = switcher.0;
+        if keys.just_released(MODIFIER) {
+            if let Some(send) = mode_to_send(selected, mode.map(|(current, _)| current), permission)
+                && let Some(mut connection) = connection
+            {
+                connection.write_packet(&ServerboundChangeGameMode { mode: send });
             }
+            commands.entity(entity).try_despawn();
+            grab(&mut cursor, true);
+        } else if keys.just_pressed(KeyCode::Escape) {
+            grab(&mut cursor, true);
+        } else if keys.just_pressed(SWITCH) {
+            switcher.set_if_neq(GameModeSwitcher(next(selected)));
         }
-        Screen::None if keys.pressed(MODIFIER) && keys.just_pressed(SWITCH) && mode.is_some() => {
-            modifier.set_if_neq(DebugModifier { used: true });
-            match open_on(mode, permission) {
-                Some(selected) => {
-                    screen.set_if_neq(Screen::GameModeSwitcher(selected));
-                    grab(&mut cursor, false);
-                }
-                None => {
-                    chat.write(ChatMessage::system(debug_feedback("debug.gamemodes.error")));
-                }
-            }
+        return;
+    }
+    if *screen != Screen::None
+        || !stack.is_empty()
+        || !keys.pressed(MODIFIER)
+        || !keys.just_pressed(SWITCH)
+        || mode.is_none()
+    {
+        return;
+    }
+    modifier.set_if_neq(DebugModifier { used: true });
+    match open_on(mode, permission) {
+        Some(selected) => {
+            commands.spawn(GameModeSwitcher(selected));
+            grab(&mut cursor, false);
         }
-        _ => {}
+        None => {
+            chat.write(ChatMessage::system(debug_feedback("debug.gamemodes.error")));
+        }
+    }
+}
+
+fn close_under_another_screen(
+    switchers: Query<Entity, With<GameModeSwitcher>>,
+    mut commands: Commands,
+) {
+    for switcher in &switchers {
+        commands.entity(switcher).try_despawn();
     }
 }
 
@@ -193,7 +225,6 @@ fn icon_stacks(table: &ItemTable) -> IconStacks {
 }
 
 pub fn draw(
-    screen: Res<Screen>,
     font: Option<Res<Font>>,
     language: Option<Res<ClientLanguage>>,
     table: Option<Res<ItemTable>>,
@@ -201,24 +232,18 @@ pub fn draw(
     mut stacks: Local<IconStacks>,
     text: Res<SwitcherText>,
     size: Res<GuiSize>,
-    mut layer: Single<&mut GuiLayer, With<SwitcherLayer>>,
+    mut switchers: Query<(&GameModeSwitcher, &mut GuiLayer)>,
 ) {
-    layer.redraw();
     if let Some(table) = table.filter(DetectChanges::is_changed) {
         *stacks = icon_stacks(&table);
     }
-    let Screen::GameModeSwitcher(selected) = *screen else {
-        return;
-    };
-    let (Some(font), Some(_)) = (font, language) else {
-        return;
-    };
-    switcher(&mut layer, *size, selected, &font, &text, &icons, &stacks);
+    for (switcher, mut layer) in &mut switchers {
+        layer.redraw();
+        if let (Some(font), Some(_)) = (font.as_deref(), language.as_deref()) {
+            draw_switcher(&mut layer, *size, switcher.0, font, &text, &icons, &stacks);
+        }
+    }
 }
-
-#[derive(Component, Default)]
-#[require(GuiLayer = GuiLayer::new(GuiBand::Screen, 5))]
-pub struct SwitcherLayer;
 
 #[derive(Resource, Default)]
 pub struct SwitcherText {
@@ -237,7 +262,7 @@ pub fn rebuild_switcher_text(language: Res<ClientLanguage>, mut text: ResMut<Swi
     text.map_unchanged(|text| &mut text.hint).set_if_neq(hint);
 }
 
-fn switcher(
+fn draw_switcher(
     layer: &mut GuiLayer,
     size: GuiSize,
     selected: GameMode,
@@ -290,10 +315,12 @@ mod tests {
     use bevy::input::common_conditions::input_just_released;
     use bevy::window::CursorGrabMode;
     use mcrs_minecraft_gui_scene::DebugOverlay;
+    use mcrs_minecraft_gui_screen::GuiScreenPlugin;
 
     fn key_app(permission: u8) -> App {
         let mut app = App::new();
-        app.init_resource::<ButtonInput<KeyCode>>()
+        app.add_plugins(GuiScreenPlugin)
+            .init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<Screen>()
             .init_resource::<DebugModifier>()
             .init_resource::<DebugOverlay>()
@@ -344,6 +371,12 @@ mod tests {
             .clear();
     }
 
+    fn selected(app: &mut App) -> Option<GameMode> {
+        let world = app.world_mut();
+        let mut switchers = world.query::<&GameModeSwitcher>();
+        switchers.iter(world).next().map(|switcher| switcher.0)
+    }
+
     fn overlay(app: &App) -> bool {
         **app.world().resource::<DebugOverlay>()
     }
@@ -362,18 +395,13 @@ mod tests {
         let mut app = key_app(2);
         press(&mut app, KeyCode::F3);
         press(&mut app, KeyCode::F4);
-        assert_eq!(
-            *app.world().resource::<Screen>(),
-            Screen::GameModeSwitcher(GameMode::Creative)
-        );
+        assert_eq!(selected(&mut app), Some(GameMode::Creative));
         release(&mut app, KeyCode::F4);
         press(&mut app, KeyCode::F4);
-        assert_eq!(
-            *app.world().resource::<Screen>(),
-            Screen::GameModeSwitcher(GameMode::Survival)
-        );
+        assert_eq!(selected(&mut app), Some(GameMode::Survival));
         release(&mut app, KeyCode::F3);
-        assert_eq!(*app.world().resource::<Screen>(), Screen::None);
+        assert_eq!(selected(&mut app), None);
+        assert!(app.world().resource::<ScreenStack>().is_empty());
         assert!(!overlay(&app));
 
         press(&mut app, KeyCode::F3);
@@ -387,7 +415,7 @@ mod tests {
         press(&mut app, KeyCode::F3);
         press(&mut app, KeyCode::F4);
         release(&mut app, KeyCode::F3);
-        assert_eq!(*app.world().resource::<Screen>(), Screen::None);
+        assert_eq!(selected(&mut app), None);
         assert!(!overlay(&app));
         assert!(!app.world().resource::<Messages<ChatMessage>>().is_empty());
     }
@@ -434,25 +462,24 @@ mod tests {
         fn the_switcher_draws_the_icon_stack_of_each_entry_over_its_slot() {
             let mut app = App::new();
             insert_gui_assets(app.world_mut());
-            app.insert_resource(Screen::GameModeSwitcher(GameMode::Survival))
-                .insert_resource(GuiSize {
-                    width: 427,
-                    height: 240,
-                    scale: 1,
-                })
-                .insert_resource(ClientLanguage::load(ResourceSet::corpus().files()).unwrap())
-                .insert_resource(*TABLE)
-                .insert_resource(MODELS.clone())
-                .init_resource::<SwitcherText>()
-                .add_systems(
-                    Update,
-                    (
-                        rebuild_switcher_text.run_if(resource_exists_and_changed::<ClientLanguage>),
-                        draw,
-                    )
-                        .chain(),
-                );
-            app.world_mut().spawn(SwitcherLayer);
+            app.insert_resource(GuiSize {
+                width: 427,
+                height: 240,
+                scale: 1,
+            })
+            .insert_resource(ClientLanguage::load(ResourceSet::corpus().files()).unwrap())
+            .insert_resource(*TABLE)
+            .insert_resource(MODELS.clone())
+            .init_resource::<SwitcherText>()
+            .add_systems(
+                Update,
+                (
+                    rebuild_switcher_text.run_if(resource_exists_and_changed::<ClientLanguage>),
+                    draw,
+                )
+                    .chain(),
+            );
+            app.world_mut().spawn(GameModeSwitcher(GameMode::Survival));
             app.update();
 
             let world = app.world_mut();

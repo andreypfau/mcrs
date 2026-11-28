@@ -17,6 +17,7 @@ use mcrs_minecraft_network::client::{ConnectionEnd, ConnectionEnded};
 use crate::cursor_grab::grab;
 use crate::title_draw::TitleScreenState;
 use mcrs_minecraft_font::ClientLanguage;
+use mcrs_minecraft_gui_screen::ScreenStack;
 
 const LOADING_TIMEOUT: Duration = Duration::from_secs(30);
 const CREATED_WORLD_DELAY: Duration = Duration::from_millis(500);
@@ -69,6 +70,7 @@ pub(crate) struct SessionState<'w, 's> {
     camera_ready: Option<Res<'w, CameraSectionReady>>,
     ended: MessageReader<'w, 's, ConnectionEnded>,
     stopped: MessageReader<'w, 's, LocalServerStopped>,
+    stack: Res<'w, ScreenStack>,
     time: Res<'w, Time<Real>>,
 }
 
@@ -102,7 +104,7 @@ pub(crate) fn follow_session(
     if let Some(mut cursor) = cursor {
         if next == Screen::None {
             grab(&mut cursor, true);
-        } else if shown == Screen::None {
+        } else if shown == Screen::None && session.stack.is_empty() {
             grab(&mut cursor, false);
         }
     }

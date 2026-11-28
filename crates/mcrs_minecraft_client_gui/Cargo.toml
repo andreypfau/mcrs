@@ -55,6 +55,7 @@ mcrs_minecraft_gui_atlas.workspace = true
 mcrs_minecraft_gui_primitives.workspace = true
 mcrs_minecraft_gui_render.workspace = true
 mcrs_minecraft_gui_scene.workspace = true
+mcrs_minecraft_gui_screen.workspace = true
 mcrs_minecraft_menu_geometry.workspace = true
 mcrs_minecraft_model.workspace = true
 mcrs_minecraft_model_file.workspace = true

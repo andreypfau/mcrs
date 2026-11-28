@@ -60,6 +60,7 @@ use mcrs_minecraft_gui_scene::GuiPointer;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::layer_stale;
 use mcrs_minecraft_gui_scene::spawn_layer;
+use mcrs_minecraft_gui_screen::ScreenStack;
 
 const INVENTORY: KeyCode = KeyCode::KeyE;
 
@@ -491,10 +492,11 @@ fn select_tab(
 
 fn open_inventory(
     mut screen: ResMut<Screen>,
+    stack: Res<ScreenStack>,
     joined: Query<(), With<JoinedGame>>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
 ) {
-    if *screen == Screen::None && !joined.is_empty() {
+    if *screen == Screen::None && stack.is_empty() && !joined.is_empty() {
         *screen = Screen::Menu;
         cursor_grab::grab(&mut cursor, false);
     }
@@ -644,6 +646,7 @@ mod tests {
         let mut app = App::new();
         app.init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<Screen>()
+            .init_resource::<ScreenStack>()
             .add_systems(Update, open_inventory);
         app.world_mut().spawn(JoinedGame {
             player_id: 1,

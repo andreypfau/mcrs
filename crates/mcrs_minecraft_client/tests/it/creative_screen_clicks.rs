@@ -16,6 +16,7 @@ use mcrs_minecraft_engine_registries::RegistryNames;
 use mcrs_minecraft_font::ClientLanguage;
 use mcrs_minecraft_game_mode::{Abilities, GameMode};
 use mcrs_minecraft_gui_scene::{GuiConfig, GuiPointerPlugin};
+use mcrs_minecraft_gui_screen::ScreenStack;
 use mcrs_minecraft_inventory_client::{CreativeArea, CreativeClick, MenuAction, MenuInput};
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_stack::{NameLookup, NameTable, write_wire};
@@ -702,6 +703,7 @@ fn add_input(app: &mut App) {
         CreativeScreenPlugin,
         GuiPointerPlugin,
     ))
+    .init_resource::<ScreenStack>()
     .insert_resource(GuiConfig {
         scale: GUI_SCALE,
         cursor: None,

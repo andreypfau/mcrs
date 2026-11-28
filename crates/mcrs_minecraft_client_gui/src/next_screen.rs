@@ -38,7 +38,6 @@ fn parent(screen: Screen, world: WorldPresence) -> Screen {
         Screen::None
         | Screen::Title
         | Screen::Menu
-        | Screen::GameModeSwitcher(_)
         | Screen::Chat
         | Screen::Pause
         | Screen::Death
