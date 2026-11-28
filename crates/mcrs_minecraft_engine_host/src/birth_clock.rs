@@ -6,7 +6,7 @@ use mcrs_minecraft_save::{SaveError, read_birth_clock, read_level_dat};
 use tracing::error;
 
 use crate::autosave::{AUTOSAVE_INTERVAL, AutosavePlugin, advance_autosave_cadence, autosave_due};
-use crate::world_state::{WorldStateWrite, WorldStateWriter};
+use crate::world_state::{WorldStateWrite, WorldStateWriter, autosave_world_state};
 
 pub struct BirthClockPlugin;
 
@@ -31,7 +31,9 @@ impl Plugin for BirthClockPlugin {
         app.add_systems(
             FixedFirst,
             (
-                advance_birth_clock.after(advance_autosave_cadence),
+                advance_birth_clock
+                    .after(advance_autosave_cadence)
+                    .after(autosave_world_state),
                 save_birth_clock.run_if(autosave_due),
             )
                 .chain(),

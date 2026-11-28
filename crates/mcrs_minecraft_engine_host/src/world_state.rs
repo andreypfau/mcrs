@@ -15,7 +15,6 @@ use std::path::PathBuf;
 use tracing::error;
 
 use crate::autosave::{AutosavePlugin, advance_autosave_cadence, autosave_due};
-use crate::birth_clock::advance_birth_clock;
 use mcrs_minecraft_engine_shared::{BackgroundWriter, GameTime, SavedSpawn, Weather, WriteJob};
 
 pub struct WorldStatePlugin;
@@ -33,7 +32,6 @@ impl Plugin for WorldStatePlugin {
                 reap_world_state.run_if(writer_busy),
                 autosave_world_state
                     .after(advance_autosave_cadence)
-                    .before(advance_birth_clock)
                     .run_if(autosave_due),
             )
                 .chain(),
@@ -287,7 +285,10 @@ impl WorldStateSources<'_> {
     }
 }
 
-fn autosave_world_state(sources: WorldStateSources, mut writer: ResMut<WorldStateWriter>) {
+pub(crate) fn autosave_world_state(
+    sources: WorldStateSources,
+    mut writer: ResMut<WorldStateWriter>,
+) {
     if let Some(write) = sources.snapshot() {
         writer.submit(write);
     }
