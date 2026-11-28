@@ -75,6 +75,7 @@ pub struct Collected<'tcx> {
     pub sites: Vec<Site<'tcx>>,
     pub observers: Vec<Leaf<'tcx>>,
     pub condition_uses: FxHashSet<DefId>,
+    pub event_helpers: Vec<String>,
 }
 
 pub fn collect<'tcx>(
@@ -84,6 +85,7 @@ pub fn collect<'tcx>(
     event_conditions: &FxHashSet<String>,
 ) -> Collected<'tcx> {
     let mut out = Collected::default();
+    let exported = tcx.effective_visibilities(());
     for owner in tcx.hir_body_owners() {
         if tcx.is_typeck_child(owner.to_def_id()) {
             continue;
@@ -99,6 +101,16 @@ pub fn collect<'tcx>(
             out: &mut out,
         };
         collector.visit_body(body);
+        if exported.is_exported(owner)
+            && collector
+                .helper_body(owner, 0)
+                .is_some_and(|helper| collector.on_event(helper.scan, helper.returned))
+        {
+            collector
+                .out
+                .event_helpers
+                .push(key(tcx, owner.to_def_id()));
+        }
     }
     out
 }
@@ -347,12 +359,16 @@ impl<'tcx> Collector<'_, 'tcx> {
     }
 
     fn helper(&self, scan: Scan<'tcx>, callee: &'tcx Expr<'tcx>) -> Option<Helper<'tcx>> {
-        let tcx = self.tcx;
         let TyKind::FnDef(def, _) = *scan.typeck.expr_ty(callee).kind() else {
             return None;
         };
-        let local = def.as_local()?;
-        if scan.depth >= HELPER_DEPTH
+        self.helper_body(def.as_local()?, scan.depth)
+    }
+
+    fn helper_body(&self, local: LocalDefId, depth: u8) -> Option<Helper<'tcx>> {
+        let tcx = self.tcx;
+        let def = local.to_def_id();
+        if depth >= HELPER_DEPTH
             || !matches!(tcx.def_kind(def), DefKind::Fn | DefKind::AssocFn)
             || tcx
                 .fn_sig(def)
@@ -374,7 +390,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         Some(Helper {
             scan: Scan {
                 typeck: tcx.typeck(local),
-                depth: scan.depth + 1,
+                depth: depth + 1,
             },
             returned,
         })
