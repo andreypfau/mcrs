@@ -29,7 +29,6 @@ use mcrs_minecraft_menu_geometry::{CreativeHit, CreativeTabIndex, MenuGeometry};
 use mcrs_minecraft_network::client::ClientNetworkSystems;
 use mcrs_minecraft_player_holders::PlayerHolders;
 
-use crate::chat_input;
 use crate::close_menu_screen::close_menu_screen;
 use crate::container_draw::{ContainerLayer, container_draw};
 use crate::creative_clicks::CreativeClicks;
@@ -60,6 +59,7 @@ use mcrs_minecraft_gui_scene::GuiPointer;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::layer_stale;
 use mcrs_minecraft_gui_scene::spawn_layer;
+use mcrs_minecraft_gui_screen::CHAT_KEY;
 use mcrs_minecraft_gui_screen::ScreenStack;
 
 const INVENTORY: KeyCode = KeyCode::KeyE;
@@ -381,7 +381,7 @@ impl ClickState {
                     input: event.clone(),
                     modifiers: key_modifiers,
                 }),
-                chat_input::CHAT if creative.is_some() => {
+                CHAT_KEY if creative.is_some() => {
                     searches = true;
                     ScreenEvent::SelectSearchTab
                 }

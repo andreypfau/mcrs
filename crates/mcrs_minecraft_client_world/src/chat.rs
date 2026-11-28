@@ -10,7 +10,8 @@ use bevy::prelude::*;
 use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_block::definition::schema::BlockProperty;
 use mcrs_minecraft_chat_client::{
-    ChatAbilities, ChatLog, ChatScreen, Context, History, Outgoing, Overlay, Signing, Tag,
+    ChatAbilities, ChatLog, ChatScreen, Context, History, Outgoing, Overlay, RequestIds, Signing,
+    Tag,
 };
 use mcrs_minecraft_command::{CommandLevel, Lookup, Source};
 use mcrs_minecraft_command_argument::TimeLookup;
@@ -102,11 +103,9 @@ pub struct Chat {
     pub completions: Vec<String>,
     pub abilities: ChatAbilities,
     pub options: ChatOptions,
+    pub request_ids: RequestIds,
     pub(crate) player_chats: i32,
 }
-
-#[derive(Resource, Default)]
-pub struct ChatInput(pub ChatScreen);
 
 pub struct ClientLookup<'a> {
     registries: RegistryLookup<'a>,
@@ -236,7 +235,6 @@ impl Plugin for ClientChatPlugin {
         app.insert_resource(chat)
             .init_resource::<CommandTree>()
             .init_resource::<OnlinePlayers>()
-            .init_resource::<ChatInput>()
             .add_message::<ChatMessage>()
             .add_message::<SendChat>()
             .add_message::<ConnectionEnded>()
@@ -257,7 +255,7 @@ impl Plugin for ClientChatPlugin {
                         .before(SessionSet::Clear)
                         .run_if(on_message::<ChatMessage>),
                     send_chat.run_if(on_message::<SendChat>),
-                    request_suggestions.run_if(resource_changed::<ChatInput>),
+                    request_suggestions.run_if(any_match_filter::<Changed<ChatScreen>>),
                 )
                     .after(ClientNetworkSystems::Receive)
                     .before(ClientNetworkSystems::Flush),
@@ -278,17 +276,23 @@ fn clear_session_chat(
     mut chat: ResMut<Chat>,
     mut players: ResMut<OnlinePlayers>,
     mut tree: ResMut<CommandTree>,
-    mut input: ResMut<ChatInput>,
+    screens: Query<Entity, With<ChatScreen>>,
+    mut commands: Commands,
 ) {
     chat.log.clear();
     chat.history.reset();
     chat.completions.clear();
+    if chat.request_ids != RequestIds::default() {
+        chat.request_ids = RequestIds::default();
+    }
     if chat.player_chats != 0 {
         chat.player_chats = 0;
     }
     players.0.clear();
     *tree = CommandTree::default();
-    *input = ChatInput::default();
+    for screen in &screens {
+        commands.entity(screen).try_despawn();
+    }
 }
 
 pub fn log_messages(
@@ -365,17 +369,20 @@ fn send_chat(mut sent: MessageReader<SendChat>, connection: Option<Single<&mut C
 }
 
 fn request_suggestions(
-    mut input: ResMut<ChatInput>,
+    mut screens: Query<&mut ChatScreen>,
     connection: Option<Single<&mut ClientConnection>>,
 ) {
-    let screen = input.bypass_change_detection();
-    let Some(request) = screen.0.take_request() else {
+    let Ok(mut screen) = screens.single_mut() else {
+        return;
+    };
+    let screen = screen.bypass_change_detection();
+    let Some(request) = screen.take_request() else {
         return;
     };
     if let Some(mut connection) = connection {
         connection.write_packet(&ServerboundCommandSuggestion {
             id: VarInt(request.id),
-            text: Bounded(screen.0.input().get(..request.end).unwrap_or_default()),
+            text: Bounded(screen.input().get(..request.end).unwrap_or_default()),
         });
     }
 }

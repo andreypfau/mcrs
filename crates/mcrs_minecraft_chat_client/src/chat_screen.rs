@@ -1,6 +1,6 @@
 use crate::click_mode::ClickMode;
 use crate::closed::Closed;
-use crate::command_input::{CommandInput, Context, Highlight, Hint, Request};
+use crate::command_input::{CommandInput, Context, Highlight, Hint, Request, RequestIds};
 use crate::history::{History, Recall};
 use crate::history_change::HistoryChange;
 use crate::input_style::InputStyle;
@@ -23,6 +23,7 @@ use mcrs_minecraft_wire::utf16_len;
 use std::ops::Range;
 
 #[derive(Debug)]
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
 pub struct ChatScreen {
     edit: EditBox,
     recall: Recall,
@@ -48,6 +49,19 @@ impl Default for ChatScreen {
 }
 
 impl ChatScreen {
+    #[must_use]
+    pub fn with_request_ids(request_ids: RequestIds) -> Self {
+        Self {
+            commands: CommandInput::with_request_ids(request_ids),
+            ..Self::default()
+        }
+    }
+
+    #[must_use]
+    pub fn request_ids(&self) -> RequestIds {
+        self.commands.request_ids()
+    }
+
     pub fn open<L: VanillaLookup>(
         &mut self,
         initial: &str,

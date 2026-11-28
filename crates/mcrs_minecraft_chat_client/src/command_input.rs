@@ -47,6 +47,23 @@ pub struct Request {
     pub end: usize,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RequestIds {
+    next: i32,
+}
+
+impl RequestIds {
+    pub(crate) fn take(&mut self) -> i32 {
+        let id = self.next;
+        self.next = self.next.wrapping_add(1);
+        id
+    }
+
+    pub(crate) fn reset(&mut self) {
+        self.next = 0;
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct CommandInput {
     scratch: ParseScratch<ArgumentError>,
@@ -64,7 +81,7 @@ pub struct CommandInput {
     spare: Entries,
     ready: bool,
     single_child: bool,
-    next_id: i32,
+    request_ids: RequestIds,
     open: Option<i32>,
     list: Option<SuggestionMenu>,
     hints: Vec<Hint>,
@@ -106,6 +123,19 @@ enum Suggest {
 }
 
 impl CommandInput {
+    #[must_use]
+    pub(crate) fn with_request_ids(request_ids: RequestIds) -> Self {
+        Self {
+            request_ids,
+            ..Self::default()
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn request_ids(&self) -> RequestIds {
+        self.request_ids
+    }
+
     pub fn input(&self) -> &str {
         &self.input
     }
@@ -292,8 +322,7 @@ impl CommandInput {
                 );
             }
             self.single_child = children.len() == 1;
-            let id = self.next_id;
-            self.next_id = self.next_id.wrapping_add(1);
+            let id = self.request_ids.take();
             self.open = Some(id);
             Some(Request {
                 id,
@@ -323,7 +352,7 @@ impl CommandInput {
         if self.open != Some(id) {
             return false;
         }
-        self.next_id = 0;
+        self.request_ids.reset();
         self.open = None;
         let truncated = self.input.get(..self.caret).unwrap_or_default();
         let start = utf16_byte_offset(truncated, start);

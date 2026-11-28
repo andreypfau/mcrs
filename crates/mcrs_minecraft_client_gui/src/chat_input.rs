@@ -14,7 +14,11 @@ use mcrs_minecraft_chat_client::{
 };
 use mcrs_minecraft_client_widget::{Anchor, DOUBLE_CLICK_MS, GuiPoint, KeyModifiers};
 use mcrs_minecraft_command::Source;
+use mcrs_minecraft_gui_screen::CHAT_KEY;
+use mcrs_minecraft_gui_screen::EscapeRule;
+use mcrs_minecraft_gui_screen::ScreenEntry;
 use mcrs_minecraft_gui_screen::ScreenStack;
+use mcrs_minecraft_gui_screen::despawn_without_entry;
 use mcrs_minecraft_protocol_game::text::Text;
 
 use crate::chat_suggestions;
@@ -22,9 +26,7 @@ use crate::chat_view::{self, ChatFocus};
 use crate::cursor_grab::grab;
 use crate::edit_input::{clipboard_text, copy_text, pastes, screen_key};
 use crate::menu_input;
-use mcrs_minecraft_client_world::chat::{
-    self, Chat, ChatInput, ClientLookup, CommandWorld, SendChat,
-};
+use mcrs_minecraft_client_world::chat::{self, Chat, ClientLookup, CommandWorld, SendChat};
 use mcrs_minecraft_client_world::chat_history::CommandHistoryFile;
 use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_font::{
@@ -32,6 +34,7 @@ use mcrs_minecraft_font::{
 };
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_primitives::point;
+use mcrs_minecraft_gui_scene::GuiPhase;
 use mcrs_minecraft_gui_scene::GuiPointer;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::WHITE;
@@ -47,8 +50,18 @@ pub struct ChatScreenPlugin;
 
 impl Plugin for ChatScreenPlugin {
     fn build(&self, app: &mut App) {
+        if let Err(error) = app.try_register_required_components::<ChatScreen, ScreenEntry>() {
+            error!("the chat does not require its screen entry: {error}");
+        }
         app.init_resource::<ChatLines>()
+            .add_observer(despawn_without_entry::<ChatScreen>)
             .add_systems(PreUpdate, chat_keys.after(InputSystems))
+            .add_systems(
+                PostUpdate,
+                close_under_another_screen.before(GuiPhase::Draw).run_if(
+                    any_with_component::<ChatScreen>.and_then(not(resource_equals(Screen::None))),
+                ),
+            )
             .add_systems(
                 Update,
                 project_lines
@@ -62,9 +75,22 @@ impl Plugin for ChatScreenPlugin {
     }
 }
 
+fn close_under_another_screen(
+    screens: Query<(Entity, &ChatScreen)>,
+    mut chat: ResMut<Chat>,
+    mut commands: Commands,
+) {
+    for (entity, screen) in &screens {
+        chat.reborrow()
+            .map_unchanged(|chat| &mut chat.request_ids)
+            .set_if_neq(screen.request_ids());
+        commands.entity(entity).try_despawn();
+    }
+}
+
 fn project_lines(
     chat: Res<Chat>,
-    screen: Res<Screen>,
+    screens: Query<(), With<ChatScreen>>,
     language: Option<Res<ClientLanguage>>,
     atlas: Option<Res<GuiAtlasLayout>>,
     font: Option<Res<Font>>,
@@ -77,7 +103,7 @@ fn project_lines(
     if !changed && !chat.is_changed() {
         return;
     }
-    let open = (*screen == Screen::Chat).then(|| chat_view::per_page(ChatFocus::Focused));
+    let open = (!screens.is_empty()).then(|| chat_view::per_page(ChatFocus::Focused));
     project(&chat, open, &language, &font, changed, &mut lines);
 }
 
@@ -133,8 +159,6 @@ fn capture_keys(keys: &mut ButtonInput<KeyCode>) {
     keys.clear();
 }
 
-pub(crate) const CHAT: KeyCode = KeyCode::KeyT;
-
 #[derive(SystemParam)]
 struct ChatKeys<'w, 's> {
     keys: ResMut<'w, ButtonInput<KeyCode>>,
@@ -150,10 +174,11 @@ struct ChatKeys<'w, 's> {
 }
 
 #[derive(SystemParam)]
-struct ChatState<'w> {
-    screen: ResMut<'w, Screen>,
+struct ChatState<'w, 's> {
+    screen: Res<'w, Screen>,
     chat: ResMut<'w, Chat>,
-    input: ResMut<'w, ChatInput>,
+    screens: Query<'w, 's, (Entity, &'static mut ChatScreen)>,
+    commands: Commands<'w, 's>,
     history_file: Option<ResMut<'w, CommandHistoryFile>>,
     lines: ResMut<'w, ChatLines>,
     stack: Res<'w, ScreenStack>,
@@ -169,7 +194,7 @@ fn opening(
     if screen != Screen::None || !stack.is_empty() || !joined {
         return None;
     }
-    if keys.just_pressed(CHAT) {
+    if keys.just_pressed(CHAT_KEY) {
         return Some(
             chat.draft
                 .take()
@@ -208,7 +233,8 @@ fn chat_keys(
     mut sends: MessageWriter<SendChat>,
 ) {
     let chat = &mut *state.chat;
-    let opened = if *state.screen == Screen::Chat {
+    let open = state.screens.single_mut().ok();
+    let opened = if open.is_some() {
         None
     } else if let opened @ Some(_) = opening(
         &keys.keys,
@@ -234,9 +260,10 @@ fn chat_keys(
     let width = menu_input::text_width(font.as_deref());
     let rect = chat_view::input_bounds(*keys.size);
     if let Some((initial, style)) = opened {
-        state.input.0.open(&initial, style, now_ms, &cx);
-        state.input.0.scroll_input(rect, &width);
-        state.screen.set_if_neq(Screen::Chat);
+        let mut screen = ChatScreen::with_request_ids(chat.request_ids);
+        screen.open(&initial, style, now_ms, &cx);
+        screen.scroll_input(rect, &width);
+        state.commands.spawn((screen, EscapeRule::Refuse));
         grab(&mut cursor, false);
         keys.keyboard.clear();
         *keys.input_dragging = false;
@@ -244,8 +271,11 @@ fn chat_keys(
         capture_keys(&mut keys.keys);
         return;
     }
+    let Some((entity, mut screen)) = open else {
+        return;
+    };
     let modifiers = menu_input::modifiers(&keys.keys);
-    let screen = &mut state.input.0;
+    let screen = &mut *screen;
     let typed = type_keys(&mut keys, modifiers, screen, &mut chat.history, &cx);
     if typed.scroll {
         screen.scroll_input(rect, &width);
@@ -281,7 +311,15 @@ fn chat_keys(
     }
     capture_keys(&mut keys.keys);
     if let Some(closed) = typed.closed {
-        close(&mut state, closed, &mut sends);
+        close(
+            chat,
+            screen,
+            closed,
+            state.history_file.as_deref_mut(),
+            &mut state.lines,
+            &mut sends,
+        );
+        state.commands.entity(entity).try_despawn();
         grab(&mut cursor, true);
     }
 }
@@ -338,9 +376,14 @@ fn type_keys(
     typed
 }
 
-fn close(state: &mut ChatState, closed: Closed, sends: &mut MessageWriter<SendChat>) {
-    let chat = &mut *state.chat;
-    let screen = &state.input.0;
+fn close(
+    chat: &mut Chat,
+    screen: &ChatScreen,
+    closed: Closed,
+    history_file: Option<&mut CommandHistoryFile>,
+    lines: &mut ChatLines,
+    sends: &mut MessageWriter<SendChat>,
+) {
     if let Closed::Sent {
         send: Some(sent),
         history,
@@ -348,7 +391,7 @@ fn close(state: &mut ChatState, closed: Closed, sends: &mut MessageWriter<SendCh
     {
         sends.write(SendChat(sent.clone()));
         if *history == HistoryChange::Changed
-            && let Some(file) = &mut state.history_file
+            && let Some(file) = history_file
         {
             file.save(chat.history.command_file());
         }
@@ -360,8 +403,8 @@ fn close(state: &mut ChatState, closed: Closed, sends: &mut MessageWriter<SendCh
     };
     chat.draft = mcrs_minecraft_chat_client::keeps_draft(screen.input(), Some(&closed), unsent)
         .then(|| screen.input().to_owned());
-    state.lines.lines.reset_scroll();
-    state.screen.set_if_neq(Screen::None);
+    chat.request_ids = screen.request_ids();
+    lines.lines.reset_scroll();
 }
 
 fn input_mouse(
@@ -466,6 +509,9 @@ fn mouse(
 mod tests {
     use super::*;
     use mcrs_minecraft_client_widget::Step;
+    use mcrs_minecraft_client_world::chat::{CommandTree, OnlinePlayers};
+    use mcrs_minecraft_client_world::joined_game::JoinedGame;
+    use mcrs_minecraft_gui_screen::GuiScreenPlugin;
     use mcrs_minecraft_text::IntoText;
 
     #[test]
@@ -511,6 +557,77 @@ mod tests {
             lines.lines.scroll(),
             100 - chat_view::per_page(ChatFocus::Focused)
         );
+    }
+
+    fn chat_app() -> App {
+        let mut app = App::new();
+        app.add_plugins((GuiScreenPlugin, ChatScreenPlugin))
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<AccumulatedMouseScroll>()
+            .init_resource::<GuiSize>()
+            .init_resource::<GuiPointer>()
+            .init_resource::<Time<Real>>()
+            .init_resource::<Screen>()
+            .init_resource::<Chat>()
+            .init_resource::<CommandTree>()
+            .init_resource::<OnlinePlayers>()
+            .add_message::<KeyboardInput>()
+            .add_message::<SendChat>();
+        app.world_mut().spawn(JoinedGame {
+            player_id: 0,
+            dimensions: Vec::new(),
+        });
+        app.world_mut()
+            .spawn((PrimaryWindow, CursorOptions::default()));
+        app
+    }
+
+    fn open_chat(app: &mut App) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(CHAT_KEY);
+        app.update();
+    }
+
+    fn chat_screens(app: &mut App) -> Vec<(Entity, EscapeRule)> {
+        let world = app.world_mut();
+        let mut screens = world.query_filtered::<(Entity, &EscapeRule), With<ChatScreen>>();
+        screens
+            .iter(world)
+            .map(|(entity, rule)| (entity, *rule))
+            .collect()
+    }
+
+    #[test]
+    fn the_chat_key_opens_a_chat_screen_that_closes_on_its_own_escape_or_under_another_screen() {
+        let mut app = chat_app();
+        open_chat(&mut app);
+        let screens = chat_screens(&mut app);
+        let [(chat, rule)] = screens.as_slice() else {
+            panic!("the chat key opens one chat screen, got {screens:?}");
+        };
+        assert_eq!(*rule, EscapeRule::Refuse);
+        assert_eq!(app.world().resource::<ScreenStack>().top(), Some(*chat));
+
+        app.world_mut().write_message(KeyboardInput {
+            key_code: KeyCode::Escape,
+            logical_key: bevy::input::keyboard::Key::Escape,
+            state: ButtonState::Pressed,
+            text: None,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+        app.update();
+        assert!(chat_screens(&mut app).is_empty());
+        assert!(app.world().resource::<ScreenStack>().is_empty());
+
+        open_chat(&mut app);
+        assert_eq!(chat_screens(&mut app).len(), 1);
+        *app.world_mut().resource_mut::<Screen>() = Screen::Pause;
+        app.update();
+        assert!(chat_screens(&mut app).is_empty());
+        assert!(app.world().resource::<ScreenStack>().is_empty());
     }
 
     #[test]

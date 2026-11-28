@@ -12,7 +12,7 @@ pub(crate) fn project_panorama_view(
         Screen::Message(_) | Screen::LevelLoading => PanoramaDraw::Blurred,
         _ if !players.is_empty() => PanoramaDraw::Hidden,
         Screen::Title => PanoramaDraw::Plain,
-        Screen::None | Screen::Menu | Screen::Chat | Screen::Death | Screen::WorldListError => {
+        Screen::None | Screen::Menu | Screen::Death | Screen::WorldListError => {
             PanoramaDraw::Hidden
         }
         Screen::Pause

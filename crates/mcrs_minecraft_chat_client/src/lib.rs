@@ -22,7 +22,9 @@ pub use abilities::{ChatAbilities, ChatAccess};
 pub use chat_screen::ChatScreen;
 pub use click_mode::ClickMode;
 pub use closed::Closed;
-pub use command_input::{ARGUMENT_COLOURS, CommandInput, Context, Highlight, Hint, Request};
+pub use command_input::{
+    ARGUMENT_COLOURS, CommandInput, Context, Highlight, Hint, Request, RequestIds,
+};
 pub use entries::{Entries, Tooltip};
 pub use history::History;
 pub use history_change::HistoryChange;

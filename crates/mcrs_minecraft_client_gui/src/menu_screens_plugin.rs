@@ -258,7 +258,6 @@ fn write_menu_options(
             Screen::None
             | Screen::Title
             | Screen::Menu
-            | Screen::Chat
             | Screen::Pause
             | Screen::Death
             | Screen::Controls(_)

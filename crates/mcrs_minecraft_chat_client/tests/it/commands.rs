@@ -175,8 +175,7 @@ fn reply(
     )
 }
 
-#[test]
-fn request_ids_grow_until_a_reply_and_a_stale_reply_changes_nothing() {
+fn ask_server_tree() -> ClientGraph {
     let mut t = Tree::new();
     let x = t.add(0, Wire::Literal("x"), false);
     t.add(
@@ -190,7 +189,32 @@ fn request_ids_grow_until_a_reply_and_a_stale_reply_changes_nothing() {
         true,
     );
     t.add(0, Wire::Literal("y"), true);
-    let tree = t.build();
+    t.build()
+}
+
+#[test]
+fn a_reopened_chat_continues_the_request_ids_so_a_reply_to_the_closed_one_is_dropped() {
+    let tree = ask_server_tree();
+    let source = source();
+    let cx = context(&tree, &source);
+    let mut closed = ChatScreen::default();
+    closed.open("/x ", InputStyle::Plain, 0, &cx);
+    assert_eq!(closed.take_request().map(|request| request.id), Some(0));
+
+    let mut reopened = ChatScreen::with_request_ids(closed.request_ids());
+    reopened.open("/x ", InputStyle::Plain, 0, &cx);
+    assert_eq!(reopened.take_request().map(|request| request.id), Some(1));
+    let late = [CommandSuggestion {
+        text: Cow::Borrowed("late"),
+        tooltip: None,
+    }];
+    assert!(!reopened.reply_suggestions(0, 3, 0, &late, &cx));
+    assert!(reopened.reply_suggestions(1, 3, 0, &late, &cx));
+}
+
+#[test]
+fn request_ids_grow_until_a_reply_and_a_stale_reply_changes_nothing() {
+    let tree = ask_server_tree();
     let source = source();
     let cx = context(&tree, &source);
     let mut input = CommandInput::default();

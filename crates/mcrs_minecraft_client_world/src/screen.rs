@@ -6,7 +6,6 @@ pub enum Screen {
     None,
     Title,
     Menu,
-    Chat,
     Pause,
     Death,
     Options,
