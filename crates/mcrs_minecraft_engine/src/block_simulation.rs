@@ -137,7 +137,8 @@ impl<B: BlockBehaviour<WorldKinds> + BlockDrops + Clone + Send + 'static> Plugin
             FixedUpdate,
             hand_over_column_ticks
                 .run_if(columns_cooling)
-                .in_set(ColumnTicksExchange::Answer),
+                .in_set(ColumnTicksExchange::Answer)
+                .after(BlockSimulationSet),
         );
         app.add_systems(
             Last,
