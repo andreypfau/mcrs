@@ -15,7 +15,7 @@ use crate::ability::{PlayerFlying, PlayerOpLevel};
 use crate::coordinator::clock::GameTime;
 use crate::dimension_change::{Arrival, DimensionChangeError};
 use crate::persisted_registry::{CaptureCause, PersistedRegistry, PersistedSnapshot};
-use crate::persistence::UnreadablePlayerDat;
+use crate::persistence::{CarriedSnapshotExt, PersistedSnapshotExt, UnreadablePlayerDat};
 use crate::swing::PlayerSwing;
 use crate::teleport::TeleportState;
 
