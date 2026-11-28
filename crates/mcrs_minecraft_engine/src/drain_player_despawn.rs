@@ -3,7 +3,7 @@ use bevy_ecs::prelude::{Commands, Query, Res, With};
 use mcrs_minecraft_engine_world::entity::player::Player;
 use mcrs_minecraft_engine_world::entity::player::chunk_view::SentChunkView;
 
-use crate::bus::InboundPlayerDespawn;
+use mcrs_minecraft_engine_shared::InboundPlayerDespawn;
 use mcrs_minecraft_engine_world::session::DimPlayerIndex;
 
 #[cfg_attr(

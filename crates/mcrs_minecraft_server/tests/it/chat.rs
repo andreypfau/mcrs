@@ -1,4 +1,4 @@
-use mcrs_minecraft_engine::bus::{PacketPayload, PacketTarget};
+use mcrs_minecraft_engine_shared::{PacketPayload, PacketTarget};
 use mcrs_minecraft_item::ItemHoverMap;
 use mcrs_minecraft_protocol::Bounded;
 use mcrs_minecraft_protocol::VarInt;

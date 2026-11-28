@@ -1,9 +1,9 @@
 use crate::command_targets::CommandTargets;
 use bevy_ecs::world::World;
-use mcrs_minecraft_engine::coordinator::clock::EditClock;
 use mcrs_minecraft_engine::dim_mail::{self, DimMail};
 use mcrs_minecraft_engine::dimension_change::{Arrival, DimensionChangeError};
 use mcrs_minecraft_engine::player_order::{self, OrderedPlayer, PlayerOrder, TeleportOrder};
+use mcrs_minecraft_engine_shared::EditClock;
 use mcrs_minecraft_engine_world::session::PlayerSession;
 use mcrs_minecraft_game_mode::GameMode;
 

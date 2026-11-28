@@ -3,13 +3,12 @@ use std::collections::BTreeMap;
 use bevy_app::FixedUpdate;
 use bevy_ecs::message::Messages;
 use bevy_ecs::world::World;
-use mcrs_minecraft_engine::bus::OutboundPlayerPacket;
-use mcrs_minecraft_engine::bus::PacketPayload;
-use mcrs_minecraft_engine::bus::PacketTarget;
-use mcrs_minecraft_engine::persisted_registry::PersistedSnapshot;
 use mcrs_minecraft_engine_item::ItemCommandsExt;
 use mcrs_minecraft_engine_item::Selected;
 use mcrs_minecraft_engine_item::StackCommandsExt;
+use mcrs_minecraft_engine_shared::{
+    OutboundPlayerPacket, PacketPayload, PacketTarget, PersistedSnapshot,
+};
 use mcrs_minecraft_engine_world::entity::player::Player;
 use mcrs_minecraft_engine_world::session::Owner;
 use mcrs_minecraft_engine_world::session::PlayerSession;

@@ -1,7 +1,6 @@
 use bevy_ecs::lifecycle::Insert;
 use bevy_ecs::prelude::{On, Query, Res, ResMut, Resource};
-use mcrs_minecraft_engine::coordinator::ops::{OpList, OpListEntry};
-use mcrs_minecraft_engine::game_profile::GameProfile;
+use mcrs_minecraft_engine_shared::{GameProfile, OpList, OpListEntry};
 use mcrs_minecraft_network::ServerSideConnection;
 use std::net::IpAddr;
 
@@ -42,7 +41,7 @@ mod tests {
     use crate::ServerNetworkPlugin;
     use crate::login::LoginPlugin;
     use bevy_app::App;
-    use mcrs_minecraft_engine::ability::PlayerOpLevel;
+    use mcrs_minecraft_engine_shared::PlayerOpLevel;
     use mcrs_minecraft_engine_world::session::PlayerSessionCounter;
     use mcrs_minecraft_network::RawConnection;
     use mcrs_minecraft_network::event::Received;

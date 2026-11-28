@@ -1,4 +1,3 @@
-use crate::bus::InboundPlayerPacket;
 use crate::dim_player_plugin::DimPlayerPlugin;
 use bevy_app::{App, FixedPreUpdate, Plugin};
 use bevy_ecs::bundle::Bundle;
@@ -7,6 +6,7 @@ use bevy_ecs::message::MessageReader;
 use bevy_ecs::prelude::{Commands, on_message};
 use bevy_ecs::schedule::{IntoScheduleConfigs, SystemSet};
 use bevy_ecs::system::Res;
+use mcrs_minecraft_engine_shared::InboundPlayerPacket;
 use mcrs_minecraft_engine_world::entity::physics::Transform;
 use mcrs_minecraft_engine_world::session::DimPlayerIndex;
 use mcrs_minecraft_engine_world::world::dimension::InDimension;
@@ -22,7 +22,7 @@ impl Plugin for MinecraftEntityPlugin {
             dispatch_inbound_to_dim
                 .run_if(on_message::<InboundPlayerPacket>)
                 .in_set(InboundDispatch)
-                .after(crate::dim_inbox_drain::DimInboxDrain::After),
+                .after(mcrs_minecraft_engine_shared::DimInboxDrain::After),
         );
     }
 }

@@ -13,9 +13,9 @@ use tracing::{debug, warn};
 use crate::coordinator::dim_cells::{CellMove, DimCells, DimTicked};
 use crate::coordinator::entity_id_ranges::EntityIdRanges;
 use crate::coordinator::roster::PlayerRoster;
-use crate::coordinator::running_dimensions::RunningDimensions;
 use crate::dim_tick::DimOutput;
 use crate::to_muxer::{Destination, DimClosed, DimDelivered, RoutedDeparture};
+use mcrs_minecraft_engine_shared::RunningDimensions;
 
 pub(crate) fn take_dim_outputs(world: &mut World) {
     let taken = world

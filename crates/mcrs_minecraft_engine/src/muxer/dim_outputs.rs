@@ -7,7 +7,6 @@ use mcrs_minecraft_engine_world::session::{
 use mcrs_minecraft_network::{ConnectionState, ServerSideConnection};
 use mcrs_minecraft_text::Text;
 
-use crate::bus::{OutboundPlayerAttached, OutboundPlayerPacket, PacketPayload, PacketTarget};
 use crate::channel_types::ToDim;
 use crate::muxer::column_views::DimColumns;
 use crate::muxer::departure_routing;
@@ -18,6 +17,9 @@ use crate::muxer::muxer_link::{self, Answers};
 use crate::muxer::session::SessionConnection;
 use crate::player_order::OrderedPlayer;
 use crate::to_muxer::{ClientOutput, DimDelivered};
+use mcrs_minecraft_engine_shared::{
+    OutboundPlayerAttached, OutboundPlayerPacket, PacketPayload, PacketTarget,
+};
 
 pub(crate) fn receive(world: &mut World) {
     let delivered: Vec<DimDelivered> = world

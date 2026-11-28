@@ -2,15 +2,14 @@ use crate::block_break::{
     DESTRUCTION_NONE, Hit, break_block, destruction, eye_position, harvest, level_event, observed,
 };
 use crate::break_session::{BreakSession, Crack};
-use crate::bus::OutboundPlayerPacket;
 use crate::client_on_ground::ClientOnGround;
-use crate::column_change::ColumnChange;
 use crate::dig_rate::dig_rate;
 use crate::diggers::Diggers;
 use crate::player_dimensions::PlayerBody;
 use bevy_ecs::message::MessageWriter;
 use bevy_ecs::system::{Query, Res, ResMut};
 use mcrs_minecraft_block::definition::{BlockStateFlags, Blocks};
+use mcrs_minecraft_engine_shared::{ColumnChange, OutboundPlayerPacket};
 use mcrs_minecraft_engine_world::block_drops::BlockBroken;
 use mcrs_minecraft_engine_world::block_update::BlockSetRequest;
 use mcrs_minecraft_engine_world::entity::physics::Transform;

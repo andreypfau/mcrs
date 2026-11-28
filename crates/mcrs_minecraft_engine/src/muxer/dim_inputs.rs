@@ -9,12 +9,11 @@ use bevy_ecs::system::{Res, ResMut};
 use mcrs_minecraft_engine_world::world::channels::TO_DIM_CAPACITY;
 use rustc_hash::FxHashMap;
 
-use crate::bus::InboundPlayerPacket;
 use crate::channel_types::ToDim;
-use crate::column_request::ColumnRequest;
 use crate::dim_tick::{TickDimensions, TickDimensionsSet};
 use crate::to_coordinator::RoutedInput;
 use crate::to_muxer::{DimClosed, DimOpened};
+use mcrs_minecraft_engine_shared::{ColumnRequest, InboundPlayerPacket};
 
 #[derive(Resource, Default)]
 pub struct DimInputs(FxHashMap<Entity, RoutedInput>);

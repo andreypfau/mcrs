@@ -4,12 +4,12 @@ use bevy_math::DVec3;
 use mcrs_engine_link::Placement;
 use mcrs_minecraft_chat_server::ChatPlugin;
 use mcrs_minecraft_core::Look;
-use mcrs_minecraft_engine::ability::PlayerFlying;
 use mcrs_minecraft_engine::between_ticks::take_dim_outputs;
-use mcrs_minecraft_engine::bus::{OutboundPlayerPacket, PacketPayload, PacketTarget, to};
-use mcrs_minecraft_engine::game_profile::GameProfile;
 use mcrs_minecraft_engine::muxer::muxer_link::{self, Answers};
 use mcrs_minecraft_engine::muxer::muxer_placement::MuxerPlacement;
+use mcrs_minecraft_engine_shared::{
+    GameProfile, OutboundPlayerPacket, PacketPayload, PacketTarget, PlayerFlying, to,
+};
 use mcrs_minecraft_engine_world::entity::physics::{Rotation, Transform};
 use mcrs_minecraft_engine_world::entity::player::ChangeDimensionRequest;
 use mcrs_minecraft_engine_world::session::{Place, SessionPlacement};

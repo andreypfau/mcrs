@@ -1,7 +1,7 @@
 use bevy_app::{App, Plugin};
 use bevy_ecs::prelude::{Commands, On, ResMut};
 
-use crate::whitelist::{EditWhitelist, EnforceWhitelist, Whitelist};
+use mcrs_minecraft_engine_shared::{EditWhitelist, EnforceWhitelist, Whitelist};
 
 pub struct WhitelistHostPlugin;
 

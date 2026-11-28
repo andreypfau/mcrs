@@ -3,7 +3,7 @@ use bevy_ecs::resource::Resource;
 use mcrs_minecraft_dimension::{Dimension as DimensionKey, DimensionType};
 use mcrs_minecraft_resource::{Id, ResourceKeyBuf};
 
-use crate::coordinator::dimension_order;
+use crate::dimension_order;
 
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct RunningDimensions(Vec<RunningDimension>);
@@ -20,13 +20,13 @@ impl RunningDimensions {
         self.0.iter()
     }
 
-    pub(crate) fn insert(&mut self, dimension: RunningDimension) {
+    pub fn insert(&mut self, dimension: RunningDimension) {
         self.0.push(dimension);
         self.0
             .sort_by(|a, b| dimension_order::rank(&a.key).cmp(&dimension_order::rank(&b.key)));
     }
 
-    pub(crate) fn remove(&mut self, label: Entity) {
+    pub fn remove(&mut self, label: Entity) {
         self.0.retain(|dimension| dimension.label != label);
     }
 }

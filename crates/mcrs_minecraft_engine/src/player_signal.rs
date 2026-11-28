@@ -4,8 +4,7 @@ use bevy_ecs::system::{Query, ResMut};
 use mcrs_engine_muxer::EntityEvent;
 use mcrs_minecraft_replication::{MobSignal, PlayerData};
 
-use crate::replicated::Replicated;
-use crate::tile_events::TileEvents;
+use mcrs_minecraft_engine_shared::{Replicated, TileEvents};
 
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]

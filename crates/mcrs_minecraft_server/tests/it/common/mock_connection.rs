@@ -3,9 +3,9 @@ use bevy_ecs::message::MessageRegistry;
 use bevy_ecs::message::Messages;
 use bevy_ecs::system::{IntoSystem, System};
 use bevy_ecs::world::World;
-use mcrs_minecraft_engine::bus::{OutboundPlayerPacket, PacketPayload, PacketTarget};
 use mcrs_minecraft_engine::muxer::bridge_queue::{OutboundQueue, QueuedPacket};
 use mcrs_minecraft_engine::muxer::session::{HostAnchorRef, SessionBundle};
+use mcrs_minecraft_engine_shared::{OutboundPlayerPacket, PacketPayload, PacketTarget};
 use mcrs_minecraft_engine_world::session::{
     Place, PlayerSession, PlayerSessionCounter, SessionPlacement,
 };

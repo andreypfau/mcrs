@@ -4,7 +4,7 @@ use bevy_ecs::component::Component;
 use bytes::Bytes;
 use mcrs_minecraft_network::metrics::PacketKind;
 
-use crate::bus::{OutboundPlayerPacket, PacketPayload};
+use mcrs_minecraft_engine_shared::{OutboundPlayerPacket, PacketPayload};
 
 #[derive(Component, Default)]
 pub struct OutboundQueue {

@@ -3,7 +3,7 @@ use bevy_ecs::component::Component;
 use bevy_ecs::entity::Entity;
 use smallvec::SmallVec;
 
-use crate::bus::InboundPlayerPacket;
+use mcrs_minecraft_engine_shared::InboundPlayerPacket;
 use mcrs_minecraft_engine_world::session::{PlayerSession, Session, SessionPlacement};
 
 #[derive(Component, Default)]

@@ -10,19 +10,19 @@ use tracing::{error, warn};
 
 use crate::assign_global_entity_id::assign_global_entity_id;
 use crate::block_break::BlockBreakPlugin;
-use crate::bus::{InboundPlayerSpawn, OutboundPlayerPacket};
 use crate::cell_mail::CellMailPlugin;
 use crate::command_handoff::CommandHandoff;
 use crate::coordinator::dim::DimSubAppHandle;
 use crate::coordinator::dim_cells::{ColumnDisk, DimCells};
 use crate::coordinator::entity_id_ranges::EntityIdRanges;
-use crate::coordinator::running_dimensions::{RunningDimension, RunningDimensions};
-use crate::dim_inbox_drain::DimInboxDrain;
 use crate::dim_mail::DimMail;
 use crate::dim_tick::{DimInbox, drain_dim_inbox, inbox_holds_messages};
 use crate::player_order::{DepartureRequests, OrderedPlayer};
 use crate::player_roster::{ForeignPlayers, OwnPlayers, report_own_players};
 use crate::to_muxer::DimOpened;
+use mcrs_minecraft_engine_shared::{
+    DimInboxDrain, InboundPlayerSpawn, OutboundPlayerPacket, RunningDimension, RunningDimensions,
+};
 use mcrs_minecraft_engine_world::block_update::{BlockPlaced, BlockSetRequest};
 use mcrs_minecraft_engine_world::entity_ids::CellEntityIds;
 
@@ -143,10 +143,10 @@ fn spawn_dim_subapp(app: &mut App, request: &DimSpawnRequest) -> Result<Entity, 
 
         sub_app.add_message::<OutboundPlayerPacket>();
         sub_app.add_message::<InboundPlayerSpawn>();
-        sub_app.add_message::<crate::bus::InboundPlayerDespawn>();
-        sub_app.add_message::<crate::bus::OutboundPlayerReleased>();
-        sub_app.add_message::<crate::bus::InboundPlayerPacket>();
-        sub_app.add_message::<crate::bus::OutboundPlayerAttached>();
+        sub_app.add_message::<mcrs_minecraft_engine_shared::InboundPlayerDespawn>();
+        sub_app.add_message::<mcrs_minecraft_engine_shared::OutboundPlayerReleased>();
+        sub_app.add_message::<mcrs_minecraft_engine_shared::InboundPlayerPacket>();
+        sub_app.add_message::<mcrs_minecraft_engine_shared::OutboundPlayerAttached>();
         sub_app.add_message::<crate::departure::PlayerTransfer>();
         sub_app
             .add_message::<mcrs_minecraft_engine_world::entity::player::ChangeDimensionRequest>();
@@ -234,13 +234,13 @@ fn spawn_dim_subapp(app: &mut App, request: &DimSpawnRequest) -> Result<Entity, 
         sub_app.add_plugins(ColumnStorePlugin::new(owned));
         let default_op_level = app
             .world()
-            .get_resource::<crate::coordinator::ops::DefaultOpLevel>()
+            .get_resource::<mcrs_minecraft_engine_shared::DefaultOpLevel>()
             .copied()
             .unwrap_or_default();
         sub_app.insert_resource(default_op_level);
         let default_game_mode = app
             .world()
-            .get_resource::<crate::coordinator::default_game_mode::DefaultGameMode>()
+            .get_resource::<mcrs_minecraft_engine_shared::DefaultGameMode>()
             .copied()
             .unwrap_or_default();
         sub_app.insert_resource(default_game_mode);
@@ -252,10 +252,10 @@ fn spawn_dim_subapp(app: &mut App, request: &DimSpawnRequest) -> Result<Entity, 
         if let Some(save) = host.get_resource::<WorldSave>() {
             sub_app.insert_resource(save.clone());
         }
-        if let Some(spawn) = host.get_resource::<crate::SpawnOverride>() {
+        if let Some(spawn) = host.get_resource::<mcrs_minecraft_engine_shared::SpawnOverride>() {
             sub_app.insert_resource(*spawn);
         }
-        if let Some(spawn) = host.get_resource::<crate::SavedSpawn>() {
+        if let Some(spawn) = host.get_resource::<mcrs_minecraft_engine_shared::SavedSpawn>() {
             sub_app.insert_resource(spawn.clone());
         }
         sub_app.insert_resource(
@@ -264,22 +264,22 @@ fn spawn_dim_subapp(app: &mut App, request: &DimSpawnRequest) -> Result<Entity, 
                 .unwrap_or_default(),
         );
         sub_app.insert_resource(
-            host.get_resource::<crate::coordinator::clock::GameTime>()
+            host.get_resource::<mcrs_minecraft_engine_shared::GameTime>()
                 .copied()
                 .unwrap_or_default(),
         );
         sub_app.insert_resource(
-            host.get_resource::<crate::coordinator::ops::OpList>()
+            host.get_resource::<mcrs_minecraft_engine_shared::OpList>()
                 .cloned()
                 .unwrap_or_default(),
         );
         sub_app.insert_resource(
-            host.get_resource::<crate::whitelist::Whitelist>()
+            host.get_resource::<mcrs_minecraft_engine_shared::Whitelist>()
                 .cloned()
                 .unwrap_or_default(),
         );
         sub_app.insert_resource(
-            host.get_resource::<crate::banlist::BanList>()
+            host.get_resource::<mcrs_minecraft_engine_shared::BanList>()
                 .cloned()
                 .unwrap_or_default(),
         );

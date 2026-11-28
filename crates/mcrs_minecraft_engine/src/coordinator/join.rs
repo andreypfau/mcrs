@@ -8,10 +8,10 @@ use mcrs_minecraft_dimension::Dimension as DimensionKey;
 use mcrs_minecraft_engine_world::world::dimension_list::DimensionList;
 use mcrs_minecraft_resource::ResourceKeyBuf;
 
-use crate::bus::InboundPlayerSpawn;
 use crate::coordinator::dim::DimSubAppHandle;
 use crate::to_coordinator::JoinRequested;
 use crate::to_muxer::JoinPlaced;
+use mcrs_minecraft_engine_shared::InboundPlayerSpawn;
 
 pub fn place_joining_players(
     mut requests: MessageReader<JoinRequested>,

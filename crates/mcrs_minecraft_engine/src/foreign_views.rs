@@ -4,7 +4,7 @@ use bevy_ecs::resource::Resource;
 use mcrs_minecraft_engine_world::entity::player::chunk_view::ChunkTrackingView;
 use mcrs_minecraft_engine_world::session::PlayerSession;
 
-use crate::player_view::PlayerView;
+use mcrs_minecraft_engine_shared::PlayerView;
 
 #[derive(Resource, Debug, Default)]
 pub struct ForeignViews(BTreeMap<u64, ChunkTrackingView>);

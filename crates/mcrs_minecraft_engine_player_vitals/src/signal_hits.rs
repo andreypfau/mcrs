@@ -4,10 +4,10 @@ use bevy_ecs::message::{MessageReader, MessageWriter};
 use bevy_ecs::query::With;
 use bevy_ecs::system::{Query, Res};
 use mcrs_minecraft_damage::{DamageSource, DamageTags, DamageTypeRules, HitOutcome};
-use mcrs_minecraft_engine::bus::{self, OutboundPlayerPacket, PacketPayload};
 use mcrs_minecraft_engine::network_id::player_network_id;
 use mcrs_minecraft_engine::player_signal::PlayerSignal;
 use mcrs_minecraft_engine_damage::Damaged;
+use mcrs_minecraft_engine_shared::{OutboundPlayerPacket, PacketPayload};
 use mcrs_minecraft_engine_world::entity::physics::Transform;
 use mcrs_minecraft_engine_world::entity::player::Player;
 use mcrs_minecraft_engine_world::session::Owner;
@@ -37,7 +37,7 @@ pub(crate) fn signal_player_hits(
                 .tags(struck.source.damage_type)
                 .contains(DamageTags::NO_KNOCKBACK)
             {
-                writer.write(bus::to(
+                writer.write(mcrs_minecraft_engine_shared::to(
                     session,
                     PacketPayload::HurtAnimation(ClientboundHurtAnimation {
                         entity_id: VarInt(player_network_id(session)),

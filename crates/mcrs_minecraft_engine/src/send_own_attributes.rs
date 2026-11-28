@@ -12,11 +12,10 @@ use mcrs_minecraft_protocol::VarInt;
 use mcrs_minecraft_protocol_game::clientbound::ClientboundUpdateAttributes;
 use mcrs_minecraft_replication::{AttributeState, PlayerData};
 
-use crate::ability::OpLevelAnnounced;
-use crate::bus::{OutboundPlayerPacket, send_own_entity_state};
 use crate::network_id::player_network_id;
-use crate::replicated::Replicated;
-use crate::tile_events::TileEvents;
+use mcrs_minecraft_engine_shared::{
+    OpLevelAnnounced, OutboundPlayerPacket, Replicated, TileEvents, send_own_entity_state,
+};
 
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct OwnAttributesSet;

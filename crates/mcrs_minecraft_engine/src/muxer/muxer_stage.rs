@@ -8,8 +8,8 @@ use mcrs_minecraft_engine_world::session::PlayerSession;
 use mcrs_minecraft_replication::EntityCodec;
 use rustc_hash::FxHashSet;
 
-use crate::bus::OutboundPlayerPacket;
 use crate::muxer::column_views::{ColumnViews, DimColumns, DimRequests};
+use mcrs_minecraft_engine_shared::OutboundPlayerPacket;
 
 pub enum MuxerCall {
     Dim {
@@ -137,10 +137,7 @@ mod tests {
     };
     use mcrs_voxel::{BlockPos, ColumnPos, SectionPos};
 
-    use crate::bus::PacketPayload;
-    use crate::column_change::ColumnChange;
-    use crate::column_version::ColumnVersion;
-    use crate::player_view::PlayerView;
+    use mcrs_minecraft_engine_shared::{ColumnChange, ColumnVersion, PacketPayload, PlayerView};
 
     fn setup_muxer(placement: Placement) -> (Entity, ColumnPos, Link<MuxerStage>) {
         let mut world = EcsWorld::new();

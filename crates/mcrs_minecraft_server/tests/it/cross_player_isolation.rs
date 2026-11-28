@@ -4,10 +4,10 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::message::MessageRegistry;
 use bevy_ecs::message::Messages;
 use bevy_ecs::world::World;
-use mcrs_minecraft_engine::bus::{InboundPlayerDespawn, OutboundPlayerPacket};
 use mcrs_minecraft_engine::despawn_inbound_player::despawn_inbound_player;
 use mcrs_minecraft_engine::muxer::bridge::bridge_outbound;
 use mcrs_minecraft_engine::muxer::bridge_queue::OutboundQueue;
+use mcrs_minecraft_engine_shared::{InboundPlayerDespawn, OutboundPlayerPacket};
 use mcrs_minecraft_engine_world::entity::player::Player;
 use mcrs_minecraft_engine_world::session::{DimPlayerIndex, Owner, PlayerSession, Session};
 

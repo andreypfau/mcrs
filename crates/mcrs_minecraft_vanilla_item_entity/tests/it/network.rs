@@ -1,8 +1,8 @@
 use bevy_ecs::world::World;
 use glam::DVec3;
 use mcrs_engine_muxer::EntityEvent;
-use mcrs_minecraft_engine::tile_events::TileEvents;
 use mcrs_minecraft_engine_entity_motion::MotionState;
+use mcrs_minecraft_engine_shared::TileEvents;
 use mcrs_minecraft_entity::EntityTypeData;
 use mcrs_minecraft_entity_key::BirthSource;
 use mcrs_minecraft_entity_key::EntityId;

@@ -13,14 +13,13 @@ use mcrs_minecraft_client_world::session::{
 use mcrs_minecraft_client_world::world_list::WorldStoreError;
 use mcrs_minecraft_datapack::DirectoryPacks;
 use mcrs_minecraft_dimension_environment::environment::WeatherLevel;
-use mcrs_minecraft_engine::ability::PlayerOpLevel;
-use mcrs_minecraft_engine::coordinator::ops::{OpList, OpListEntry};
 use mcrs_minecraft_engine_server::login::SingleplayerProfile;
 use mcrs_minecraft_engine_server::world_options::WorldLock;
 use mcrs_minecraft_engine_server::{
     DataPack, DimensionWorldsPlugin, NetworkCompressionThreshold, ServerCorePlugin,
     ServerNetworkPlugin, ServerThread, ServerThreadError, WorldOpenError,
 };
+use mcrs_minecraft_engine_shared::{OpList, OpListEntry, PlayerOpLevel};
 use mcrs_minecraft_engine_world::world::lifecycle::trace::ColumnTraceSink;
 use mcrs_minecraft_game_registries::registry_load::load_registries;
 use mcrs_minecraft_network::client::{

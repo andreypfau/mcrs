@@ -11,13 +11,13 @@ use mcrs_minecraft_protocol::uuid::Uuid;
 use mcrs_minecraft_resource::ResourceKeyBuf;
 use tracing::error;
 
-use crate::ability::{PlayerFlying, PlayerOpLevel};
-use crate::coordinator::clock::GameTime;
 use crate::dimension_change::{Arrival, DimensionChangeError};
-use crate::persisted_registry::{CaptureCause, PersistedRegistry, PersistedSnapshot};
 use crate::persistence::{self, PersistedSnapshotExt, UnreadablePlayerDat};
 use crate::swing::PlayerSwing;
 use crate::teleport::TeleportState;
+use mcrs_minecraft_engine_shared::{
+    CaptureCause, GameTime, PersistedRegistry, PersistedSnapshot, PlayerFlying, PlayerOpLevel,
+};
 
 #[derive(Clone, Debug)]
 pub struct Departure {
@@ -152,12 +152,11 @@ impl CarriedPlayer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game_profile::GameProfile;
-    use crate::persisted_registry::{PersistScope, PersistedAppExt};
     use crate::persistence::tests::{app, profile, temp_world};
     use crate::persistence::{PlayerPersistencePlugin, load_player, write_player};
     use bevy_app::App;
     use bevy_ecs::component::Component;
+    use mcrs_minecraft_engine_shared::{GameProfile, PersistScope, PersistedAppExt};
     use mcrs_minecraft_protocol::uuid::Uuid;
     use mcrs_minecraft_save::{player_dat_path, read_player_dat};
     use serde::{Deserialize, Serialize};

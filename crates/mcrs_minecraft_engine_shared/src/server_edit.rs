@@ -72,14 +72,14 @@ fn edit_pace(pace: &mut TickPace, edit: ServerEdit) {
     }
 }
 
-pub(crate) fn ticking_state(pace: &TickPace) -> PacketPayload {
+pub fn ticking_state(pace: &TickPace) -> PacketPayload {
     PacketPayload::TickingState(ClientboundTickingState {
         tick_rate: pace.rate(),
         frozen: pace.is_frozen(),
     })
 }
 
-pub(crate) fn ticking_step(steps: u64) -> PacketPayload {
+pub fn ticking_step(steps: u64) -> PacketPayload {
     PacketPayload::TickingStep(ClientboundTickingStep {
         steps: VarInt(i32::try_from(steps).unwrap_or(i32::MAX)),
     })

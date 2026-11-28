@@ -8,11 +8,11 @@ use bevy_ecs::resource::Resource;
 use bevy_ecs::system::{IntoSystem, RunSystemOnce, System};
 use bevy_ecs::world::World;
 use bytes::BytesMut;
-use mcrs_minecraft_engine::bus::{InboundPlayerPacket, OutboundPlayerPacket};
 use mcrs_minecraft_engine::muxer::bridge::bridge_inbound;
 use mcrs_minecraft_engine::muxer::bridge_queue::OutboundQueue;
 use mcrs_minecraft_engine::muxer::dim_inputs::DimInputs;
 use mcrs_minecraft_engine::muxer::session::{HostAnchorRef, SessionBundle};
+use mcrs_minecraft_engine_shared::{InboundPlayerPacket, OutboundPlayerPacket};
 use mcrs_minecraft_engine_world::session::{
     Place, PlayerSessionCounter, Session, SessionPlacement,
 };

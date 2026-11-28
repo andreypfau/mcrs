@@ -26,10 +26,9 @@ use crate::column_light::ColdStageLandSet;
 use crate::column_production::ColumnProduction;
 use crate::column_store::{ColumnStoreLink, StoredColumnLandSet};
 use crate::column_store_mail::ColumnStoreMail;
-use crate::dim_inbox_drain::DimInboxDrain;
 use crate::foreign_views::ForeignViews;
 use crate::hot_ticket::{RemoteTickets, TicketMail, TicketUpdate};
-use crate::player_view::PlayerView;
+use mcrs_minecraft_engine_shared::{DimInboxDrain, PlayerView};
 
 #[derive(Debug, Default)]
 pub struct CellMail {

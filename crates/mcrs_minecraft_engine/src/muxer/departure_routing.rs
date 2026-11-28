@@ -1,4 +1,3 @@
-use crate::bus::{self, PacketPayload};
 use crate::channel_types::ToDim;
 use crate::departure::{Departure, PlayerTransfer};
 use crate::enter_level_packets::enter_level_packets;
@@ -12,6 +11,7 @@ use crate::respawn_packet::{KeptPlayerData, respawn_packet};
 use crate::to_muxer::{Destination, RoutedDeparture};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
+use mcrs_minecraft_engine_shared::PacketPayload;
 use mcrs_minecraft_engine_world::session::{
     Place, PlayerSession, SessionAnchors, SessionPlacement,
 };
@@ -71,7 +71,7 @@ fn announce(host: &mut World, anchor: Entity, destination: Destination, departur
     let teleport_id = carried.send_teleport(departure.arrival.transform);
     dim_outputs::deliver(
         host,
-        bus::to(
+        mcrs_minecraft_engine_shared::to(
             session,
             respawn_packet(
                 destination.dimension_type,
@@ -90,6 +90,9 @@ fn announce(host: &mut World, anchor: Entity, destination: Destination, departur
         |packet| dim_outputs::deliver(host, packet),
     );
     if let Some(look_at) = departure.arrival.look_at.clone() {
-        dim_outputs::deliver(host, bus::to(session, PacketPayload::PlayerLookAt(look_at)));
+        dim_outputs::deliver(
+            host,
+            mcrs_minecraft_engine_shared::to(session, PacketPayload::PlayerLookAt(look_at)),
+        );
     }
 }

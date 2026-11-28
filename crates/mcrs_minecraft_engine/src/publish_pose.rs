@@ -13,12 +13,12 @@ use mcrs_minecraft_protocol_game::entity::Metadata;
 use mcrs_minecraft_protocol_game::entity_data_index::{SHARED_FLAG_SHIFT, SHARED_FLAG_SPRINT};
 use mcrs_minecraft_replication::{PlayerData, PlayerEntries};
 
-use crate::bus::{OutboundPlayerPacket, send_own_entity_state};
 use crate::network_id::player_network_id;
 use crate::player_sprinting::PlayerSprinting;
-use crate::replicated::Replicated;
 use crate::shift_key::ShiftKey;
-use crate::tile_events::TileEvents;
+use mcrs_minecraft_engine_shared::{
+    OutboundPlayerPacket, Replicated, TileEvents, send_own_entity_state,
+};
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct OwnPoseEntries(PlayerEntries);

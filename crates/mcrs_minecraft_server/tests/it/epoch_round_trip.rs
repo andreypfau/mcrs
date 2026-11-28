@@ -2,9 +2,9 @@ use crate::mock_connection;
 
 use bevy_ecs::message::MessageRegistry;
 use bevy_ecs::world::World;
-use mcrs_minecraft_engine::bus::OutboundPlayerPacket;
 use mcrs_minecraft_engine::muxer::bridge::bridge_outbound;
 use mcrs_minecraft_engine::muxer::bridge_queue::OutboundQueue;
+use mcrs_minecraft_engine_shared::OutboundPlayerPacket;
 use mcrs_minecraft_engine_world::session::{PlayerSession, SessionPlacement};
 
 use mock_connection::{

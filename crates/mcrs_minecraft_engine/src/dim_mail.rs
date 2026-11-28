@@ -2,13 +2,11 @@ use bevy_ecs::resource::Resource;
 use bevy_ecs::world::World;
 use mcrs_minecraft_environment::WorldClocks;
 
-use crate::banlist::{BanList, EditBans};
 use crate::command_handoff::CommandHandoff;
-use crate::coordinator::clock::EditClock;
-use crate::coordinator::ops::{EditOps, OpList};
 use crate::player_order::OrderedPlayer;
-use crate::server_edit::{self, ServerEdit};
-use crate::whitelist::{EditWhitelist, Whitelist};
+use mcrs_minecraft_engine_shared::{
+    BanList, EditBans, EditClock, EditOps, EditWhitelist, OpList, ServerEdit, Whitelist,
+};
 
 #[derive(Resource, Default)]
 pub struct DimMail {
@@ -70,7 +68,7 @@ pub fn edit_ops(world: &mut World, edit: EditOps) {
 }
 
 pub fn edit_server(world: &mut World, edit: ServerEdit) {
-    server_edit::apply_edit(world, edit);
+    mcrs_minecraft_engine_shared::apply_edit(world, edit);
     world
         .get_resource_or_init::<DimMail>()
         .server_edits

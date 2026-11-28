@@ -5,8 +5,8 @@ use bevy_ecs::prelude::*;
 use mcrs_minecraft_dimension::dimension_keys::OVERWORLD;
 use mcrs_minecraft_engine::channel_types::ToDim;
 use mcrs_minecraft_engine::command_handoff::{CommandHandoff, SourceState};
-use mcrs_minecraft_engine::coordinator::running_dimensions::RunningDimensions;
 use mcrs_minecraft_engine::muxer::dim_inputs::DimInputs;
+use mcrs_minecraft_engine_shared::RunningDimensions;
 use mcrs_minecraft_engine_world::session::PlayerSession;
 
 use mcrs_minecraft_lang::Language;

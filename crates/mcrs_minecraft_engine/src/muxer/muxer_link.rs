@@ -13,7 +13,6 @@ use mcrs_minecraft_protocol_game::serverbound::ServerboundChunkBatchReceived;
 use mcrs_minecraft_replication::Backlog;
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::bus::{PacketPayload, to};
 use crate::muxer::column_views::{DimColumns, DimRequests};
 use crate::muxer::dim_inputs::DimInputs;
 use crate::muxer::dim_outputs;
@@ -22,6 +21,7 @@ use crate::muxer::muxer_placement::MuxerPlacement;
 use crate::muxer::muxer_stage::{MuxerCall, MuxerOutput, MuxerStage};
 use crate::muxer::session::HostAnchorRef;
 use crate::muxer::tick_wake::TickWake;
+use mcrs_minecraft_engine_shared::{PacketPayload, to};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Answers {

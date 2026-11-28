@@ -19,14 +19,12 @@ use mcrs_minecraft_text::{Color, IntoText, RawText, Text};
 
 use crate::cell_crossing::CrossedAt;
 use crate::game_mode::ListedGameMode;
-use crate::game_profile::GameProfile;
 use crate::hot_ticket::CellCrossing;
 use crate::network_id::player_network_id;
 use crate::player_sprinting::PlayerSprinting;
 use crate::publish_pose::pose_entries;
-use crate::replicated::{Replicated, Visibility};
 use crate::shift_key::ShiftKey;
-use crate::tile_events::TileEvents;
+use mcrs_minecraft_engine_shared::{GameProfile, Replicated, TileEvents, Visibility};
 
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct AnnounceJoin;

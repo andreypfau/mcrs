@@ -19,8 +19,7 @@ use mcrs_minecraft_swing::{SwingModifiers, SwingTracker};
 
 use crate::loaded_client::LoadedClientTickSet;
 use crate::player_state::PlayerFileState;
-use crate::replicated::Replicated;
-use crate::tile_events::TileEvents;
+use mcrs_minecraft_engine_shared::{Replicated, TileEvents};
 
 const DEFAULT_DURATION: i32 = 6;
 
@@ -232,12 +231,11 @@ mod tests {
     use mcrs_engine_muxer::{EntityId, TileKey};
     use mcrs_minecraft_replication::ReplicationData;
 
-    use crate::bus::InboundPlayerDespawn;
     use crate::dimension_change::DimensionChangeError;
     use crate::player_order::{self, PlayerOrder, SwingOrder};
     use crate::player_state::Effect;
     use crate::player_tracker::PlayerTrackerPlugin;
-    use crate::replicated::Visibility;
+    use mcrs_minecraft_engine_shared::{InboundPlayerDespawn, Visibility};
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     struct EmittedSwing {

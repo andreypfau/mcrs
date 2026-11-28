@@ -4,11 +4,11 @@ use bevy_app::Plugin;
 use bevy_app::Update;
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::schedule::common_conditions::on_message;
-use mcrs_minecraft_engine::bus::InboundPlayerDespawn;
 use mcrs_minecraft_engine::despawn_inbound_player::InboundPlayerDespawnSet;
 use mcrs_minecraft_engine_damage::DamageSet;
 use mcrs_minecraft_engine_damage::Died;
 use mcrs_minecraft_engine_damage::RespawnRequest;
+use mcrs_minecraft_engine_shared::InboundPlayerDespawn;
 use mcrs_minecraft_player_holders::EnchantmentEffectsPlugin;
 
 use crate::drop_held_stacks::drop_held_at_departure;

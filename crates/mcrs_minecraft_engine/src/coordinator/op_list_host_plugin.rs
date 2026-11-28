@@ -1,7 +1,7 @@
 use bevy_app::{App, Plugin};
 use bevy_ecs::prelude::{On, ResMut};
 
-use crate::coordinator::ops::{EditOps, OpList};
+use mcrs_minecraft_engine_shared::{EditOps, OpList};
 
 pub struct OpListHostPlugin;
 

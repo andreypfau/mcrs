@@ -15,7 +15,7 @@ use mcrs_minecraft_command_vanilla::{
     Teleport, TeleportPlayer, VanillaCommands, VanillaCommandsPlugin, VanillaContext,
 };
 use mcrs_minecraft_core::LookAnchor;
-use mcrs_minecraft_engine::bus::{PacketPayload, PacketTarget};
+use mcrs_minecraft_engine_shared::{GameTime, PacketPayload, PacketTarget};
 use mcrs_minecraft_engine_world::entity::physics::Transform;
 use mcrs_minecraft_engine_world::session::PlayerSession;
 use mcrs_minecraft_engine_world::world::sub_app::AddDimensionPlugins;
@@ -32,7 +32,6 @@ use mcrs_minecraft_server::operator_broadcast::OperatorBroadcastPlugin;
 
 use mcrs_minecraft_block_entity::GeneratedBlockEntity;
 use mcrs_minecraft_command_tree::{CommandNode, NumberRange, ParserProperties};
-use mcrs_minecraft_engine::coordinator::clock::GameTime;
 use mcrs_minecraft_engine::coordinator::world_clock_host_plugin::WorldClockHostPlugin;
 use mcrs_minecraft_engine_world::world::storage::block_entity::BlockEntity;
 use mcrs_minecraft_environment::{AdvanceTime, WorldClockPlugin};
@@ -1528,7 +1527,7 @@ fn the_time_tree_and_its_server_suggestions_follow_the_clock() {
 }
 
 fn seen_by(
-    packets: &[mcrs_minecraft_engine::bus::OutboundPlayerPacket],
+    packets: &[mcrs_minecraft_engine_shared::OutboundPlayerPacket],
     session: PlayerSession,
 ) -> Vec<PacketPayload> {
     packets
@@ -1759,7 +1758,7 @@ fn execute_in_moves_the_source_player_to_another_dimension() {
 fn anchor_of(server: &mut PlayServer, uuid: Uuid) -> Entity {
     let world = server.app.world_mut();
     world
-        .query::<(Entity, &mcrs_minecraft_engine::game_profile::GameProfile)>()
+        .query::<(Entity, &mcrs_minecraft_engine_shared::GameProfile)>()
         .iter(world)
         .find(|(_, profile)| profile.id == uuid)
         .map(|(anchor, _)| anchor)
@@ -1777,7 +1776,7 @@ fn mode_in(server: &mut PlayServer, dim: Entity, anchor: Entity) -> GameMode {
 }
 
 fn told(
-    packets: &[mcrs_minecraft_engine::bus::OutboundPlayerPacket],
+    packets: &[mcrs_minecraft_engine_shared::OutboundPlayerPacket],
     session: PlayerSession,
 ) -> Vec<Text> {
     packets

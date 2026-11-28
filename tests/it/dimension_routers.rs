@@ -4,7 +4,7 @@ use mcrs_minecraft_assets::AppState;
 use mcrs_minecraft_dimension::Dimension;
 use mcrs_minecraft_engine::between_ticks::drain_dim_spawn_queue;
 use mcrs_minecraft_engine::coordinator::dim_cells::DimCells;
-use mcrs_minecraft_engine::dimension_generators::DimensionGenerators;
+use mcrs_minecraft_engine_shared::DimensionGenerators;
 use mcrs_minecraft_engine_world::world::dimension_list::DimensionList;
 use mcrs_minecraft_game_registries::worldgen::chunk_generator::ChunkGenerator;
 use mcrs_minecraft_resource::{ResourceKeyBuf, ResourceLocationBuf};

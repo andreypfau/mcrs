@@ -64,14 +64,15 @@ use std::borrow::Cow;
 use std::mem;
 use tracing::{trace, warn};
 
-use crate::bus::{InboundPlayerPacket, OutboundPlayerAttached, OutboundPlayerPacket};
-use crate::bus::{PacketPayload, PacketTarget};
 use crate::muxer::bridge_queue::{
     EncodedPacket, OutboundQueue, QueuedPacket, payload_changes_prediction,
 };
 use crate::muxer::dim_inputs::DimInputs;
 use crate::muxer::probes::Probes;
 use crate::muxer::session::{HostAnchorRef, PendingInbound, SessionConnection};
+use mcrs_minecraft_engine_shared::{
+    InboundPlayerPacket, OutboundPlayerAttached, OutboundPlayerPacket, PacketPayload, PacketTarget,
+};
 use mcrs_minecraft_engine_world::session::{Place, Session, SessionAnchors, SessionPlacement};
 use mcrs_minecraft_engine_world::world::channels::MAX_HELD_SERVERBOUND;
 use mcrs_minecraft_move_validate::{Acknowledged, Action, MoveGuard, Report, Serverbound, Verdict};

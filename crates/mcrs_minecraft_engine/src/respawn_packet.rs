@@ -4,7 +4,7 @@ use mcrs_minecraft_protocol_game::clientbound::ClientboundRespawn;
 use mcrs_minecraft_protocol_game::player::PlayerSpawnInfo;
 use mcrs_minecraft_resource::{Id, ResourceKeyBuf};
 
-use crate::bus::PacketPayload;
+use mcrs_minecraft_engine_shared::PacketPayload;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeptPlayerData {

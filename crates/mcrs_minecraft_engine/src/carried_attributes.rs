@@ -6,7 +6,7 @@ use mcrs_minecraft_entity_attribute::{
 use mcrs_minecraft_resource::ResourceLocationBuf;
 use serde::{Deserialize, Serialize};
 
-use crate::persisted_registry::PersistedForm;
+use mcrs_minecraft_engine_shared::PersistedForm;
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct CarriedAttributes {

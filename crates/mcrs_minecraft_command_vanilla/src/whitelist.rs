@@ -7,7 +7,7 @@ use mcrs_minecraft_command_engine::{
     EffectQueue, Feedback, Worlds,
 };
 use mcrs_minecraft_engine::dim_mail;
-use mcrs_minecraft_engine::whitelist::{EditWhitelist, Whitelist, WhitelistEntry};
+use mcrs_minecraft_engine_shared::{EditWhitelist, Whitelist, WhitelistEntry};
 use mcrs_minecraft_text::{IntoText, Text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

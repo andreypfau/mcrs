@@ -6,7 +6,7 @@ use mcrs_minecraft_engine_world::voxel_update::VoxelUpdateSet;
 use crate::player_signal::{PlayerSignal, publish_player_signals};
 use crate::publish_player_tiles::{publish_player_despawn, publish_player_tiles};
 use crate::swing::{PendingPlayerSwings, has_pending_player_swings, publish_player_swings};
-use crate::tile_events::TileEvents;
+use mcrs_minecraft_engine_shared::TileEvents;
 
 pub struct PlayerTrackerPlugin;
 
@@ -20,8 +20,8 @@ impl Plugin for PlayerTrackerPlugin {
         app.add_systems(
             FixedPreUpdate,
             crate::drain_player_despawn::drain_inbound_player_despawn
-                .run_if(on_message::<crate::bus::InboundPlayerDespawn>)
-                .after(crate::dim_inbox_drain::DimInboxDrain::After),
+                .run_if(on_message::<mcrs_minecraft_engine_shared::InboundPlayerDespawn>)
+                .after(mcrs_minecraft_engine_shared::DimInboxDrain::After),
         );
         app.add_systems(
             FixedPostUpdate,

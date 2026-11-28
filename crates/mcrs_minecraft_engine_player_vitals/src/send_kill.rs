@@ -3,9 +3,9 @@ use alloc::vec::Vec;
 use bevy_ecs::message::{MessageReader, MessageWriter};
 use bevy_ecs::query::With;
 use bevy_ecs::system::{Local, Query};
-use mcrs_minecraft_engine::bus::{self, OutboundPlayerPacket, PacketPayload};
 use mcrs_minecraft_engine::network_id::player_network_id;
 use mcrs_minecraft_engine_damage::Died;
+use mcrs_minecraft_engine_shared::{OutboundPlayerPacket, PacketPayload};
 use mcrs_minecraft_engine_world::entity::player::Player;
 use mcrs_minecraft_engine_world::session::Owner;
 use mcrs_minecraft_protocol::VarInt;
@@ -35,7 +35,7 @@ pub(crate) fn send_kill(
         let Some(message) = text.and_then(Result::ok).or_else(empty_text) else {
             continue;
         };
-        writer.write(bus::to(
+        writer.write(mcrs_minecraft_engine_shared::to(
             session,
             PacketPayload::PlayerCombatKill(ClientboundPlayerCombatKill {
                 player_id: VarInt(player_network_id(session)),

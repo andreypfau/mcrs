@@ -9,7 +9,6 @@ use mcrs_minecraft_engine_world::session::{
 use mcrs_minecraft_network::ServerSideConnection;
 use mcrs_minecraft_network::metrics::{BridgeTelemetry, PacketDispatcher};
 
-use crate::bus::{InboundPlayerPacket, OutboundPlayerAttached, OutboundPlayerPacket};
 use crate::coordinator::server_state_host_plugin;
 use crate::muxer::backlog;
 use crate::muxer::bridge;
@@ -20,6 +19,9 @@ use crate::muxer::game_packets;
 use crate::muxer::latency;
 use crate::muxer::muxer_link;
 use crate::muxer::online_count;
+use mcrs_minecraft_engine_shared::{
+    InboundPlayerPacket, OutboundPlayerAttached, OutboundPlayerPacket,
+};
 
 pub struct MuxerPlugin;
 

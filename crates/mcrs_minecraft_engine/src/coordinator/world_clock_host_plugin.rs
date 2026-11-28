@@ -8,8 +8,9 @@ use mcrs_minecraft_protocol::{VarInt, VarLong};
 use mcrs_minecraft_protocol_game::clientbound::{ClientboundSetTime, ClockUpdate};
 use mcrs_minecraft_resource::Id;
 
-use crate::bus::{OutboundPlayerPacket, PacketPayload, PacketTarget, to_target};
-use crate::coordinator::clock::{EditClock, GameTime};
+use mcrs_minecraft_engine_shared::{
+    EditClock, GameTime, OutboundPlayerPacket, PacketPayload, PacketTarget, to_target,
+};
 
 pub struct WorldClockHostPlugin;
 

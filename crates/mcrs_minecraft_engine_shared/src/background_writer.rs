@@ -2,7 +2,7 @@ use bevy_tasks::futures::check_ready;
 use bevy_tasks::futures_lite::future::block_on;
 use bevy_tasks::{IoTaskPool, Task};
 
-pub(crate) trait WriteJob: Send + 'static {
+pub trait WriteJob: Send + 'static {
     type Output: Send + 'static;
 
     fn merge(&mut self, newer: Self);
@@ -10,7 +10,7 @@ pub(crate) trait WriteJob: Send + 'static {
     fn run(self) -> Self::Output;
 }
 
-pub(crate) struct BackgroundWriter<J: WriteJob> {
+pub struct BackgroundWriter<J: WriteJob> {
     pending: Option<J>,
     writing: Option<Task<J::Output>>,
 }
@@ -25,7 +25,7 @@ impl<J: WriteJob> Default for BackgroundWriter<J> {
 }
 
 impl<J: WriteJob> BackgroundWriter<J> {
-    pub(crate) fn submit(&mut self, job: J, sink: impl FnMut(J::Output)) {
+    pub fn submit(&mut self, job: J, sink: impl FnMut(J::Output)) {
         match &mut self.pending {
             Some(pending) => pending.merge(job),
             None => self.pending = Some(job),
@@ -33,7 +33,7 @@ impl<J: WriteJob> BackgroundWriter<J> {
         self.start(sink);
     }
 
-    pub(crate) fn reap(&mut self, mut sink: impl FnMut(J::Output)) {
+    pub fn reap(&mut self, mut sink: impl FnMut(J::Output)) {
         if let Some(task) = &mut self.writing
             && let Some(done) = check_ready(task)
         {
@@ -43,7 +43,7 @@ impl<J: WriteJob> BackgroundWriter<J> {
         self.start(sink);
     }
 
-    pub(crate) fn flush(&mut self, mut sink: impl FnMut(J::Output)) {
+    pub fn flush(&mut self, mut sink: impl FnMut(J::Output)) {
         self.start(&mut sink);
         while let Some(task) = self.writing.take() {
             sink(block_on(task));
@@ -51,12 +51,12 @@ impl<J: WriteJob> BackgroundWriter<J> {
         }
     }
 
-    pub(crate) fn is_idle(&self) -> bool {
+    pub fn is_idle(&self) -> bool {
         self.pending.is_none() && self.writing.is_none()
     }
 
-    #[cfg(test)]
-    pub(crate) fn running(task: Task<J::Output>) -> Self {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn running(task: Task<J::Output>) -> Self {
         Self {
             pending: None,
             writing: Some(task),

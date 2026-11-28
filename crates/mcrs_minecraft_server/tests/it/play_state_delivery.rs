@@ -8,12 +8,12 @@ use bevy_time::{Fixed, Time, TimePlugin};
 use mcrs_minecraft_assets::AppState;
 use mcrs_minecraft_engine::between_ticks::drain_dim_spawn_queue;
 use mcrs_minecraft_engine::between_ticks::take_dim_outputs;
-use mcrs_minecraft_engine::bus::{
+use mcrs_minecraft_engine::coordinator::dim::DimSubAppHandle;
+use mcrs_minecraft_engine::muxer::session::SessionBundle;
+use mcrs_minecraft_engine_shared::{
     InboundPlayerDespawn, InboundPlayerPacket, InboundPlayerSpawn, OutboundPlayerAttached,
     OutboundPlayerPacket, PacketPayload, PacketTarget,
 };
-use mcrs_minecraft_engine::coordinator::dim::DimSubAppHandle;
-use mcrs_minecraft_engine::muxer::session::SessionBundle;
 use mcrs_minecraft_engine_world::session::{Place, PlayerSessionCounter, SessionPlacement};
 use mcrs_minecraft_engine_world::world::sub_app::{
     DimDespawnQueue, DimSpawnQueue, DimSpawnRequest,
@@ -89,7 +89,7 @@ fn play_login_targets_host_anchor() {
     {
         use mcrs_minecraft_engine::PersistedSnapshotExt;
         use mcrs_minecraft_engine::channel_types::ToDim;
-        use mcrs_minecraft_engine::persisted_registry::PersistedSnapshot;
+        use mcrs_minecraft_engine_shared::PersistedSnapshot;
         let sent = app
             .world_mut()
             .resource_mut::<mcrs_minecraft_engine::muxer::dim_inputs::DimInputs>()

@@ -1,9 +1,9 @@
 use bevy_ecs::system::RunSystemOnce;
-use mcrs_minecraft_engine::persisted_registry::PersistedSnapshot;
 use mcrs_minecraft_engine_inventory_menu::MenuButtons;
 use mcrs_minecraft_engine_inventory_menu::MenuCommandsExt;
 use mcrs_minecraft_engine_inventory_menu::MenuParts;
 use mcrs_minecraft_engine_item::Slots;
+use mcrs_minecraft_engine_shared::PersistedSnapshot;
 use mcrs_minecraft_engine_world::entity::player::Player;
 use mcrs_minecraft_inventory_file::PlayerItems;
 use mcrs_minecraft_inventory_menu::MenuEntry;

@@ -206,6 +206,7 @@ feature to each of them.
 |---|---|
 | `world-access` | columns, block, host, edge, facade |
 | `telemetry-tracy` | player, edge |
+| `test-support` | shared; the engine crates take it as a dev-dependency feature |
 
 ### Shared state of RFD 6
 

@@ -7,12 +7,7 @@ use mcrs_minecraft_dimension::Dimension;
 use mcrs_minecraft_dimension::dimension_keys::OVERWORLD;
 use mcrs_minecraft_engine::PlayerPersistencePlugin;
 use mcrs_minecraft_engine::UnreadablePlayerDat;
-use mcrs_minecraft_engine::ability::PlayerFlying;
-use mcrs_minecraft_engine::game_profile::GameProfile;
 use mcrs_minecraft_engine::load_player;
-use mcrs_minecraft_engine::persisted_registry::CaptureCause;
-use mcrs_minecraft_engine::persisted_registry::PersistedRegistry;
-use mcrs_minecraft_engine::persisted_registry::PersistedSnapshot;
 use mcrs_minecraft_engine::player_state::PlayerFileState;
 use mcrs_minecraft_engine::write_player;
 use mcrs_minecraft_engine_item::ItemPlugin;
@@ -20,6 +15,9 @@ use mcrs_minecraft_engine_item::Selected;
 use mcrs_minecraft_engine_item::Slots;
 use mcrs_minecraft_engine_registries::RegistriesNotInstalled;
 use mcrs_minecraft_engine_registries::test_item_table;
+use mcrs_minecraft_engine_shared::{
+    CaptureCause, GameProfile, PersistedRegistry, PersistedSnapshot, PlayerFlying,
+};
 use mcrs_minecraft_engine_world::entity::physics::Transform;
 use mcrs_minecraft_engine_world::world::dimension::InDimension;
 use mcrs_minecraft_engine_world::world::world_save::WorldSave;

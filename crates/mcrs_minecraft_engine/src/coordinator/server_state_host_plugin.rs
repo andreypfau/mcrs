@@ -5,8 +5,9 @@ use mcrs_minecraft_engine_world::tick_pace::{TickPace, tick_runs_normally};
 use mcrs_minecraft_environment::AdvanceTime;
 use mcrs_minecraft_game_rule::GameRule;
 
-use crate::bus::{OutboundPlayerPacket, PacketTarget, to_target};
-use crate::server_edit::{self, ServerEdit, Weather};
+use mcrs_minecraft_engine_shared::{
+    OutboundPlayerPacket, PacketTarget, ServerEdit, Weather, to_target,
+};
 
 pub struct ServerStateHostPlugin;
 
@@ -35,13 +36,13 @@ pub fn announce_tick_state(
     if pace.bypass_change_detection().take_state_change() {
         packets.write(to_target(
             PacketTarget::AllPlayers,
-            server_edit::ticking_state(&pace),
+            mcrs_minecraft_engine_shared::ticking_state(&pace),
         ));
     }
     if let Some(steps) = pace.bypass_change_detection().take_steps_change() {
         packets.write(to_target(
             PacketTarget::AllPlayers,
-            server_edit::ticking_step(steps),
+            mcrs_minecraft_engine_shared::ticking_step(steps),
         ));
     }
 }
@@ -49,7 +50,7 @@ pub fn announce_tick_state(
 fn apply_host_edit(edit: On<ServerEdit>, mut commands: Commands) {
     let edit = *edit.event();
     commands.queue(move |world: &mut World| {
-        server_edit::apply_edit(world, edit);
+        mcrs_minecraft_engine_shared::apply_edit(world, edit);
         if let ServerEdit::GameRule {
             rule: GameRule::AdvanceTime,
             value,

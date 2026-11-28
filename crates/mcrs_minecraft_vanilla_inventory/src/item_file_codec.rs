@@ -1,11 +1,8 @@
 use bevy_app::App;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
-use mcrs_minecraft_engine::persisted_registry::CaptureCause;
-use mcrs_minecraft_engine::persisted_registry::PersistScope;
-use mcrs_minecraft_engine::persisted_registry::PersistedAppExt;
-use mcrs_minecraft_engine::persisted_registry::PersistedError;
 use mcrs_minecraft_engine_registries::RegistryNames;
+use mcrs_minecraft_engine_shared::{CaptureCause, PersistScope, PersistedAppExt, PersistedError};
 use mcrs_minecraft_item_stack::SlotStack;
 use mcrs_minecraft_item_stack::read_saved_with_slot;
 use mcrs_minecraft_item_stack::write_saved_with_slot;

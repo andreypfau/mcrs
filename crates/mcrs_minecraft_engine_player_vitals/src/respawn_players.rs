@@ -6,14 +6,14 @@ use bevy_ecs::query::{Has, With};
 use bevy_ecs::system::{Commands, Query, Res};
 use mcrs_minecraft_damage::{HitRecord, Vitals};
 use mcrs_minecraft_engine::HiddenPlayer;
-use mcrs_minecraft_engine::bus::{self, OutboundPlayerPacket, PacketPayload};
-use mcrs_minecraft_engine::coordinator::clock::GameTime;
-use mcrs_minecraft_engine::coordinator::running_dimensions::{RunningDimension, RunningDimensions};
 use mcrs_minecraft_engine::dimension_change::Arrival;
 use mcrs_minecraft_engine::player_state::PlayerFileState;
 use mcrs_minecraft_engine::teleport::TeleportState;
 use mcrs_minecraft_engine::{KeptPlayerData, max_health, respawn_packet};
 use mcrs_minecraft_engine_damage::RespawnRequest;
+use mcrs_minecraft_engine_shared::{
+    GameTime, OutboundPlayerPacket, PacketPayload, RunningDimension, RunningDimensions,
+};
 use mcrs_minecraft_engine_world::entity::physics::Transform;
 use mcrs_minecraft_engine_world::entity::player::{ChangeDimensionRequest, Player};
 use mcrs_minecraft_engine_world::session::{Owner, PlayerSession};
@@ -127,7 +127,7 @@ fn enter_packets(
     teleport_id: i32,
 ) -> [OutboundPlayerPacket; 3] {
     [
-        bus::to(
+        mcrs_minecraft_engine_shared::to(
             session,
             respawn_packet(
                 dimension.dimension_type,
@@ -136,11 +136,11 @@ fn enter_packets(
                 KeptPlayerData::Nothing,
             ),
         ),
-        bus::to(
+        mcrs_minecraft_engine_shared::to(
             session,
             PacketPayload::PlayerPosition(arrival.position_packet(teleport_id)),
         ),
-        bus::to(
+        mcrs_minecraft_engine_shared::to(
             session,
             PacketPayload::GameEvent(ClientboundGameEvent {
                 game_event: GameEventKind::LevelChunksLoadStart,

@@ -4,10 +4,10 @@ use bevy_ecs::system::{Query, Res, SystemParam};
 use glam::DVec3;
 use mcrs_minecraft_collision_table::BlockWorld;
 use mcrs_minecraft_dimension::dimension_keys::OVERWORLD;
-use mcrs_minecraft_engine::SavedSpawn;
-use mcrs_minecraft_engine::coordinator::default_game_mode::DefaultGameMode;
-use mcrs_minecraft_engine::coordinator::running_dimensions::{RunningDimension, RunningDimensions};
 use mcrs_minecraft_engine_physics::PhysicsTables;
+use mcrs_minecraft_engine_shared::{
+    DefaultGameMode, RunningDimension, RunningDimensions, SavedSpawn,
+};
 use mcrs_minecraft_engine_world::entity::physics::{Rotation, Transform};
 use mcrs_minecraft_engine_world::game_rules::GameRules;
 use mcrs_minecraft_engine_world::world::dimension::{Dimension, DimensionTypeConfig};

@@ -17,9 +17,8 @@ use crate::dimension_change::DimensionChangeError;
 use crate::hot_ticket;
 use crate::hot_ticket::{CellCrossing, HotTicket, RemoteTicket, RemoteTickets};
 use crate::loaded_client::UnloadedClient;
-use crate::persisted_registry::CaptureCause;
 use crate::player_dimension_change;
-use crate::replicated::Replicated;
+use mcrs_minecraft_engine_shared::{CaptureCause, Replicated};
 
 #[derive(Clone, Debug)]
 pub struct Crossing {
@@ -182,12 +181,12 @@ mod tests {
     use mcrs_minecraft_protocol::uuid::Uuid;
     use mcrs_minecraft_swing::{SwingModifiers, SwingTracker};
 
-    use crate::ability::{PlayerFlying, PlayerOpLevel};
     use crate::loaded_client::LoadedClientPlugin;
     use crate::persistence::PlayerPersistencePlugin;
     use crate::persistence::tests::profile;
     use crate::swing::{PlayerSwing, PlayerSwingPlugin};
     use crate::teleport::TeleportState;
+    use mcrs_minecraft_engine_shared::{PlayerFlying, PlayerOpLevel};
 
     fn test_app() -> App {
         let mut app = App::new();

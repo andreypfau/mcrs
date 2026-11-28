@@ -27,12 +27,11 @@ use crate::session_state::{
     LoginState, SessionsById, client_protocol, disconnect, duplicate_login_reason,
 };
 
-use mcrs_minecraft_engine::banlist::{BanEntry, BanList, EnforceBans};
-use mcrs_minecraft_engine::coordinator::ops::OpList;
-use mcrs_minecraft_engine::game_profile::GameProfile;
 use mcrs_minecraft_engine::muxer::disconnect::Departing;
 use mcrs_minecraft_engine::muxer::session::{HostAnchorRef, SessionBundle};
-use mcrs_minecraft_engine::whitelist::{EnforceWhitelist, Whitelist};
+use mcrs_minecraft_engine_shared::{
+    BanEntry, BanList, EnforceBans, EnforceWhitelist, GameProfile, OpList, Whitelist,
+};
 use mcrs_minecraft_engine_world::session::{Place, PlayerSessionCounter};
 
 #[derive(Resource, Clone, Copy, Debug)]

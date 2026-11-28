@@ -1,7 +1,7 @@
 use bevy_app::{App, Plugin};
 use bevy_ecs::prelude::{Commands, On, ResMut};
 
-use crate::banlist::{BanList, EditBans, EnforceBans};
+use mcrs_minecraft_engine_shared::{BanList, EditBans, EnforceBans};
 
 pub struct BanListHostPlugin;
 

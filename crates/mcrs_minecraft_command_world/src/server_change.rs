@@ -1,6 +1,6 @@
 use mcrs_minecraft_command_engine::Worlds;
 use mcrs_minecraft_engine::dim_mail;
-use mcrs_minecraft_engine::server_edit::ServerEdit;
+use mcrs_minecraft_engine_shared::ServerEdit;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ServerChange(pub ServerEdit);
