@@ -475,6 +475,12 @@ fn the_data_component_predicates_test_their_component_pred_itm_010_to_014() {
             false,
         ),
         (
+            "PRED-ITM-011",
+            r#"{"predicates": {"minecraft:stored_enchantments": []}}"#,
+            stick.clone(),
+            false,
+        ),
+        (
             "PRED-ITM-014",
             r#"{"predicates": {"minecraft:custom_data": {}}}"#,
             stick.clone(),

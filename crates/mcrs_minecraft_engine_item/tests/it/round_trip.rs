@@ -41,7 +41,7 @@ fn to_value_gives_back_the_spawned_stack() {
     for stack in stacks {
         let world = app.world_mut();
         let entity = spawn(world, stack.clone());
-        assert!(value(world, entity).is_some_and(|stack| stack.exact(&stack)));
+        assert!(value(world, entity).is_some_and(|value| value.exact(&stack)));
     }
 }
 
