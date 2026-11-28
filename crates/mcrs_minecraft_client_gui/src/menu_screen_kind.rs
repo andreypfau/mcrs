@@ -4,6 +4,7 @@ use bevy::prelude::*;
 use mcrs_minecraft_engine_inventory_menu::Menus;
 use mcrs_minecraft_game_mode::Abilities;
 use mcrs_minecraft_gui_screen::ScreenEntry;
+use mcrs_minecraft_gui_screen::ShowsFigure;
 use mcrs_minecraft_inventory_client::CreativeScreen;
 use mcrs_minecraft_inventory_client::shows_inventory_menu;
 
@@ -42,7 +43,7 @@ impl MenuScreenKind {
     }
 
     pub fn close(mut menu: EntityCommands) {
-        menu.try_remove::<(ContainerScreen, CreativeScreen, ScreenEntry)>();
+        menu.try_remove::<(ContainerScreen, CreativeScreen, ScreenEntry, ShowsFigure)>();
     }
 }
 

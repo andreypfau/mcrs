@@ -49,7 +49,7 @@ mod disconnected_screen;
 mod draw_gate;
 mod edit_box_draw;
 mod edit_input;
-mod figure_placement;
+mod figure_points;
 mod figure_projection;
 mod follow_create_world;
 mod follow_list_answer;

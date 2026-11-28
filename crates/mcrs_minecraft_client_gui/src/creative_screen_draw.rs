@@ -13,10 +13,10 @@ use mcrs_minecraft_menu_geometry::{
 };
 use mcrs_minecraft_player_holders::PlayerHolders;
 
-use crate::creative_screen_state::CreativeScreenState;
+use crate::creative_screen_state::{CreativeScreenState, creative_figure};
 use crate::creative_tab_content::CreativeTabContent;
 use crate::edit_box_draw;
-use crate::figure_placement::FigurePlacement;
+use crate::figure_points::placed_at;
 use crate::menu_label_text::LABEL_COLOR;
 use crate::menu_screen;
 use crate::menu_screen_kind::{MenuScreenKind, MenuScreens};
@@ -205,9 +205,9 @@ fn creative_screen(
         ));
     }
     menu_screen::background(frame.atlas, top_left, tab.kind.background().part(), out);
-    if let Some(placement) = FigurePlacement::for_creative_tab(tab.kind) {
+    if let Some(placement) = creative_figure(tab.kind) {
         out.push(GuiQuad::Figure {
-            rect: placement.rect_at(top_left),
+            rect: placed_at(placement, top_left).rect,
         });
     }
     if tab.kind == CreativeTabKind::Search {

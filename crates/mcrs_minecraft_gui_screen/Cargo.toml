@@ -13,4 +13,5 @@ workspace = true
 [dependencies]
 bevy_app.workspace = true
 bevy_ecs.workspace = true
+bevy_math.workspace = true
 bevy_input = { workspace = true, features = ["keyboard"] }

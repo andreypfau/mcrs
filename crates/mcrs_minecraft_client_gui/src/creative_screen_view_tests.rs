@@ -25,6 +25,7 @@ use crate::creative_screen_draw::{
     CreativeLayer, CreativeTextTooltip, draw_creative_screen, rebuild_creative_text,
 };
 use crate::creative_screen_open::open_creative_screen;
+use crate::creative_screen_plugin::place_creative_figure;
 use crate::creative_screen_state::CreativeScreenState;
 use crate::creative_screen_tests::VANILLA;
 use crate::creative_tab_content::CreativeTabContent;
@@ -40,6 +41,8 @@ use mcrs_minecraft_gui_scene::GuiQuad;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::SceneIcon;
 use mcrs_minecraft_gui_scene::WHITE;
+use mcrs_minecraft_gui_screen::FigurePlacement;
+use mcrs_minecraft_gui_screen::ShowsFigure;
 
 const BUILDING_BLOCKS: usize = 0;
 const SEARCH: usize = 6;
@@ -158,7 +161,9 @@ pub(crate) fn creative_app() -> App {
         .init_resource::<CreativeScreenState>()
         .init_resource::<Time<Real>>()
         .init_resource::<CreativeTextTooltip>()
+        .register_required_components::<CreativeScreen, ShowsFigure>()
         .add_observer(open_creative_screen)
+        .add_systems(PostUpdate, place_creative_figure)
         .add_systems(
             PostUpdate,
             (
@@ -281,6 +286,19 @@ fn assert_figure(layer: &GuiLayer, row: &DrawRow) {
     assert_eq!(figures, expected, "{}: the figure rectangle", row.name);
 }
 
+fn assert_shown_figure(app: &mut App, row: &DrawRow) {
+    let menu = inventory_menu(app.world_mut());
+    assert_eq!(
+        app.world().get::<ShowsFigure>(menu),
+        Some(&ShowsFigure(row.figure.map(|rect| FigurePlacement {
+            rect: IRect::from_corners(WINDOW + rect.min, WINDOW + rect.max),
+            units_per_block: 20.0,
+        }))),
+        "{}: the figure placement",
+        row.name
+    );
+}
+
 fn icon_origins(layer: &GuiLayer) -> Vec<IVec2> {
     layer
         .quads()
@@ -325,6 +343,7 @@ fn the_creative_screen_draws_the_tabs_the_background_and_the_slots_of_the_select
             );
         });
         draw(&mut app);
+        assert_shown_figure(&mut app, &row);
         let layer = creative_layer(&mut app);
 
         let image = ATLAS.layout.region(row.background).min.as_vec2();

@@ -8,7 +8,8 @@ use mcrs_minecraft_item::slots;
 use mcrs_minecraft_item_icon::{Overlays, StackOverlay};
 use mcrs_minecraft_menu_geometry::{BackgroundPart, MenuGeometry};
 
-use crate::figure_placement::FigurePlacement;
+use crate::container_screen::SURVIVAL_FIGURE;
+use crate::figure_points::placed_at;
 use crate::menu_label_text::MenuLabelText;
 use crate::menu_stacks::MenuStacks;
 use mcrs_minecraft_font::Font;
@@ -180,7 +181,7 @@ pub(crate) fn draw_carried(
 fn inventory_extras(out: &mut Vec<GuiQuad>, corner: GuiPoint, pointer: GuiPoint) {
     let top_left = point(corner);
     out.push(GuiQuad::Figure {
-        rect: FigurePlacement::SURVIVAL.rect_at(top_left),
+        rect: placed_at(SURVIVAL_FIGURE, top_left).rect,
     });
     let button = recipe_book_button(corner);
     let button_area = irect(button);
@@ -259,7 +260,7 @@ mod tests {
     use mcrs_minecraft_player_holders::restore_holders;
     use mcrs_minecraft_resource::ResourceLocation;
 
-    use crate::inventory_figure::inventory_window_corner;
+    use crate::container_screen::inventory_window_corner;
     use mcrs_minecraft_gui_scene::GuiSize;
     use mcrs_minecraft_text::Text;
 

@@ -3,6 +3,7 @@ use core::time::Duration;
 use mcrs_minecraft_gui_screen::EscapeRule;
 use mcrs_minecraft_gui_screen::ScreenEntry;
 use mcrs_minecraft_gui_screen::ScreenReplace;
+use mcrs_minecraft_gui_screen::ShowsFigure;
 use std::collections::VecDeque;
 
 use bevy::ecs::system::SystemParam;
@@ -35,7 +36,7 @@ use mcrs_minecraft_player_holders::PlayerHolders;
 
 use crate::close_menu_screen::close_menu_screen;
 use crate::container_draw::{ContainerLayer, container_draw};
-use crate::container_screen::ContainerScreen;
+use crate::container_screen::{ContainerScreen, place_container_figure};
 use crate::creative_clicks::CreativeClicks;
 use crate::creative_grid::CreativeGrid;
 use crate::creative_pointer::{self, CreativePointer};
@@ -81,6 +82,7 @@ impl Plugin for InventoryClicksPlugin {
                     EscapeRule::Refuse
                 })
             })
+            .and_then(|()| app.try_register_required_components::<CreativeScreen, ShowsFigure>())
         {
             error!("the creative inventory does not require its screen entry: {error}");
         }
@@ -111,6 +113,12 @@ impl Plugin for InventoryClicksPlugin {
             .add_systems(
                 PostUpdate,
                 (
+                    place_container_figure.run_if(
+                        resource_exists::<GuiSize>.and_then(
+                            any_match_filter::<Added<ContainerScreen>>
+                                .or_else(resource_changed::<GuiSize>),
+                        ),
+                    ),
                     close_under_another_screen.before(GuiPhase::Draw).run_if(
                         (any_with_component::<ContainerScreen>
                             .or_else(any_with_component::<CreativeScreen>))
