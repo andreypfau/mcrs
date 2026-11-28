@@ -8,9 +8,9 @@ use mcrs_minecraft_model::item_model_bake::ItemModels;
 use mcrs_minecraft_model::stack_view::StackView;
 use mcrs_minecraft_registries::CurrentRegistries;
 
-use crate::gui_layer::GuiLayer;
-use crate::scene_icon::SceneIcon;
 use crate::slot_icon::SlotIcon;
+use mcrs_minecraft_gui_scene::GuiLayer;
+use mcrs_minecraft_gui_scene::SceneIcon;
 
 #[derive(SystemParam)]
 pub struct ItemIcons<'w> {

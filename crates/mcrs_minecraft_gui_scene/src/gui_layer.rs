@@ -3,7 +3,7 @@ use crate::gui_quad::GuiQuad;
 use crate::scene_icon::SceneIcon;
 use bevy::prelude::*;
 
-pub(crate) type GuiLayerOrder = (GuiBand, u8);
+pub type GuiLayerOrder = (GuiBand, u8);
 
 #[derive(Component, Debug)]
 pub struct GuiLayer {
@@ -27,11 +27,11 @@ impl GuiLayer {
     }
 
     #[must_use]
-    pub(crate) const fn order(&self) -> GuiLayerOrder {
+    pub const fn order(&self) -> GuiLayerOrder {
         (self.band, self.part)
     }
 
-    pub(crate) fn drawn(&self) -> impl Iterator<Item = (GuiQuad, Option<&SceneIcon>)> {
+    pub fn drawn(&self) -> impl Iterator<Item = (GuiQuad, Option<&SceneIcon>)> {
         self.quads.iter().map(|&quad| {
             let icon = match quad {
                 GuiQuad::Icon { index, .. } => self.icons.get(index),
@@ -78,6 +78,6 @@ impl GuiLayer {
     }
 }
 
-pub(crate) fn spawn_layer<Kind: Component + Default>(mut commands: Commands) {
+pub fn spawn_layer<Kind: Component + Default>(mut commands: Commands) {
     commands.spawn(Kind::default());
 }

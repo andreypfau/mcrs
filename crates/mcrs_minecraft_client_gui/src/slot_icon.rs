@@ -144,12 +144,12 @@ mod tests {
 
     use super::*;
     use crate::container_draw::{ContainerLayer, container_draw};
-    use crate::gui_layer::GuiLayer;
-    use crate::gui_pointer::GuiPointer;
-    use crate::gui_size::GuiSize;
     use crate::hotbar::{HotbarLayer, hotbar_draw};
     use crate::menu_test_app::{self, MODELS, TABLE};
-    use crate::scene_icon::SceneIcon;
+    use mcrs_minecraft_gui_scene::GuiLayer;
+    use mcrs_minecraft_gui_scene::GuiPointer;
+    use mcrs_minecraft_gui_scene::GuiSize;
+    use mcrs_minecraft_gui_scene::SceneIcon;
 
     fn stack(path: &str, count: u8) -> ItemStack {
         let name = format!("minecraft:{path}");

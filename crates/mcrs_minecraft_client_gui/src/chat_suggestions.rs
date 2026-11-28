@@ -3,12 +3,12 @@ use mcrs_minecraft_chat_client::{ChatScreen, Hint, LIST_ROWS, SuggestionMenu};
 use mcrs_minecraft_item::ItemHoverMap;
 
 use crate::chat_view::{GRAY, RED};
-use crate::gui_quad::GuiQuad;
-use crate::gui_quad::WHITE;
-use crate::gui_size::GuiSize;
 use crate::text_draw;
 use mcrs_minecraft_font::text_spans;
 use mcrs_minecraft_font::{ClientLanguage, Font, Span};
+use mcrs_minecraft_gui_scene::GuiQuad;
+use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::WHITE;
 
 const ROW: i32 = 12;
 const ROW_FILL: u32 = 0xD000_0000;

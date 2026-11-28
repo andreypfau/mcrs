@@ -7,11 +7,11 @@ use mcrs_minecraft_client_widget::{
     TooltipDelay, Widget, WidgetId, WidgetKind, WidgetValue,
 };
 
-use crate::gui_quad::WHITE;
 use crate::menu::WidgetTooltip;
 use crate::option_caption::option_caption;
 use crate::option_sub_screen::{OptionList, option_sub_screen};
 use mcrs_minecraft_font::{ClientLanguage, Font, Span};
+use mcrs_minecraft_gui_scene::WHITE;
 
 pub(crate) const DISPLAY: WidgetId = WidgetId(3);
 pub(crate) const GUI_SCALE: WidgetId = WidgetId(4);

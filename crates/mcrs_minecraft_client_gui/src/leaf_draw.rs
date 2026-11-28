@@ -5,7 +5,6 @@ use mcrs_minecraft_client_widget::{
 };
 
 use crate::edit_box_draw::draw_edit_box;
-use crate::gui_quad::{GuiQuad, WHITE};
 use crate::irect::{irect, point};
 use crate::menu::Menu;
 use crate::outlined_box::draw_outlined_box;
@@ -15,6 +14,7 @@ use crate::text_draw::draw_str;
 use mcrs_minecraft_font::Font;
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_atlas::GuiSpriteId;
+use mcrs_minecraft_gui_scene::{GuiQuad, WHITE};
 
 const ELLIPSIS: &str = "...";
 

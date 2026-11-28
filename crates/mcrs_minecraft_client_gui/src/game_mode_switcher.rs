@@ -16,13 +16,7 @@ use mcrs_minecraft_protocol_game::serverbound::ServerboundChangeGameMode;
 use mcrs_minecraft_protocol_game::text::{Color, IntoText, Text};
 
 use crate::cursor_grab::grab;
-use crate::debug_chord::{DebugModifier, DebugOverlayToggle};
-use crate::draw_gate::{item_icons_changed, layer_stale};
-use crate::gui_band::GuiBand;
-use crate::gui_layer::{GuiLayer, spawn_layer};
-use crate::gui_phase::GuiPhase;
-use crate::gui_quad::sprite;
-use crate::gui_size::GuiSize;
+use crate::draw_gate::item_icons_changed;
 use crate::item_icons::ItemIcons;
 use crate::text_draw::draw_centered_text;
 use mcrs_minecraft_client_world::chat::ChatMessage;
@@ -30,6 +24,13 @@ use mcrs_minecraft_client_world::game_mode::PermissionLevel;
 use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_font::{ClientLanguage, Font, Span};
+use mcrs_minecraft_gui_scene::GuiBand;
+use mcrs_minecraft_gui_scene::GuiPhase;
+use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::layer_stale;
+use mcrs_minecraft_gui_scene::sprite;
+use mcrs_minecraft_gui_scene::{DebugModifier, DebugOverlayToggle};
+use mcrs_minecraft_gui_scene::{GuiLayer, spawn_layer};
 
 const MODIFIER: KeyCode = KeyCode::F3;
 const SWITCH: KeyCode = KeyCode::F4;
@@ -285,9 +286,10 @@ fn switcher(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::debug_chord::{DebugOverlay, toggle_overlay};
+    use crate::toggle_overlay::toggle_overlay;
     use bevy::input::common_conditions::input_just_released;
     use bevy::window::CursorGrabMode;
+    use mcrs_minecraft_gui_scene::DebugOverlay;
 
     fn key_app(permission: u8) -> App {
         let mut app = App::new();
@@ -400,10 +402,10 @@ mod tests {
         use mcrs_minecraft_resource::ResourceLocation;
 
         use super::*;
-        use crate::gui_quad::GuiQuad;
-        use crate::gui_size::GuiSize;
         use crate::menu_test_app::{MODELS, TABLE, insert_gui_assets};
-        use crate::scene_icon::SceneIcon;
+        use mcrs_minecraft_gui_scene::GuiQuad;
+        use mcrs_minecraft_gui_scene::GuiSize;
+        use mcrs_minecraft_gui_scene::SceneIcon;
 
         fn expected_icon(name: &str) -> SceneIcon {
             let location = ResourceLocation::read(name).unwrap();

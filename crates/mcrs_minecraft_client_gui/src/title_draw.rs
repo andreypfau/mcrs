@@ -6,18 +6,18 @@ use bevy::time::Real;
 use mcrs_minecraft_client_widget::GuiExtent;
 use mcrs_minecraft_client_world::screen::Screen;
 
-use crate::gui_band::GuiBand;
-use crate::gui_fade::GuiFade;
-use crate::gui_layer::GuiLayer;
-use crate::gui_quad::GuiQuad;
-use crate::gui_quad::WHITE;
-use crate::gui_size::GuiSize;
-use crate::layer_due::gui_clock;
 use crate::text_draw::draw_str;
 use crate::title_screen::{TitleText, notice_lines, version_text};
 use mcrs_minecraft_font::Font;
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_atlas::GuiTextureId;
+use mcrs_minecraft_gui_scene::GuiBand;
+use mcrs_minecraft_gui_scene::GuiFade;
+use mcrs_minecraft_gui_scene::GuiLayer;
+use mcrs_minecraft_gui_scene::GuiQuad;
+use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::WHITE;
+use mcrs_minecraft_gui_scene::gui_clock;
 
 const FADE_DELAY_MS: u64 = 1000;
 const FADE_MS: u64 = 1000;
@@ -133,7 +133,7 @@ pub(crate) fn project_title_fade(
     mut fade: ResMut<GuiFade>,
 ) {
     let alpha = if *screen == Screen::Title {
-        GuiFade(state.alpha(gui_clock(&time)))
+        GuiFade::new(state.alpha(gui_clock(&time)))
     } else {
         GuiFade::OPAQUE
     };

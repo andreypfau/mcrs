@@ -232,11 +232,11 @@ mod tests {
         use crate::corpus_font::corpus_font;
         use crate::corpus_language::corpus_language;
         use crate::disconnected_screen::{self, disconnected_screen};
-        use crate::gui_quad::WHITE;
         use crate::level_loading_screen::level_loading_screen;
         use crate::menu_test_app::{GUI, advance, caption, click, game_app, grab_mode, screen};
         use crate::message_screen;
         use mcrs_minecraft_font::Span;
+        use mcrs_minecraft_gui_scene::WHITE;
 
         fn join(app: &mut App) -> Entity {
             app.world_mut()

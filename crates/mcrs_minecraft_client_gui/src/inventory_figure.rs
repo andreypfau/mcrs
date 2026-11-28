@@ -25,10 +25,10 @@ use crate::creative_screen_shown::shows_creative_screen;
 use crate::creative_screen_state::CreativeScreenState;
 use crate::figure_placement::FigurePlacement;
 use crate::figure_projection;
-use crate::gui_pointer::GuiPointer;
-use crate::gui_size::GuiSize;
-use crate::gui_size::window_framebuffer;
 use crate::irect;
+use mcrs_minecraft_gui_scene::GuiPointer;
+use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::window_framebuffer;
 
 const FULL_LIGHT: EntityLight = EntityLight { block: 15, sky: 15 };
 

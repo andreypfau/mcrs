@@ -1,20 +1,20 @@
 use crate::atlas_quad::AtlasQuad;
 use crate::batch_glint::BatchGlint;
 use crate::gui_batch::{GLINT_BIT, GUI_ATLAS_BIT, GuiBatch, GuiDraw, GuiDrawKind};
-use crate::gui_fade::GuiFade;
-use crate::gui_layer::GuiLayer;
 use crate::gui_layer_slot::LayerSlot;
-use crate::gui_quad::GuiQuad;
-use crate::gui_quad::WHITE;
-use crate::gui_size::GuiSize;
 use crate::item_decorations::{CountLabel, Decorated, decorations};
 use crate::item_icons::ItemIcons;
-use crate::scene_icon::SceneIcon;
 use bevy::math::{IRect, IVec2};
 use bevy::prelude::*;
 use mcrs_minecraft_font::{Font, GlyphCache};
 use mcrs_minecraft_gui_atlas::BLANK;
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
+use mcrs_minecraft_gui_scene::GuiFade;
+use mcrs_minecraft_gui_scene::GuiLayer;
+use mcrs_minecraft_gui_scene::GuiQuad;
+use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::SceneIcon;
+use mcrs_minecraft_gui_scene::WHITE;
 use mcrs_minecraft_item_icon::{GuiVertex, IconLayer, IconMeshes, ItemIcon, Overlays};
 use mcrs_minecraft_model::atlas::rgba;
 
@@ -349,8 +349,8 @@ mod tests {
     use mcrs_minecraft_model::stack_view::StackView;
     use mcrs_minecraft_resource::ResourceLocation;
 
-    use crate::gui_band::GuiBand;
     use crate::menu_test_app::{MODELS, TABLE, insert_gui_assets};
+    use mcrs_minecraft_gui_scene::GuiBand;
     use mcrs_minecraft_item_icon::StackOverlay;
 
     #[test]
@@ -380,7 +380,7 @@ mod tests {
             world.spawn(layer);
             world.insert_resource(GuiSize::default());
             insert_gui_assets(&mut world);
-            world.init_resource::<crate::gui_fade::GuiFade>();
+            world.init_resource::<mcrs_minecraft_gui_scene::GuiFade>();
             world.init_resource::<GlyphCache>();
             world.init_resource::<GuiBatch>();
             world.init_resource::<BatchGlint>();

@@ -5,11 +5,11 @@ use mcrs_minecraft_client_widget::{WidgetKind, Widgets};
 use mcrs_minecraft_client_world::world_list::WorldList;
 use mcrs_minecraft_save::WorldSummary;
 
-use crate::layer_due::gui_clock;
 use crate::menu::{Menu, RowContent};
 use crate::select_world_screen::{DELETE, LIST, PLAY, search_query, shown_worlds};
 use crate::world_entry::{DOTS_FRAME_MS, LocalOffset, loading_entry, world_entry};
 use mcrs_minecraft_font::{ClientLanguage, Font};
+use mcrs_minecraft_gui_scene::gui_clock;
 
 const ROW_INSET: i32 = 2;
 

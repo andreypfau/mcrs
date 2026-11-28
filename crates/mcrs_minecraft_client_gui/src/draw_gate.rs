@@ -11,14 +11,11 @@ use mcrs_minecraft_model::item_model_bake::ItemModels;
 use mcrs_minecraft_player_holders::PlayerHolders;
 use mcrs_minecraft_registries::CurrentRegistries;
 
-use crate::gui_config::GuiConfig;
-use crate::gui_pointer::GuiPointer;
-use crate::gui_size::GuiSize;
-use crate::layer_due::layer_due;
 use crate::shown_drag_preview::ShownDragPreview;
 use crate::slot_icon::SlotIcon;
-use mcrs_minecraft_font::{ClientLanguage, Font};
-use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
+use mcrs_minecraft_font::ClientLanguage;
+use mcrs_minecraft_gui_scene::GuiConfig;
+use mcrs_minecraft_gui_scene::GuiPointer;
 
 type HolderChanged = Or<(
     Changed<PlayerHolders>,
@@ -36,22 +33,6 @@ type StackChanged = Or<(
     Changed<Count>,
     Changed<Removed>,
 )>;
-
-pub(crate) fn gui_frame_changed() -> impl SystemCondition<()> {
-    resource_changed::<GuiSize>
-        .or_else(resource_exists_and_changed::<GuiAtlasLayout>)
-        .or_else(resource_exists_and_changed::<Font>)
-}
-
-pub(crate) fn changed_or_removed<C: Component>() -> impl SystemCondition<()> {
-    any_match_filter::<Changed<C>>.or_else(any_component_removed::<C>)
-}
-
-pub(crate) fn layer_stale<Kind: Component>() -> impl SystemCondition<()> {
-    any_match_filter::<Added<Kind>>
-        .or_else(gui_frame_changed())
-        .or_else(layer_due::<Kind>)
-}
 
 pub(crate) fn item_icons_changed() -> impl SystemCondition<()> {
     resource_exists_and_changed::<ItemTable>

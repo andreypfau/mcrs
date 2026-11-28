@@ -12,15 +12,15 @@ use mcrs_minecraft_item::slots;
 use mcrs_minecraft_item_icon::Overlays;
 use mcrs_minecraft_player_holders::PlayerHolders;
 
-use crate::draw_gate::{changed_or_removed, layer_stale};
-use crate::gui_band::GuiBand;
-use crate::gui_layer::{GuiLayer, spawn_layer};
-use crate::gui_phase::GuiPhase;
-use crate::gui_quad::sprite;
-use crate::gui_size::GuiSize;
 use crate::item_icons::ItemIcons;
 use crate::menu_stacks::MenuStacks;
 use crate::slot_icon::SlotIcon;
+use mcrs_minecraft_gui_scene::GuiBand;
+use mcrs_minecraft_gui_scene::GuiPhase;
+use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::sprite;
+use mcrs_minecraft_gui_scene::{GuiLayer, spawn_layer};
+use mcrs_minecraft_gui_scene::{changed_or_removed, layer_stale};
 
 pub fn hotbar(
     layer: &mut GuiLayer,

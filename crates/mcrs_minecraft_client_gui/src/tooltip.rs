@@ -5,11 +5,11 @@ use mcrs_minecraft_client_widget::{GuiExtent, TooltipRequest, WidgetId};
 use crate::sprite_draw::draw_sprite;
 use mcrs_minecraft_font::{Font, Span};
 
-use crate::gui_quad::GuiQuad;
-use crate::gui_size::GuiSize;
 use crate::text_draw;
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_atlas::GuiSpriteId;
+use mcrs_minecraft_gui_scene::GuiQuad;
+use mcrs_minecraft_gui_scene::GuiSize;
 
 const LINE: i32 = 10;
 const OFFSET: i32 = 12;
@@ -196,7 +196,7 @@ mod tests {
 
     #[test]
     fn the_first_request_with_lines_wins_until_the_frame_clears() {
-        use crate::gui_quad::WHITE;
+        use mcrs_minecraft_gui_scene::WHITE;
         fn line(text: &'static str) -> impl FnOnce(&mut Vec<Vec<Span>>) {
             move |rows| rows.push(vec![Span::new(text, WHITE)])
         }
@@ -218,8 +218,8 @@ mod tests {
 
     #[test]
     fn only_the_request_of_the_focused_widget_replaces_the_first_request() {
-        use crate::gui_quad::WHITE;
         use mcrs_minecraft_client_widget::{GuiRect, TooltipAnchor};
+        use mcrs_minecraft_gui_scene::WHITE;
         fn line(text: &'static str) -> impl FnOnce(&mut Vec<Vec<Span>>) {
             move |rows| rows.push(vec![Span::new(text, WHITE)])
         }

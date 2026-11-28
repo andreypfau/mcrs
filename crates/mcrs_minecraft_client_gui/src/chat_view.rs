@@ -3,8 +3,8 @@ use bevy::math::IVec2;
 use mcrs_minecraft_chat_client::Tag;
 use mcrs_minecraft_client_widget::GuiRect;
 
-use crate::gui_size::GuiSize;
 use mcrs_minecraft_font::{Font, Span, span_at};
+use mcrs_minecraft_gui_scene::GuiSize;
 
 pub(crate) const LINE: i32 = 9;
 pub(crate) const TEXT_OFFSET: i32 = 8;

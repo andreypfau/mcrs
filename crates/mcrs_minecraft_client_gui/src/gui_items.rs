@@ -28,9 +28,9 @@ use crate::glyph_uploads::{GlyphCell, GlyphUploads, glyphs_pending, queue_glyphs
 use crate::gui_batch::{GuiBatch, GuiDraw, GuiDrawKind};
 use crate::gui_batch_extract::{extract_gui_batch, gui_batch_extract_due};
 use crate::gui_glint::{GLINT_ALPHA, GuiGlint};
-use crate::gui_phase::GuiPhase;
 use mcrs_minecraft_font::{CELL, GlyphCache, cell_origin};
 use mcrs_minecraft_gui_atlas::GuiImages;
+use mcrs_minecraft_gui_scene::GuiPhase;
 
 pub struct GuiItemsPlugin;
 

@@ -25,15 +25,15 @@ use mcrs_minecraft_registries::CurrentRegistries;
 use mcrs_minecraft_text::Text;
 
 use crate::container_draw::ContainerLayer;
-use crate::gui_config::GuiConfig;
-use crate::gui_layer::GuiLayer;
-use crate::gui_pointer::GuiPointer;
-use crate::gui_quad::WHITE;
-use crate::gui_size::GuiSize;
-use crate::layer_due;
 use crate::tooltip::{LineGap, Tooltip};
 use mcrs_minecraft_font::{ClientLanguage, Font, Span, Wrap, text_spans, wrap};
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
+use mcrs_minecraft_gui_scene::GuiConfig;
+use mcrs_minecraft_gui_scene::GuiLayer;
+use mcrs_minecraft_gui_scene::GuiPointer;
+use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::WHITE;
+use mcrs_minecraft_gui_scene::gui_clock;
 
 const GRID_WIDGETS: u32 = 1 << 16;
 
@@ -361,7 +361,7 @@ pub(crate) fn request_menu_item_tooltip(
         font: &font,
     };
     tooltip.follow(hovered, style, &mut stacks, &sources, |_, _| {});
-    let now_ms = layer_due::gui_clock(&time);
+    let now_ms = gui_clock(&time);
     let (request, layer) = &mut *container;
     if let Some(at) = tooltip.request(hovered, now_ms, pointer, *size, request) {
         layer.redraw_at(at);

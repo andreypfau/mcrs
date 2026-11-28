@@ -23,9 +23,6 @@ use time::UtcOffset;
 
 use crate::corpus_font::corpus_font;
 use crate::creative_screen_plugin::CreativeScreenPlugin;
-use crate::gui_config::GuiConfig;
-use crate::gui_pointer::GuiPointer;
-use crate::gui_size::GuiSize;
 use crate::inventory_clicks::InventoryClicksPlugin;
 use crate::menu::Menu;
 use crate::menu_plugin::MenuPlugin;
@@ -33,6 +30,9 @@ use crate::menu_screens_plugin::MenuScreensPlugin;
 use mcrs_minecraft_font::ClientLanguage;
 use mcrs_minecraft_gui_atlas::StitchRequests;
 use mcrs_minecraft_gui_atlas::{GuiAtlasParts, build_gui_atlas};
+use mcrs_minecraft_gui_scene::GuiConfig;
+use mcrs_minecraft_gui_scene::GuiPointer;
+use mcrs_minecraft_gui_scene::GuiSize;
 
 pub(crate) static ATLAS: LazyLock<GuiAtlasParts> = LazyLock::new(|| {
     build_gui_atlas(

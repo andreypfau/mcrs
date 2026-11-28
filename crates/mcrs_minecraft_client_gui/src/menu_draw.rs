@@ -3,12 +3,7 @@ use bevy::prelude::*;
 use bevy::time::Real;
 use mcrs_minecraft_client_widget::{TOOLTIP_WRAP_WIDTH, Widget, WidgetKind, WidgetPlacement};
 
-use crate::gui_band::GuiBand;
-use crate::gui_layer::GuiLayer;
-use crate::gui_quad::GuiQuad;
-use crate::gui_size::GuiSize;
 use crate::in_game_gradient::{DIM_BOTTOM, DIM_TOP};
-use crate::layer_due::gui_clock;
 use crate::leaf_draw::draw_leaf;
 use crate::menu::{Menu, MenuBackground};
 use crate::scroll_area_draw::draw_scroll_area;
@@ -18,6 +13,11 @@ use crate::world_presence::WorldPresence;
 use mcrs_minecraft_font::{Font, Wrap, wrap};
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_atlas::GuiTextureId;
+use mcrs_minecraft_gui_scene::GuiBand;
+use mcrs_minecraft_gui_scene::GuiLayer;
+use mcrs_minecraft_gui_scene::GuiQuad;
+use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::gui_clock;
 
 const ERROR_GRADIENT_TOP: u32 = 0xFF40_2020;
 const ERROR_GRADIENT_BOTTOM: u32 = 0xFF50_1010;
@@ -159,7 +159,6 @@ fn draw_background(menu: &Menu, size: GuiSize, atlas: &GuiAtlasLayout, out: &mut
 mod tests {
     use super::*;
     use crate::corpus_font::corpus_font;
-    use crate::gui_quad::WHITE;
     use crate::irect::irect;
     use crate::menu::WidgetTooltip;
     use crate::sprite_draw::draw_sprite;
@@ -170,6 +169,7 @@ mod tests {
     };
     use mcrs_minecraft_font::Span;
     use mcrs_minecraft_gui_atlas::GuiSpriteId;
+    use mcrs_minecraft_gui_scene::WHITE;
 
     const GUI: GuiSize = GuiSize {
         width: 320,

@@ -20,16 +20,9 @@ use crate::creative_screen_state::CreativeScreenState;
 use crate::creative_tab_content::CreativeTabContent;
 use crate::edit_box_draw;
 use crate::figure_placement::FigurePlacement;
-use crate::gui_band::GuiBand;
-use crate::gui_layer::GuiLayer;
-use crate::gui_pointer::GuiPointer;
-use crate::gui_quad::GuiQuad;
-use crate::gui_quad::WHITE;
-use crate::gui_size::GuiSize;
 use crate::in_game_gradient::{DIM_BOTTOM, DIM_TOP};
 use crate::irect;
 use crate::item_icons::ItemIcons;
-use crate::layer_due;
 use crate::menu_label_text::LABEL_COLOR;
 use crate::menu_screen;
 use crate::menu_stacks::MenuStacks;
@@ -39,6 +32,13 @@ use crate::text_draw;
 use crate::tooltip::Tooltip;
 use mcrs_minecraft_font::{ClientLanguage, Font, Span};
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
+use mcrs_minecraft_gui_scene::GuiBand;
+use mcrs_minecraft_gui_scene::GuiLayer;
+use mcrs_minecraft_gui_scene::GuiPointer;
+use mcrs_minecraft_gui_scene::GuiQuad;
+use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::WHITE;
+use mcrs_minecraft_gui_scene::gui_clock;
 
 #[derive(Component, Default)]
 #[require(GuiLayer = GuiLayer::new(GuiBand::Screen, 4), Tooltip)]
@@ -91,7 +91,7 @@ pub(crate) fn draw_creative_screen(
         holders.get(slot.holder).ok()?.get(usize::from(slot.index))
     });
     let no_drag = DragPreview::default();
-    let now_ms = layer_due::gui_clock(&time);
+    let now_ms = gui_clock(&time);
     let frame = CreativeFrame {
         state: &creative,
         content: &content,
@@ -350,7 +350,11 @@ fn draw_entry(frame: &CreativeFrame, at: IVec2, index: u16, layer: &mut GuiLayer
         }
         None => {
             if let Some(icon) = menu_screen::empty_icon(index) {
-                layer.push(crate::gui_quad::sprite(at, IVec2::splat(ENTRY_SIZE), icon));
+                layer.push(mcrs_minecraft_gui_scene::sprite(
+                    at,
+                    IVec2::splat(ENTRY_SIZE),
+                    icon,
+                ));
             }
         }
     }
@@ -383,7 +387,7 @@ fn request_destroy_tooltip(
 }
 
 fn highlight_sprite(at: IVec2, region: &'static str) -> GuiQuad {
-    crate::gui_quad::sprite(at - HIGHLIGHT_INSET, IVec2::splat(HIGHLIGHT_SIZE), region)
+    mcrs_minecraft_gui_scene::sprite(at - HIGHLIGHT_INSET, IVec2::splat(HIGHLIGHT_SIZE), region)
 }
 
 pub(crate) fn offset(window: GuiPoint, rect: GuiRect) -> GuiRect {
@@ -396,7 +400,7 @@ pub(crate) fn offset(window: GuiPoint, rect: GuiRect) -> GuiRect {
 }
 
 fn local_sprite(top_left: IVec2, rect: GuiRect, region: &'static str) -> GuiQuad {
-    crate::gui_quad::sprite(
+    mcrs_minecraft_gui_scene::sprite(
         top_left + IVec2::new(rect.x, rect.y),
         IVec2::new(rect.width, rect.height),
         region,

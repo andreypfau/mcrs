@@ -1,12 +1,12 @@
 use crate::gui_layer::GuiLayer;
 use bevy::prelude::*;
 
-pub(crate) fn gui_clock(time: &Time<Real>) -> u64 {
+pub fn gui_clock(time: &Time<Real>) -> u64 {
     u64::try_from(time.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
 #[cfg_attr(mcrs_lint, mcrs::event_condition)]
-pub(crate) fn layer_due<Kind: Component>(
+pub fn layer_due<Kind: Component>(
     time: Res<Time<Real>>,
     layers: Query<&GuiLayer, With<Kind>>,
 ) -> bool {

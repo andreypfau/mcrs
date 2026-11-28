@@ -49,7 +49,7 @@ pub enum GuiQuad {
     },
 }
 
-pub(crate) fn sprite(at: IVec2, size: IVec2, region: &'static str) -> GuiQuad {
+pub fn sprite(at: IVec2, size: IVec2, region: &'static str) -> GuiQuad {
     GuiQuad::Sprite {
         rect: IRect::from_corners(at, at + size),
         region,

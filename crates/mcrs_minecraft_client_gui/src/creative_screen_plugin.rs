@@ -23,14 +23,15 @@ use crate::creative_screen_state::CreativeScreenState;
 use crate::creative_stitch_requests::creative_stitch_requests;
 use crate::creative_tab_content::CreativeInputs;
 use crate::creative_tab_content::CreativeTabContent;
-use crate::draw_gate::{layer_stale, slot_view_changed};
+use crate::draw_gate::slot_view_changed;
 use crate::gui_batch::GuiBatch;
-use crate::gui_layer::spawn_layer;
-use crate::gui_phase::GuiPhase;
 use crate::loaded_creative_report::LoadedCreativeReport;
 use crate::menu_input;
 use mcrs_minecraft_font::ClientLanguage;
 use mcrs_minecraft_gui_atlas::StitchRequests;
+use mcrs_minecraft_gui_scene::GuiPhase;
+use mcrs_minecraft_gui_scene::layer_stale;
+use mcrs_minecraft_gui_scene::spawn_layer;
 
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CreativeContentSystems;

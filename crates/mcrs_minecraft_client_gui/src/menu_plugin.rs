@@ -6,13 +6,19 @@ use crate::menu_cursor::{reset_pointer_shape, show_pointer_shape};
 use crate::menu_event::MenuEvent;
 use crate::menu_input::{menu_deferred, menu_keys, menu_pointer};
 use crate::menu_input_systems::MenuInputSystems;
+use mcrs_minecraft_gui_scene::GuiPointerSystems;
 
 pub struct MenuPlugin;
 
 impl Plugin for MenuPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<MenuEvent>()
-            .configure_sets(PreUpdate, MenuInputSystems.after(InputSystems))
+            .configure_sets(
+                PreUpdate,
+                MenuInputSystems
+                    .after(InputSystems)
+                    .after(GuiPointerSystems),
+            )
             .add_systems(
                 PreUpdate,
                 (menu_pointer, menu_keys, menu_deferred, show_pointer_shape)
@@ -42,10 +48,10 @@ mod tests {
     };
 
     use super::*;
-    use crate::gui_config::GuiConfig;
-    use crate::gui_pointer::GuiPointer;
-    use crate::gui_size::GuiSize;
     use crate::menu::MenuBackground;
+    use mcrs_minecraft_gui_scene::GuiConfig;
+    use mcrs_minecraft_gui_scene::GuiPointer;
+    use mcrs_minecraft_gui_scene::GuiSize;
 
     #[derive(Resource, Default)]
     struct Seen(Vec<MenuEvent>);

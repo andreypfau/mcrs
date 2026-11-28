@@ -8,9 +8,10 @@ use bevy::ui::UiSystems;
 use bevy::ui_render::RenderUiSystems;
 
 use crate::chunk_map::ChunkMap;
-use crate::debug_chord::{DebugModifier, DebugOverlay, DebugOverlayToggle, toggle_overlay};
 use crate::debug_displayer::DebugScreenDisplayer;
 use crate::light_levels::LightLevels;
+use crate::toggle_overlay::toggle_overlay;
+use mcrs_minecraft_gui_scene::{DebugModifier, DebugOverlay, DebugOverlayToggle};
 
 #[derive(Resource, Clone, Copy, Default, ExtractResource)]
 #[extract_app(RenderApp)]

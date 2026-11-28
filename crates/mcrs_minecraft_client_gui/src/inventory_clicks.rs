@@ -40,14 +40,10 @@ use crate::creative_screen_input::{self, ScrollDrag, SearchPress};
 use crate::creative_screen_plugin::CreativeContentSystems;
 use crate::creative_screen_shown::{creative_screen_shown, shows_creative_screen};
 use crate::cursor_grab;
-use crate::draw_gate::{layer_stale, slot_view_changed};
+use crate::draw_gate::slot_view_changed;
 use crate::follow_open_menu::follow_open_menu;
 use crate::gesture_input::{self, GestureInput, MenuStacksView};
 use crate::gui_batch::GuiBatch;
-use crate::gui_layer::spawn_layer;
-use crate::gui_phase::GuiPhase;
-use crate::gui_pointer::GuiPointer;
-use crate::gui_size::GuiSize;
 use crate::hover::Hover;
 use crate::item_key_codes;
 use crate::mark_creative_screen::mark_creative_screen;
@@ -59,6 +55,11 @@ use crate::search_input::SearchInput;
 use crate::shown_drag_preview::ShownDragPreview;
 use crate::wheel_notches;
 use mcrs_minecraft_gui_atlas::StitchRequests;
+use mcrs_minecraft_gui_scene::GuiPhase;
+use mcrs_minecraft_gui_scene::GuiPointer;
+use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::layer_stale;
+use mcrs_minecraft_gui_scene::spawn_layer;
 
 const INVENTORY: KeyCode = KeyCode::KeyE;
 

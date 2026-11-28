@@ -1,6 +1,6 @@
 use bevy::prelude::Entity;
 
-use crate::gui_layer::GuiLayerOrder;
+use mcrs_minecraft_gui_scene::GuiLayerOrder;
 
 #[derive(Clone, Copy)]
 pub(crate) struct LayerSlot {

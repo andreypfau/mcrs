@@ -6,9 +6,9 @@ use mcrs_voxel::BlockPos;
 
 use mcrs_minecraft_font::{Font, Span};
 
-use crate::gui_quad::GuiQuad;
 use crate::text_draw::{Shadow, draw_glyphs};
 use mcrs_minecraft_font::{ClientLanguage, ImageSource, Wrap, text_spans, wrap};
+use mcrs_minecraft_gui_scene::GuiQuad;
 
 pub const FULL_BRIGHT_LIGHT: u32 = 15_728_880;
 pub const BLACK_GLOW_OUTLINE: u32 = 0xFFF0_EBCC;

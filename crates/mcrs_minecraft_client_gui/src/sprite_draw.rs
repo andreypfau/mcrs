@@ -1,9 +1,9 @@
 use bevy::math::{IRect, IVec2, Rect};
 
-use crate::gui_quad::GuiQuad;
-use crate::gui_quad::WHITE;
 use mcrs_minecraft_gui_atlas::GuiSprite;
 use mcrs_minecraft_gui_atlas::Scaling;
+use mcrs_minecraft_gui_scene::GuiQuad;
+use mcrs_minecraft_gui_scene::WHITE;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PartFill {

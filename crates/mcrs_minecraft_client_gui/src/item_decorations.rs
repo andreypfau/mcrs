@@ -5,11 +5,11 @@ use bevy::math::{IRect, IVec2, Vec2};
 
 use mcrs_minecraft_font::Font;
 
-use crate::gui_quad::GuiQuad;
 use crate::text_draw::draw_str;
+use mcrs_minecraft_gui_scene::GuiQuad;
 use mcrs_minecraft_item_icon::Durability;
 
-use crate::gui_quad::WHITE;
+use mcrs_minecraft_gui_scene::WHITE;
 const CAPPED: u32 = 0xFFFF_FF55;
 const BAR_BACK: u32 = 0xFF00_0000;
 

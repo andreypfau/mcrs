@@ -9,10 +9,6 @@ use mcrs_minecraft_item_icon::{Overlays, StackOverlay};
 use mcrs_minecraft_menu_geometry::{BackgroundPart, MenuGeometry};
 
 use crate::figure_placement::FigurePlacement;
-use crate::gui_layer::GuiLayer;
-use crate::gui_quad::WHITE;
-use crate::gui_quad::{GuiQuad, sprite};
-use crate::gui_size::GuiSize;
 use crate::in_game_gradient::{DIM_BOTTOM, DIM_TOP};
 use crate::irect;
 use crate::item_icons::ItemIcons;
@@ -22,6 +18,10 @@ use crate::slot_icon::SlotIcon;
 use mcrs_minecraft_font::Font;
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_atlas::background_region;
+use mcrs_minecraft_gui_scene::GuiLayer;
+use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::WHITE;
+use mcrs_minecraft_gui_scene::{GuiQuad, sprite};
 
 const RECIPE_BOOK_BUTTON: GuiRect = GuiRect::new(104, 61, 20, 18);
 const DRAG_FILL: u32 = 0x80FF_FFFF;
@@ -259,15 +259,15 @@ mod tests {
     use mcrs_minecraft_player_holders::restore_holders;
     use mcrs_minecraft_resource::ResourceLocation;
 
-    use crate::gui_size::GuiSize;
     use crate::inventory_figure::inventory_window_corner;
+    use mcrs_minecraft_gui_scene::GuiSize;
     use mcrs_minecraft_text::Text;
 
     use super::*;
-    use crate::gui_band::GuiBand;
     use crate::hotbar::hotbar;
     use crate::menu_label_text::LABEL_COLOR;
     use crate::menu_test_app::{MODELS, TABLE};
+    use mcrs_minecraft_gui_scene::GuiBand;
 
     const SIZE: GuiSize = GuiSize {
         width: 427,

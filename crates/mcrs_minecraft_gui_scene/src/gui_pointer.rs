@@ -1,6 +1,6 @@
 use crate::gui_config::GuiConfig;
+use crate::gui_pointer_systems::GuiPointerSystems;
 use crate::gui_size::{GuiSize, write_gui_size};
-use crate::menu_input_systems::MenuInputSystems;
 use bevy::input::InputSystems;
 use bevy::math::DVec2;
 use bevy::prelude::*;
@@ -41,7 +41,7 @@ impl Plugin for GuiPointerPlugin {
                 (write_gui_size, write_gui_pointer)
                     .chain()
                     .after(InputSystems)
-                    .before(MenuInputSystems),
+                    .in_set(GuiPointerSystems),
             );
     }
 }

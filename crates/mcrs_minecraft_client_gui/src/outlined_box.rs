@@ -1,6 +1,6 @@
 use bevy::math::IRect;
 
-use crate::gui_quad::GuiQuad;
+use mcrs_minecraft_gui_scene::GuiQuad;
 
 pub(crate) const BLACK: u32 = 0xFF00_0000;
 

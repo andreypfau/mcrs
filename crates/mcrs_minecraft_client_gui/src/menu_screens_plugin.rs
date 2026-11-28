@@ -18,13 +18,9 @@ use time::UtcOffset;
 use crate::accessibility_settings_screen;
 use crate::create_world_screen::NewWorldForm;
 use crate::cursor_grab::grab;
-use crate::draw_gate::layer_stale;
 use crate::follow_create_world::{follow_create_world, on_create_world};
 use crate::follow_list_answer::follow_list_answer;
 use crate::follow_menu_events::{DeleteTarget, follow_menu_events};
-use crate::gui_layer::spawn_layer;
-use crate::gui_phase::GuiPhase;
-use crate::gui_size::GuiSize;
 use crate::menu::Menu;
 use crate::menu_draw::MenuLayer;
 use crate::menu_event::MenuEvent;
@@ -46,6 +42,10 @@ use crate::world_presence::world_presence;
 use crate::world_rows::{PreselectedWorld, project_world_rows};
 use mcrs_minecraft_font::ClientLanguage;
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
+use mcrs_minecraft_gui_scene::GuiPhase;
+use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::layer_stale;
+use mcrs_minecraft_gui_scene::spawn_layer;
 
 pub struct MenuScreensPlugin {
     pub preselected_world: Option<String>,
@@ -63,7 +63,7 @@ impl Plugin for MenuScreensPlugin {
             .init_resource::<WorldTypes>()
             .init_resource::<NewWorldForm>()
             .init_resource::<TitleScreenState>()
-            .init_resource::<crate::gui_fade::GuiFade>()
+            .init_resource::<mcrs_minecraft_gui_scene::GuiFade>()
             .init_resource::<DisconnectReason>()
             .add_message::<OpenLocalWorld>()
             .add_message::<LocalServerStopped>()
@@ -294,9 +294,6 @@ mod tests {
         use crate::controls_screen::controls_screen;
         use crate::corpus_font::corpus_font;
         use crate::corpus_language::corpus_language;
-        use crate::gui_config::GuiConfig;
-        use crate::gui_pointer::GuiPointer;
-        use crate::gui_size::GuiSize;
         use crate::menu_plugin::MenuPlugin;
         use crate::menu_test_app::{
             GUI, caption, click, game_app, grab_mode, insert_gui_assets, screen, tap_escape,
@@ -305,6 +302,9 @@ mod tests {
         use crate::options_screen::options_screen;
         use crate::pause_screen::pause_screen;
         use crate::video_settings_screen::video_settings_screen;
+        use mcrs_minecraft_gui_scene::GuiConfig;
+        use mcrs_minecraft_gui_scene::GuiPointer;
+        use mcrs_minecraft_gui_scene::GuiSize;
 
         #[test]
         fn escape_opens_the_pause_screen_and_back_to_game_takes_the_mouse_again() {

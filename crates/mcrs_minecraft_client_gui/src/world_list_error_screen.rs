@@ -3,8 +3,8 @@ use mcrs_minecraft_client_widget::{
     text_lines_extent,
 };
 
-use crate::gui_quad::WHITE;
 use mcrs_minecraft_font::{ClientLanguage, Font, Span, Wrap, wrap};
+use mcrs_minecraft_gui_scene::WHITE;
 
 const TITLE: WidgetId = WidgetId(0);
 const REASON: WidgetId = WidgetId(1);

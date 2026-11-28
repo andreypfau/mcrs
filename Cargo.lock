@@ -4407,6 +4407,7 @@ dependencies = [
  "mcrs_minecraft_game_mode",
  "mcrs_minecraft_game_registries",
  "mcrs_minecraft_gui_atlas",
+ "mcrs_minecraft_gui_scene",
  "mcrs_minecraft_inventory_client",
  "mcrs_minecraft_inventory_menu",
  "mcrs_minecraft_item",
@@ -4557,6 +4558,7 @@ dependencies = [
  "mcrs_minecraft_game_mode",
  "mcrs_minecraft_game_registries",
  "mcrs_minecraft_gui_atlas",
+ "mcrs_minecraft_gui_scene",
  "mcrs_minecraft_inventory_click",
  "mcrs_minecraft_inventory_client",
  "mcrs_minecraft_inventory_file",
@@ -5829,6 +5831,17 @@ dependencies = [
  "serde",
  "serde_json",
  "wgpu-types",
+]
+
+[[package]]
+name = "mcrs_minecraft_gui_scene"
+version = "0.5.8"
+dependencies = [
+ "bevy",
+ "mcrs_minecraft_client_widget",
+ "mcrs_minecraft_font",
+ "mcrs_minecraft_gui_atlas",
+ "mcrs_minecraft_item_icon",
 ]
 
 [[package]]

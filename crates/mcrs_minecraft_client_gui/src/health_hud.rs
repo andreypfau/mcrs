@@ -10,12 +10,12 @@ use mcrs_minecraft_entity_attribute::AttributeInstances;
 use mcrs_minecraft_entity_attribute::attribute_keys::Attribute;
 use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
 
-use crate::draw_gate::layer_stale;
-use crate::gui_band::GuiBand;
-use crate::gui_layer::{GuiLayer, spawn_layer};
-use crate::gui_phase::GuiPhase;
-use crate::gui_quad::{GuiQuad, sprite};
-use crate::gui_size::GuiSize;
+use mcrs_minecraft_gui_scene::GuiBand;
+use mcrs_minecraft_gui_scene::GuiPhase;
+use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::layer_stale;
+use mcrs_minecraft_gui_scene::{GuiLayer, spawn_layer};
+use mcrs_minecraft_gui_scene::{GuiQuad, sprite};
 
 const ICON: IVec2 = IVec2::splat(9);
 const HALF_HOTBAR_WIDTH: i32 = 91;

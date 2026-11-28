@@ -1,9 +1,9 @@
 use bevy::math::{IRect, IVec2, Rect};
 
-use crate::gui_quad::GuiQuad;
-use crate::gui_quad::WHITE;
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_atlas::GuiTextureId;
+use mcrs_minecraft_gui_scene::GuiQuad;
+use mcrs_minecraft_gui_scene::WHITE;
 
 pub(crate) fn tile_texture(
     atlas: &GuiAtlasLayout,

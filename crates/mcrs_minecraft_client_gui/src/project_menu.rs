@@ -19,11 +19,6 @@ use crate::death_screen::DeathScreen;
 use crate::delete_world_screen::delete_world_screen;
 use crate::disconnected_screen::disconnected_screen;
 use crate::follow_menu_events::DeleteTarget;
-use crate::gui_pointer::GuiPointer;
-use crate::gui_quad::WHITE;
-use crate::gui_size::GuiSize;
-use crate::gui_size::window_framebuffer;
-use crate::layer_due::gui_clock;
 use crate::level_loading_screen::level_loading_screen;
 use crate::menu::{Menu, MenuBackground};
 use crate::mouse_settings_screen::mouse_settings_screen;
@@ -36,6 +31,11 @@ use crate::video_settings_screen::{self, video_settings_screen};
 use crate::world_list_error_screen::world_list_error_screen;
 use crate::world_presence::world_presence;
 use mcrs_minecraft_font::{ClientLanguage, Font, Span};
+use mcrs_minecraft_gui_scene::GuiPointer;
+use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::WHITE;
+use mcrs_minecraft_gui_scene::gui_clock;
+use mcrs_minecraft_gui_scene::window_framebuffer;
 #[derive(Resource)]
 pub(crate) struct SingleplayerActive(pub(crate) bool);
 

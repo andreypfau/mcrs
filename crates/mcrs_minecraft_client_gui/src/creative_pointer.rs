@@ -3,8 +3,8 @@ use mcrs_minecraft_client_widget::GuiRect;
 use mcrs_minecraft_menu_geometry::CreativeGeometry;
 
 use crate::creative_screen_draw;
-use crate::gui_pointer::GuiPointer;
-use crate::gui_size::GuiSize;
+use mcrs_minecraft_gui_scene::GuiPointer;
+use mcrs_minecraft_gui_scene::GuiSize;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CreativePointer {

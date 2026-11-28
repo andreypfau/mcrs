@@ -3,10 +3,10 @@ use mcrs_minecraft_client_widget::{
 };
 use mcrs_minecraft_core::VERSION;
 
-use crate::gui_quad::WHITE;
 use crate::menu::{WidgetIcon, WidgetTooltip};
 use mcrs_minecraft_font::{ClientLanguage, Font, Span};
 use mcrs_minecraft_gui_atlas::GuiSpriteId;
+use mcrs_minecraft_gui_scene::WHITE;
 
 pub(crate) const SINGLEPLAYER: WidgetId = WidgetId(0);
 pub(crate) const ACCESSIBILITY: WidgetId = WidgetId(1);

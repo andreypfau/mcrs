@@ -3,12 +3,17 @@ use bevy::prelude::*;
 use crate::gui_quad::GuiQuad;
 
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct GuiFade(pub(crate) u32);
+pub struct GuiFade(u32);
 
 impl GuiFade {
-    pub(crate) const OPAQUE: Self = Self(255);
+    pub const OPAQUE: Self = Self(255);
 
-    pub(crate) fn apply(self, quad: &mut GuiQuad) {
+    #[must_use]
+    pub const fn new(alpha: u32) -> Self {
+        Self(alpha)
+    }
+
+    pub fn apply(self, quad: &mut GuiQuad) {
         if self.0 >= 255 {
             return;
         }

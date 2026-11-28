@@ -10,18 +10,8 @@ use crate::chat_suggestions;
 use crate::chat_view::{
     BOTTOM, CHAT_WIDTH, ChatFocus, GRAY, LINE, RED, input_bounds, per_page, text_origin, text_under,
 };
-use crate::draw_gate::layer_stale;
 use crate::edit_box_draw;
-use crate::gui_band::GuiBand;
-use crate::gui_config::GuiConfig;
-use crate::gui_layer::{GuiLayer, spawn_layer};
-use crate::gui_phase::GuiPhase;
-use crate::gui_pointer::GuiPointer;
-use crate::gui_quad::GuiQuad;
-use crate::gui_quad::WHITE;
-use crate::gui_size::GuiSize;
 use crate::irect;
-use crate::layer_due;
 use crate::text_draw;
 use crate::tooltip::Tooltip;
 use mcrs_minecraft_client_world::GuiTick;
@@ -29,6 +19,16 @@ use mcrs_minecraft_client_world::chat::{Chat, ChatInput};
 use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_font::{ClientLanguage, Font, Hover, Span, SpanEvents, Wrap, text_spans, wrap};
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
+use mcrs_minecraft_gui_scene::GuiBand;
+use mcrs_minecraft_gui_scene::GuiConfig;
+use mcrs_minecraft_gui_scene::GuiPhase;
+use mcrs_minecraft_gui_scene::GuiPointer;
+use mcrs_minecraft_gui_scene::GuiQuad;
+use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::WHITE;
+use mcrs_minecraft_gui_scene::gui_clock;
+use mcrs_minecraft_gui_scene::layer_stale;
+use mcrs_minecraft_gui_scene::{GuiLayer, spawn_layer};
 
 const INPUT_FILL: u32 = 0x8000_0000;
 const INPUT_TEXT: u32 = 0xFFE0_E0E0;
@@ -143,7 +143,7 @@ pub(crate) fn chat_lines<'c>(
                 pointer.tag_tooltip(tag, font);
             }
             if over || hovered_message == Some(message) {
-                out.push(crate::gui_quad::sprite(
+                out.push(mcrs_minecraft_gui_scene::sprite(
                     icon.min,
                     pointer.icon,
                     MODIFIED_ICON,
@@ -324,7 +324,7 @@ pub fn draw(
         return;
     }
     let screen = &input.0;
-    let now_ms = layer_due::gui_clock(&time);
+    let now_ms = gui_clock(&time);
     let blink = screen.edit().next_blink_ms(now_ms);
     input_box(size, &atlas, font, screen, now_ms, &mut runs, out);
     if let Some((list, rows)) = screen

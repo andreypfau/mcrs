@@ -1,7 +1,6 @@
 use bevy::math::{IRect, IVec2};
 use mcrs_minecraft_client_widget::{TabBar, TabSprite, Widget, WidgetKind};
 
-use crate::gui_quad::GuiQuad;
 use crate::irect::{irect, point};
 use crate::menu::Menu;
 use crate::sprite_draw::draw_sprite;
@@ -11,6 +10,7 @@ use mcrs_minecraft_font::Font;
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_atlas::GuiSpriteId;
 use mcrs_minecraft_gui_atlas::GuiTextureId;
+use mcrs_minecraft_gui_scene::GuiQuad;
 
 const HEADER_TILE: i32 = 16;
 const BACKGROUND_TILE: i32 = 32;
@@ -121,10 +121,10 @@ mod tests {
 
         use super::*;
         use crate::corpus_font::corpus_font;
-        use crate::gui_size::GuiSize;
         use crate::menu::MenuBackground;
         use crate::menu_draw::draw_menu;
         use crate::menu_test_app::ATLAS;
+        use mcrs_minecraft_gui_scene::GuiSize;
 
         const GUI: GuiSize = GuiSize {
             width: 427,
