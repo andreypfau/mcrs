@@ -27,6 +27,7 @@ use mcrs_minecraft_gui_atlas::GuiAtlasParts;
 use mcrs_minecraft_gui_atlas::StitchRequests;
 use mcrs_minecraft_gui_primitives::gui_test_assets::{GUI, corpus_font, gui_atlas};
 use mcrs_minecraft_gui_scene::GuiConfig;
+use mcrs_minecraft_gui_scene::GuiFramebuffer;
 use mcrs_minecraft_gui_scene::GuiPointer;
 use mcrs_minecraft_gui_scene::GuiSize;
 
@@ -68,6 +69,7 @@ pub(crate) fn game_app() -> App {
         scale: 1,
     })
     .insert_resource(GuiPointer::default())
+    .insert_resource(GuiFramebuffer(UVec2::new(1280, 720)))
     .insert_resource(ClientLanguage::load(ResourceSet::corpus().files()).unwrap())
     .init_resource::<ClientOptions>()
     .init_resource::<Screen>()

@@ -42,6 +42,8 @@ pub mod light_volume;
 #[cfg(all(feature = "singleplayer", not(target_family = "wasm")))]
 pub mod local_server;
 pub mod name_tag;
+#[cfg(not(target_family = "wasm"))]
+pub mod offscreen;
 pub mod options;
 #[cfg(not(target_family = "wasm"))]
 mod options_file;

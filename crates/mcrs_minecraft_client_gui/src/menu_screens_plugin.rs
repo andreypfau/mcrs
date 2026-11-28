@@ -43,6 +43,7 @@ use crate::world_rows::{PreselectedWorld, project_world_rows};
 use mcrs_minecraft_font::ClientLanguage;
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_render::panorama_shows;
+use mcrs_minecraft_gui_scene::GuiFramebuffer;
 use mcrs_minecraft_gui_scene::GuiPhase;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::layer_stale;
@@ -193,13 +194,13 @@ fn ctrl_wheel_gui_scale(
     mut scroll: ResMut<AccumulatedMouseScroll>,
     mut options: ResMut<ClientOptions>,
     menu: Option<ResMut<Menu>>,
-    window: Single<&Window, With<PrimaryWindow>>,
+    framebuffer: Res<GuiFramebuffer>,
 ) {
     if !modifiers(&keys).control || scroll.delta.y == 0.0 {
         return;
     }
     let y = std::mem::take(&mut scroll.delta.y);
-    if let Some(scale) = wheel_gui_scale(options.gui_scale, max_gui_scale(&window), y) {
+    if let Some(scale) = wheel_gui_scale(options.gui_scale, max_gui_scale(*framebuffer), y) {
         options
             .reborrow()
             .map_unchanged(|options| &mut options.gui_scale)
@@ -216,10 +217,7 @@ fn write_menu_options(
     mut menu: ResMut<Menu>,
     mut options: ResMut<ClientOptions>,
     keys: Res<ButtonInput<KeyCode>>,
-    (window, players): (
-        Single<&Window, With<PrimaryWindow>>,
-        Query<(), With<Player>>,
-    ),
+    (framebuffer, players): (Res<GuiFramebuffer>, Query<(), With<Player>>),
     mut changes: Local<Vec<WidgetEvent>>,
 ) {
     let world = world_presence(&players);
@@ -245,7 +243,7 @@ fn write_menu_options(
             Screen::VideoSettings => video_settings_screen::write_option(
                 &mut next,
                 widget,
-                max_gui_scale(&window),
+                max_gui_scale(*framebuffer),
                 modifiers(&keys),
             ),
             Screen::AccessibilitySettings(_) => {
@@ -348,6 +346,7 @@ mod tests {
                 scale: 1,
             })
             .insert_resource(GuiPointer::default())
+            .init_resource::<GuiFramebuffer>()
             .init_resource::<ClientOptions>()
             .init_resource::<Screen>()
             .init_resource::<Time<Real>>();
@@ -511,12 +510,7 @@ mod tests {
         }
 
         fn resize_window(app: &mut App, width: u32, height: u32) {
-            app.world_mut()
-                .query_filtered::<&mut Window, With<PrimaryWindow>>()
-                .single_mut(app.world_mut())
-                .unwrap()
-                .resolution
-                .set_physical_resolution(width, height);
+            app.insert_resource(GuiFramebuffer(UVec2::new(width, height)));
         }
 
         fn gui_scale(app: &App) -> (u32, String) {

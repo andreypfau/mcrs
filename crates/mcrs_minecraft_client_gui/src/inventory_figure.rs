@@ -1,5 +1,4 @@
 use bevy::prelude::*;
-use bevy::window::PrimaryWindow;
 use mcrs_minecraft_client_world::local_motion::LocalMotion;
 use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_client_world::screen::Screen;
@@ -26,9 +25,9 @@ use crate::creative_screen_state::CreativeScreenState;
 use crate::figure_placement::FigurePlacement;
 use crate::figure_projection;
 use mcrs_minecraft_gui_primitives::point;
+use mcrs_minecraft_gui_scene::GuiFramebuffer;
 use mcrs_minecraft_gui_scene::GuiPointer;
 use mcrs_minecraft_gui_scene::GuiSize;
-use mcrs_minecraft_gui_scene::window_framebuffer;
 
 const FULL_LIGHT: EntityLight = EntityLight { block: 15, sky: 15 };
 
@@ -86,7 +85,7 @@ pub(crate) fn pose_inventory_figure(
     size: Res<GuiSize>,
     pointer: Res<GuiPointer>,
     creative: Option<Res<CreativeScreenState>>,
-    window: Single<&Window, With<PrimaryWindow>>,
+    framebuffer: Res<GuiFramebuffer>,
     player: Query<
         (
             &SyncedData,
@@ -121,7 +120,7 @@ pub(crate) fn pose_inventory_figure(
         clip_from_figure: figure_projection::clip_from_figure(
             points.feet,
             angles.tilt,
-            window_framebuffer(&window),
+            framebuffer.0,
             size.scale,
             placement.units_per_block,
         ),

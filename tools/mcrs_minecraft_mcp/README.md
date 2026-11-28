@@ -88,8 +88,11 @@ plugin only for `--control`.
 - Handles that the command line starts outlive the call.
 - `command` writes to the console of the server through a FIFO in the run directory. It
   returns the console answers that appear within `window_ms` (2000) after each command.
-- `screenshot` uses the capture trigger file of the client. It needs a drawn window; a
-  headless client has none.
+- `client_start` starts the client off screen by default: it sets `MCRS_OFFSCREEN=1280x720`,
+  opens no window and takes no keyboard or mouse. `offscreen` sets another size,
+  `window: true` opens a window, and `headless: true` starts the client without a renderer.
+- `screenshot` uses the capture trigger file of the client. It needs a drawn window or an
+  off-screen image; a headless client has neither.
 
 ## Limits
 

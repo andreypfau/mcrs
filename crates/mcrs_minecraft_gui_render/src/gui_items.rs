@@ -2,12 +2,12 @@ use std::num::NonZeroU64;
 use std::ops::Range;
 
 use bevy::asset::AssetEventSystems;
-use bevy::camera::NormalizedRenderTarget;
 use bevy::core_pipeline::core_3d::{CORE_3D_DEPTH_FORMAT, main_transparent_pass_3d};
 use bevy::core_pipeline::schedule::{Core3d, Core3dSystems};
 use bevy::mesh::VertexBufferLayout;
 use bevy::prelude::*;
 use bevy::render::camera::ExtractedCamera;
+use bevy::render::extract_component::ExtractComponentPlugin;
 use bevy::render::render_asset::RenderAssets;
 use bevy::render::render_phase::TrackedRenderPass;
 use bevy::render::render_resource::binding_types::{
@@ -27,7 +27,9 @@ use mcrs_minecraft_render::{
 use crate::glyph_uploads::{GlyphCell, GlyphUploads, glyphs_pending, queue_glyphs};
 use crate::gui_batch::{GuiBatch, GuiDraw, GuiDrawKind};
 use crate::gui_batch_extract::{extract_gui_batch, gui_batch_extract_due};
+use crate::gui_camera::GuiCamera;
 use crate::gui_glint::{GLINT_ALPHA, GuiGlint};
+use crate::gui_views::{GuiViews, carries_gui};
 use mcrs_minecraft_font::{CELL, GlyphCache, cell_origin};
 use mcrs_minecraft_gui_atlas::GuiImages;
 use mcrs_minecraft_gui_scene::GuiPhase;
@@ -40,17 +42,19 @@ impl Plugin for GuiItemsPlugin {
         if app.get_sub_app(RenderApp).is_none() {
             return;
         }
-        app.init_resource::<GlyphUploads>().add_systems(
-            PostUpdate,
-            queue_glyphs
-                .after(GuiPhase::Batch)
-                .after(AssetEventSystems)
-                .run_if(
-                    resource_exists_and_changed::<GlyphCache>
-                        .or_else(on_message::<AssetEvent<Image>>)
-                        .or_else(resource_exists_and_changed::<GuiImages>),
-                ),
-        );
+        app.init_resource::<GlyphUploads>()
+            .add_plugins(ExtractComponentPlugin::<GuiCamera>::default())
+            .add_systems(
+                PostUpdate,
+                queue_glyphs
+                    .after(GuiPhase::Batch)
+                    .after(AssetEventSystems)
+                    .run_if(
+                        resource_exists_and_changed::<GlyphCache>
+                            .or_else(on_message::<AssetEvent<Image>>)
+                            .or_else(resource_exists_and_changed::<GuiImages>),
+                    ),
+            );
         let Some(render_app) = app.get_sub_app_mut(RenderApp) else {
             return;
         };
@@ -193,13 +197,13 @@ fn gui_pass_stale(
     terrain: Option<Res<Terrain>>,
     images: Option<Res<GuiImages>>,
     gpu: Res<RenderAssets<GpuImage>>,
-    views: Query<(&ExtractedView, &ExtractedCamera)>,
+    views: GuiViews,
 ) -> bool {
     let (Some(pass), Some(terrain), Some(images)) = (pass, terrain, images) else {
         return false;
     };
     let (Some(view), Some(atlas), Some(glint)) = (
-        window_view(&views),
+        views.view(),
         gpu.get(images.atlas()),
         gpu.get(images.glint()),
     ) else {
@@ -218,7 +222,7 @@ pub(super) fn prepare_gui_pass(
     images: Option<Res<GuiImages>>,
     gpu: Res<RenderAssets<GpuImage>>,
     terrain: Option<Res<Terrain>>,
-    views: Query<(&ExtractedView, &ExtractedCamera)>,
+    views: GuiViews,
     device: Res<RenderDevice>,
     pipeline_cache: Res<PipelineCache>,
 ) {
@@ -226,7 +230,7 @@ pub(super) fn prepare_gui_pass(
         return;
     };
     let (Some(view), Some(atlas), Some(glint)) = (
-        window_view(&views),
+        views.view(),
         gpu.get(images.atlas()),
         gpu.get(images.glint()),
     ) else {
@@ -377,24 +381,9 @@ pub(super) fn upload_glyphs(
     }
 }
 
-fn on_window(camera: &ExtractedCamera) -> bool {
-    matches!(camera.target, Some(NormalizedRenderTarget::Window(_)))
-}
-
-fn window_view<'a>(
-    views: &'a Query<(&ExtractedView, &ExtractedCamera)>,
-) -> Option<&'a ExtractedView> {
-    views
-        .iter()
-        .find_map(|(view, camera)| on_window(camera).then_some(view))
-}
-
 #[cfg_attr(mcrs_lint, mcrs::event_condition)]
-fn gui_viewport_changed(
-    pass: Option<Res<GuiPass>>,
-    views: Query<(&ExtractedView, &ExtractedCamera)>,
-) -> bool {
-    let (Some(pass), Some(view)) = (pass, window_view(&views)) else {
+fn gui_viewport_changed(pass: Option<Res<GuiPass>>, views: GuiViews) -> bool {
+    let (Some(pass), Some(view)) = (pass, views.view()) else {
         return false;
     };
     pass.viewport != Some(view.viewport.zw())
@@ -404,13 +393,13 @@ pub(super) fn write_gui_uniform(
     pass: Option<ResMut<GuiPass>>,
     batch: Res<GuiBatch>,
     glint: Option<Res<GuiGlint>>,
-    views: Query<(&ExtractedView, &ExtractedCamera)>,
+    views: GuiViews,
     queue: Res<RenderQueue>,
 ) {
     let Some(mut pass) = pass else {
         return;
     };
-    let Some(view) = window_view(&views) else {
+    let Some(view) = views.view() else {
         return;
     };
     let size = view.viewport.zw();
@@ -467,6 +456,7 @@ pub fn draw_gui(
         &ViewDepthStencilTexture,
         &ExtractedView,
         &ExtractedCamera,
+        Has<GuiCamera>,
     )>,
     gui: Option<Res<GuiPass>>,
     batch: Option<Res<GuiBatch>>,
@@ -474,8 +464,8 @@ pub fn draw_gui(
     pipeline_cache: Res<PipelineCache>,
     mut ctx: RenderContext,
 ) {
-    let (target, depth, extracted, camera) = view.into_inner();
-    if !on_window(camera) {
+    let (target, depth, extracted, camera, marked) = view.into_inner();
+    if !carries_gui(camera, marked) {
         return;
     }
     let color_attachments = [Some(RenderPassColorAttachment {
