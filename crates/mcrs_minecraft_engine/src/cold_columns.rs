@@ -336,7 +336,8 @@ mod tests {
     use bevy_app::App;
     use bevy_ecs::change_detection::DetectChangesMut;
     use mcrs_minecraft_block_entity::{ContainerData, GeneratedBlockEntity};
-    use mcrs_voxel::BlockPos;
+    use mcrs_minecraft_engine_world::world::storage::column::ColumnSlot;
+    use mcrs_voxel::{BlockPos, ColumnPos};
 
     #[derive(Resource, Default)]
     struct Dirty(Vec<Entity>);
@@ -399,5 +400,40 @@ mod tests {
             )));
         app.update();
         assert!(app.world().entity(section).contains::<SectionChanged>());
+    }
+
+    #[test]
+    fn a_dirty_save_copies_ticks_and_a_full_save_takes_them() {
+        for (request, expected) in [
+            (SaveRequest::Dirty, TickHandoff::Copy),
+            (SaveRequest::All, TickHandoff::Take),
+        ] {
+            let mut app = App::new();
+            app.add_message::<ColumnTicksAsk>();
+            app.insert_resource(request);
+            app.add_systems(bevy_app::Update, ask_saved_column_ticks);
+            let column = ColumnPos::new(0, 0);
+            let entity = app.world_mut().spawn(ColumnSections::new(0, 1)).id();
+            let mut loading = ColumnLoading::bounded(0..=0);
+            loading.add_ticket(column);
+            let mut index = ColumnIndex::default();
+            index.insert(
+                column,
+                ColumnSlot {
+                    entity,
+                    section_count: 1,
+                },
+            );
+            app.world_mut().spawn((loading, index));
+            app.update();
+
+            let handoffs: Vec<TickHandoff> = app
+                .world_mut()
+                .resource_mut::<Messages<ColumnTicksAsk>>()
+                .drain()
+                .map(|ask| ask.handoff)
+                .collect();
+            assert_eq!(handoffs, [expected], "{request:?} asks the wrong handoff");
+        }
     }
 }
