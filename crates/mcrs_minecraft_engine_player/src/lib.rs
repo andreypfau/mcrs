@@ -36,6 +36,7 @@ mod send_own_attributes;
 mod shift_key;
 mod swing;
 mod teleport;
+mod transform_serde;
 
 pub use cell_crossing::{Crossing, arrive, cross_players, update_remote};
 pub use client_info::{ClientInfo, ClientInfoPlugin};

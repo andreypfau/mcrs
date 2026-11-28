@@ -18,7 +18,7 @@ use mcrs_minecraft_resource::ResourceKeyBuf;
 use mcrs_minecraft_save::{
     PlayerDat, player_dat_path, read_player_dat, uuid_to_int_array, write_player_dat,
 };
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tracing::error;
 
@@ -32,6 +32,7 @@ use crate::player_sprinting::PlayerSprinting;
 use crate::player_state::{Ints, PlayerFileState, player_state_keys};
 use crate::shift_key::ShiftKey;
 use crate::teleport::TeleportState;
+use crate::transform_serde::Pose;
 use mcrs_minecraft_dimension::Dimension;
 use mcrs_minecraft_engine_columns::SaveRequest;
 use mcrs_minecraft_engine_shared::{
@@ -116,31 +117,6 @@ impl Plugin for PlayerPersistencePlugin {
             )
             .register_persisted::<PlayerSprinting>(SPRINTING_KEYS, PersistScope::TravelOnly)
             .register_persisted::<ShiftKey>(SHIFT_KEY_KEYS, PersistScope::TravelOnly);
-    }
-}
-
-#[derive(Serialize, Deserialize)]
-struct Pose {
-    #[serde(rename = "Pos", default, skip_serializing_if = "Option::is_none")]
-    pos: Option<[f64; 3]>,
-    #[serde(rename = "Rotation", default, skip_serializing_if = "Option::is_none")]
-    rotation: Option<[f32; 2]>,
-}
-
-impl PersistedForm<Transform> for Pose {
-    fn from_value(transform: &Transform) -> Self {
-        Self {
-            pos: Some(transform.translation.to_array()),
-            rotation: Some([transform.rotation.yaw(), transform.rotation.pitch()]),
-        }
-    }
-
-    fn into_value(self) -> Result<Transform, String> {
-        let [yaw, pitch] = self.rotation.unwrap_or_default();
-        Ok(Transform {
-            translation: bevy_math::DVec3::from_array(self.pos.unwrap_or_default()),
-            rotation: Rotation::new(yaw, pitch),
-        })
     }
 }
 
@@ -275,25 +251,6 @@ fn apply_vitals(world: &mut World, player: Entity, tag: &NbtTag) -> Result<(), P
         .map_err(|_| PersistedError::NoEntity(player))?
         .insert(vitals);
     Ok(())
-}
-
-pub(crate) mod transform_serde {
-    use super::*;
-
-    pub(crate) fn serialize<S: Serializer>(
-        transform: &Transform,
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        Pose::from_value(transform).serialize(serializer)
-    }
-
-    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Transform, D::Error> {
-        Pose::deserialize(deserializer)?
-            .into_value()
-            .map_err(serde::de::Error::custom)
-    }
 }
 
 #[derive(Serialize, Deserialize)]

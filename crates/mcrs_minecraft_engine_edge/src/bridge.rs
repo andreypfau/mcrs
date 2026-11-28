@@ -479,7 +479,6 @@ fn write_queue(
     }
     for queued in queue.drain() {
         trace!(
-            target: "mcrs_minecraft_engine::bridge",
             conn = ?entity,
             kind = ?queued.kind(),
             "dispatch_encode"

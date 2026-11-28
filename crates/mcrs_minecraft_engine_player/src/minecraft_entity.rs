@@ -52,7 +52,6 @@ fn dispatch_inbound_to_dim(
             continue;
         };
         tracing::debug!(
-            target: "mcrs_minecraft_engine::bridge",
             packet_id = msg.id,
             in_dim_entity = ?in_dim_entity,
             "dispatch_inbound_to_dim: routing packet to dim entity"

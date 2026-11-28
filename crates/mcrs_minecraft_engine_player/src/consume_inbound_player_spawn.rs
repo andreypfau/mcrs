@@ -123,7 +123,6 @@ pub(crate) fn consume_inbound_player_spawn(
             profile.username, spawn_pos.x, spawn_pos.y, spawn_pos.z
         );
         debug!(
-            target: "mcrs_minecraft_engine::player",
             player = wire_id,
             ?session,
             "emit_play_login: emitting play ClientboundLogin for newly-materialized in-dim entity"

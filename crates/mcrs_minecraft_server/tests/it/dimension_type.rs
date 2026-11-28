@@ -5,7 +5,7 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::system::RunSystemOnce;
 use bevy_ecs::world::World;
 use mcrs_minecraft_dimension_environment::dimension_type::DimensionTypeFile;
-use mcrs_minecraft_engine::between_ticks::drain_dim_spawn_queue;
+use mcrs_minecraft_engine::drain_dim_spawn_queue;
 use mcrs_minecraft_engine_host::enqueue_dim_spawns;
 use mcrs_minecraft_engine_shared::InboundPlayerSpawn;
 use mcrs_minecraft_engine_world::session::PlayerSessionCounter;

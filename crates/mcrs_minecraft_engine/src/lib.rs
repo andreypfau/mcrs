@@ -1,16 +1,5 @@
-use bevy_app::{App, Plugin};
-use mcrs_minecraft_engine_edge::MuxerPlugin;
-use mcrs_minecraft_engine_host::CoordinatorPlugin;
+mod between_ticks;
+mod engine_plugin;
 
-pub mod between_ticks;
-
-pub struct EnginePlugin;
-
-impl Plugin for EnginePlugin {
-    fn build(&self, app: &mut App) {
-        if !app.is_plugin_added::<mcrs_minecraft_engine_player::PlayerPersistencePlugin>() {
-            app.add_plugins(mcrs_minecraft_engine_player::PlayerPersistencePlugin);
-        }
-        app.add_plugins((CoordinatorPlugin, MuxerPlugin));
-    }
-}
+pub use between_ticks::{drain_dim_despawn_queue, drain_dim_spawn_queue, take_dim_outputs};
+pub use engine_plugin::EnginePlugin;

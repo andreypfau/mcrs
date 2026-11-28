@@ -45,8 +45,7 @@ pub use heightmap::{
     PendingColumnHeightmaps, prime_column_heightmaps, update_column_heightmaps,
 };
 pub use hot_ticket::{
-    CellCrossing, HotTicket, RemoteTicket, RemoteTickets, TicketMail, TicketUpdate,
-    move_remote_ticket,
+    CellCrossing, HotTicket, RemoteTicket, TicketMail, TicketUpdate, move_remote_ticket,
 };
 pub use stored_column::{
     ColumnRecord, ColumnStructures, PendingColumnFacts, SectionChanged, TakenFromStore,

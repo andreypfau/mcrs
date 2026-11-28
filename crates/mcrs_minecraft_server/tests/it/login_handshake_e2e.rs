@@ -4,8 +4,8 @@ use bevy_app::{App, Update};
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_state::prelude::NextState;
 use mcrs_minecraft_assets::AppState;
-use mcrs_minecraft_engine::between_ticks::drain_dim_spawn_queue;
-use mcrs_minecraft_engine::between_ticks::take_dim_outputs;
+use mcrs_minecraft_engine::drain_dim_spawn_queue;
+use mcrs_minecraft_engine::take_dim_outputs;
 use mcrs_minecraft_engine_edge::{
     HostAnchorRef, OutboundQueue, bridge_inbound_to_channel, bridge_outbound, bridge_player_attach,
     dispatch_encode, forward_pending_inbound,

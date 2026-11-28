@@ -5538,6 +5538,7 @@ dependencies = [
  "mcrs_minecraft_swing",
  "mcrs_minecraft_text",
  "mcrs_voxel",
+ "rustc-hash 2.1.1",
  "serde",
  "thiserror 2.0.18",
  "time",

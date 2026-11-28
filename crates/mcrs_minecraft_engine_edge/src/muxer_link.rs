@@ -34,9 +34,9 @@ pub enum Answers {
 
 #[derive(Resource)]
 pub struct MuxerLink {
-    pub(crate) link: Link<MuxerStage>,
+    link: Link<MuxerStage>,
     view_dims: FxHashMap<PlayerSession, Entity>,
-    pub(crate) entities: EntityReplication,
+    entities: EntityReplication,
 }
 
 impl FromWorld for MuxerLink {

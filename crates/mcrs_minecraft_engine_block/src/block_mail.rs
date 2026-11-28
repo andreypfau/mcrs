@@ -25,4 +25,10 @@ impl BlockMail {
 }
 
 #[derive(Resource, Debug, Default)]
-pub struct BlockOutbox(pub BlockMail);
+pub struct BlockOutbox(pub(crate) BlockMail);
+
+impl BlockOutbox {
+    pub fn take_mail(&mut self, into: &mut BlockMail) {
+        into.append(&mut self.0);
+    }
+}

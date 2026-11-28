@@ -3,7 +3,7 @@ use bevy_ecs::message::MessageReader;
 use bevy_ecs::prelude::{Entity, ResMut, Resource, World};
 use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_chunk::{BlockLight, SkyLight};
-use mcrs_minecraft_engine::between_ticks::drain_dim_spawn_queue;
+use mcrs_minecraft_engine::drain_dim_spawn_queue;
 use mcrs_minecraft_engine_columns::ColumnStreams;
 use mcrs_minecraft_engine_host::DimSubAppHandle;
 use mcrs_minecraft_engine_shared::{ColumnChange, PacketPayload};

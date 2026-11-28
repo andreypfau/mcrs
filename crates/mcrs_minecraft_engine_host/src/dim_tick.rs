@@ -29,9 +29,7 @@ use mcrs_minecraft_engine_columns::{
 };
 use mcrs_minecraft_engine_player::OrderedPlayer;
 use mcrs_minecraft_engine_player::{Departure, PlayerTransfer};
-use mcrs_minecraft_engine_player::{
-    PersistedSnapshotExt, PlayerSaveQueue, depart_players, flush_player_saves,
-};
+use mcrs_minecraft_engine_player::{PersistedSnapshotExt, PlayerSaveQueue};
 use mcrs_minecraft_engine_shared::{
     BanList, ColumnRequest, EditBans, EditClock, EditOps, EditWhitelist, GameTime,
     InboundPlayerDespawn, InboundPlayerPacket, InboundPlayerSpawn, OpList, OutboundPlayerReleased,
@@ -222,10 +220,10 @@ fn apply_input(world: &mut World, _tick: Tick, input: DimInput) {
 fn take_output(world: &mut World) -> DimOutput {
     let mut output = DimOutput::default();
     world.remove_resource::<mcrs_minecraft_engine_columns::SaveRequest>();
-    depart_players(world, &mut output.departures);
+    mcrs_minecraft_engine_player::depart_players(world, &mut output.departures);
     cell_mail::take_cell_mail(world, &mut output.cell_mail);
     if !output.departures.is_empty() || !output.cell_mail.crossings.is_empty() {
-        flush_player_saves(world);
+        mcrs_minecraft_engine_player::flush_player_saves(world);
     }
     drain_into(world, &mut output.client.packets);
     if let Some(mut released) = world.get_resource_mut::<Messages<OutboundPlayerReleased>>() {

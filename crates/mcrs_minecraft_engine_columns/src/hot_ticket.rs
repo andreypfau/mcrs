@@ -14,7 +14,6 @@ use mcrs_minecraft_engine_world::world::lifecycle::simulation::{
     HeldSimulationArea, SimulationArea, SimulationDistance,
 };
 use mcrs_voxel::{ColumnPos, SectionPos};
-use rustc_hash::FxHashMap;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HotTicket {
@@ -30,13 +29,16 @@ pub struct TicketUpdate {
 }
 
 #[derive(Resource, Debug, Default)]
-pub struct TicketMail(pub Vec<TicketUpdate>);
+pub struct TicketMail(pub(crate) Vec<TicketUpdate>);
+
+impl TicketMail {
+    pub fn take_mail(&mut self, into: &mut Vec<TicketUpdate>) {
+        into.append(&mut self.0);
+    }
+}
 
 #[derive(Component, Clone, Copy, Debug)]
 pub struct RemoteTicket;
-
-#[derive(Resource, Debug, Default)]
-pub struct RemoteTickets(pub FxHashMap<PlayerSession, Entity>);
 
 #[derive(Component, Clone, Copy, Debug, Default)]
 #[component(storage = "SparseSet")]

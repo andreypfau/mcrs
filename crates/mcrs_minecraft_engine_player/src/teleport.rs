@@ -6,7 +6,7 @@ use mcrs_minecraft_protocol::VarInt;
 use mcrs_minecraft_protocol_game::PositionFlags;
 use mcrs_minecraft_protocol_game::clientbound::ClientboundPlayerPosition;
 
-use crate::persistence::transform_serde;
+use crate::transform_serde;
 use mcrs_minecraft_engine_shared::GameTime;
 
 pub const MAX_XZ_BLOCKS: i32 = 30_000_000;

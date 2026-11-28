@@ -5,7 +5,7 @@ use bevy_ecs::schedule::{
 };
 use bevy_ecs::system::System;
 use bevy_ecs::world::World;
-use mcrs_minecraft_engine::between_ticks::drain_dim_spawn_queue;
+use mcrs_minecraft_engine::drain_dim_spawn_queue;
 use mcrs_minecraft_engine_host::DimSubAppHandle;
 use mcrs_minecraft_game_registries::dimension::{DimensionEntry, Dimensions};
 use mcrs_minecraft_game_registries::worldgen::chunk_generator::ChunkGenerator;

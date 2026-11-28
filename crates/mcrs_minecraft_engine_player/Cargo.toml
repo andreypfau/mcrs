@@ -40,6 +40,7 @@ mcrs_minecraft_save.workspace = true
 mcrs_minecraft_swing = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_text.workspace = true
 mcrs_voxel.workspace = true
+rustc-hash.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 time.workspace = true

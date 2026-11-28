@@ -6,8 +6,8 @@ use bevy_state::app::{AppExtStates, StatesPlugin};
 use bevy_state::prelude::NextState;
 use bevy_time::{Fixed, Time, TimePlugin};
 use mcrs_minecraft_assets::AppState;
-use mcrs_minecraft_engine::between_ticks::drain_dim_spawn_queue;
-use mcrs_minecraft_engine::between_ticks::take_dim_outputs;
+use mcrs_minecraft_engine::drain_dim_spawn_queue;
+use mcrs_minecraft_engine::take_dim_outputs;
 use mcrs_minecraft_engine_edge::SessionBundle;
 use mcrs_minecraft_engine_host::DimSubAppHandle;
 use mcrs_minecraft_engine_shared::{

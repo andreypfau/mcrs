@@ -4,7 +4,7 @@ use bevy_math::DVec3;
 use mcrs_engine_link::Placement;
 use mcrs_minecraft_chat_server::ChatPlugin;
 use mcrs_minecraft_core::Look;
-use mcrs_minecraft_engine::between_ticks::take_dim_outputs;
+use mcrs_minecraft_engine::take_dim_outputs;
 use mcrs_minecraft_engine_edge::{Answers, MuxerPlacement, deliver_answers};
 use mcrs_minecraft_engine_shared::{
     GameProfile, OutboundPlayerPacket, PacketPayload, PacketTarget, PlayerFlying, to,

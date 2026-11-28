@@ -22,9 +22,9 @@ use mcrs_voxel::ColumnPos;
 use mcrs_minecraft_engine_block::{BlockMail, BlockOutbox, BlockSimulation};
 use mcrs_minecraft_engine_columns::{
     ColdStageLandSet, ColumnProduction, ColumnStoreLink, ColumnStoreMail, ForeignViews,
-    RemoteTickets, StoredColumnLandSet, TicketMail, TicketUpdate,
+    StoredColumnLandSet, TicketMail, TicketUpdate,
 };
-use mcrs_minecraft_engine_player::{Crossing, arrive, cross_players, update_remote};
+use mcrs_minecraft_engine_player::Crossing;
 use mcrs_minecraft_engine_shared::{DimInboxDrain, PlayerView};
 
 #[derive(Debug, Default)]
@@ -75,7 +75,6 @@ impl Plugin for CellMailPlugin {
         app.init_resource::<CellOutbox>();
         app.init_resource::<BlockOutbox>();
         app.init_resource::<TicketMail>();
-        app.init_resource::<RemoteTickets>();
         app.init_resource::<HaloBlockChanges>();
         app.init_resource::<ForeignViews>();
         app.add_systems(
@@ -143,7 +142,7 @@ fn receive_cell_mail(world: &mut World) {
         .single(world)
         .ok();
     for update in tickets {
-        update_remote(world, update.session, update.ticket);
+        mcrs_minecraft_engine_player::update_remote(world, update.session, update.ticket);
     }
     if let Some(mut kernels) = world.get_resource_mut::<BlockSimulation>() {
         kernels.receive(&mut messages, &mut ledgers);
@@ -185,7 +184,7 @@ fn receive_cell_mail(world: &mut World) {
         if let Some(mut views) = world.get_resource_mut::<ForeignViews>() {
             views.forget(crossing.session);
         }
-        if let Err(error) = arrive(world, crossing) {
+        if let Err(error) = mcrs_minecraft_engine_player::arrive(world, crossing) {
             tracing::error!("a player did not arrive from another cell: {error}");
         }
     }
@@ -224,11 +223,11 @@ pub(crate) fn take_cell_mail(world: &mut World, mail: &mut CellMail) {
         mail.append(&mut outbox.0);
     }
     if let Some(mut outbox) = world.get_resource_mut::<BlockOutbox>() {
-        mail.blocks.append(&mut outbox.0);
+        outbox.take_mail(&mut mail.blocks);
     }
-    cross_players(world, &mut mail.crossings);
+    mcrs_minecraft_engine_player::cross_players(world, &mut mail.crossings);
     if let Some(mut tickets) = world.get_resource_mut::<TicketMail>() {
-        mail.tickets.append(&mut tickets.0);
+        tickets.take_mail(&mut mail.tickets);
     }
     if let Some(mut store) = world.get_resource_mut::<ColumnStoreLink>() {
         store.take_mail(&mut mail.store);

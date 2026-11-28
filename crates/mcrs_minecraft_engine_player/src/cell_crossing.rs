@@ -1,6 +1,7 @@
 use bevy_ecs::component::Component;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::With;
+use bevy_ecs::resource::Resource;
 use bevy_ecs::world::World;
 use mcrs_minecraft_engine_world::entity::physics::Transform;
 use mcrs_minecraft_engine_world::entity::player::chunk_view::SentChunkView;
@@ -11,14 +12,13 @@ use mcrs_minecraft_engine_world::world::lifecycle::simulation::{
     HeldSimulationArea, SimulationTicket,
 };
 use mcrs_voxel::ColumnPos;
+use rustc_hash::FxHashMap;
 
 use crate::departure::{Carriable, CarriedPlayer};
 use crate::dimension_change::DimensionChangeError;
 use crate::loaded_client::UnloadedClient;
 use crate::player_dimension_change;
-use mcrs_minecraft_engine_columns::{
-    CellCrossing, HotTicket, RemoteTicket, RemoteTickets, move_remote_ticket,
-};
+use mcrs_minecraft_engine_columns::{CellCrossing, HotTicket, RemoteTicket, move_remote_ticket};
 use mcrs_minecraft_engine_shared::{CaptureCause, Replicated};
 
 #[derive(Clone, Debug)]
@@ -30,6 +30,9 @@ pub struct Crossing {
     pub(crate) view: SentChunkView,
     pub(crate) ticket: Option<HotTicket>,
 }
+
+#[derive(Resource, Debug, Default)]
+pub(crate) struct RemoteTickets(FxHashMap<PlayerSession, Entity>);
 
 #[derive(Component, Clone, Copy, Debug)]
 #[component(storage = "SparseSet")]

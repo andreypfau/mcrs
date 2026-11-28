@@ -2,7 +2,7 @@ use bevy_app::App;
 use bevy_state::state::State;
 use mcrs_minecraft_assets::AppState;
 use mcrs_minecraft_dimension::Dimension;
-use mcrs_minecraft_engine::between_ticks::drain_dim_spawn_queue;
+use mcrs_minecraft_engine::drain_dim_spawn_queue;
 use mcrs_minecraft_engine_host::DimCells;
 use mcrs_minecraft_engine_shared::DimensionGenerators;
 use mcrs_minecraft_engine_world::world::dimension_list::DimensionList;

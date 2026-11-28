@@ -1,3 +1,4 @@
+use crate::cell_crossing::RemoteTickets;
 use crate::client_info::ClientInfoPlugin;
 use crate::client_view_distance::on_client_view_distance;
 use crate::consume_inbound_player_spawn::{InboundPlayerSpawnSet, consume_inbound_player_spawn};
@@ -40,6 +41,7 @@ impl Plugin for DimPlayerPlugin {
             app.add_plugins(persistence::PlayerPersistencePlugin);
         }
         app.init_resource::<persistence::PlayerSaveQueue>();
+        app.init_resource::<RemoteTickets>();
         app.init_resource::<mcrs_minecraft_engine_world::session::DimPlayerIndex>();
         app.add_message::<ChangeDimensionRequest>();
         app.add_message::<PlayerTransfer>();
