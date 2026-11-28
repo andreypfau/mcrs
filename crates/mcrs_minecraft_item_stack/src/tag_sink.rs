@@ -3,14 +3,14 @@ use alloc::string::String;
 use alloc::string::ToString;
 use alloc::vec::Vec;
 
+use mcrs_minecraft_item_component::ENTITY_TYPE_KEY;
+use mcrs_minecraft_item_component::Profile;
 use mcrs_minecraft_nbt::compound::NbtCompound;
 use mcrs_minecraft_nbt::tag::NbtTag;
 use mcrs_minecraft_nbt::to_nbt_tag;
 use mcrs_minecraft_resource::ResourceLocation;
 use mcrs_minecraft_text::Text;
 
-use crate::Profile;
-use crate::entity_data::ENTITY_TYPE_KEY;
 use crate::saved_form::Fault;
 use crate::saved_key::REMOVAL_MARKER;
 use crate::saved_sink::Field;

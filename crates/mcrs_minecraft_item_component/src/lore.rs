@@ -6,7 +6,8 @@ use mcrs_minecraft_text::Text;
 
 use crate::Neutral;
 
-pub(crate) const MAX_LINES: usize = 256;
+#[doc(hidden)]
+pub const MAX_LINES: usize = 256;
 
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]

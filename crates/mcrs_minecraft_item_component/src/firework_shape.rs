@@ -8,7 +8,8 @@ pub enum FireworkShape {
 }
 
 impl FireworkShape {
-    pub(crate) const ALL: [Self; 5] = [
+    #[doc(hidden)]
+    pub const ALL: [Self; 5] = [
         Self::SmallBall,
         Self::LargeBall,
         Self::Star,
@@ -16,7 +17,8 @@ impl FireworkShape {
         Self::Burst,
     ];
 
-    pub(crate) const fn name(self) -> &'static str {
+    #[doc(hidden)]
+    pub const fn name(self) -> &'static str {
         match self {
             Self::SmallBall => "small_ball",
             Self::LargeBall => "large_ball",
@@ -26,7 +28,8 @@ impl FireworkShape {
         }
     }
 
-    pub(crate) fn from_name(name: &str) -> Option<Self> {
+    #[doc(hidden)]
+    pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|shape| shape.name() == name)
     }
 }

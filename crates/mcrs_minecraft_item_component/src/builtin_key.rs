@@ -11,7 +11,8 @@ macro_rules! builtin_key {
         const ALL: &[BuiltinKey] = &[$(BuiltinKey::$name,)*];
 
         impl BuiltinKey {
-            pub(crate) const fn path(self) -> &'static str {
+            #[doc(hidden)]
+            pub const fn path(self) -> &'static str {
                 match self {
                     $(Self::$name => $path,)*
                 }
@@ -22,7 +23,8 @@ macro_rules! builtin_key {
 
 crate::for_each_builtin!(builtin_key);
 
-pub(crate) const NAMESPACE: &str = "minecraft";
+#[doc(hidden)]
+pub const NAMESPACE: &str = "minecraft";
 
 impl BuiltinKey {
     #[doc(hidden)]

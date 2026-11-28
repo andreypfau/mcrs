@@ -7,9 +7,11 @@ pub enum SwingKind {
 }
 
 impl SwingKind {
-    pub(crate) const ALL: [Self; 3] = [Self::None, Self::Whack, Self::Stab];
+    #[doc(hidden)]
+    pub const ALL: [Self; 3] = [Self::None, Self::Whack, Self::Stab];
 
-    pub(crate) const fn name(self) -> &'static str {
+    #[doc(hidden)]
+    pub const fn name(self) -> &'static str {
         match self {
             Self::None => "none",
             Self::Whack => "whack",
@@ -17,7 +19,8 @@ impl SwingKind {
         }
     }
 
-    pub(crate) fn from_name(name: &str) -> Option<Self> {
+    #[doc(hidden)]
+    pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.name() == name)
     }
 }
