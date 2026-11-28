@@ -1,5 +1,5 @@
 use mcrs_minecraft_item_component::Builtin;
-use mcrs_minecraft_item_component::ENTITY_TYPE_KEY;
+use mcrs_minecraft_item_component::EntityData;
 use mcrs_minecraft_item_component::Profile;
 use mcrs_minecraft_nbt::compound::NbtCompound;
 use mcrs_minecraft_nbt::tag::NbtTag;
@@ -56,7 +56,7 @@ impl HashSink<'_> {
             });
         }
         self.scratch.entries.push(MapEntry {
-            key: NodeHash::string(ENTITY_TYPE_KEY),
+            key: NodeHash::string(EntityData::TYPE_KEY),
             value: identifier(entity_type),
         });
         Some(())

@@ -60,7 +60,6 @@ use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::LodestoneTracker;
 use mcrs_minecraft_item_component::Lore;
-use mcrs_minecraft_item_component::MAX_LINES;
 use mcrs_minecraft_item_component::MapId;
 use mcrs_minecraft_item_component::MaxDamage;
 use mcrs_minecraft_item_component::MaxStackSize;
@@ -393,7 +392,7 @@ impl<L: NameLookup> Reader<'_, L> {
 
     fn lore(&self, input: &mut &[u8]) -> Result<Lore, WireError> {
         let count = self.length(input)?;
-        if count > MAX_LINES {
+        if count > Lore::MAX_LINES {
             return Err(WireError::OutOfRange(self.component));
         }
         let mut lines: Vec<Text> = Vec::with_capacity(count);
@@ -883,7 +882,7 @@ pub(crate) fn write_value<L: NameLookup>(
             write_text(text, writer.component, output)?;
         }
         Builtin::Lore(lore) => {
-            if lore.lines.len() > MAX_LINES {
+            if lore.lines.len() > Lore::MAX_LINES {
                 return Err(WireError::OutOfRange(writer.component));
             }
             put_length(output, lore.lines.len())?;

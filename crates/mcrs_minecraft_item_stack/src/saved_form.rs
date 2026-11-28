@@ -37,7 +37,6 @@ use mcrs_minecraft_item_component::ItemName;
 use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::LodestoneTracker;
 use mcrs_minecraft_item_component::Lore;
-use mcrs_minecraft_item_component::MAX_LINES;
 use mcrs_minecraft_item_component::MapDecorations;
 use mcrs_minecraft_item_component::MapId;
 use mcrs_minecraft_item_component::MaxDamage;
@@ -327,7 +326,7 @@ impl<L: NameLookup> Walk<'_, L> {
     }
 
     fn lore<S: SavedSink>(&self, sink: &mut S, lore: &Lore) -> Result<S::Node, Fault> {
-        if lore.lines.len() > MAX_LINES {
+        if lore.lines.len() > Lore::MAX_LINES {
             return Err(Fault::OutOfRange(self.component));
         }
         sink.list(lore.lines.iter(), |sink, line| self.text(sink, line))

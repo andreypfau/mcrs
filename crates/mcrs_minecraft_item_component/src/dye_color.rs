@@ -19,7 +19,6 @@ pub enum DyeColor {
 }
 
 impl DyeColor {
-    #[doc(hidden)]
     pub const ALL: [Self; 16] = [
         Self::White,
         Self::Orange,
@@ -39,7 +38,7 @@ impl DyeColor {
         Self::Black,
     ];
 
-    #[doc(hidden)]
+    #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::White => "white",
@@ -59,10 +58,5 @@ impl DyeColor {
             Self::Red => "red",
             Self::Black => "black",
         }
-    }
-
-    #[doc(hidden)]
-    pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|color| color.name() == name)
     }
 }

@@ -12,7 +12,7 @@ pub struct UndecodedWireValue {
 }
 
 impl UndecodedWireValue {
-    #[doc(hidden)]
+    #[must_use]
     pub fn new(component: ComponentType, builtin: Option<BuiltinKey>, bytes: &[u8]) -> Self {
         Self {
             component,

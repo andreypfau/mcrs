@@ -45,9 +45,4 @@ impl SlotGroup {
             Self::Saddle => "saddle",
         }
     }
-
-    #[doc(hidden)]
-    pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|group| group.name() == name)
-    }
 }

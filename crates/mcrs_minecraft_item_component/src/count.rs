@@ -9,7 +9,6 @@ pub struct Count(NonZeroU8);
 impl Count {
     pub const MAX: u8 = 99;
 
-    #[doc(hidden)]
     pub const ONE: Self = Self(NonZeroU8::MIN);
 
     #[must_use]

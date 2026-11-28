@@ -8,10 +8,9 @@ pub enum Rarity {
 }
 
 impl Rarity {
-    #[doc(hidden)]
     pub const ALL: [Self; 4] = [Self::Common, Self::Uncommon, Self::Rare, Self::Epic];
 
-    #[doc(hidden)]
+    #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Common => "common",
@@ -19,10 +18,5 @@ impl Rarity {
             Self::Rare => "rare",
             Self::Epic => "epic",
         }
-    }
-
-    #[doc(hidden)]
-    pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|rarity| rarity.name() == name)
     }
 }

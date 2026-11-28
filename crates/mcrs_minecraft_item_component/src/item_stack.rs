@@ -52,7 +52,6 @@ impl ItemStack {
         self
     }
 
-    #[doc(hidden)]
     pub fn put_entry(&mut self, entry: PatchEntry) {
         let found = self
             .patch

@@ -12,7 +12,6 @@ pub enum EquippableSlot {
 }
 
 impl EquippableSlot {
-    #[doc(hidden)]
     pub const ALL: [Self; 8] = [
         Self::Mainhand,
         Self::Feet,
@@ -24,7 +23,7 @@ impl EquippableSlot {
         Self::Saddle,
     ];
 
-    #[doc(hidden)]
+    #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Mainhand => "mainhand",
@@ -36,10 +35,5 @@ impl EquippableSlot {
             Self::Body => "body",
             Self::Saddle => "saddle",
         }
-    }
-
-    #[doc(hidden)]
-    pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|slot| slot.name() == name)
     }
 }

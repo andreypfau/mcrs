@@ -3,7 +3,7 @@ use alloc::string::String;
 use alloc::string::ToString;
 use alloc::vec::Vec;
 
-use mcrs_minecraft_item_component::ENTITY_TYPE_KEY;
+use mcrs_minecraft_item_component::EntityData;
 use mcrs_minecraft_item_component::Profile;
 use mcrs_minecraft_nbt::compound::NbtCompound;
 use mcrs_minecraft_nbt::tag::NbtTag;
@@ -66,7 +66,10 @@ impl SavedSink for TagSink {
         entity_type: ResourceLocation<'_>,
     ) -> Option<NbtTag> {
         let mut compound = data.clone();
-        compound.put(ENTITY_TYPE_KEY, NbtTag::String(entity_type.to_string()));
+        compound.put(
+            EntityData::TYPE_KEY,
+            NbtTag::String(entity_type.to_string()),
+        );
         Some(NbtTag::Compound(compound))
     }
 
