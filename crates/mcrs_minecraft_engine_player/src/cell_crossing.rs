@@ -181,7 +181,7 @@ mod tests {
 
     use crate::loaded_client::LoadedClientPlugin;
     use crate::persistence::PlayerPersistencePlugin;
-    use crate::persistence_fixture::profile;
+    use crate::persistence_fixture::test_profile;
     use crate::swing::{PlayerSwing, PlayerSwingPlugin};
     use crate::teleport::TeleportState;
     use mcrs_minecraft_engine_shared::{PlayerFlying, PlayerOpLevel};
@@ -208,7 +208,7 @@ mod tests {
                 PlayerFlying(false),
                 PlayerOpLevel(1),
                 TeleportState::default(),
-                profile(),
+                test_profile(),
             ))
             .id()
     }

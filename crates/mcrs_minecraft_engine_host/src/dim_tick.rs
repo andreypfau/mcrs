@@ -367,7 +367,7 @@ mod tests {
 
     #[test]
     fn a_departing_player_waits_for_the_running_write_of_its_file() {
-        use mcrs_minecraft_engine_player::{app, profile, temp_world};
+        use mcrs_minecraft_engine_player::{persistence_test_app, temp_world_dir, test_profile};
         use mcrs_minecraft_engine_world::entity::physics::Transform;
         use mcrs_minecraft_engine_world::entity::player::ChangeDimensionRequest;
         use mcrs_minecraft_engine_world::session::{Owner, PlayerSession};
@@ -375,21 +375,21 @@ mod tests {
         use std::sync::Arc;
         use std::sync::atomic::{AtomicBool, Ordering};
 
-        let dir = temp_world();
-        let mut app = app(&dir);
+        let dir = temp_world_dir();
+        let mut app = persistence_test_app(&dir);
         app.add_message::<ChangeDimensionRequest>();
         let world = app.world_mut();
         let player = world
             .spawn((
                 Player,
                 Owner(PlayerSession(1)),
-                EntityUuid(profile().id),
+                EntityUuid(test_profile().id),
                 Transform::default(),
                 mcrs_minecraft_game_mode::PlayerGameMode::default(),
                 mcrs_minecraft_engine_shared::PlayerFlying(false),
                 mcrs_minecraft_engine_shared::PlayerOpLevel(0),
                 mcrs_minecraft_engine_player::TeleportState::default(),
-                profile(),
+                test_profile(),
             ))
             .id();
         world.write_message(ChangeDimensionRequest {

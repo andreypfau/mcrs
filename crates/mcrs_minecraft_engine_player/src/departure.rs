@@ -153,7 +153,7 @@ impl CarriedPlayer {
 mod tests {
     use super::*;
     use crate::persistence::{PlayerPersistencePlugin, load_player, write_player};
-    use crate::persistence_fixture::{app, profile, temp_world};
+    use crate::persistence_fixture::{persistence_test_app, temp_world_dir, test_profile};
     use bevy_app::App;
     use bevy_ecs::component::Component;
     use mcrs_minecraft_engine_shared::{GameProfile, PersistScope, PersistedAppExt};
@@ -187,7 +187,12 @@ mod tests {
         tracker.try_start(42, 12, mcrs_minecraft_swing::SwingModifiers::default());
         let expected_swing = PlayerSwing(tracker);
         let old = world
-            .spawn((player_bundle(), profile(), CarriedMarker(9), expected_swing))
+            .spawn((
+                player_bundle(),
+                test_profile(),
+                CarriedMarker(9),
+                expected_swing,
+            ))
             .id();
 
         let carried = {
@@ -209,19 +214,19 @@ mod tests {
         );
         assert_eq!(
             world.get::<GameProfile>(arrived).map(|profile| profile.id),
-            Some(profile().id)
+            Some(test_profile().id)
         );
     }
 
     #[test]
     fn an_unreadable_player_file_survives_a_dimension_change_and_a_save() {
-        let dir = temp_world();
-        let path = player_dat_path(&dir, profile().id);
+        let dir = temp_world_dir();
+        let path = player_dat_path(&dir, test_profile().id);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, b"not a player file").unwrap();
-        let mut app = app(&dir);
+        let mut app = persistence_test_app(&dir);
         let world = app.world_mut();
-        let old = world.spawn((player_bundle(), profile())).id();
+        let old = world.spawn((player_bundle(), test_profile())).id();
         load_player(world, old);
         assert!(world.get::<UnreadablePlayerDat>(old).is_some());
 
@@ -240,18 +245,18 @@ mod tests {
 
     #[test]
     fn a_failed_arrival_apply_keeps_the_player_file_from_being_overwritten() {
-        let dir = temp_world();
-        let path = player_dat_path(&dir, profile().id);
-        let mut source = app(&dir);
+        let dir = temp_world_dir();
+        let path = player_dat_path(&dir, test_profile().id);
+        let mut source = persistence_test_app(&dir);
         source.register_persisted::<CarriedMarker>(&["TestCarried"], PersistScope::TravelOnly);
         let world = source.world_mut();
         let old = world
-            .spawn((player_bundle(), profile(), CarriedMarker(9)))
+            .spawn((player_bundle(), test_profile(), CarriedMarker(9)))
             .id();
         let carried =
             CarriedPlayer::take(&mut world.entity_mut(old), CaptureCause::DimensionChange).unwrap();
 
-        let mut destination = app(&dir);
+        let mut destination = persistence_test_app(&dir);
         let world = destination.world_mut();
         let arrived = world
             .spawn((Player, EntityUuid(Uuid::nil()), Transform::default()))
@@ -266,10 +271,10 @@ mod tests {
 
     #[test]
     fn a_readable_player_file_is_written_after_a_dimension_change() {
-        let dir = temp_world();
-        let mut app = app(&dir);
+        let dir = temp_world_dir();
+        let mut app = persistence_test_app(&dir);
         let world = app.world_mut();
-        let old = world.spawn((player_bundle(), profile())).id();
+        let old = world.spawn((player_bundle(), test_profile())).id();
         let carried =
             CarriedPlayer::take(&mut world.entity_mut(old), CaptureCause::DimensionChange).unwrap();
         world.despawn(old);
@@ -280,7 +285,7 @@ mod tests {
         assert!(world.get::<UnreadablePlayerDat>(arrived).is_none());
         write_player(world, arrived, CaptureCause::Autosave);
 
-        assert!(read_player_dat(&dir, profile().id).unwrap().is_some());
+        assert!(read_player_dat(&dir, test_profile().id).unwrap().is_some());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -934,7 +934,7 @@ pub fn flush_player_saves(world: &mut World) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::persistence_fixture::{Marker, app, profile, temp_world};
+    use crate::persistence_fixture::{Marker, persistence_test_app, temp_world_dir, test_profile};
     use bevy_ecs::schedule::IntoScheduleConfigs;
     use mcrs_minecraft_protocol::setting::ChatMode;
 
@@ -948,13 +948,13 @@ mod tests {
 
     #[test]
     fn a_plugin_component_survives_a_save_and_a_load() {
-        let dir = temp_world();
+        let dir = temp_world_dir();
         let at = Transform::default().with_translation(bevy_math::DVec3::new(3.0, 70.0, -4.0));
-        let mut saving = app(&dir);
+        let mut saving = persistence_test_app(&dir);
         let player = saving
             .world_mut()
             .spawn((
-                profile(),
+                test_profile(),
                 at,
                 Marker(9),
                 PlayerGameMode(GameMode::Creative),
@@ -963,8 +963,8 @@ mod tests {
             .id();
         write_player(saving.world_mut(), player, CaptureCause::Autosave);
 
-        let mut loading = app(&dir);
-        let player = loading.world_mut().spawn(profile()).id();
+        let mut loading = persistence_test_app(&dir);
+        let player = loading.world_mut().spawn(test_profile()).id();
         load_player(loading.world_mut(), player);
 
         let world = loading.world();
@@ -980,12 +980,12 @@ mod tests {
 
     #[test]
     fn the_player_file_has_the_vanilla_keys_and_no_session_state() {
-        let dir = temp_world();
-        let mut app = app(&dir);
+        let dir = temp_world_dir();
+        let mut app = persistence_test_app(&dir);
         let player = app
             .world_mut()
             .spawn((
-                profile(),
+                test_profile(),
                 Transform::default().with_translation(bevy_math::DVec3::new(1.0, 2.0, 3.0)),
                 PlayerGameMode(GameMode::Adventure),
                 PlayerFlying(false),
@@ -997,7 +997,7 @@ mod tests {
             .id();
         write_player(app.world_mut(), player, CaptureCause::Autosave);
 
-        let dat = read_player_dat(&dir, profile().id).unwrap().unwrap();
+        let dat = read_player_dat(&dir, test_profile().id).unwrap().unwrap();
         assert_eq!(dat.pos(), Some([1.0, 2.0, 3.0]));
         assert_eq!(dat.rotation(), Some([0.0, 0.0]));
         assert_eq!(dat.get("playerGameType"), Some(&NbtTag::Int(2)));
@@ -1026,12 +1026,12 @@ mod tests {
 
     #[test]
     fn the_player_file_holds_the_live_ground_flag() {
-        let dir = temp_world();
-        let mut app = app(&dir);
+        let dir = temp_world_dir();
+        let mut app = persistence_test_app(&dir);
         let player = app
             .world_mut()
             .spawn((
-                profile(),
+                test_profile(),
                 Transform::default(),
                 PlayerFileState::default(),
                 ClientOnGround(true),
@@ -1046,7 +1046,7 @@ mod tests {
 
     #[test]
     fn abilities_without_a_server_rule_reload_and_mode_change_updates_rest() {
-        let dir = temp_world();
+        let dir = temp_world_dir();
         let mut dat = PlayerDat::default();
         dat.root.child_tags.clear();
         let mut abilities = mcrs_minecraft_nbt::compound::NbtCompound::new();
@@ -1055,13 +1055,13 @@ mod tests {
         abilities.put_float("walkSpeed", 0.3);
         dat.root.put("abilities", NbtTag::Compound(abilities));
         dat.root.put("playerGameType", NbtTag::Int(0));
-        write_player_dat(&dir, profile().id, &dat).unwrap();
+        write_player_dat(&dir, test_profile().id, &dat).unwrap();
 
-        let mut app = app(&dir);
+        let mut app = persistence_test_app(&dir);
         let player = app
             .world_mut()
             .spawn((
-                profile(),
+                test_profile(),
                 Transform::default(),
                 PlayerGameMode::default(),
                 PlayerFlying(false),
@@ -1107,20 +1107,20 @@ mod tests {
 
     #[test]
     fn a_load_leaves_the_live_session_state_alone() {
-        let dir = temp_world();
-        let mut saving = app(&dir);
+        let dir = temp_world_dir();
+        let mut saving = persistence_test_app(&dir);
         let player = saving
             .world_mut()
-            .spawn((profile(), Transform::default(), client_info("de_de")))
+            .spawn((test_profile(), Transform::default(), client_info("de_de")))
             .id();
         write_player(saving.world_mut(), player, CaptureCause::Autosave);
 
-        let mut loading = app(&dir);
+        let mut loading = persistence_test_app(&dir);
         let mut live = TeleportState::default();
         let login_id = live.sent(Transform::default(), GameTime(5));
         let player = loading
             .world_mut()
-            .spawn((profile(), client_info("fr_fr"), live))
+            .spawn((test_profile(), client_info("fr_fr"), live))
             .id();
         load_player(loading.world_mut(), player);
 
@@ -1138,21 +1138,21 @@ mod tests {
     #[test]
     fn an_unknown_key_fails_the_load_and_is_never_written() {
         for key in ["SomeVanillaKey", "mcrs:not_registered"] {
-            let dir = temp_world();
+            let dir = temp_world_dir();
             let mut dat = PlayerDat::default();
             dat.root.put_string(key, "value".to_owned());
-            write_player_dat(&dir, profile().id, &dat).unwrap();
+            write_player_dat(&dir, test_profile().id, &dat).unwrap();
 
-            let mut app = app(&dir);
+            let mut app = persistence_test_app(&dir);
             let player = app
                 .world_mut()
-                .spawn((profile(), Transform::default()))
+                .spawn((test_profile(), Transform::default()))
                 .id();
             load_player(app.world_mut(), player);
             assert!(app.world().get::<UnreadablePlayerDat>(player).is_some());
 
             write_player(app.world_mut(), player, CaptureCause::Autosave);
-            let unchanged = read_player_dat(&dir, profile().id).unwrap().unwrap();
+            let unchanged = read_player_dat(&dir, test_profile().id).unwrap().unwrap();
             assert_eq!(
                 unchanged.get(key).and_then(NbtTag::extract_string),
                 Some("value")
@@ -1166,7 +1166,7 @@ mod tests {
         let mut dat = PlayerDat::default();
         dat.root.put_string("SomeVanillaKey", "value".to_owned());
         let path = std::path::Path::new("world/players/data/x.dat");
-        let mut app = app(&temp_world());
+        let mut app = persistence_test_app(&temp_world_dir());
         let registry = app.world_mut().resource::<PersistedRegistry>();
 
         let message = PersistedSnapshot::from_dat(&dat, registry, path)
@@ -1179,16 +1179,16 @@ mod tests {
 
     #[test]
     fn a_file_without_pos_rotation_and_state_keys_loads_with_the_defaults() {
-        let dir = temp_world();
+        let dir = temp_world_dir();
         let mut dat = PlayerDat::default();
         dat.root.child_tags.clear();
-        write_player_dat(&dir, profile().id, &dat).unwrap();
+        write_player_dat(&dir, test_profile().id, &dat).unwrap();
 
-        let mut app = app(&dir);
+        let mut app = persistence_test_app(&dir);
         let arrival = Transform::default().with_translation(bevy_math::DVec3::new(5.0, 6.0, 7.0));
         let player = app
             .world_mut()
-            .spawn((profile(), arrival, PlayerFileState::default()))
+            .spawn((test_profile(), arrival, PlayerFileState::default()))
             .id();
         load_player(app.world_mut(), player);
 
@@ -1204,16 +1204,16 @@ mod tests {
 
     #[test]
     fn the_autosave_queue_flushes_every_snapshot_before_the_shutdown_barrier() {
-        let dir = temp_world();
-        let mut app = app(&dir);
+        let dir = temp_world_dir();
+        let mut app = persistence_test_app(&dir);
         app.add_plugins(bevy_app::TaskPoolPlugin::default());
         app.init_resource::<PlayerSaveQueue>();
         app.world_mut()
-            .spawn((Player, profile(), Transform::default(), Marker(4)));
+            .spawn((Player, test_profile(), Transform::default(), Marker(4)));
 
         autosave_players(app.world_mut());
         flush_player_saves(app.world_mut());
-        assert!(read_player_dat(&dir, profile().id).unwrap().is_some());
+        assert!(read_player_dat(&dir, test_profile().id).unwrap().is_some());
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1295,17 +1295,17 @@ mod tests {
 
     #[test]
     fn join_applies_the_host_parsed_snapshot_without_rereading_the_file() {
-        let dir = temp_world();
+        let dir = temp_world_dir();
         let mut dat = PlayerDat::default();
         dat.root.put("TestMarker", NbtTag::Int(7));
-        write_player_dat(&dir, profile().id, &dat).unwrap();
-        let mut app = app(&dir);
-        let path = player_dat_path(&dir, profile().id);
+        write_player_dat(&dir, test_profile().id, &dat).unwrap();
+        let mut app = persistence_test_app(&dir);
+        let path = player_dat_path(&dir, test_profile().id);
         let registry = app.world().resource::<PersistedRegistry>();
         let snapshot = PersistedSnapshot::from_dat(&dat, registry, &path).unwrap();
         std::fs::remove_file(&path).unwrap();
 
-        let player = app.world_mut().spawn(profile()).id();
+        let player = app.world_mut().spawn(test_profile()).id();
         apply_join_snapshot(app.world_mut(), player, &snapshot);
 
         assert_eq!(app.world().get::<Marker>(player), Some(&Marker(7)));
@@ -1315,8 +1315,8 @@ mod tests {
 
     #[test]
     fn an_unreadable_join_snapshot_marks_the_player() {
-        let mut app = app(&temp_world());
-        let player = app.world_mut().spawn(profile()).id();
+        let mut app = persistence_test_app(&temp_world_dir());
+        let player = app.world_mut().spawn(test_profile()).id();
         apply_join_snapshot(app.world_mut(), player, &PersistedSnapshot::unreadable());
         assert!(app.world().get::<UnreadablePlayerDat>(player).is_some());
     }
@@ -1329,7 +1329,7 @@ mod tests {
         };
         use mcrs_minecraft_resource::ResourceLocationBuf;
 
-        let mut app = app(&temp_world());
+        let mut app = persistence_test_app(&temp_world_dir());
         let bases = mcrs_minecraft_entity::attribute_bases(EntityType::Player).unwrap();
         let mut attributes = AttributeInstances::new(bases);
         let _ = attributes.apply(
@@ -1343,7 +1343,10 @@ mod tests {
         );
         let mut vitals = Vitals::new(40.0);
         vitals.health = 30.0;
-        let traveller = app.world_mut().spawn((profile(), attributes, vitals)).id();
+        let traveller = app
+            .world_mut()
+            .spawn((test_profile(), attributes, vitals))
+            .id();
         let registry = app
             .world_mut()
             .remove_resource::<PersistedRegistry>()
@@ -1351,7 +1354,7 @@ mod tests {
         let snapshot = registry
             .capture(app.world_mut(), traveller, CaptureCause::DimensionChange)
             .unwrap();
-        let arrival = app.world_mut().spawn(profile()).id();
+        let arrival = app.world_mut().spawn(test_profile()).id();
         registry.apply(app.world_mut(), arrival, &snapshot).unwrap();
 
         assert_eq!(

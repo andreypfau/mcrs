@@ -14,7 +14,7 @@ pub(crate) struct Marker(pub(crate) u32);
     clippy::unwrap_used,
     reason = "a fixture that cannot create its directory must fail the test"
 )]
-pub fn temp_world() -> std::path::PathBuf {
+pub fn temp_world_dir() -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!(
         "mcrs-player-{}-{}",
         std::process::id(),
@@ -24,7 +24,7 @@ pub fn temp_world() -> std::path::PathBuf {
     dir
 }
 
-pub fn profile() -> GameProfile {
+pub fn test_profile() -> GameProfile {
     GameProfile {
         id: Uuid::from_u128(0x1234),
         username: "persisted".to_owned(),
@@ -32,7 +32,7 @@ pub fn profile() -> GameProfile {
     }
 }
 
-pub fn app(dir: &std::path::Path) -> App {
+pub fn persistence_test_app(dir: &std::path::Path) -> App {
     let mut app = App::new();
     app.add_plugins(PlayerPersistencePlugin);
     app.register_persisted::<Marker>(&["TestMarker"], PersistScope::Persisted);

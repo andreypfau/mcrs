@@ -74,4 +74,4 @@ pub use swing::{PlayerSwing, PlayerSwingPlugin, SwingPlayer, SwingSimulateSet};
 pub use teleport::{MAX_XZ, MAX_XZ_BLOCKS, MAX_Y, TeleportState};
 
 #[cfg(feature = "test-support")]
-pub use persistence_fixture::{app, profile, temp_world};
+pub use persistence_fixture::{persistence_test_app, temp_world_dir, test_profile};
