@@ -93,10 +93,10 @@ behaviour.
 
 | Crate | Layer | Files | Lines | Job |
 |---|---|---|---|---|
-| `mcrs_minecraft_engine_shared` | 4 | about 22 | about 2,400 | Vocabulary: messages, shared values, game time, dimension table |
-| `mcrs_minecraft_engine_columns` | 4 | 22 | 4,449 | Column store, cold and stored columns, column streams, light codec, heightmap |
+| `mcrs_minecraft_engine_shared` | 4 | 25 | 2,528 | Vocabulary: messages, shared values, game time, dimension table |
+| `mcrs_minecraft_engine_columns` | 4 | 25 | 4,034 | Column store, cold and stored columns, column streams, light codec, heightmap |
 | `mcrs_minecraft_engine_player` | 4 | 36 | about 5,700 | Player spawn and despawn, persistence, movement, teleport, transfer, player tiles |
-| `mcrs_minecraft_engine_block` | 4 | 11 | 2,186 | Block simulation, block updates, block break, digs |
+| `mcrs_minecraft_engine_block` | 4 | 12 | 2,254 | Block simulation, block updates, block break, digs |
 | `mcrs_minecraft_engine_host` | 4 | about 26 | about 4,000 | Dimension cells, sub-app builder, roster, join placement, world state, autosave, host plugins of the shared lists |
 | `mcrs_minecraft_engine_edge` | 4 | 24 | 3,880 | The bridge, sessions, dimension inputs and outputs, entity replication, column views |
 | `mcrs_minecraft_engine` | 4 | 2 | about 160 | `EnginePlugin` and the code between two ticks |
@@ -323,10 +323,10 @@ with no edit besides `use` paths, visibility, `mod` lines and `Cargo.toml`. Each
 | 6 | cut | Cut 6 | the access of `block_simulation` and `column_store` to the fields of `CellMail` |
 | 7 | cut | Cut 7 | the import of `BlockSimulation` in `cold_columns.rs`, `ColumnTickHolder`, `NoColumnTicks` and `CopiedTicks` |
 | 7a | cut | Cut 8 | the inherent methods of `PersistedSnapshot` in `persistence.rs` |
-| 8 | extraction | Add `mcrs_minecraft_engine_shared` | the 22 shared files and the moved items from the engine crate |
-| 9 | extraction | Add `mcrs_minecraft_engine_columns` | the 21 column files and `src/heightmap/` |
+| 8 | extraction | Add `mcrs_minecraft_engine_shared` | the 25 shared files and the moved items from the engine crate |
+| 9 | extraction | Add `mcrs_minecraft_engine_columns` | the 24 column files and `src/heightmap/` |
 | 10 | extraction | Add `mcrs_minecraft_engine_player` | the 36 player files |
-| 11 | extraction | Add `mcrs_minecraft_engine_block` | the 11 block files |
+| 11 | extraction | Add `mcrs_minecraft_engine_block` | the 12 block files |
 | 12 | extraction | Add `mcrs_minecraft_engine_host` | the host files, `src/coordinator/` and `coordinator.rs` |
 | 13 | extraction | Add `mcrs_minecraft_engine_edge` | `src/muxer/`, `muxer.rs` and `view_radius.rs` |
 | 14 | cleanup | Regenerate `docs/crates.md` with `cargo run -p xtask -- crate-map` | the old description of `mcrs_minecraft_engine` |
