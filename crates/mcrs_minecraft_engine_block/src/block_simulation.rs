@@ -165,7 +165,7 @@ pub struct BlockSimulation {
 }
 
 impl BlockSimulation {
-    pub(crate) fn receive(
+    pub fn receive(
         &mut self,
         messages: &mut Vec<Message<WorldKinds>>,
         ledgers: &mut Vec<ChainLedger>,

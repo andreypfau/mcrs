@@ -13,7 +13,7 @@ use bevy_ecs::system::ResMut;
 use mcrs_minecraft_damage::DamageSource;
 use mcrs_minecraft_damage::Hit;
 use mcrs_minecraft_damage::Vitals;
-use mcrs_minecraft_engine::eye_position;
+use mcrs_minecraft_engine_block::eye_position;
 use mcrs_minecraft_engine_damage::DamageRequest;
 use mcrs_minecraft_engine_damage::PendingHits;
 use mcrs_minecraft_engine_entity_motion::MotionKind;

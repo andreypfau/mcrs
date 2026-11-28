@@ -5,10 +5,10 @@ use mcrs_minecraft_block::block_keys::Block;
 use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_block_support::BlockSupport;
 use mcrs_minecraft_core::Direction;
-use mcrs_minecraft_engine::block_simulation::{
+use mcrs_minecraft_engine_block::WorldKinds;
+use mcrs_minecraft_engine_block::{
     BlockSimulationConfig, BlockSimulationPlugin, DimensionBlockRules, InertBlocks,
 };
-use mcrs_minecraft_engine::world_kinds::WorldKinds;
 use mcrs_minecraft_engine_world::block_drops::{BlockDrops, DroppingBlock};
 use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_key::item_keys::Item;

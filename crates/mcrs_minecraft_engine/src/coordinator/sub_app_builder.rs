@@ -9,7 +9,6 @@ use mcrs_engine_store::MemoryDisk;
 use tracing::{error, warn};
 
 use crate::assign_global_entity_id::assign_global_entity_id;
-use crate::block_break::BlockBreakPlugin;
 use crate::cell_mail::CellMailPlugin;
 use crate::command_handoff::CommandHandoff;
 use crate::coordinator::dim::DimSubAppHandle;
@@ -26,10 +25,12 @@ use mcrs_minecraft_engine_shared::{
 use mcrs_minecraft_engine_world::block_update::{BlockPlaced, BlockSetRequest};
 use mcrs_minecraft_engine_world::entity_ids::CellEntityIds;
 
-use crate::block_simulation::{BlockSimulationConfig, DimensionBlockRules};
 use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_dimension_environment::dimension_type::DimensionTypeFile;
 use mcrs_minecraft_dimension_environment::environment::DimensionEnvironment;
+use mcrs_minecraft_engine_block::{
+    BlockBreakPlugin, BlockSimulationConfig, DimensionBlockRules, RandomTickSpeed,
+};
 use mcrs_minecraft_engine_columns::{
     BlockHeightmapPredicates, ColumnStorePlugin, DimHeightmapPlugin,
 };
@@ -299,7 +300,7 @@ fn spawn_dim_subapp(app: &mut App, request: &DimSpawnRequest) -> Result<Entity, 
             sub_app.insert_resource(pace.clone());
         }
         sub_app.insert_resource(
-            host.get_resource::<crate::random_tick_speed::RandomTickSpeed>()
+            host.get_resource::<RandomTickSpeed>()
                 .copied()
                 .unwrap_or_default(),
         );

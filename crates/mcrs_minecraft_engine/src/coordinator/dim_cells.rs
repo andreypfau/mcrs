@@ -25,7 +25,6 @@ use mcrs_voxel::ColumnPos;
 use rustc_hash::FxHashMap;
 
 use crate::autosave::AutosaveCadence;
-use crate::block_mail::BlockMail;
 use crate::cell_mail::CellMail;
 use crate::channel_types::ToDim;
 use crate::command_handoff::CommandHandoff;
@@ -36,6 +35,7 @@ use crate::dim_tick::{DimInput, DimOutput, DimWorld, TickDimensions, TickDimensi
 use crate::player_roster::RosterRow;
 use crate::to_coordinator::RoutedInput;
 use crate::to_muxer::{DimClosed, DimDelivered, DimOpened};
+use mcrs_minecraft_engine_block::BlockMail;
 use mcrs_minecraft_engine_columns::{
     ColumnStoreMail, ColumnStoreOutput, GenerationAnswer, GenerationAsk, SaveRequest,
 };

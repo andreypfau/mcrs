@@ -19,8 +19,7 @@ use mcrs_minecraft_engine_world::world::dimension::Dimension;
 use mcrs_minecraft_engine_world::world::storage::view::WorldViewMut;
 use mcrs_voxel::ColumnPos;
 
-use crate::block_mail::{BlockMail, BlockOutbox};
-use crate::block_simulation::BlockSimulation;
+use mcrs_minecraft_engine_block::{BlockMail, BlockOutbox, BlockSimulation};
 use mcrs_minecraft_engine_columns::{
     ColdStageLandSet, ColumnProduction, ColumnStoreLink, ColumnStoreMail, ForeignViews,
     RemoteTickets, StoredColumnLandSet, TicketMail, TicketUpdate,
