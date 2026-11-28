@@ -8,9 +8,9 @@ use bevy_math::{DVec3, Vec2};
 use bevy_state::prelude::NextState;
 use mcrs_minecraft_assets::AppState;
 use mcrs_minecraft_engine::between_ticks::drain_dim_spawn_queue;
-use mcrs_minecraft_engine::muxer::bridge::{bridge_inbound_to_channel, bridge_player_attach};
-use mcrs_minecraft_engine::muxer::dim_inputs::DimInputs;
-use mcrs_minecraft_engine::muxer::session::HostAnchorRef;
+use mcrs_minecraft_engine_edge::{
+    DimInputs, HostAnchorRef, bridge_inbound_to_channel, bridge_player_attach,
+};
 use mcrs_minecraft_engine_host::{
     DimCells, DimSubAppHandle, RoutedInput, TickDimensions, TickDimensionsSet, ToDim,
 };

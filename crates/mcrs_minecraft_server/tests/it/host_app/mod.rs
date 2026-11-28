@@ -22,9 +22,10 @@ use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_dimension::Dimension;
 use mcrs_minecraft_engine::between_ticks::drain_dim_spawn_queue;
 use mcrs_minecraft_engine::between_ticks::take_dim_outputs;
-use mcrs_minecraft_engine::muxer::dim_inputs::{DimInputs, DimInputsPlugin};
-use mcrs_minecraft_engine::muxer::muxer_link::{self, Answers};
-use mcrs_minecraft_engine::muxer::session::{HostAnchorRef, SessionBundle, SessionConnection};
+use mcrs_minecraft_engine_edge::{
+    Answers, DimInputs, DimInputsPlugin, HostAnchorRef, SessionBundle, SessionConnection,
+    deliver_answers,
+};
 use mcrs_minecraft_engine_host::{
     DimCells, DimCellsPlugin, DimSubAppHandle, JoinPlaced, JoinRequested, ToDim,
 };
@@ -296,7 +297,7 @@ impl PlayServer {
         packet.encode(&mut data).unwrap();
         let data = Bytes::from(data);
         let trigger = PacketDispatcher::serverbound()
-            .with_play(mcrs_minecraft_engine::muxer::game_packets::GAME_SERVERBOUND)
+            .with_play(mcrs_minecraft_engine_edge::GAME_SERVERBOUND)
             .dispatch(ConnectionState::Game, P::ID, &data)
             .unwrap();
         let world = self.app.world_mut();
@@ -365,7 +366,7 @@ impl PlayServer {
 pub fn tick(app: &mut App) -> Vec<OutboundPlayerPacket> {
     app.update();
     mcrs_minecraft_engine_server::runner::between_ticks(app);
-    muxer_link::deliver(app.world_mut(), Answers::All);
+    deliver_answers(app.world_mut(), Answers::All);
     app.world_mut()
         .resource_mut::<Messages<OutboundPlayerPacket>>()
         .drain()

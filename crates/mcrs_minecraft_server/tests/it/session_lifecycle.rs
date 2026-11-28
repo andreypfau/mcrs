@@ -2,9 +2,9 @@ use bevy_app::App;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::{Commands, ResMut};
 use bevy_ecs::system::RunSystemOnce;
-use mcrs_minecraft_engine::muxer::dim_inputs::DimInputs;
-use mcrs_minecraft_engine::muxer::disconnect::{LeavingSessions, process_disconnect};
-use mcrs_minecraft_engine::muxer::session::{HostAnchorRef, SessionConnection};
+use mcrs_minecraft_engine_edge::{
+    DimInputs, HostAnchorRef, LeavingSessions, SessionConnection, process_disconnect,
+};
 use mcrs_minecraft_engine_server::LoginState;
 use mcrs_minecraft_engine_server::login::LoginPlugin;
 use mcrs_minecraft_engine_shared::{GameProfile, InboundPlayerDespawn};

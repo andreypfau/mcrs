@@ -1,13 +1,8 @@
-#![recursion_limit = "256"]
-
 use bevy_app::{App, Plugin};
+use mcrs_minecraft_engine_edge::MuxerPlugin;
 use mcrs_minecraft_engine_host::CoordinatorPlugin;
 
-use crate::muxer::muxer_plugin::MuxerPlugin;
-
 pub mod between_ticks;
-pub mod muxer;
-pub mod view_radius;
 
 pub struct EnginePlugin;
 

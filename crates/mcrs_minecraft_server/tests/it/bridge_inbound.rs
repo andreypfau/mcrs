@@ -8,10 +8,9 @@ use bevy_ecs::resource::Resource;
 use bevy_ecs::system::{IntoSystem, RunSystemOnce, System};
 use bevy_ecs::world::World;
 use bytes::BytesMut;
-use mcrs_minecraft_engine::muxer::bridge::bridge_inbound;
-use mcrs_minecraft_engine::muxer::bridge_queue::OutboundQueue;
-use mcrs_minecraft_engine::muxer::dim_inputs::DimInputs;
-use mcrs_minecraft_engine::muxer::session::{HostAnchorRef, SessionBundle};
+use mcrs_minecraft_engine_edge::{
+    DimInputs, HostAnchorRef, OutboundQueue, SessionBundle, bridge_inbound,
+};
 use mcrs_minecraft_engine_shared::{InboundPlayerPacket, OutboundPlayerPacket};
 use mcrs_minecraft_engine_world::session::{
     Place, PlayerSessionCounter, Session, SessionPlacement,
@@ -51,8 +50,7 @@ fn build_inbound_world() -> World {
     world.init_resource::<DimInputs>();
     world.init_resource::<BridgeTelemetry>();
     world.insert_resource(
-        PacketDispatcher::serverbound()
-            .with_play(mcrs_minecraft_engine::muxer::game_packets::GAME_SERVERBOUND),
+        PacketDispatcher::serverbound().with_play(mcrs_minecraft_engine_edge::GAME_SERVERBOUND),
     );
     world
 }
@@ -199,7 +197,7 @@ fn a_rate_above_the_limit_ends_the_connection() {
 
 #[test]
 fn a_new_connection_has_an_outbound_queue_at_once() {
-    use mcrs_minecraft_engine::muxer::bridge::attach_outbound_queue;
+    use mcrs_minecraft_engine_edge::attach_outbound_queue;
 
     let mut world = World::new();
     world.add_observer(attach_outbound_queue);
@@ -213,7 +211,7 @@ fn a_new_connection_has_an_outbound_queue_at_once() {
 
 #[test]
 fn disconnect_clears_pending() {
-    use mcrs_minecraft_engine::muxer::disconnect::{LeavingSessions, process_disconnect};
+    use mcrs_minecraft_engine_edge::{LeavingSessions, process_disconnect};
 
     let mut world = World::new();
     world.init_resource::<PlayerSessionCounter>();
@@ -564,7 +562,7 @@ fn plugin_dispatcher(bytes: u64) -> PacketDispatcher {
         .world_mut()
         .remove_resource::<PacketDispatcher>()
         .expect("the network plugin inserts the dispatcher");
-    dispatcher.set_play(mcrs_minecraft_engine::muxer::game_packets::GAME_SERVERBOUND);
+    dispatcher.set_play(mcrs_minecraft_engine_edge::GAME_SERVERBOUND);
     dispatcher
 }
 
@@ -642,8 +640,7 @@ fn a_packet_past_the_nbt_budget_of_the_plugin_disconnects_and_is_not_delivered()
 
 #[test]
 fn a_packet_carries_the_tick_acknowledged_at_its_arrival_and_no_pong_reaches_the_game() {
-    use mcrs_minecraft_engine::muxer::probes::Probes;
-    use mcrs_minecraft_engine::muxer::session::PendingInbound;
+    use mcrs_minecraft_engine_edge::{PendingInbound, Probes};
 
     let mut world = build_inbound_world();
     let dim = Entity::from_raw_u32(10).expect("nonzero");

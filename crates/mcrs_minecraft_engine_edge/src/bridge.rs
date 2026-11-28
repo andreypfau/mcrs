@@ -64,12 +64,10 @@ use std::borrow::Cow;
 use std::mem;
 use tracing::{trace, warn};
 
-use crate::muxer::bridge_queue::{
-    EncodedPacket, OutboundQueue, QueuedPacket, payload_changes_prediction,
-};
-use crate::muxer::dim_inputs::DimInputs;
-use crate::muxer::probes::Probes;
-use crate::muxer::session::{HostAnchorRef, PendingInbound, SessionConnection};
+use crate::bridge_queue::{EncodedPacket, OutboundQueue, QueuedPacket, payload_changes_prediction};
+use crate::dim_inputs::DimInputs;
+use crate::probes::Probes;
+use crate::session::{HostAnchorRef, PendingInbound, SessionConnection};
 use mcrs_minecraft_engine_shared::{
     InboundPlayerPacket, OutboundPlayerAttached, OutboundPlayerPacket, PacketPayload, PacketTarget,
 };
@@ -917,7 +915,7 @@ mod tests {
     use bevy_ecs::system::{IntoSystem, System};
     use bevy_ecs::world::World;
 
-    use crate::muxer::session::SessionBundle;
+    use crate::session::SessionBundle;
 
     use bytes::Bytes;
     use mcrs_minecraft_engine_world::session::PlayerSession;

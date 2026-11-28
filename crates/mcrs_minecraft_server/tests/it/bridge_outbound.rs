@@ -1,8 +1,7 @@
 use crate::mock_connection;
 
 use bevy_ecs::entity::Entity;
-use mcrs_minecraft_engine::muxer::bridge::bridge_outbound;
-use mcrs_minecraft_engine::muxer::bridge_queue::{OutboundQueue, QueuedPacket};
+use mcrs_minecraft_engine_edge::{OutboundQueue, QueuedPacket, bridge_outbound};
 use mcrs_minecraft_engine_shared::PacketTarget;
 use smallvec::SmallVec;
 

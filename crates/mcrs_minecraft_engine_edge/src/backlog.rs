@@ -6,8 +6,8 @@ use mcrs_minecraft_replication::Backlog;
 use rustc_hash::FxHashSet;
 use tracing::debug;
 
-use crate::muxer::muxer_link::MuxerLink;
-use crate::muxer::session::HostAnchorRef;
+use crate::muxer_link::MuxerLink;
+use crate::session::HostAnchorRef;
 
 const BEHIND_BYTES: usize = 512 * 1024;
 

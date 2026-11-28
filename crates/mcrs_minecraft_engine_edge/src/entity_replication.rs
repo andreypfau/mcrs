@@ -10,12 +10,12 @@ use mcrs_minecraft_engine_world::session::{PlayerSession, SessionAnchors};
 use mcrs_minecraft_entity_key::TILE_WIDTH;
 use mcrs_minecraft_replication::{Backlog, EntityCodec, PlayerData, PlayerInput, ReplicationData};
 
-use crate::muxer::latency::Latency;
-use crate::muxer::muxer_link::MuxerLink;
-use crate::muxer::muxer_stage::{MuxerCall, MuxerStage};
-use crate::muxer::session::SessionConnection;
+use crate::latency::Latency;
+use crate::muxer_link::MuxerLink;
+use crate::muxer_stage::{MuxerCall, MuxerStage};
+use crate::session::SessionConnection;
 #[cfg(feature = "world-access")]
-use crate::muxer::tile_delta_log::{LoggedDeltas, TileDeltaLog};
+use crate::tile_delta_log::{LoggedDeltas, TileDeltaLog};
 use crate::view_radius::VIEW_RADIUS;
 
 #[derive(Default)]

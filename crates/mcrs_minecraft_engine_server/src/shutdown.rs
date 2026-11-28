@@ -5,7 +5,7 @@ use bevy_ecs::query::With;
 use bevy_ecs::resource::Resource;
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::system::{Commands, Local, Query, ResMut};
-use mcrs_minecraft_engine::muxer::disconnect::Departing;
+use mcrs_minecraft_engine_edge::Departing;
 use mcrs_minecraft_engine_host::{DimCells, WorldStateSources, WorldStateWriter};
 use mcrs_minecraft_network::ServerSideConnection;
 use mcrs_minecraft_protocol::ConnectionState;

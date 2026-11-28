@@ -1,6 +1,6 @@
 [package]
 name = "mcrs_minecraft_engine"
-description = "The packet bus, the bridge between the network and the dimension worlds, sessions, the host side of the dimension channels, the player state that the host and the dimensions share and the world clocks of the host"
+description = "The engine plugin and the code between two ticks of the host and the network edge"
 version.workspace = true
 edition.workspace = true
 
@@ -11,38 +11,12 @@ doctest = false
 workspace = true
 
 [dependencies]
-mcrs_minecraft_entity_key = { workspace = true, features = ["bevy"] }
-time.workspace = true
-mcrs_minecraft_protocol_game.workspace = true
-mcrs_minecraft_text.workspace = true
-mcrs_voxel.workspace = true
-bevy_tasks.workspace = true
-mcrs_engine_link.workspace = true
-flume.workspace = true
-mcrs_engine_muxer.workspace = true
-mcrs_minecraft_replication.workspace = true
-mcrs_minecraft_game_mode = { workspace = true, features = ["bevy"] }
-mcrs_minecraft_engine_world.workspace = true
-mcrs_minecraft_engine_shared.workspace = true
 mcrs_minecraft_engine_host.workspace = true
+mcrs_minecraft_engine_edge.workspace = true
 mcrs_minecraft_engine_player.workspace = true
-mcrs_minecraft_network = { workspace = true, features = ["bevy"] }
-mcrs_minecraft_move_validate.workspace = true
-mcrs_minecraft_protocol.workspace = true
 bevy_app.workspace = true
 bevy_ecs.workspace = true
-bevy_math.workspace = true
-bytes.workspace = true
-rustc-hash.workspace = true
-smallvec.workspace = true
-tracing.workspace = true
-
-[dev-dependencies]
-mcrs_minecraft_engine_shared = { workspace = true, features = ["test-support"] }
-mcrs_minecraft_engine_player = { workspace = true, features = ["test-support"] }
-mcrs_minecraft_worldgen_generator = { workspace = true, features = ["test-support"] }
-mcrs_minecraft_game_registries = { workspace = true, features = ["test-support"] }
 
 [features]
-telemetry-tracy = ["mcrs_minecraft_engine_player/telemetry-tracy"]
-world-access = ["mcrs_minecraft_engine_host/world-access"]
+telemetry-tracy = ["mcrs_minecraft_engine_player/telemetry-tracy", "mcrs_minecraft_engine_edge/telemetry-tracy"]
+world-access = ["mcrs_minecraft_engine_host/world-access", "mcrs_minecraft_engine_edge/world-access"]

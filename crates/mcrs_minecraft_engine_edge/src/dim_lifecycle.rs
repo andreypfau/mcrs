@@ -1,12 +1,12 @@
 use bevy_ecs::message::Messages;
 use bevy_ecs::world::World;
 
-use crate::muxer::dim_inputs::DimInputs;
-use crate::muxer::dim_outputs;
-use crate::muxer::muxer_link::MuxerLink;
+use crate::dim_inputs::DimInputs;
+use crate::dim_outputs;
+use crate::muxer_link::MuxerLink;
 use mcrs_minecraft_engine_host::{DimClosed, DimOpened};
 
-pub(crate) fn receive(world: &mut World) {
+pub fn receive_dim_lifecycle(world: &mut World) {
     let opened: Vec<DimOpened> = world
         .get_resource_mut::<Messages<DimOpened>>()
         .map(|mut messages| messages.drain().collect())

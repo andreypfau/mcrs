@@ -8,7 +8,7 @@ use mcrs_minecraft_engine_world::session::PlayerSession;
 use mcrs_minecraft_replication::EntityCodec;
 use rustc_hash::FxHashSet;
 
-use crate::muxer::column_views::{ColumnViews, DimColumns, DimRequests};
+use crate::column_views::{ColumnViews, DimColumns, DimRequests};
 use mcrs_minecraft_engine_shared::OutboundPlayerPacket;
 
 pub enum MuxerCall {

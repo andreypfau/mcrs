@@ -1,8 +1,8 @@
-use crate::muxer::bridge::OutboundFlush;
-use crate::muxer::dim_inputs::DimInputs;
-use crate::muxer::dim_outputs;
-use crate::muxer::entity_replication;
-use crate::muxer::muxer_link::{self, Answers};
+use crate::bridge::OutboundFlush;
+use crate::dim_inputs::DimInputs;
+use crate::dim_outputs;
+use crate::entity_replication;
+use crate::muxer_link::{self, Answers};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use mcrs_minecraft_engine_host::{Destination, RoutedDeparture, ToDim};
@@ -57,7 +57,7 @@ fn send(host: &mut World, dim: Entity, transfer: PlayerTransfer) {
 fn announce(host: &mut World, anchor: Entity, destination: Destination, departure: &mut Departure) {
     entity_replication::leave(host, departure.session);
     muxer_link::flush(host);
-    muxer_link::deliver(host, Answers::All);
+    muxer_link::deliver_answers(host, Answers::All);
     if let Err(error) = host.try_run_schedule(OutboundFlush) {
         tracing::warn!("the packets of a player leaving were not flushed: {error}");
     }

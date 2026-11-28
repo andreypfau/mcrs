@@ -1,5 +1,5 @@
-use crate::muxer::muxer_link::MuxerLink;
-use crate::muxer::session::HostAnchorRef;
+use crate::muxer_link::MuxerLink;
+use crate::session::HostAnchorRef;
 use bevy_ecs::component::Component;
 use bevy_ecs::prelude::{Changed, Populated, Query, ResMut};
 use mcrs_minecraft_engine_world::session::Session;

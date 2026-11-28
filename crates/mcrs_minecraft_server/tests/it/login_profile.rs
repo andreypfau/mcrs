@@ -2,10 +2,9 @@ use bevy_app::App;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::system::{IntoSystem, System};
 use bytes::BytesMut;
-use mcrs_minecraft_engine::muxer::dim_inputs::DimInputs;
-use mcrs_minecraft_engine::muxer::dim_outputs;
-use mcrs_minecraft_engine::muxer::disconnect::DisconnectProtocolPlugin;
-use mcrs_minecraft_engine::muxer::session::HostAnchorRef;
+use mcrs_minecraft_engine_edge::{
+    DimInputs, DisconnectProtocolPlugin, HostAnchorRef, forget_departures,
+};
 use mcrs_minecraft_engine_host::{BanListHostPlugin, ToDim, WhitelistHostPlugin};
 use mcrs_minecraft_engine_server::LoginState;
 use mcrs_minecraft_engine_server::configuration::on_configuration_ack;
@@ -144,7 +143,7 @@ fn send<P: Encode + Packet>(app: &mut App, client: &Client, packet: &P) {
     let mut data = Vec::new();
     packet.encode(&mut data).unwrap();
     let trigger = PacketDispatcher::serverbound()
-        .with_play(mcrs_minecraft_engine::muxer::game_packets::GAME_SERVERBOUND)
+        .with_play(mcrs_minecraft_engine_edge::GAME_SERVERBOUND)
         .dispatch(P::STATE, P::ID, &data)
         .unwrap()
         .unwrap();
@@ -384,7 +383,7 @@ fn second_login_ends_first_session_and_plays_once_player_is_saved() {
     );
     assert!(sessions_under(&mut app, STEVE).is_empty());
 
-    dim_outputs::forget_departures(app.world_mut(), |departing| {
+    forget_departures(app.world_mut(), |departing| {
         departing.dim == dim && departing.session == despawn.session
     });
     app.update();
@@ -599,8 +598,7 @@ fn read_sockets(app: &mut App) {
 fn configuration_frames_sent_with_the_login_acknowledgement_count_no_decode_fault() {
     let mut app = server(None);
     app.insert_resource(
-        PacketDispatcher::serverbound()
-            .with_play(mcrs_minecraft_engine::muxer::game_packets::GAME_SERVERBOUND),
+        PacketDispatcher::serverbound().with_play(mcrs_minecraft_engine_edge::GAME_SERVERBOUND),
     );
     let (raw, _outgoing, inbound) = mock_connection::make_mock_raw_connection_full();
     let connection = app

@@ -6,9 +6,8 @@ use bevy_math::DVec3;
 use mcrs_minecraft_command_engine::CommandPlugin;
 use mcrs_minecraft_command_vanilla::{VanillaCommands, VanillaCommandsPlugin};
 use mcrs_minecraft_damage::Vitals;
-use mcrs_minecraft_engine::muxer::bridge::dispatch_encode;
-use mcrs_minecraft_engine::muxer::bridge_queue::OutboundQueue;
 use mcrs_minecraft_engine_damage::{Died, RespawnRequest};
+use mcrs_minecraft_engine_edge::{OutboundQueue, dispatch_encode};
 use mcrs_minecraft_engine_entity_motion::MotionId;
 use mcrs_minecraft_engine_entity_motion::MotionState;
 use mcrs_minecraft_engine_mob_attributes::AttributeEdit;
@@ -119,7 +118,7 @@ impl Viewer {
     fn new() -> Self {
         let mut world = World::new();
         world.init_resource::<BridgeTelemetry>();
-        world.init_resource::<mcrs_minecraft_engine::muxer::bridge::PendingConnections>();
+        world.init_resource::<mcrs_minecraft_engine_edge::PendingConnections>();
         let (raw, frames) = mock_connection::make_mock_raw_connection();
         let connection = world
             .spawn((

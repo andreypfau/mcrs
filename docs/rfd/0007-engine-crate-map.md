@@ -98,8 +98,8 @@ behaviour.
 | `mcrs_minecraft_engine_player` | 4 | 36 | 5,992 | Player spawn and despawn, persistence, movement, teleport, transfer, player tiles |
 | `mcrs_minecraft_engine_block` | 4 | 12 | 2,248 | Block simulation, block updates, block break, digs |
 | `mcrs_minecraft_engine_host` | 4 | 25 | 3,860 | Dimension cells, sub-app builder, roster, join placement, world state, autosave, host plugins of the shared lists |
-| `mcrs_minecraft_engine_edge` | 4 | 24 | 3,880 | The bridge, sessions, dimension inputs and outputs, entity replication, column views |
-| `mcrs_minecraft_engine` | 4 | 2 | about 160 | `EnginePlugin` and the code between two ticks |
+| `mcrs_minecraft_engine_edge` | 4 | 24 | 3,884 | The bridge, sessions, dimension inputs and outputs, entity replication, column views |
+| `mcrs_minecraft_engine` | 4 | 2 | 35 | `EnginePlugin` and the code between two ticks |
 
 The counts come from `wc -l` of the files that move. "About" marks a crate that also takes a
 part of a file that splits (section "Cuts").

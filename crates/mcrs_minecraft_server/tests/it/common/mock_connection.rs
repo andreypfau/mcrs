@@ -3,8 +3,7 @@ use bevy_ecs::message::MessageRegistry;
 use bevy_ecs::message::Messages;
 use bevy_ecs::system::{IntoSystem, System};
 use bevy_ecs::world::World;
-use mcrs_minecraft_engine::muxer::bridge_queue::{OutboundQueue, QueuedPacket};
-use mcrs_minecraft_engine::muxer::session::{HostAnchorRef, SessionBundle};
+use mcrs_minecraft_engine_edge::{HostAnchorRef, OutboundQueue, QueuedPacket, SessionBundle};
 use mcrs_minecraft_engine_shared::{OutboundPlayerPacket, PacketPayload, PacketTarget};
 use mcrs_minecraft_engine_world::session::{
     Place, PlayerSession, PlayerSessionCounter, SessionPlacement,
@@ -20,7 +19,7 @@ pub fn build_bridge_world() -> World {
     let mut world = World::new();
     MessageRegistry::register_message::<OutboundPlayerPacket>(&mut world);
     world.init_resource::<mcrs_minecraft_network::metrics::BridgeTelemetry>();
-    world.init_resource::<mcrs_minecraft_engine::muxer::bridge::PendingConnections>();
+    world.init_resource::<mcrs_minecraft_engine_edge::PendingConnections>();
     world.init_resource::<mcrs_minecraft_engine_world::session::SessionAnchors>();
     world
 }

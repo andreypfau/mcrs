@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use bevy_app::{App, Plugin, Update};
 use bevy_ecs::prelude::*;
 use mcrs_minecraft_dimension::dimension_keys::OVERWORLD;
-use mcrs_minecraft_engine::muxer::dim_inputs::DimInputs;
+use mcrs_minecraft_engine_edge::DimInputs;
 use mcrs_minecraft_engine_host::{CommandHandoff, SourceState, ToDim};
 use mcrs_minecraft_engine_shared::RunningDimensions;
 use mcrs_minecraft_engine_world::session::PlayerSession;

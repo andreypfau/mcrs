@@ -27,8 +27,7 @@ use crate::session_state::{
     LoginState, SessionsById, client_protocol, disconnect, duplicate_login_reason,
 };
 
-use mcrs_minecraft_engine::muxer::disconnect::Departing;
-use mcrs_minecraft_engine::muxer::session::{HostAnchorRef, SessionBundle};
+use mcrs_minecraft_engine_edge::{Departing, HostAnchorRef, SessionBundle};
 use mcrs_minecraft_engine_shared::{
     BanEntry, BanList, EnforceBans, EnforceWhitelist, GameProfile, OpList, Whitelist,
 };

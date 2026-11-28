@@ -10,15 +10,15 @@ use mcrs_minecraft_engine_world::session::{
 use mcrs_minecraft_network::ServerSideConnection;
 use mcrs_minecraft_network::metrics::{BridgeTelemetry, PacketDispatcher};
 
-use crate::muxer::backlog;
-use crate::muxer::bridge;
-use crate::muxer::bridge_queue::OutboundQueue;
-use crate::muxer::dim_inputs::DimInputsPlugin;
-use crate::muxer::disconnect::DisconnectProtocolPlugin;
-use crate::muxer::game_packets;
-use crate::muxer::latency;
-use crate::muxer::muxer_link;
-use crate::muxer::online_count;
+use crate::backlog;
+use crate::bridge;
+use crate::bridge_queue::OutboundQueue;
+use crate::dim_inputs::DimInputsPlugin;
+use crate::disconnect::DisconnectProtocolPlugin;
+use crate::game_packets;
+use crate::latency;
+use crate::muxer_link;
+use crate::online_count;
 use mcrs_minecraft_engine_shared::{
     InboundPlayerPacket, OutboundPlayerAttached, OutboundPlayerPacket,
 };

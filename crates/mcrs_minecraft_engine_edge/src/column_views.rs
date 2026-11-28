@@ -15,7 +15,7 @@ use mcrs_voxel::{BlockPos, ColumnPos};
 use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 
-use crate::muxer::batch_pacing::BatchPacing;
+use crate::batch_pacing::BatchPacing;
 use mcrs_minecraft_engine_shared::{
     BlockActionAck, ColumnChange, ColumnRequest, ColumnVersion, OutboundPlayerPacket,
     PacketPayload, PacketTarget, PlayerView, ViewerPosition, to,

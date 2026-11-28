@@ -107,6 +107,7 @@ mcrs_minecraft_engine_columns = { path = "crates/mcrs_minecraft_engine_columns" 
 mcrs_minecraft_engine_player = { path = "crates/mcrs_minecraft_engine_player" }
 mcrs_minecraft_engine_block = { path = "crates/mcrs_minecraft_engine_block" }
 mcrs_minecraft_engine_host = { path = "crates/mcrs_minecraft_engine_host" }
+mcrs_minecraft_engine_edge = { path = "crates/mcrs_minecraft_engine_edge" }
 mcrs_minecraft_engine = { path = "crates/mcrs_minecraft_engine" }
 mcrs_minecraft_engine_server = { path = "crates/mcrs_minecraft_engine_server", default-features = false }
 mcrs_voxel = { path = "crates/mcrs_voxel" }

@@ -7,13 +7,13 @@ use mcrs_minecraft_engine_world::session::{
 use mcrs_minecraft_network::{ConnectionState, ServerSideConnection};
 use mcrs_minecraft_text::Text;
 
-use crate::muxer::column_views::DimColumns;
-use crate::muxer::departure_routing;
-use crate::muxer::dim_inputs::DimInputs;
-use crate::muxer::disconnect::Departing;
-use crate::muxer::entity_replication;
-use crate::muxer::muxer_link::{self, Answers};
-use crate::muxer::session::SessionConnection;
+use crate::column_views::DimColumns;
+use crate::departure_routing;
+use crate::dim_inputs::DimInputs;
+use crate::disconnect::Departing;
+use crate::entity_replication;
+use crate::muxer_link::{self, Answers};
+use crate::session::SessionConnection;
 use mcrs_minecraft_engine_host::ToDim;
 use mcrs_minecraft_engine_host::{ClientOutput, DimDelivered};
 use mcrs_minecraft_engine_player::OrderedPlayer;
@@ -21,7 +21,7 @@ use mcrs_minecraft_engine_shared::{
     OutboundPlayerAttached, OutboundPlayerPacket, PacketPayload, PacketTarget,
 };
 
-pub(crate) fn receive(world: &mut World) {
+pub fn receive_dim_outputs(world: &mut World) {
     let delivered: Vec<DimDelivered> = world
         .get_resource_mut::<Messages<DimDelivered>>()
         .map(|mut messages| messages.drain().collect())
@@ -29,7 +29,7 @@ pub(crate) fn receive(world: &mut World) {
     let departs = delivered
         .iter()
         .any(|delivered| !delivered.departures.is_empty());
-    muxer_link::deliver(
+    muxer_link::deliver_answers(
         world,
         if departs {
             Answers::All
@@ -102,7 +102,7 @@ pub(crate) fn receive(world: &mut World) {
         }
     }
     muxer_link::send(world);
-    muxer_link::deliver(world, Answers::Ready);
+    muxer_link::deliver_answers(world, Answers::Ready);
 }
 
 fn route_order(world: &mut World, order: OrderedPlayer) {

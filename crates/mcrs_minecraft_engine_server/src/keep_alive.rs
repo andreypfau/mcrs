@@ -10,7 +10,7 @@ use bevy_ecs::query::Has;
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::system::Populated;
 use bevy_time::{Real, Time};
-use mcrs_minecraft_engine::muxer::latency::Latency;
+use mcrs_minecraft_engine_edge::Latency;
 use mcrs_minecraft_network::event::Received;
 use mcrs_minecraft_network::{ConnectionState, Instant, ServerSideConnection};
 use mcrs_minecraft_protocol::WritePacket;
