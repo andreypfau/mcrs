@@ -2,7 +2,7 @@ use bevy_app::{App, Plugin};
 use bevy_ecs::message::MessageWriter;
 use bevy_ecs::prelude::*;
 use mcrs_minecraft_command_engine::system_chat;
-use mcrs_minecraft_engine::client_info::{ClientInfo, ClientInfoPlugin};
+use mcrs_minecraft_engine_player::{ClientInfo, ClientInfoPlugin};
 use mcrs_minecraft_engine_shared::{GameProfile, OutboundPlayerPacket, PacketTarget, to_target};
 use mcrs_minecraft_engine_world::session::Owner;
 use mcrs_minecraft_network::event::Received;

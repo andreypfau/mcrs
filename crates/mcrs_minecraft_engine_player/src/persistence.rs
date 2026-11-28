@@ -547,8 +547,8 @@ impl PlayerSaveQueue {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn gated(
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn gated(
         gate: std::sync::mpsc::Receiver<()>,
         done: std::sync::Arc<std::sync::atomic::AtomicBool>,
     ) -> Self {
@@ -564,11 +564,11 @@ impl PlayerSaveQueue {
         }
     }
 
-    pub(crate) fn is_idle(&self) -> bool {
+    pub fn is_idle(&self) -> bool {
         self.writer.is_idle() && self.released.is_empty()
     }
 
-    pub(crate) fn take_failed(&mut self) -> bool {
+    pub fn take_failed(&mut self) -> bool {
         std::mem::take(&mut self.failed)
     }
 }
@@ -932,41 +932,11 @@ pub fn flush_player_saves(world: &mut World) {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
-    use bevy_ecs::component::Component;
+    use crate::persistence_fixture::{Marker, app, profile, temp_world};
     use bevy_ecs::schedule::IntoScheduleConfigs;
     use mcrs_minecraft_protocol::setting::ChatMode;
-    use serde::{Deserialize, Serialize};
-
-    #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
-    struct Marker(u32);
-
-    pub(crate) fn temp_world() -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "mcrs-player-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    pub(crate) fn profile() -> GameProfile {
-        GameProfile {
-            id: Uuid::from_u128(0x1234),
-            username: "persisted".to_owned(),
-            properties: Vec::new(),
-        }
-    }
-
-    pub(crate) fn app(dir: &std::path::Path) -> App {
-        let mut app = App::new();
-        app.add_plugins(PlayerPersistencePlugin);
-        app.register_persisted::<Marker>(&["TestMarker"], PersistScope::Persisted);
-        app.insert_resource(WorldSave(dir.to_owned()));
-        app
-    }
 
     fn client_info(locale: &str) -> ClientInfo {
         ClientInfo {

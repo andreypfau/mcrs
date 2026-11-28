@@ -5,12 +5,12 @@ use bevy_ecs::message::{MessageReader, MessageWriter};
 use bevy_ecs::query::{Has, With};
 use bevy_ecs::system::{Commands, Query, Res};
 use mcrs_minecraft_damage::{HitRecord, Vitals};
-use mcrs_minecraft_engine::HiddenPlayer;
-use mcrs_minecraft_engine::dimension_change::Arrival;
-use mcrs_minecraft_engine::player_state::PlayerFileState;
-use mcrs_minecraft_engine::teleport::TeleportState;
-use mcrs_minecraft_engine::{KeptPlayerData, max_health, respawn_packet};
 use mcrs_minecraft_engine_damage::RespawnRequest;
+use mcrs_minecraft_engine_player::Arrival;
+use mcrs_minecraft_engine_player::HiddenPlayer;
+use mcrs_minecraft_engine_player::PlayerFileState;
+use mcrs_minecraft_engine_player::TeleportState;
+use mcrs_minecraft_engine_player::{KeptPlayerData, max_health, respawn_packet};
 use mcrs_minecraft_engine_shared::{
     GameTime, OutboundPlayerPacket, PacketPayload, RunningDimension, RunningDimensions,
 };

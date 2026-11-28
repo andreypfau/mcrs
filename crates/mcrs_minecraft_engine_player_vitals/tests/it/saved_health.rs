@@ -1,6 +1,6 @@
 use bevy_app::App;
 use mcrs_minecraft_damage::Vitals;
-use mcrs_minecraft_engine::{PlayerPersistencePlugin, load_player, write_player};
+use mcrs_minecraft_engine_player::{PlayerPersistencePlugin, load_player, write_player};
 use mcrs_minecraft_engine_player_vitals::PlayerVitalsPlugin;
 use mcrs_minecraft_engine_shared::{CaptureCause, GameProfile};
 use mcrs_minecraft_engine_world::entity::physics::Transform;

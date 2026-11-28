@@ -8,11 +8,11 @@ use bevy_math::{DVec3, IVec3};
 use mcrs_minecraft_block::definition::{BlockStateData, Blocks};
 use mcrs_minecraft_block_entity::GeneratedBlockEntity;
 use mcrs_minecraft_core::Direction;
-use mcrs_minecraft_engine::client_on_ground::ClientOnGround;
 use mcrs_minecraft_engine::muxer::session::SessionConnection;
-use mcrs_minecraft_engine::network_id::player_network_id;
 use mcrs_minecraft_engine_columns::ColumnStreams;
 use mcrs_minecraft_engine_item::Dropped;
+use mcrs_minecraft_engine_player::ClientOnGround;
+use mcrs_minecraft_engine_player::player_network_id;
 use mcrs_minecraft_engine_registries::{install_item_table, test_item_table};
 use mcrs_minecraft_engine_shared::{
     BlockActionAck, ColumnChange, OutboundPlayerPacket, PacketPayload, PacketTarget,

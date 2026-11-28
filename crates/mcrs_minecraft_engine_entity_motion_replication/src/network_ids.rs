@@ -5,7 +5,7 @@ use bevy_ecs::observer::On;
 use bevy_ecs::resource::Resource;
 use bevy_ecs::system::Query;
 use bevy_ecs::system::ResMut;
-use mcrs_minecraft_engine::network_id::player_network_id;
+use mcrs_minecraft_engine_player::player_network_id;
 use mcrs_minecraft_engine_world::session::Owner;
 use mcrs_minecraft_replication::wire_id;
 use rustc_hash::FxHashMap;

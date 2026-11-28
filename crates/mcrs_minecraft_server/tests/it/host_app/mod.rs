@@ -20,7 +20,6 @@ use bytes::Bytes;
 use mcrs_minecraft_assets::AppState;
 use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_dimension::Dimension;
-use mcrs_minecraft_engine::PersistedSnapshotExt;
 use mcrs_minecraft_engine::between_ticks::drain_dim_spawn_queue;
 use mcrs_minecraft_engine::between_ticks::take_dim_outputs;
 use mcrs_minecraft_engine::channel_types::ToDim;
@@ -31,6 +30,7 @@ use mcrs_minecraft_engine::muxer::muxer_link::{self, Answers};
 use mcrs_minecraft_engine::muxer::session::{HostAnchorRef, SessionBundle, SessionConnection};
 use mcrs_minecraft_engine::to_coordinator::JoinRequested;
 use mcrs_minecraft_engine::to_muxer::JoinPlaced;
+use mcrs_minecraft_engine_player::PersistedSnapshotExt;
 use mcrs_minecraft_engine_world::entity::player::Player;
 use mcrs_minecraft_engine_world::session::Owner;
 use mcrs_minecraft_engine_world::session::{
@@ -77,7 +77,7 @@ pub fn make_host_app() -> App {
     app.add_plugins(TimePlugin);
     app.insert_resource(Time::<Fixed>::from_hz(20.0));
     app.add_plugins(StatesPlugin);
-    app.add_plugins(mcrs_minecraft_engine::PlayerPersistencePlugin);
+    app.add_plugins(mcrs_minecraft_engine_player::PlayerPersistencePlugin);
     app.init_state::<AppState>();
 
     app.add_message::<OutboundPlayerPacket>();

@@ -21,10 +21,10 @@ use mcrs_minecraft_engine_shared::{
 
 #[derive(Clone, Debug)]
 pub struct Departure {
-    pub(crate) session: PlayerSession,
-    pub(crate) to: ResourceKeyBuf<DimensionKey>,
-    pub(crate) arrival: Arrival,
-    pub(crate) carried: CarriedPlayer,
+    pub session: PlayerSession,
+    pub to: ResourceKeyBuf<DimensionKey>,
+    pub arrival: Arrival,
+    pub carried: CarriedPlayer,
 }
 
 #[derive(Message, Clone, Debug)]
@@ -34,7 +34,7 @@ pub enum PlayerTransfer {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct CarriedPlayer {
+pub struct CarriedPlayer {
     snapshot: PersistedSnapshot,
     swing: Option<PlayerSwing>,
     unreadable: bool,
@@ -100,7 +100,7 @@ impl CarriedPlayer {
         })
     }
 
-    pub(crate) fn transform(&self) -> Transform {
+    pub fn transform(&self) -> Transform {
         self.snapshot.transform().unwrap_or_default()
     }
 
@@ -112,19 +112,19 @@ impl CarriedPlayer {
         )
     }
 
-    pub(crate) fn game_mode(&self) -> GameMode {
+    pub fn game_mode(&self) -> GameMode {
         persistence::game_mode(&self.snapshot).0
     }
 
-    pub(crate) fn flying(&self) -> PlayerFlying {
+    pub fn flying(&self) -> PlayerFlying {
         persistence::flying(&self.snapshot)
     }
 
-    pub(crate) fn op_level(&self) -> PlayerOpLevel {
+    pub fn op_level(&self) -> PlayerOpLevel {
         persistence::op_level(&self.snapshot)
     }
 
-    pub(crate) fn send_teleport(&mut self, destination: Transform) -> i32 {
+    pub fn send_teleport(&mut self, destination: Transform) -> i32 {
         persistence::send_teleport(&mut self.snapshot, destination, self.departed_at)
     }
 
@@ -152,8 +152,8 @@ impl CarriedPlayer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::persistence::tests::{app, profile, temp_world};
     use crate::persistence::{PlayerPersistencePlugin, load_player, write_player};
+    use crate::persistence_fixture::{app, profile, temp_world};
     use bevy_app::App;
     use bevy_ecs::component::Component;
     use mcrs_minecraft_engine_shared::{GameProfile, PersistScope, PersistedAppExt};

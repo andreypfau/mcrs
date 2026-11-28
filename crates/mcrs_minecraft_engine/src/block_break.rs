@@ -1,11 +1,7 @@
 use crate::advance_digs::{advance_digs, any_digger};
 use crate::break_session::{ActiveDig, BreakSession, Crack, DelayedBreak};
-use crate::client_on_ground::ClientOnGround;
 use crate::dig_rate::{dig_rate, harvests};
 use crate::diggers::Diggers;
-use crate::movement::process_movement;
-use crate::network_id::player_network_id;
-use crate::player_dimensions::PlayerBody;
 use crate::use_item_on_request::{UseItemOnRequest, handle_use_item_on};
 use bevy_app::{App, FixedPostUpdate, FixedUpdate, Plugin};
 use bevy_ecs::entity::Entity;
@@ -21,6 +17,10 @@ use mcrs_minecraft_block::definition::{BlockDefinitions, BlockStateFlags, Blocks
 use mcrs_minecraft_block::fluid_keys::Fluid;
 use mcrs_minecraft_block_break::{Dig, Finish};
 use mcrs_minecraft_core::Direction;
+use mcrs_minecraft_engine_player::ClientOnGround;
+use mcrs_minecraft_engine_player::PlayerBody;
+use mcrs_minecraft_engine_player::player_network_id;
+use mcrs_minecraft_engine_player::process_movement;
 use mcrs_minecraft_engine_shared::{
     BlockActionAck, ColumnChange, OutboundPlayerPacket, PacketPayload, to,
 };
@@ -565,7 +565,7 @@ mod tests {
     use mcrs_minecraft_pose::Pose;
 
     use super::*;
-    use crate::player_dimensions::player_dimensions;
+    use mcrs_minecraft_engine_player::player_dimensions;
 
     const CREATIVE_LIMIT: f64 = 6.0;
 

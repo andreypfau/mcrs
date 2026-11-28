@@ -1,8 +1,8 @@
 use bevy_app::App;
 use bevy_ecs::entity::Entity;
 use bevy_time::{TimePlugin, TimeUpdateStrategy};
-use mcrs_minecraft_engine::swing::{PlayerSwing, PlayerSwingPlugin};
 use mcrs_minecraft_engine_item::{ItemCommandsExt, Selected, StackCommandsExt};
+use mcrs_minecraft_engine_player::{PlayerSwing, PlayerSwingPlugin};
 use mcrs_minecraft_engine_world::birth_clock::BirthClock;
 use mcrs_minecraft_engine_world::entity::player::Player;
 use mcrs_minecraft_engine_world::session::{Owner, PlayerSession};

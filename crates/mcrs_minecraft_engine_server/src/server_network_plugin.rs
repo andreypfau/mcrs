@@ -1,7 +1,7 @@
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
 
 use bevy_app::{App, Plugin};
-use mcrs_minecraft_engine::client_info::ClientInfoPlugin;
+use mcrs_minecraft_engine_player::ClientInfoPlugin;
 use mcrs_minecraft_engine_shared::{BanList, Whitelist};
 use mcrs_minecraft_nbt::NbtBudget;
 use mcrs_minecraft_network::inbound_rate::InboundRateLimit;

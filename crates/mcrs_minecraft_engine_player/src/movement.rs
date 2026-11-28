@@ -129,7 +129,7 @@ pub struct PlayerMovement {
     on_ground: Option<ClientOnGround>,
 }
 
-pub(crate) fn process_movement(
+pub fn process_movement(
     mut reader: MessageReader<PlayerMovement>,
     mut query: Query<(
         &Owner,

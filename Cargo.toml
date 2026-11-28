@@ -104,6 +104,7 @@ mcrs_minecraft_network = { path = "crates/mcrs_minecraft_network", default-featu
 mcrs_minecraft_engine_world = { path = "crates/mcrs_minecraft_engine_world" }
 mcrs_minecraft_engine_shared = { path = "crates/mcrs_minecraft_engine_shared" }
 mcrs_minecraft_engine_columns = { path = "crates/mcrs_minecraft_engine_columns" }
+mcrs_minecraft_engine_player = { path = "crates/mcrs_minecraft_engine_player" }
 mcrs_minecraft_engine = { path = "crates/mcrs_minecraft_engine" }
 mcrs_minecraft_engine_server = { path = "crates/mcrs_minecraft_engine_server", default-features = false }
 mcrs_voxel = { path = "crates/mcrs_voxel" }

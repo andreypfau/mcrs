@@ -64,7 +64,7 @@ fn handle_player_abilities(
 const FLYING_SPEED: f32 = 0.05;
 const WALKING_SPEED: f32 = 0.1;
 
-pub(crate) fn abilities(mode: GameMode, flying: PlayerFlying) -> ClientboundPlayerAbilities {
+pub fn abilities(mode: GameMode, flying: PlayerFlying) -> ClientboundPlayerAbilities {
     let (invulnerable, flying, may_fly, instant_build) = match mode {
         GameMode::Survival | GameMode::Adventure => (false, false, false, false),
         GameMode::Creative => (true, flying.0, true, true),

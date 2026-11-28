@@ -95,7 +95,7 @@ behaviour.
 |---|---|---|---|---|
 | `mcrs_minecraft_engine_shared` | 4 | 25 | 2,528 | Vocabulary: messages, shared values, game time, dimension table |
 | `mcrs_minecraft_engine_columns` | 4 | 25 | 4,034 | Column store, cold and stored columns, column streams, light codec, heightmap |
-| `mcrs_minecraft_engine_player` | 4 | 36 | about 5,700 | Player spawn and despawn, persistence, movement, teleport, transfer, player tiles |
+| `mcrs_minecraft_engine_player` | 4 | 36 | 5,992 | Player spawn and despawn, persistence, movement, teleport, transfer, player tiles |
 | `mcrs_minecraft_engine_block` | 4 | 12 | 2,254 | Block simulation, block updates, block break, digs |
 | `mcrs_minecraft_engine_host` | 4 | about 26 | about 4,000 | Dimension cells, sub-app builder, roster, join placement, world state, autosave, host plugins of the shared lists |
 | `mcrs_minecraft_engine_edge` | 4 | 24 | 3,880 | The bridge, sessions, dimension inputs and outputs, entity replication, column views |
@@ -171,6 +171,8 @@ Cut 6 made `column_store_mail`. Cut 7 made the three files of the tick exchange.
 `player_sprinting`, `player_state`, `player_tracker`, `pose_systems`, `publish_player_tiles`,
 `publish_pose`, `respawn_packet`, `send_own_attributes`, `shift_key`, `swing`, `teleport`.
 The autosave part of `persistence` moves to the host (cut 3).
+The test helpers of `persistence` move to the file `persistence_fixture`. The feature `test-support`
+exposes them to a test of the facade.
 
 **`mcrs_minecraft_engine_block`** (12 modules): `advance_digs`, `block_break`, `block_mail`,
 `block_simulation`, `block_update`, `break_session`, `cell_volume`, `dig_rate`, `diggers`,
@@ -206,7 +208,7 @@ feature to each of them.
 |---|---|
 | `world-access` | columns, block, host, edge, facade |
 | `telemetry-tracy` | player, edge |
-| `test-support` | shared; the engine crates take it as a dev-dependency feature |
+| `test-support` | shared, player; the engine crates take it as a dev-dependency feature |
 
 ### Shared state of RFD 6
 

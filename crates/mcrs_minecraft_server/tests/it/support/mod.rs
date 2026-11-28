@@ -6,7 +6,7 @@ use bevy_state::state::State;
 use mcrs_minecraft_assets::AppState;
 use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_dimension::{Dimension, DimensionType};
-use mcrs_minecraft_engine::client_info::ClientInfo;
+use mcrs_minecraft_engine_player::ClientInfo;
 use mcrs_minecraft_engine_registries::install_registries;
 use mcrs_minecraft_engine_registries::test_corpus;
 use mcrs_minecraft_engine_shared::{PacketPayload, PacketTarget};

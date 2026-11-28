@@ -31,16 +31,16 @@ use crate::channel_types::ToDim;
 use crate::command_handoff::CommandHandoff;
 use crate::coordinator::entity_id_ranges::EntityIdRanges;
 use crate::coordinator::roster::PlayerRoster;
-use crate::departure::PlayerTransfer;
 use crate::dim_tick;
 use crate::dim_tick::{DimInput, DimOutput, DimWorld, TickDimensions, TickDimensionsSet};
-use crate::persistence::PersistedSnapshotExt;
 use crate::player_roster::RosterRow;
 use crate::to_coordinator::RoutedInput;
 use crate::to_muxer::{DimClosed, DimDelivered, DimOpened};
 use mcrs_minecraft_engine_columns::{
     ColumnStoreMail, ColumnStoreOutput, GenerationAnswer, GenerationAsk, SaveRequest,
 };
+use mcrs_minecraft_engine_player::PersistedSnapshotExt;
+use mcrs_minecraft_engine_player::PlayerTransfer;
 use mcrs_minecraft_engine_shared::{
     BanList, ColumnRequest, GameTime, OpList, PlayerView, RunningDimensions, Whitelist,
 };

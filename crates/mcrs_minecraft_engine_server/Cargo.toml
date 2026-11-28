@@ -23,6 +23,7 @@ mcrs_minecraft_client_jar = { workspace = true, optional = true }
 mcrs_minecraft_datapack.workspace = true
 mcrs_minecraft_dimension.workspace = true
 mcrs_minecraft_engine.workspace = true
+mcrs_minecraft_engine_player.workspace = true
 mcrs_minecraft_engine_columns.workspace = true
 mcrs_minecraft_engine_shared.workspace = true
 mcrs_minecraft_game_mode.workspace = true

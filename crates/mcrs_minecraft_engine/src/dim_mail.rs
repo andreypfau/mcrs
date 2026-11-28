@@ -3,7 +3,7 @@ use bevy_ecs::world::World;
 use mcrs_minecraft_environment::WorldClocks;
 
 use crate::command_handoff::CommandHandoff;
-use crate::player_order::OrderedPlayer;
+use mcrs_minecraft_engine_player::OrderedPlayer;
 use mcrs_minecraft_engine_shared::{
     BanList, EditBans, EditClock, EditOps, EditWhitelist, OpList, ServerEdit, Whitelist,
 };

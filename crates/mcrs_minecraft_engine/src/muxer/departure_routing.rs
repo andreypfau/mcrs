@@ -1,16 +1,16 @@
 use crate::channel_types::ToDim;
-use crate::departure::{Departure, PlayerTransfer};
-use crate::enter_level_packets::enter_level_packets;
-use crate::game_mode;
 use crate::muxer::bridge::OutboundFlush;
 use crate::muxer::dim_inputs::DimInputs;
 use crate::muxer::dim_outputs;
 use crate::muxer::entity_replication;
 use crate::muxer::muxer_link::{self, Answers};
-use crate::respawn_packet::{KeptPlayerData, respawn_packet};
 use crate::to_muxer::{Destination, RoutedDeparture};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
+use mcrs_minecraft_engine_player::abilities;
+use mcrs_minecraft_engine_player::enter_level_packets;
+use mcrs_minecraft_engine_player::{Departure, PlayerTransfer};
+use mcrs_minecraft_engine_player::{KeptPlayerData, respawn_packet};
 use mcrs_minecraft_engine_shared::PacketPayload;
 use mcrs_minecraft_engine_world::session::{
     Place, PlayerSession, SessionAnchors, SessionPlacement,
@@ -85,7 +85,7 @@ fn announce(host: &mut World, anchor: Entity, destination: Destination, departur
         session,
         carried.op_level(),
         departure.arrival.position_packet(teleport_id),
-        game_mode::abilities(carried.game_mode(), carried.flying()),
+        abilities(carried.game_mode(), carried.flying()),
         pace.as_ref(),
         |packet| dim_outputs::deliver(host, packet),
     );

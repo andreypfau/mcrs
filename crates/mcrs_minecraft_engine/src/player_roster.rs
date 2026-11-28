@@ -10,7 +10,7 @@ use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
 use mcrs_minecraft_pose::Dimensions;
 use mcrs_minecraft_protocol::uuid::Uuid;
 
-use crate::player_dimensions::PlayerBody;
+use mcrs_minecraft_engine_player::PlayerBody;
 use mcrs_minecraft_engine_shared::GameProfile;
 
 #[derive(Clone, Debug, PartialEq)]

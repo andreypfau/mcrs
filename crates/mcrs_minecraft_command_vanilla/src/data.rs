@@ -14,7 +14,7 @@ use mcrs_minecraft_command_argument_vanilla::{NbtPathArgument, NbtPathValue, Van
 use mcrs_minecraft_command_engine::{
     Call, CommandFailure, CommandOutput, CommandRegistrar, CommandResult, Feedback,
 };
-use mcrs_minecraft_engine::save_player;
+use mcrs_minecraft_engine_player::save_player;
 use mcrs_minecraft_engine_shared::CaptureCause;
 use mcrs_minecraft_nbt::compound::NbtCompound;
 use mcrs_minecraft_nbt::tag::NbtTag;

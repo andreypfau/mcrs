@@ -5,7 +5,7 @@ use bevy_ecs::message::MessageWriter;
 use bevy_ecs::query::{Changed, Or, With};
 use bevy_ecs::system::{Commands, Populated};
 use mcrs_minecraft_damage::Vitals;
-use mcrs_minecraft_engine::player_state::PlayerFileState;
+use mcrs_minecraft_engine_player::PlayerFileState;
 use mcrs_minecraft_engine_shared::{OutboundPlayerPacket, PacketPayload};
 use mcrs_minecraft_engine_world::entity::player::Player;
 use mcrs_minecraft_engine_world::session::Owner;

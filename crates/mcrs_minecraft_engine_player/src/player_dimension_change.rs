@@ -19,7 +19,7 @@ use crate::minecraft_entity::EntityBundle;
 use crate::player_order::{DepartureRequest, DepartureRequests};
 use mcrs_minecraft_engine_shared::{CaptureCause, OpLevelAnnounced, Replicated, TileEvents};
 
-pub(crate) fn depart_players(world: &mut World, departures: &mut Vec<Departure>) {
+pub fn depart_players(world: &mut World, departures: &mut Vec<Departure>) {
     let ordered = world
         .get_resource_mut::<DepartureRequests>()
         .map(|mut requests| requests.take())

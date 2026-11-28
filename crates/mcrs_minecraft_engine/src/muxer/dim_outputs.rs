@@ -15,8 +15,8 @@ use crate::muxer::disconnect::Departing;
 use crate::muxer::entity_replication;
 use crate::muxer::muxer_link::{self, Answers};
 use crate::muxer::session::SessionConnection;
-use crate::player_order::OrderedPlayer;
 use crate::to_muxer::{ClientOutput, DimDelivered};
+use mcrs_minecraft_engine_player::OrderedPlayer;
 use mcrs_minecraft_engine_shared::{
     OutboundPlayerAttached, OutboundPlayerPacket, PacketPayload, PacketTarget,
 };

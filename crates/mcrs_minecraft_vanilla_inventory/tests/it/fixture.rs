@@ -10,13 +10,13 @@ use bevy_ecs::system::RunSystemOnce;
 use bevy_ecs::world::Mut;
 use bevy_ecs::world::World;
 use mcrs_minecraft_dimension::dimension_keys::THE_NETHER;
-use mcrs_minecraft_engine::teleport::TeleportState;
 use mcrs_minecraft_engine_item::Dropped;
 use mcrs_minecraft_engine_item::ItemCommandsExt;
 use mcrs_minecraft_engine_item::ItemPlugin;
 use mcrs_minecraft_engine_item::Slots;
 use mcrs_minecraft_engine_item::StackCommandsExt;
 use mcrs_minecraft_engine_item::Stacks;
+use mcrs_minecraft_engine_player::TeleportState;
 use mcrs_minecraft_engine_shared::{
     CaptureCause, InboundPlayerDespawn, PersistedRegistry, PersistedSnapshot, PlayerFlying,
     PlayerOpLevel,

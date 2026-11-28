@@ -1,7 +1,7 @@
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::SystemParam;
 use mcrs_minecraft_command_engine::CommandFailure;
-use mcrs_minecraft_engine::teleport::MAX_XZ_BLOCKS;
+use mcrs_minecraft_engine_player::MAX_XZ_BLOCKS;
 use mcrs_minecraft_engine_world::world::dimension::{Dimension, DimensionTypeConfig};
 use mcrs_minecraft_engine_world::world::storage::column::{
     ColumnIndex, ColumnSections, SectionLookup,

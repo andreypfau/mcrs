@@ -7,8 +7,8 @@ use mcrs_minecraft_replication::ReplicationData;
 use mcrs_minecraft_resource::{Id, ResourceKeyBuf};
 
 use crate::command_handoff::CommandHandoff;
-use crate::departure::Departure;
-use crate::player_order::OrderedPlayer;
+use mcrs_minecraft_engine_player::Departure;
+use mcrs_minecraft_engine_player::OrderedPlayer;
 use mcrs_minecraft_engine_shared::{
     BlockActionAck, ColumnChange, ColumnVersion, InboundPlayerSpawn, OutboundPlayerAttached,
     OutboundPlayerPacket, PlayerView, ViewerPosition,

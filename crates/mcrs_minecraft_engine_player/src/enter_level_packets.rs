@@ -9,7 +9,7 @@ use mcrs_minecraft_protocol_game::clientbound::{
     ClientboundGameEvent, ClientboundPlayerAbilities, ClientboundPlayerPosition,
 };
 
-pub(crate) fn enter_level_packets(
+pub fn enter_level_packets(
     session: PlayerSession,
     op_level: PlayerOpLevel,
     position: ClientboundPlayerPosition,

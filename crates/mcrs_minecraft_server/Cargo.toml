@@ -21,6 +21,7 @@ mcrs_minecraft_command_engine.workspace = true
 mcrs_minecraft_command_vanilla.workspace = true
 mcrs_minecraft_command_world.workspace = true
 mcrs_minecraft_engine.workspace = true
+mcrs_minecraft_engine_player.workspace = true
 mcrs_minecraft_engine_shared.workspace = true
 mcrs_minecraft_engine_attributes.workspace = true
 mcrs_minecraft_engine_brain.workspace = true

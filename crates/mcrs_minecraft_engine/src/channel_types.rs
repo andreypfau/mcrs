@@ -1,6 +1,6 @@
 use crate::command_handoff::CommandHandoff;
-use crate::departure::PlayerTransfer;
-use crate::player_order::OrderedPlayer;
+use mcrs_minecraft_engine_player::OrderedPlayer;
+use mcrs_minecraft_engine_player::PlayerTransfer;
 use mcrs_minecraft_engine_shared::{InboundPlayerDespawn, InboundPlayerSpawn};
 
 #[derive(Clone, Debug)]

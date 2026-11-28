@@ -19,18 +19,18 @@ use crate::cell_mail;
 use crate::cell_mail::{CellInbox, CellMail};
 use crate::channel_types::ToDim;
 use crate::command_handoff::CommandHandoff;
-use crate::departure::{Departure, PlayerTransfer};
 use crate::dim_mail::DimMail;
 use crate::held_joins::HeldJoins;
-use crate::persistence;
-use crate::persistence::{PersistedSnapshotExt, PlayerSaveQueue};
-use crate::player_dimension_change;
-use crate::player_order::OrderedPlayer;
 use crate::player_roster::{ForeignPlayers, OwnPlayers, RosterRow};
 use crate::to_muxer::ClientOutput;
 use mcrs_minecraft_engine_columns::{
     ColumnProduction, ColumnRequests, ColumnStoreInput, ColumnStoreLink, ColumnStoreOutput,
     RemoteTicket,
+};
+use mcrs_minecraft_engine_player::OrderedPlayer;
+use mcrs_minecraft_engine_player::{Departure, PlayerTransfer};
+use mcrs_minecraft_engine_player::{
+    PersistedSnapshotExt, PlayerSaveQueue, depart_players, flush_player_saves,
 };
 use mcrs_minecraft_engine_shared::{
     BanList, ColumnRequest, EditBans, EditClock, EditOps, EditWhitelist, GameTime,
@@ -222,10 +222,10 @@ fn apply_input(world: &mut World, _tick: Tick, input: DimInput) {
 fn take_output(world: &mut World) -> DimOutput {
     let mut output = DimOutput::default();
     world.remove_resource::<mcrs_minecraft_engine_columns::SaveRequest>();
-    player_dimension_change::depart_players(world, &mut output.departures);
+    depart_players(world, &mut output.departures);
     cell_mail::take_cell_mail(world, &mut output.cell_mail);
     if !output.departures.is_empty() || !output.cell_mail.crossings.is_empty() {
-        persistence::flush_player_saves(world);
+        flush_player_saves(world);
     }
     drain_into(world, &mut output.client.packets);
     if let Some(mut released) = world.get_resource_mut::<Messages<OutboundPlayerReleased>>() {
@@ -367,7 +367,7 @@ mod tests {
 
     #[test]
     fn a_departing_player_waits_for_the_running_write_of_its_file() {
-        use crate::persistence::tests::{app, profile, temp_world};
+        use mcrs_minecraft_engine_player::{app, profile, temp_world};
         use mcrs_minecraft_engine_world::entity::physics::Transform;
         use mcrs_minecraft_engine_world::entity::player::ChangeDimensionRequest;
         use mcrs_minecraft_engine_world::session::{Owner, PlayerSession};
@@ -388,7 +388,7 @@ mod tests {
                 mcrs_minecraft_game_mode::PlayerGameMode::default(),
                 mcrs_minecraft_engine_shared::PlayerFlying(false),
                 mcrs_minecraft_engine_shared::PlayerOpLevel(0),
-                crate::teleport::TeleportState::default(),
+                mcrs_minecraft_engine_player::TeleportState::default(),
                 profile(),
             ))
             .id();

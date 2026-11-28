@@ -23,8 +23,8 @@ use mcrs_minecraft_engine_shared::{CaptureCause, Replicated};
 
 #[derive(Clone, Debug)]
 pub struct Crossing {
-    pub(crate) session: PlayerSession,
-    pub(crate) carried: CarriedPlayer,
+    pub session: PlayerSession,
+    pub carried: CarriedPlayer,
     pub(crate) replicated: Option<Replicated>,
     pub(crate) unloaded: Option<UnloadedClient>,
     pub(crate) view: SentChunkView,
@@ -35,7 +35,7 @@ pub struct Crossing {
 #[component(storage = "SparseSet")]
 pub struct CrossedAt(pub(crate) Transform);
 
-pub(crate) fn cross_players(world: &mut World, crossings: &mut Vec<Crossing>) {
+pub fn cross_players(world: &mut World, crossings: &mut Vec<Crossing>) {
     let Some(owned) = world.get_resource::<OwnedColumns>().copied() else {
         return;
     };
@@ -86,10 +86,7 @@ fn cross(world: &mut World, player: Entity) -> Result<Crossing, DimensionChangeE
     })
 }
 
-pub(crate) fn arrive(
-    world: &mut World,
-    crossing: Crossing,
-) -> Result<Entity, DimensionChangeError> {
+pub fn arrive(world: &mut World, crossing: Crossing) -> Result<Entity, DimensionChangeError> {
     let Crossing {
         session,
         carried,
@@ -125,7 +122,7 @@ pub(crate) fn arrive(
     Ok(player)
 }
 
-pub(crate) fn update_remote(world: &mut World, session: PlayerSession, ticket: Option<HotTicket>) {
+pub fn update_remote(world: &mut World, session: PlayerSession, ticket: Option<HotTicket>) {
     let own = world
         .get_resource::<DimPlayerIndex>()
         .is_some_and(|index| index.0.contains_key(&session));
@@ -184,7 +181,7 @@ mod tests {
 
     use crate::loaded_client::LoadedClientPlugin;
     use crate::persistence::PlayerPersistencePlugin;
-    use crate::persistence::tests::profile;
+    use crate::persistence_fixture::profile;
     use crate::swing::{PlayerSwing, PlayerSwingPlugin};
     use crate::teleport::TeleportState;
     use mcrs_minecraft_engine_shared::{PlayerFlying, PlayerOpLevel};

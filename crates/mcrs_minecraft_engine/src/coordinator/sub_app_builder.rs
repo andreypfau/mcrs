@@ -17,9 +17,9 @@ use crate::coordinator::dim_cells::{ColumnDisk, DimCells};
 use crate::coordinator::entity_id_ranges::EntityIdRanges;
 use crate::dim_mail::DimMail;
 use crate::dim_tick::{DimInbox, drain_dim_inbox, inbox_holds_messages};
-use crate::player_order::{DepartureRequests, OrderedPlayer};
 use crate::player_roster::{ForeignPlayers, OwnPlayers, report_own_players};
 use crate::to_muxer::DimOpened;
+use mcrs_minecraft_engine_player::{DepartureRequests, OrderedPlayer};
 use mcrs_minecraft_engine_shared::{
     DimInboxDrain, InboundPlayerSpawn, OutboundPlayerPacket, RunningDimension, RunningDimensions,
 };
@@ -27,14 +27,14 @@ use mcrs_minecraft_engine_world::block_update::{BlockPlaced, BlockSetRequest};
 use mcrs_minecraft_engine_world::entity_ids::CellEntityIds;
 
 use crate::block_simulation::{BlockSimulationConfig, DimensionBlockRules};
-use crate::minecraft_entity::MinecraftEntityPlugin;
-use crate::player_tracker::PlayerTrackerPlugin;
 use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_dimension_environment::dimension_type::DimensionTypeFile;
 use mcrs_minecraft_dimension_environment::environment::DimensionEnvironment;
 use mcrs_minecraft_engine_columns::{
     BlockHeightmapPredicates, ColumnStorePlugin, DimHeightmapPlugin,
 };
+use mcrs_minecraft_engine_player::MinecraftEntityPlugin;
+use mcrs_minecraft_engine_player::PlayerTrackerPlugin;
 use mcrs_minecraft_engine_world::owned_columns::{OwnedColumns, region_partition};
 use mcrs_minecraft_engine_world::server_loop::run_schedules_on_one_thread;
 use mcrs_minecraft_engine_world::tick::TickSet;
@@ -148,7 +148,7 @@ fn spawn_dim_subapp(app: &mut App, request: &DimSpawnRequest) -> Result<Entity, 
         sub_app.add_message::<mcrs_minecraft_engine_shared::OutboundPlayerReleased>();
         sub_app.add_message::<mcrs_minecraft_engine_shared::InboundPlayerPacket>();
         sub_app.add_message::<mcrs_minecraft_engine_shared::OutboundPlayerAttached>();
-        sub_app.add_message::<crate::departure::PlayerTransfer>();
+        sub_app.add_message::<mcrs_minecraft_engine_player::PlayerTransfer>();
         sub_app
             .add_message::<mcrs_minecraft_engine_world::entity::player::ChangeDimensionRequest>();
         sub_app.add_message::<OrderedPlayer>();
