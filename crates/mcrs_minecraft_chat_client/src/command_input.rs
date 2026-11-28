@@ -1,5 +1,6 @@
 use crate::abilities::ChatAbilities;
 use crate::entries::{Entries, Tooltip, is_separator};
+use crate::key::Key;
 use crate::suggestion_menu::SuggestionMenu;
 use mcrs_command::Span;
 use mcrs_command::{
@@ -42,6 +43,19 @@ pub enum Highlight {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MenuKey {
+    Ignored,
+    Handled,
+    Insert,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Insertion {
+    pub caret: usize,
+    selected: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Request {
     pub id: i32,
     pub end: usize,
@@ -81,12 +95,11 @@ pub struct CommandInput {
     spare: Entries,
     ready: bool,
     single_child: bool,
-    request_ids: RequestIds,
     open: Option<i32>,
     list: Option<SuggestionMenu>,
     hints: Vec<Hint>,
     usage: String,
-    pub auto: bool,
+    auto: bool,
 }
 
 fn has_message<E: Copy>(tree: &ClientGraph, parse: &ParseResult<'_, '_, E>) -> bool {
@@ -123,19 +136,6 @@ enum Suggest {
 }
 
 impl CommandInput {
-    #[must_use]
-    pub(crate) fn with_request_ids(request_ids: RequestIds) -> Self {
-        Self {
-            request_ids,
-            ..Self::default()
-        }
-    }
-
-    #[must_use]
-    pub(crate) fn request_ids(&self) -> RequestIds {
-        self.request_ids
-    }
-
     pub fn input(&self) -> &str {
         &self.input
     }
@@ -164,12 +164,129 @@ impl CommandInput {
         self.open
     }
 
-    pub(crate) fn list(&self) -> Option<&SuggestionMenu> {
-        self.list.as_ref()
+    pub(crate) fn highlights_for(&self, text: &str) -> Option<&[(Span, Highlight)]> {
+        (self.command && self.input == text).then_some(self.highlights.as_slice())
     }
 
-    pub(crate) fn list_mut(&mut self) -> Option<&mut SuggestionMenu> {
-        self.list.as_mut()
+    pub(crate) fn hint_start(&self) -> Option<usize> {
+        self.command.then(|| self.entries.range().start)
+    }
+
+    pub(crate) fn has_menu(&self) -> bool {
+        self.list.is_some()
+    }
+
+    pub(crate) fn ghost(&self, text: &str) -> Option<&str> {
+        self.list.as_ref().and_then(|menu| menu.ghost(text))
+    }
+
+    pub(crate) fn menu_len(&self) -> usize {
+        self.list.as_ref().map_or(0, SuggestionMenu::len)
+    }
+
+    pub(crate) fn menu_offset(&self) -> usize {
+        self.list.as_ref().map_or(0, SuggestionMenu::offset)
+    }
+
+    pub(crate) fn menu_start(&self) -> Option<usize> {
+        self.list.as_ref().map(SuggestionMenu::start)
+    }
+
+    pub(crate) fn menu_selected(&self) -> Option<usize> {
+        self.list.as_ref().map(SuggestionMenu::selected)
+    }
+
+    pub(crate) fn menu_texts(&self) -> impl Iterator<Item = &str> {
+        self.list.iter().flat_map(SuggestionMenu::texts)
+    }
+
+    pub(crate) fn menu_rows(&self) -> impl Iterator<Item = (usize, &str)> {
+        self.list.iter().flat_map(SuggestionMenu::rows)
+    }
+
+    pub(crate) fn menu_tooltip(&self) -> Option<&Tooltip> {
+        self.list
+            .as_ref()
+            .and_then(SuggestionMenu::selected_tooltip)
+    }
+
+    pub(crate) fn scroll_menu(&mut self, step: isize) {
+        if let Some(menu) = self.list.as_mut() {
+            menu.scroll(step);
+        }
+    }
+
+    pub(crate) fn hover_menu(&mut self, index: usize) {
+        if let Some(menu) = self.list.as_mut()
+            && menu.selected() != index
+        {
+            menu.select(index as isize);
+        }
+    }
+
+    pub(crate) fn click_menu(&mut self, index: usize) -> bool {
+        match self.list.as_mut() {
+            Some(menu) if index < menu.len() => {
+                menu.select(index as isize);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    pub(crate) fn menu_key(&mut self, key: Key) -> MenuKey {
+        let Some(menu) = self.list.as_mut() else {
+            return MenuKey::Ignored;
+        };
+        match key {
+            Key::Up => menu.walk(-1),
+            Key::Down => menu.walk(1),
+            Key::Tab { direction } => {
+                menu.tab(direction);
+                return MenuKey::Insert;
+            }
+            Key::Escape => self.list = None,
+            _ => return MenuKey::Ignored,
+        }
+        MenuKey::Handled
+    }
+
+    pub(crate) fn begin_insert(&self, into: &mut String) -> Option<Insertion> {
+        let menu = self.list.as_ref()?;
+        into.clear();
+        into.push_str(menu.result());
+        Some(Insertion {
+            caret: menu.result_caret(),
+            selected: menu.selected(),
+        })
+    }
+
+    pub(crate) fn finish_insert(&mut self, insertion: &Insertion) {
+        if let Some(menu) = self.list.as_mut() {
+            menu.resume(insertion.selected);
+        }
+    }
+
+    pub(crate) fn refresh_typing<L: VanillaLookup>(
+        &mut self,
+        input: &str,
+        caret: usize,
+        cx: &Context<'_, L>,
+        request_ids: &mut RequestIds,
+    ) -> Option<Request> {
+        self.auto = true;
+        self.refresh(input, caret, cx, request_ids)
+    }
+
+    pub(crate) fn refresh_quiet<L: VanillaLookup>(
+        &mut self,
+        input: &str,
+        caret: usize,
+        cx: &Context<'_, L>,
+        request_ids: &mut RequestIds,
+    ) -> Option<Request> {
+        self.auto = false;
+        self.refresh(input, caret, cx, request_ids)
     }
 
     pub fn hide_list(&mut self) {
@@ -201,8 +318,9 @@ impl CommandInput {
         input: &str,
         caret: usize,
         cx: &Context<'_, L>,
+        request_ids: &mut RequestIds,
     ) -> Option<Request> {
-        self.update(input, caret, cx, ListOnRefresh::Rebuild)
+        self.update(input, caret, cx, request_ids, ListOnRefresh::Rebuild)
     }
 
     pub fn refresh_after_insert<L: VanillaLookup>(
@@ -210,8 +328,9 @@ impl CommandInput {
         input: &str,
         caret: usize,
         cx: &Context<'_, L>,
+        request_ids: &mut RequestIds,
     ) -> Option<Request> {
-        self.update(input, caret, cx, ListOnRefresh::Keep)
+        self.update(input, caret, cx, request_ids, ListOnRefresh::Keep)
     }
 
     fn update<L: VanillaLookup>(
@@ -219,6 +338,7 @@ impl CommandInput {
         input: &str,
         caret: usize,
         cx: &Context<'_, L>,
+        request_ids: &mut RequestIds,
         list: ListOnRefresh,
     ) -> Option<Request> {
         let keep_list = list == ListOnRefresh::Keep;
@@ -251,12 +371,13 @@ impl CommandInput {
         } else {
             Suggest::Skip
         };
-        self.parse_and_suggest(cx, suggest)
+        self.parse_and_suggest(cx, request_ids, suggest)
     }
 
     fn parse_and_suggest<L: VanillaLookup>(
         &mut self,
         cx: &Context<'_, L>,
+        request_ids: &mut RequestIds,
         suggest: Suggest,
     ) -> Option<Request> {
         let input = self.input.as_str();
@@ -322,7 +443,7 @@ impl CommandInput {
                 );
             }
             self.single_child = children.len() == 1;
-            let id = self.request_ids.take();
+            let id = request_ids.take();
             self.open = Some(id);
             Some(Request {
                 id,
@@ -348,11 +469,12 @@ impl CommandInput {
         length: usize,
         suggestions: &[CommandSuggestion<'_>],
         cx: &Context<'_, L>,
+        request_ids: &mut RequestIds,
     ) -> bool {
         if self.open != Some(id) {
             return false;
         }
-        self.request_ids.reset();
+        request_ids.reset();
         self.open = None;
         let truncated = self.input.get(..self.caret).unwrap_or_default();
         let start = utf16_byte_offset(truncated, start);
@@ -362,8 +484,7 @@ impl CommandInput {
             .map(|suggestion| suggestion.tooltip.as_ref().and_then(server_text))
             .collect();
         if self.single_child {
-            self.entries.clear();
-            self.entries.set_range(Span::new(start, end));
+            self.entries.restart(Span::new(start, end));
             for (suggestion, tooltip) in suggestions.iter().zip(&tooltips) {
                 self.entries.push(
                     start,

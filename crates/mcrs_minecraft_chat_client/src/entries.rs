@@ -30,7 +30,8 @@ impl Entries {
         self.range = Span::default();
     }
 
-    pub(crate) fn set_range(&mut self, range: Span) {
+    pub(crate) fn restart(&mut self, range: Span) {
+        self.clear();
         self.range = range;
     }
 

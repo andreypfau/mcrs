@@ -36,6 +36,6 @@ pub use outgoing::Outgoing;
 pub use overlay::Overlay;
 pub use signing::Signing;
 pub use style_click::StyleClick;
-pub use suggestion_menu::{LIST_ROWS, SuggestionMenu};
+pub use suggestion_menu::LIST_ROWS;
 pub use tab_direction::TabDirection;
 pub use unsent_draft::{UnsentDraft, keeps_draft};

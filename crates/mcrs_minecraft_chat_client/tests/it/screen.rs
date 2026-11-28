@@ -2,7 +2,7 @@ use crate::{Tree, context, source};
 use mcrs_minecraft_chat::normalize;
 use mcrs_minecraft_chat_client::{
     ChatScreen, ClickMode, Closed, History, HistoryChange, InputStyle, Key, Outcome, Outgoing,
-    Signing, StyleClick, UnsentDraft, keeps_draft,
+    RequestIds, Signing, StyleClick, UnsentDraft, keeps_draft,
 };
 use mcrs_minecraft_client_widget::{Anchor, EditBoxFrame, EditBoxPart, GuiRect, Step};
 use mcrs_minecraft_protocol_game::text::ClickEvent;
@@ -34,12 +34,24 @@ fn the_input_box_rejects_section_signs_and_control_codes_and_holds_256_character
     let source = source();
     let cx = context(&tree, &source);
     let mut screen = ChatScreen::default();
-    screen.open("", InputStyle::Plain, 0, &cx);
-    screen.type_text("a\u{a7}b\u{7f}c\nd", &cx);
+    let mut ids = RequestIds::default();
+    screen.open("", InputStyle::Plain, 0, &cx, &mut ids);
+    screen.type_text("a\u{a7}b\u{7f}c\nd", &cx, &mut ids);
     assert_eq!(screen.input(), "abcd");
-    screen.open("", InputStyle::Plain, 0, &cx);
-    screen.type_text(&"\u{1f600}".repeat(300), &cx);
+    screen.open("", InputStyle::Plain, 0, &cx, &mut ids);
+    screen.type_text(&"\u{1f600}".repeat(300), &cx, &mut ids);
     assert_eq!(screen.input().chars().count(), 256);
+}
+
+fn selected(
+    screen: &mut ChatScreen,
+    cx: &mcrs_minecraft_chat_client::Context<'_, crate::Players>,
+) -> String {
+    let mut history = History::default();
+    match screen.key(Key::Copy, &mut history, cx, &mut RequestIds::default()) {
+        Outcome::Copy(text) => text,
+        _ => String::new(),
+    }
 }
 
 #[test]
@@ -48,17 +60,22 @@ fn pointer_click_drag_and_double_click_select_chat_input() {
     let source = source();
     let cx = context(&tree, &source);
     let mut screen = ChatScreen::default();
+    let mut ids = RequestIds::default();
     let rect = GuiRect::new(4, 0, 30, 12);
     let width = |text: &str| text.chars().count() as i32;
-    screen.open("foo bar", InputStyle::Plain, 0, &cx);
+    screen.open("foo bar", InputStyle::Plain, 0, &cx, &mut ids);
 
     screen.click_input(rect, 5.0, Anchor::Move, &width);
     screen.drag_input(rect, 7.0, &width);
-    assert_eq!(screen.selected_input(), "oo", "drag selects the input text");
+    assert_eq!(
+        selected(&mut screen, &cx),
+        "oo",
+        "drag selects the input text"
+    );
 
     screen.select_input_word(rect, 9.0, &width);
     assert_eq!(
-        screen.selected_input(),
+        selected(&mut screen, &cx),
         "bar",
         "double click selects the word"
     );
@@ -66,7 +83,7 @@ fn pointer_click_drag_and_double_click_select_chat_input() {
     screen.click_input(rect, 4.0, Anchor::Move, &width);
     screen.click_input(rect, 7.0, Anchor::Keep, &width);
     assert_eq!(
-        screen.selected_input(),
+        selected(&mut screen, &cx),
         "foo",
         "shift click keeps the anchor"
     );
@@ -81,15 +98,19 @@ fn up_and_down_recall_the_history_and_restore_the_typed_line() {
     history.add("a");
     history.add("b");
     let mut screen = ChatScreen::default();
-    screen.open("", InputStyle::Plain, 0, &cx);
-    screen.type_text("c", &cx);
+    let mut ids = RequestIds::default();
+    screen.open("", InputStyle::Plain, 0, &cx, &mut ids);
+    screen.type_text("c", &cx, &mut ids);
     let mut seen = Vec::new();
     for key in [Key::Up, Key::Up, Key::Down, Key::Down] {
-        screen.key(key, &mut history, &cx);
+        screen.key(key, &mut history, &cx, &mut ids);
         seen.push(screen.input().to_owned());
     }
     assert_eq!(seen, ["b", "a", "b", "c"]);
-    assert_eq!(screen.key(Key::Down, &mut history, &cx), Outcome::Ignored);
+    assert_eq!(
+        screen.key(Key::Down, &mut history, &cx, &mut ids),
+        Outcome::Ignored
+    );
 }
 
 #[test]
@@ -140,6 +161,7 @@ fn enter_sends_the_normalized_input_and_picks_the_packet() {
     let cx = context(&tree, &source);
     let mut history = History::default();
     let mut screen = ChatScreen::default();
+    let mut ids = RequestIds::default();
     enum Expect {
         Sent(Option<Outgoing>),
         Refused,
@@ -170,9 +192,9 @@ fn enter_sends_the_normalized_input_and_picks_the_packet() {
     ];
     for (typed, expected) in rows {
         let recalled = history.len();
-        screen.open("", InputStyle::Plain, 0, &cx);
-        screen.type_text(&typed, &cx);
-        let outcome = screen.key(Key::Enter, &mut history, &cx);
+        screen.open("", InputStyle::Plain, 0, &cx, &mut ids);
+        screen.type_text(&typed, &cx, &mut ids);
+        let outcome = screen.key(Key::Enter, &mut history, &cx, &mut ids);
         match expected {
             Sent(send) => {
                 let Outcome::Closed(Closed::Sent { send: sent, .. }) = outcome else {
@@ -216,8 +238,14 @@ fn backspace_on_a_draft_clears_it() {
     let cx = context(&tree, &source);
     let mut history = History::default();
     let mut screen = ChatScreen::default();
-    screen.open("abc", InputStyle::Draft, 0, &cx);
-    screen.key(Key::Backspace { step: Step::Char }, &mut history, &cx);
+    let mut ids = RequestIds::default();
+    screen.open("abc", InputStyle::Draft, 0, &cx, &mut ids);
+    screen.key(
+        Key::Backspace { step: Step::Char },
+        &mut history,
+        &cx,
+        &mut ids,
+    );
     assert_eq!(screen.input(), "");
     assert!(!screen.is_draft());
 }
@@ -271,16 +299,18 @@ fn a_click_on_a_styled_line_inserts_or_suggests_by_modifier() {
         let source = source();
         let cx = context(&tree, &source);
         let mut screen = ChatScreen::default();
-        screen.open("ab", InputStyle::Plain, 0, &cx);
+        let mut ids = RequestIds::default();
+        screen.open("ab", InputStyle::Plain, 0, &cx, &mut ids);
         screen.key(
             Key::End {
                 anchor: Anchor::Move,
             },
             &mut History::default(),
             &cx,
+            &mut ids,
         );
         assert_eq!(
-            screen.click_style(style, mode, &cx),
+            screen.click_style(style, mode, &cx, &mut ids),
             outcome,
             "{style:?} {mode:?}"
         );
@@ -324,11 +354,12 @@ fn copy_and_cut_reach_the_clipboard_only_with_a_selection() {
     for row in rows {
         let mut history = History::default();
         let mut screen = ChatScreen::default();
-        screen.open("", InputStyle::Plain, 0, &cx);
-        screen.type_text("abc", &cx);
+        let mut ids = RequestIds::default();
+        screen.open("", InputStyle::Plain, 0, &cx, &mut ids);
+        screen.type_text("abc", &cx, &mut ids);
         let mut copied = None;
         for &key in row.keys {
-            if let Outcome::Copy(text) = screen.key(key, &mut history, &cx) {
+            if let Outcome::Copy(text) = screen.key(key, &mut history, &cx, &mut ids) {
                 copied = Some(text);
             }
         }
@@ -348,7 +379,8 @@ fn the_caret_blinks_from_the_time_that_the_chat_opened() {
     let source = source();
     let cx = context(&tree, &source);
     let mut screen = ChatScreen::default();
-    screen.open("ab", InputStyle::Plain, 450, &cx);
+    let mut ids = RequestIds::default();
+    screen.open("ab", InputStyle::Plain, 450, &cx, &mut ids);
     let rect = GuiRect::new(4, 0, 100, 12);
     let shows = |now_ms: u64| {
         let mut parts: Vec<EditBoxPart<'_>> = Vec::new();

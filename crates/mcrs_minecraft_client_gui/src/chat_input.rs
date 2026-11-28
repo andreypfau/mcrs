@@ -10,7 +10,7 @@ use bevy::time::Real;
 use bevy::window::{CursorOptions, PrimaryWindow};
 use mcrs_minecraft_chat_client::{
     ChatScreen, ClickMode, Closed, Context, History, HistoryChange, InputStyle, Key, Outcome,
-    StyleClick, Tag, UnsentDraft,
+    RequestIds, StyleClick, Tag, UnsentDraft,
 };
 use mcrs_minecraft_client_widget::{Anchor, DOUBLE_CLICK_MS, GuiPoint, KeyModifiers};
 use mcrs_minecraft_command::Source;
@@ -50,7 +50,14 @@ pub struct ChatScreenPlugin;
 
 impl Plugin for ChatScreenPlugin {
     fn build(&self, app: &mut App) {
-        if let Err(error) = app.try_register_required_components::<ChatScreen, ScreenEntry>() {
+        if let Err(error) = app
+            .try_register_required_components::<ChatScreen, ScreenEntry>()
+            .and_then(|()| {
+                app.try_register_required_components_with::<ChatScreen, EscapeRule>(|| {
+                    EscapeRule::Refuse
+                })
+            })
+        {
             error!("the chat does not require its screen entry: {error}");
         }
         app.init_resource::<ChatLines>()
@@ -75,15 +82,8 @@ impl Plugin for ChatScreenPlugin {
     }
 }
 
-fn close_under_another_screen(
-    screens: Query<(Entity, &ChatScreen)>,
-    mut chat: ResMut<Chat>,
-    mut commands: Commands,
-) {
-    for (entity, screen) in &screens {
-        chat.reborrow()
-            .map_unchanged(|chat| &mut chat.request_ids)
-            .set_if_neq(screen.request_ids());
+fn close_under_another_screen(screens: Query<Entity, With<ChatScreen>>, mut commands: Commands) {
+    for entity in &screens {
         commands.entity(entity).try_despawn();
     }
 }
@@ -260,10 +260,10 @@ fn chat_keys(
     let width = menu_input::text_width(font.as_deref());
     let rect = chat_view::input_bounds(*keys.size);
     if let Some((initial, style)) = opened {
-        let mut screen = ChatScreen::with_request_ids(chat.request_ids);
-        screen.open(&initial, style, now_ms, &cx);
+        let mut screen = ChatScreen::default();
+        screen.open(&initial, style, now_ms, &cx, &mut chat.request_ids);
         screen.scroll_input(rect, &width);
-        state.commands.spawn((screen, EscapeRule::Refuse));
+        state.commands.spawn(screen);
         grab(&mut cursor, false);
         keys.keyboard.clear();
         *keys.input_dragging = false;
@@ -276,7 +276,14 @@ fn chat_keys(
     };
     let modifiers = menu_input::modifiers(&keys.keys);
     let screen = &mut *screen;
-    let typed = type_keys(&mut keys, modifiers, screen, &mut chat.history, &cx);
+    let typed = type_keys(
+        &mut keys,
+        modifiers,
+        screen,
+        &mut chat.history,
+        &cx,
+        &mut chat.request_ids,
+    );
     if typed.scroll {
         screen.scroll_input(rect, &width);
     }
@@ -296,9 +303,9 @@ fn chat_keys(
             moved,
             screen,
             &mut state.lines,
-            modifiers.shift,
             font,
             &cx,
+            &mut chat.request_ids,
         );
         if changed {
             screen.scroll_input(rect, &width);
@@ -336,6 +343,7 @@ fn type_keys(
     screen: &mut ChatScreen,
     history: &mut History,
     cx: &Context<'_, ClientLookup<'_>>,
+    request_ids: &mut RequestIds,
 ) -> Typed {
     let control = modifiers.control;
     let mut typed = Typed {
@@ -349,14 +357,14 @@ fn type_keys(
         }
         let key = screen_key(event.key_code, modifiers);
         let outcome = if let Some(key) = key {
-            screen.key(key, history, cx)
+            screen.key(key, history, cx, request_ids)
         } else if pastes(event.key_code, modifiers) {
             match clipboard_text(keys.clipboard.as_deref_mut()) {
-                Some(text) => screen.type_text(&text, cx),
+                Some(text) => screen.type_text(&text, cx, request_ids),
                 None => Outcome::Ignored,
             }
         } else if let Some(text) = event.text.as_ref().filter(|_| !control) {
-            screen.type_text(text, cx)
+            screen.type_text(text, cx, request_ids)
         } else {
             Outcome::Ignored
         };
@@ -403,7 +411,6 @@ fn close(
     };
     chat.draft = mcrs_minecraft_chat_client::keeps_draft(screen.input(), Some(&closed), unsent)
         .then(|| screen.input().to_owned());
-    chat.request_ids = screen.request_ids();
     lines.lines.reset_scroll();
 }
 
@@ -449,10 +456,11 @@ fn mouse(
     moved: bool,
     screen: &mut ChatScreen,
     log: &mut ChatLines,
-    shift: bool,
     font: &Font,
     cx: &Context<'_, ClientLookup<'_>>,
+    request_ids: &mut RequestIds,
 ) -> bool {
+    let shift = menu_input::modifiers(&keys.keys).shift;
     let (size, cursor) = (*keys.size, point(keys.pointer.point()));
     let left = keys.buttons.just_pressed(MouseButton::Left) && !*keys.input_dragging;
     let rows = chat_suggestions::list_rows(size, font, screen);
@@ -462,8 +470,8 @@ fn mouse(
     let hovered = rows
         .and_then(|rows| chat_suggestions::row_at(rows.rect, cursor).map(|row| rows.first + row));
     let step = keys.scroll.delta.y.clamp(-1.0, 1.0);
-    match (over, screen.suggestion_list()) {
-        (Some(_), Some(_)) => {
+    match (over, screen.has_suggestions()) {
+        (Some(_), true) => {
             if step as isize != 0 {
                 screen.scroll_suggestions(step as isize);
             }
@@ -483,7 +491,7 @@ fn mouse(
     }
     if let Some(index) = over
         && left
-        && screen.click_suggestion(index, cx) == Outcome::Handled
+        && screen.click_suggestion(index, cx, request_ids) == Outcome::Handled
     {
         return true;
     }
@@ -502,7 +510,10 @@ fn mouse(
     } else {
         ClickMode::Plain
     };
-    !matches!(screen.click_style(style, mode, cx), Outcome::Ignored)
+    !matches!(
+        screen.click_style(style, mode, cx, request_ids),
+        Outcome::Ignored
+    )
 }
 
 #[cfg(test)]

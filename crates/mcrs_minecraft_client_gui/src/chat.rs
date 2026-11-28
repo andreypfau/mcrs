@@ -324,12 +324,9 @@ pub fn draw(
     let now_ms = gui_clock(&time);
     let blink = screen.next_blink_ms(now_ms);
     input_box(size, &atlas, font, screen, now_ms, &mut runs, out);
-    if let Some((list, rows)) = screen
-        .suggestion_list()
-        .zip(chat_suggestions::list_rows(size, font, screen))
-    {
-        chat_suggestions::suggestion_list(font, list, &rows, out);
-        let tip = chat_suggestions::row_at(rows.rect, mouse).and(list.selected_tooltip());
+    if let Some(rows) = chat_suggestions::list_rows(size, font, screen) {
+        chat_suggestions::suggestion_list(font, screen, &rows, out);
+        let tip = chat_suggestions::row_at(rows.rect, mouse).and(screen.suggestion_tooltip());
         if let Some(tip) = tip {
             tooltip.request(mouse, |rows| {
                 rows.push(match tip {

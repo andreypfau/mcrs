@@ -279,12 +279,11 @@ fn clear_session_chat(
     screens: Query<Entity, With<ChatScreen>>,
     mut commands: Commands,
 ) {
+    let chat = &mut *chat;
     chat.log.clear();
     chat.history.reset();
     chat.completions.clear();
-    if chat.request_ids != RequestIds::default() {
-        chat.request_ids = RequestIds::default();
-    }
+    chat.request_ids = RequestIds::default();
     if chat.player_chats != 0 {
         chat.player_chats = 0;
     }

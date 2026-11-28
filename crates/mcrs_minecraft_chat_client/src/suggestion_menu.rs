@@ -1,15 +1,16 @@
 use crate::entries::{Entries, Tooltip};
+use crate::tab_direction::TabDirection;
 
 pub const LIST_ROWS: usize = 10;
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct SuggestionMenu {
+pub(crate) struct SuggestionMenu {
     entries: Entries,
     origin: String,
     result: String,
     selected: usize,
     offset: usize,
-    pub(crate) cycle: bool,
+    cycle: bool,
 }
 
 impl SuggestionMenu {
@@ -26,31 +27,27 @@ impl SuggestionMenu {
         menu
     }
 
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.entries.len()
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-
-    pub fn texts(&self) -> impl Iterator<Item = &str> {
+    pub(crate) fn texts(&self) -> impl Iterator<Item = &str> {
         self.entries.iter()
     }
 
-    pub fn start(&self) -> usize {
+    pub(crate) fn start(&self) -> usize {
         self.entries.range().start
     }
 
-    pub fn selected_tooltip(&self) -> Option<&Tooltip> {
+    pub(crate) fn selected_tooltip(&self) -> Option<&Tooltip> {
         self.entries.tooltip(self.selected)
     }
 
-    pub fn selected(&self) -> usize {
+    pub(crate) fn selected(&self) -> usize {
         self.selected
     }
 
-    pub fn offset(&self) -> usize {
+    pub(crate) fn offset(&self) -> usize {
         self.offset
     }
 
@@ -62,13 +59,13 @@ impl SuggestionMenu {
         self.entries.range().start + self.entries.text(self.selected).map_or(0, str::len)
     }
 
-    pub fn ghost<'s>(&'s self, input: &str) -> Option<&'s str> {
+    pub(crate) fn ghost<'s>(&'s self, input: &str) -> Option<&'s str> {
         self.result
             .strip_prefix(input)
             .filter(|rest| !rest.is_empty())
     }
 
-    pub fn select(&mut self, index: isize) {
+    pub(crate) fn select(&mut self, index: isize) {
         let count = self.entries.len();
         let Some(selected) = isize::try_from(count)
             .ok()
@@ -94,19 +91,38 @@ impl SuggestionMenu {
             .push_str(self.origin.get(range.end..).unwrap_or_default());
     }
 
-    pub fn step(&mut self, delta: isize) {
+    pub(crate) fn step(&mut self, delta: isize) {
         let Ok(selected) = isize::try_from(self.selected) else {
             return;
         };
         self.select(selected.saturating_add(delta));
     }
 
-    pub fn scroll(&mut self, step: isize) {
+    pub(crate) fn walk(&mut self, delta: isize) {
+        self.step(delta);
+        self.cycle = false;
+    }
+
+    pub(crate) fn tab(&mut self, direction: TabDirection) {
+        if self.cycle {
+            self.step(match direction {
+                TabDirection::Forward => 1,
+                TabDirection::Backward => -1,
+            });
+        }
+    }
+
+    pub(crate) fn resume(&mut self, selected: usize) {
+        self.select(selected as isize);
+        self.cycle = true;
+    }
+
+    pub(crate) fn scroll(&mut self, step: isize) {
         let max = self.entries.len().saturating_sub(LIST_ROWS);
         self.offset = self.offset.saturating_add_signed(-step).min(max);
     }
 
-    pub fn rows(&self) -> impl Iterator<Item = (usize, &str)> {
+    pub(crate) fn rows(&self) -> impl Iterator<Item = (usize, &str)> {
         (self.offset..self.entries.len().min(self.offset + LIST_ROWS))
             .map(|index| (index, self.entries.text(index).unwrap_or_default()))
     }

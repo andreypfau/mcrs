@@ -1,5 +1,5 @@
 use bevy::math::{IRect, IVec2};
-use mcrs_minecraft_chat_client::{ChatScreen, Hint, LIST_ROWS, SuggestionMenu};
+use mcrs_minecraft_chat_client::{ChatScreen, Hint, LIST_ROWS};
 use mcrs_minecraft_item::ItemHoverMap;
 
 use crate::chat_view::{GRAY, RED};
@@ -39,29 +39,37 @@ pub(crate) struct ListRows {
 }
 
 pub(crate) fn list_rows(size: GuiSize, font: &Font, screen: &ChatScreen) -> Option<ListRows> {
-    let list = screen.suggestion_list()?;
-    let width = list.texts().map(|text| font.str_width(text)).max()?;
-    let rows = list.len().min(LIST_ROWS) as i32;
-    let x = column(size, font, screen.input(), list.start(), width);
+    let width = screen
+        .suggestion_texts()
+        .map(|text| font.str_width(text))
+        .max()?;
+    let rows = screen.suggestion_len().min(LIST_ROWS) as i32;
+    let x = column(
+        size,
+        font,
+        screen.input(),
+        screen.suggestion_start()?,
+        width,
+    );
     let top = size.height - 15 - ROW * rows;
     Some(ListRows {
         rect: IRect::new(x - 1, top, x + width, top + ROW * rows),
-        first: list.offset(),
+        first: screen.suggestion_offset(),
     })
 }
 
 pub(super) fn suggestion_list(
     font: &Font,
-    list: &SuggestionMenu,
+    screen: &ChatScreen,
     rows: &ListRows,
     out: &mut Vec<GuiQuad>,
 ) {
-    let count = list.len();
+    let count = screen.suggestion_len();
     let rect = rows.rect;
     if count > LIST_ROWS {
         for (y, dotted) in [
-            (rect.min.y - 1, list.offset() > 0),
-            (rect.max.y, list.offset() + LIST_ROWS < count),
+            (rect.min.y - 1, screen.suggestion_offset() > 0),
+            (rect.max.y, screen.suggestion_offset() + LIST_ROWS < count),
         ] {
             out.push(GuiQuad::Fill {
                 rect: IRect::new(rect.min.x, y, rect.max.x, y + 1),
@@ -77,13 +85,13 @@ pub(super) fn suggestion_list(
             }
         }
     }
-    for (row, (index, text)) in list.rows().enumerate() {
+    for (row, (index, text)) in screen.suggestion_rows().enumerate() {
         let top = rect.min.y + ROW * row as i32;
         out.push(GuiQuad::Fill {
             rect: IRect::new(rect.min.x, top, rect.max.x, top + ROW),
             color: ROW_FILL,
         });
-        let colour = if index == list.selected() {
+        let colour = if Some(index) == screen.selected_suggestion() {
             SELECTED
         } else {
             GRAY

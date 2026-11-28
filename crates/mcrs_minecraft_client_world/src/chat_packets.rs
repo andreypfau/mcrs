@@ -54,7 +54,7 @@ pub(crate) fn on_commands(
 pub(crate) fn on_suggestions(
     event: On<Received<ClientboundCommandSuggestions<'static>>>,
     world: CommandWorld,
-    chat: Res<Chat>,
+    mut chat: ResMut<Chat>,
     mut screens: Query<&mut ChatScreen>,
 ) {
     let Some(reply) = event.packet() else {
@@ -63,6 +63,7 @@ pub(crate) fn on_suggestions(
     let Ok(mut screen) = screens.single_mut() else {
         return;
     };
+    let chat = &mut *chat;
     let lookup = world.lookup();
     let source = Source::new(world.level(), &lookup);
     let cx = chat::context(
@@ -74,7 +75,14 @@ pub(crate) fn on_suggestions(
     );
     let start = usize::try_from(reply.start.0).unwrap_or_default();
     let length = usize::try_from(reply.length.0).unwrap_or_default();
-    screen.reply_suggestions(reply.id.0, start, length, &reply.suggestions, &cx);
+    screen.reply_suggestions(
+        reply.id.0,
+        start,
+        length,
+        &reply.suggestions,
+        &cx,
+        &mut chat.request_ids,
+    );
 }
 
 pub(crate) fn server_text(raw: &RawText<'_>) -> Option<Text> {
