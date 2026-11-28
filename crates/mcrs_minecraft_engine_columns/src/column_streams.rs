@@ -320,10 +320,10 @@ fn light_change(column: ColumnPos, light_data: LightData<'static>) -> ColumnChan
     mcrs_lint,
     expect(
         mcrs::alloc_in_tick,
-        reason = "allocates only for a column that is ready in this tick, and the encoded packet moves into the outbound column message"
+        reason = "allocates only for a column that is ready in this tick: the section data buffer, the block entity, heightmap and light vectors and the packet buffer of the column encoder, and the encoded packet moves into the outbound column message"
     )
 )]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(15))]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(26))]
 pub(crate) fn land_viewed_columns(
     mut store: ResMut<ColumnStoreLink>,
     dims: Single<(&mut ColumnStreams, &ColumnLoading, Has<HasSkyLight>)>,
@@ -435,6 +435,13 @@ fn sections_landed(
     })
 }
 
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::blocking_in_system,
+        reason = "reads the wall clock through column_trace::mark; see issue #1180"
+    )
+)]
 fn project_ready_columns(
     dims: Option<
         Single<(
@@ -508,6 +515,13 @@ fn project_ready_columns(
     }
 }
 
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::blocking_in_system,
+        reason = "reads the wall clock through column_trace::mark; see issue #1180"
+    )
+)]
 fn take_lit_columns(
     mut settled: MessageReader<ColumnLightSettled>,
     dims: Option<
@@ -591,11 +605,18 @@ fn encode_ready(
 #[cfg_attr(
     mcrs_lint,
     expect(
-        mcrs::alloc_in_tick,
-        reason = "allocates only for a column that is ready in this tick, and the encoded packet moves into the outbound column message"
+        mcrs::blocking_in_system,
+        reason = "reads the wall clock through column_trace::mark; see issue #1180"
     )
 )]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(18))]
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::alloc_in_tick,
+        reason = "allocates only for a column that is ready in this tick: the section data buffer, the block entity, heightmap and light vectors and the packet buffer of the column encoder, and the encoded packet moves into the outbound column message"
+    )
+)]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(29))]
 fn publish_ready_columns(
     mut dims: Query<(&ColumnIndex, &mut ColumnStreams, Has<HasSkyLight>)>,
     snapshots: ColumnSnapshots,

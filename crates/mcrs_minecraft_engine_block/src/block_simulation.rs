@@ -256,10 +256,10 @@ impl BlockSimulation {
     mcrs_lint,
     expect(
         mcrs::alloc_in_tick,
-        reason = "runs only for a column that cools or is saved in this tick, and the ticks move into the column store"
+        reason = "runs only for a column that cools or is saved in this tick: the block and fluid tick lists taken from each section and the ordered tick buffer, and the ticks move into the column store"
     )
 )]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(5))]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(7))]
 fn hand_over_column_ticks(
     mut asks: MessageReader<ColumnTicksAsk>,
     mut simulation: ResMut<BlockSimulation>,
@@ -419,10 +419,10 @@ impl DropOutlet<'_> {
     mcrs_lint,
     expect(
         mcrs::alloc_in_tick,
-        reason = "the broadcast marks allocate only for a section whose blocks change in this tick, and the update entries move into the outbound packet"
+        reason = "the broadcast marks allocate only for a section whose blocks change in this tick: the block update entries, and the simulation shard steps that grow their scheduling queues in the simulation crate, and the update entries move into the outbound packet"
     )
 )]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(1))]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(4))]
 fn run_block_simulation<B: BlockBehaviour<WorldKinds> + BlockDrops + Send + 'static>(
     mut requests: MessageReader<BlockSetRequest>,
     mut blocks: WorldViewMut,

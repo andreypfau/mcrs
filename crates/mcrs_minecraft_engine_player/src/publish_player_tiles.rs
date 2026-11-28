@@ -53,10 +53,10 @@ fn pose(transform: &Transform) -> Pose {
     mcrs_lint,
     expect(
         mcrs::alloc_in_tick,
-        reason = "allocates only when a player first enters replication or joins, and the spawn data moves into the tile events"
+        reason = "allocates only when a player first enters replication or joins: clones of the profile name, properties and attributes for the spawn data and the join message text, and the spawn data moves into the tile events"
     )
 )]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(7))]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(12))]
 pub fn publish_player_tiles(
     mut events: ResMut<TileEvents>,
     dimensions: Query<(), With<DimensionTypeConfig>>,

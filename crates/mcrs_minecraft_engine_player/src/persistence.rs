@@ -880,10 +880,10 @@ pub fn write_player(world: &mut World, player: Entity, cause: CaptureCause) {
     mcrs_lint,
     expect(
         mcrs::alloc_in_tick,
-        reason = "runs only on a save request, and each player file moves into the save queue"
+        reason = "runs only on a save request: the list of player entities, the captured player file with its NBT root and the pending save batch, and each player file moves into the save queue"
     )
 )]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(3))]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(4))]
 pub fn autosave_players(world: &mut World) {
     let players: Vec<Entity> = world
         .query_filtered::<Entity, With<Player>>()

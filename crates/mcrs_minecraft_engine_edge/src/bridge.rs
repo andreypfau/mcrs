@@ -295,10 +295,10 @@ const MAX_UNSENT_BYTES: usize = 256 * 1024 * 1024;
     mcrs_lint,
     expect(
         mcrs::alloc_in_tick,
-        reason = "allocates the wire entries only for a player list update, which a join or a leave sends"
+        reason = "allocates only for a player list update, which a join or a leave sends, and for the disconnect text of a timed out connection: the wire entries and the translated text"
     )
 )]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(1))]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(5))]
 pub fn dispatch_encode(
     mut players: Writers,
     mut commands: Commands,
@@ -758,10 +758,17 @@ pub fn forward_pending_inbound(
     mcrs_lint,
     expect(
         mcrs::alloc_in_tick,
-        reason = "allocates the refusal cause only when a client is disconnected for an invalid move"
+        reason = "allocates only when a client is disconnected or a packet is rejected: the translated disconnect text, the malformed packet cause and the connection calls into the network crate that build the refusal"
     )
 )]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(1))]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(21))]
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::blocking_in_system,
+        reason = "reads the wall clock through the connection disconnect and reject calls; see issue #1180"
+    )
+)]
 pub fn bridge_inbound(
     mut conns: Populated<(
         Entity,
