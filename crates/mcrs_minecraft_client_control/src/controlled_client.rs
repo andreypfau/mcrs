@@ -3,6 +3,7 @@ use bevy_ecs::prelude::*;
 use bevy_ecs::query::QueryData;
 use bevy_ecs::system::SystemParam;
 use bevy_math::DVec3;
+use bevy_window::PrimaryWindow;
 use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_chat::MAX_INPUT;
 use mcrs_minecraft_chat_client::Outgoing;
@@ -66,6 +67,7 @@ pub(crate) struct ControlledClient<'w, 's> {
     meshed: Option<Res<'w, Meshed>>,
     scripted: Option<ResMut<'w, ScriptedInput>>,
     chat: Option<ResMut<'w, Messages<SendChat>>>,
+    window: Query<'w, 's, (), With<PrimaryWindow>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,6 +79,7 @@ pub(crate) enum Missing {
     Chat,
     EmptyMessage,
     LongMessage,
+    Window,
 }
 
 impl Missing {
@@ -89,6 +92,7 @@ impl Missing {
             Self::Chat => "this client has no chat",
             Self::EmptyMessage => "the message is empty",
             Self::LongMessage => "the message is longer than 256 characters",
+            Self::Window => "this client has no window to take keys and pointer input",
         }
     }
 }
@@ -263,6 +267,10 @@ impl ControlledClient<'_, '_> {
         let mut selected = player.slot.ok_or(Missing::Slot)?;
         selected.set_if_neq(Selected(slot));
         Ok(())
+    }
+
+    pub(crate) fn has_window(&self) -> bool {
+        !self.window.is_empty()
     }
 
     pub(crate) fn hold(&mut self, keys: MovementInput) {

@@ -1,3 +1,4 @@
+mod chord;
 #[cfg(unix)]
 mod control;
 #[cfg(unix)]
@@ -5,11 +6,15 @@ mod control_plugin;
 #[cfg(unix)]
 mod controlled_client;
 #[cfg(unix)]
+mod input_script;
+mod key_name;
+#[cfg(unix)]
 mod listener;
 mod meshed;
 mod reply;
 mod request;
 
+pub use chord::Chord;
 #[cfg(unix)]
 pub use control::Control;
 #[cfg(unix)]
@@ -22,5 +27,6 @@ pub use reply::PlayerState;
 pub use reply::Ready;
 pub use reply::Reply;
 pub use reply::Target;
+pub use request::ClickModifier;
 pub use request::Request;
 pub use request::RequestError;

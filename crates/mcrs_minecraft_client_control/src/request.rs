@@ -1,14 +1,23 @@
 use core::fmt;
 
+use bevy_input::mouse::MouseButton;
+use bevy_math::DVec2;
 use bevy_math::DVec3;
 use mcrs_minecraft_client_world::movement_input::MovementInput;
 use mcrs_voxel::BlockPos;
+
+use crate::chord::Chord;
+use crate::chord::ChordError;
 
 pub(crate) const MAX_TICKS: u32 = 1200;
 
 pub(crate) const DEFAULT_RADIUS: f64 = 16.0;
 
 pub(crate) const MAX_RADIUS: f64 = 128.0;
+
+pub(crate) const MAX_FRAMES: u32 = 600;
+
+const MAX_SCROLL: f32 = 100.0;
 
 const LAST_SLOT: u8 = 8;
 
@@ -18,16 +27,47 @@ pub enum Request<'a> {
     Ready,
     Player,
     Target,
-    Entities { radius: f64 },
+    Entities {
+        radius: f64,
+    },
     Block(BlockPos),
-    Look { yaw: f32, pitch: f32 },
+    Look {
+        yaw: f32,
+        pitch: f32,
+    },
     LookAt(DVec3),
     LookEntity(i32),
-    Hold { keys: MovementInput, ticks: u32 },
-    Attack { ticks: u32 },
+    Hold {
+        keys: MovementInput,
+        ticks: u32,
+    },
+    Attack {
+        ticks: u32,
+    },
     Slot(u8),
     Chat(&'a str),
     Command(&'a str),
+    Key {
+        chord: Chord,
+        frames: u32,
+    },
+    Press(Chord),
+    Release(Chord),
+    Pointer(DVec2),
+    Click {
+        at: DVec2,
+        button: MouseButton,
+        modifier: ClickModifier,
+    },
+    Scroll(f32),
+    Type(&'a str),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ClickModifier {
+    Plain,
+    Shift,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +78,8 @@ pub enum RequestError {
     MissingArgument,
     BadNumber,
     UnknownKey,
+    UnknownKeyName,
+    UnknownButton,
     OutOfRange,
     ExtraArgument,
 }
@@ -47,11 +89,15 @@ impl fmt::Display for RequestError {
         formatter.write_str(match self {
             Self::Empty => "empty request",
             Self::UnknownVerb => {
-                "unknown request; use ready, player, target, entities, block, look, look_at, look_entity, hold, attack, slot, chat or command"
+                "unknown request; use ready, player, target, entities, block, look, look_at, look_entity, hold, attack, slot, chat, command, key, press, release, pointer, click, scroll or type"
             }
             Self::MissingArgument => "an argument is missing",
             Self::BadNumber => "an argument is not a number",
             Self::UnknownKey => "unknown key; use forward, back, left, right, jump, sneak or sprint",
+            Self::UnknownKeyName => {
+                "unknown key; use a key name such as E, 1, F3, Escape, Enter, Space, ShiftLeft or KeyW, at most 4 joined with +"
+            }
+            Self::UnknownButton => "unknown button; use left, right or middle, then shift",
             Self::OutOfRange => "an argument is out of range",
             Self::ExtraArgument => "too many arguments",
         })
@@ -59,6 +105,15 @@ impl fmt::Display for RequestError {
 }
 
 impl core::error::Error for RequestError {}
+
+impl From<ChordError> for RequestError {
+    fn from(error: ChordError) -> Self {
+        match error {
+            ChordError::UnknownKey => Self::UnknownKeyName,
+            ChordError::TooManyKeys => Self::OutOfRange,
+        }
+    }
+}
 
 impl<'a> Request<'a> {
     pub fn parse(line: &'a str) -> Result<Self, RequestError> {
@@ -68,9 +123,12 @@ impl<'a> Request<'a> {
         let mut words = rest.split_whitespace();
         let request = match verb {
             "" => return Err(RequestError::Empty),
-            "chat" | "command" if rest.is_empty() => return Err(RequestError::MissingArgument),
+            "chat" | "command" | "type" if rest.is_empty() => {
+                return Err(RequestError::MissingArgument);
+            }
             "chat" => return Ok(Self::Chat(rest)),
             "command" => return Ok(Self::Command(rest.strip_prefix('/').unwrap_or(rest))),
+            "type" => return Ok(Self::Type(rest)),
             "ready" => Self::Ready,
             "player" => Self::Player,
             "target" => Self::Target,
@@ -101,6 +159,28 @@ impl<'a> Request<'a> {
                 ticks: optional(&mut words, 1).and_then(ticks)?,
             },
             "slot" => Self::Slot(number(&mut words).and_then(|slot| within(slot, 0, LAST_SLOT))?),
+            "key" => Self::Key {
+                chord: chord(&mut words)?,
+                frames: optional(&mut words, 1).and_then(|frames| within(frames, 1, MAX_FRAMES))?,
+            },
+            "press" => Self::Press(chord(&mut words)?),
+            "release" => Self::Release(chord(&mut words)?),
+            "pointer" => Self::Pointer(point(&mut words)?),
+            "click" => {
+                let at = point(&mut words)?;
+                let first = words.next();
+                let named = first.and_then(button);
+                let modifier = modifier(match named {
+                    Some(_) => words.next(),
+                    None => first,
+                })?;
+                Self::Click {
+                    at,
+                    button: named.unwrap_or(MouseButton::Left),
+                    modifier,
+                }
+            }
+            "scroll" => Self::Scroll(finite(&mut words).and_then(notches)?),
             _ => return Err(RequestError::UnknownVerb),
         };
         match words.next() {
@@ -153,6 +233,41 @@ fn ticks(ticks: u32) -> Result<u32, RequestError> {
     within(ticks, 1, MAX_TICKS)
 }
 
+fn chord<'a>(words: &mut impl Iterator<Item = &'a str>) -> Result<Chord, RequestError> {
+    Ok(Chord::parse(
+        words.next().ok_or(RequestError::MissingArgument)?,
+    )?)
+}
+
+fn point<'a>(words: &mut impl Iterator<Item = &'a str>) -> Result<DVec2, RequestError> {
+    Ok(DVec2::new(finite(words)?, finite(words)?))
+}
+
+fn button(word: &str) -> Option<MouseButton> {
+    match word {
+        "left" => Some(MouseButton::Left),
+        "right" => Some(MouseButton::Right),
+        "middle" => Some(MouseButton::Middle),
+        _ => None,
+    }
+}
+
+fn modifier(word: Option<&str>) -> Result<ClickModifier, RequestError> {
+    match word {
+        None => Ok(ClickModifier::Plain),
+        Some("shift") => Ok(ClickModifier::Shift),
+        Some(_) => Err(RequestError::UnknownButton),
+    }
+}
+
+fn notches(notches: f32) -> Result<f32, RequestError> {
+    if notches == 0.0 {
+        Err(RequestError::OutOfRange)
+    } else {
+        within(notches, -MAX_SCROLL, MAX_SCROLL)
+    }
+}
+
 fn keys(list: &str) -> Result<MovementInput, RequestError> {
     let mut keys = MovementInput::EMPTY;
     for key in list.split(',') {
@@ -182,7 +297,8 @@ mod tests {
             sprint: true,
             ..MovementInput::EMPTY
         };
-        let cases: [(&str, Result<Request<'_>, RequestError>); 25] = [
+        let chord = |keys| Chord::parse(keys).expect("the chord names known keys");
+        let cases: [(&str, Result<Request<'_>, RequestError>); 35] = [
             ("ready", Ok(Request::Ready)),
             ("  player \n", Ok(Request::Player)),
             ("entities", Ok(Request::Entities { radius: 16.0 })),
@@ -229,6 +345,42 @@ mod tests {
             ),
             ("command", Err(RequestError::MissingArgument)),
             ("jump", Err(RequestError::UnknownVerb)),
+            (
+                "key F3+F4",
+                Ok(Request::Key {
+                    chord: chord("F3+F4"),
+                    frames: 1,
+                }),
+            ),
+            (
+                "key Escape 5",
+                Ok(Request::Key {
+                    chord: chord("Escape"),
+                    frames: 5,
+                }),
+            ),
+            ("key E 0", Err(RequestError::OutOfRange)),
+            ("key F3+Fly", Err(RequestError::UnknownKeyName)),
+            ("release F3", Ok(Request::Release(chord("F3")))),
+            (
+                "click 10 20.5 right shift",
+                Ok(Request::Click {
+                    at: DVec2::new(10.0, 20.5),
+                    button: MouseButton::Right,
+                    modifier: ClickModifier::Shift,
+                }),
+            ),
+            (
+                "click 10 20 shift",
+                Ok(Request::Click {
+                    at: DVec2::new(10.0, 20.0),
+                    button: MouseButton::Left,
+                    modifier: ClickModifier::Shift,
+                }),
+            ),
+            ("click 10 20 up", Err(RequestError::UnknownButton)),
+            ("scroll 0", Err(RequestError::OutOfRange)),
+            ("type  a b ", Ok(Request::Type("a b"))),
         ];
         for (line, expected) in cases {
             assert_eq!(Request::parse(line), expected, "{line:?}");

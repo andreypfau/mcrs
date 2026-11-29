@@ -34,7 +34,7 @@ use mcrs_minecraft_client::screenshot;
 use mcrs_minecraft_client::{
     ClientCorePlugins, ClientPlugins, ClientTerrainPlugin, config,
     game_directory::{GameDirectory, Platform},
-    sky, vanilla, window_options,
+    offscreen, sky, vanilla, window_options,
 };
 use mcrs_minecraft_client_gui::menu_plugin::MenuPlugin;
 use mcrs_minecraft_client_gui::menu_screens_plugin::MenuScreensPlugin;
@@ -102,6 +102,8 @@ pub fn run() -> AppExit {
     let frozen_at = knobs.frozen_time();
     let resolution = knobs.resolution();
     let scene = scene_dir(&knobs);
+    let offscreen = scene.is_none().then(|| knobs.offscreen()).flatten();
+    let windowless = scene.is_some() || offscreen.is_some();
     let view_distance = knobs.view_distance();
     let assets = AssetPlugin::default().file_path;
     let data_pack = match mcrs_minecraft_client_jar::vanilla_data(
@@ -174,18 +176,21 @@ pub fn run() -> AppExit {
                 } else {
                     WindowLevel::Normal
                 },
-                resolution: match resolution {
-                    Some((width, height)) => {
+                resolution: match (offscreen, resolution) {
+                    (Some(size), _) => {
+                        WindowResolution::new(size.x, size.y).with_scale_factor_override(1.0)
+                    }
+                    (None, Some((width, height))) => {
                         WindowResolution::new(width, height).with_scale_factor_override(1.0)
                     }
-                    None => WindowResolution::default(),
+                    (None, None) => WindowResolution::default(),
                 },
                 present_mode: window_options::present_mode(knobs.vsync()),
                 #[cfg(feature = "dev")]
                 desired_maximum_frame_latency: knobs.frame_latency(),
                 ..default()
             }),
-            exit_condition: if scene.is_some() {
+            exit_condition: if windowless {
                 ExitCondition::DontExit
             } else {
                 ExitCondition::OnAllClosed
@@ -196,6 +201,10 @@ pub fn run() -> AppExit {
         defaults
             .disable::<WinitPlugin>()
             .add(ScheduleRunnerPlugin::default())
+    } else if offscreen.is_some() {
+        defaults
+            .disable::<WinitPlugin>()
+            .add(ScheduleRunnerPlugin::run_loop(offscreen::OFFSCREEN_FRAME))
     } else {
         defaults
     })
@@ -242,6 +251,10 @@ pub fn run() -> AppExit {
             size: resolution.map_or(SCENE_SIZE, |(width, height)| UVec2::new(width, height)),
             record: knobs.scene_record(),
         });
+    }
+
+    if offscreen.is_some() {
+        app.add_plugins(offscreen::OffscreenPlugin);
     }
 
     let username = knobs.username();

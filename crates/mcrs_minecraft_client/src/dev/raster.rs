@@ -14,7 +14,7 @@ use bevy::render::view::{ExtractedView, Msaa, ViewTarget};
 use bevy::window::PrimaryWindow;
 
 use crate::camera::PlayerCamera;
-use mcrs_minecraft_gui_render::draw_gui;
+use mcrs_minecraft_gui_render::{GuiCamera, draw_gui};
 
 #[derive(Resource, Clone, Copy)]
 pub struct Raster(pub f32);
@@ -51,7 +51,7 @@ impl Plugin for RasterPlugin {
 fn fit_world_target(
     raster: Res<Raster>,
     window: Single<&Window, With<PrimaryWindow>>,
-    camera: Single<(Entity, &mut RenderTarget), With<PlayerCamera>>,
+    camera: Single<(Entity, &mut RenderTarget), (With<PlayerCamera>, Without<GuiCamera>)>,
     mut images: ResMut<Assets<Image>>,
     mut commands: Commands,
 ) {

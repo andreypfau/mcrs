@@ -43,6 +43,8 @@ bevy_log = { version = "0.20.1" }
 bevy_reflect = "0.20.1"
 bevy_platform = "0.20.1"
 bevy_state = "0.20.1"
+bevy_input = "0.20.1"
+bevy_window = "0.20.1"
 piper = "0.2.5"
 proc-macro2 = "1.0.103"
 ra_ap_rustc_lexer = { package = "ra-ap-rustc_lexer", version = "0.185.0" }
