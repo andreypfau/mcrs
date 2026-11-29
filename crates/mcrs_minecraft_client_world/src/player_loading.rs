@@ -74,10 +74,10 @@ pub(crate) fn end_player_load(
             .as_deref()
             .is_some_and(|columns| level_ready(columns, transform.translation))
     };
-    if progress.ready_to_end(ready()) {
+    if progress.ready_to_end(ready) {
         connection.write_packet(&ServerboundPlayerLoaded);
         load.set_if_neq(PlayerLoad::Loaded);
-    } else if progress.tick_ends_sent >= TICK_ENDS_BEFORE_TIMEOUT {
+    } else if progress.gave_up_waiting(TICK_ENDS_BEFORE_TIMEOUT) {
         load.set_if_neq(PlayerLoad::Loaded);
     }
 }

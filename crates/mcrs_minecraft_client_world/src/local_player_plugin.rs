@@ -220,7 +220,7 @@ fn send_movement(
     }
     connection.write_packet(&ServerboundClientTickEnd);
     if let PlayerLoad::Loading(progress) = &mut *load {
-        progress.tick_ends_sent = progress.tick_ends_sent.saturating_add(1);
+        progress.record_tick_end();
     }
 }
 

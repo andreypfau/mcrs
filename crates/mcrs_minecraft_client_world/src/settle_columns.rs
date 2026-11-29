@@ -18,6 +18,7 @@ use crate::column_change::ColumnChange;
 use crate::column_store::ColumnStore;
 use crate::columns::Columns;
 use crate::dimension_switch::DimensionSwitch;
+use crate::light_check::LightCheck;
 use crate::sign::sign_block;
 
 fn drop_replaced_sign(
@@ -40,6 +41,7 @@ struct LightStep<'a> {
     blocks: Option<&'a Blocks>,
     server: Vec<ServerLight>,
     due: &'a mut Vec<ColumnPos>,
+    checks: &'a mut Vec<LightCheck>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -52,9 +54,10 @@ impl LightStep<'_> {
     fn settle(&mut self, mut store: Mut<'_, ColumnStore>, when: Settling) {
         if store.has_light_checks() {
             let store = store.as_mut();
-            let checks = store.take_light_checks();
+            self.checks.clear();
+            store.drain_light_checks(self.checks);
             if let Some(blocks) = self.blocks {
-                client_light::relight(store, &block_light_registry(blocks), &checks);
+                client_light::relight(store, &block_light_registry(blocks), self.checks);
             }
         }
         let can_light = self.blocks.is_some() && store.extent().is_some();
@@ -101,6 +104,7 @@ pub(crate) fn settle_columns(
     mut changes: MessageWriter<ColumnChange>,
     mut drained: Local<Vec<ColumnChange>>,
     mut due: Local<Vec<ColumnPos>>,
+    mut checks: Local<Vec<LightCheck>>,
     connection: Option<Single<(Entity, &mut ClientConnection)>>,
     mut commands: Commands,
 ) {
@@ -110,6 +114,7 @@ pub(crate) fn settle_columns(
         blocks: blocks.as_deref(),
         server: Vec::new(),
         due: &mut due,
+        checks: &mut checks,
     };
     while let Some(arrival) = arrivals.pop() {
         match arrival {
@@ -293,7 +298,7 @@ mod tests {
                 },
             );
         }
-        store.take_light_checks();
+        store.drain_light_checks(&mut Vec::new());
         app
     }
 

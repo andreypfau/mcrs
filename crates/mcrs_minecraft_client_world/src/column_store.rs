@@ -1,5 +1,4 @@
 use std::collections::{HashMap, HashSet};
-use std::mem;
 use std::sync::Arc;
 
 use bevy::ecs::prelude::Resource;
@@ -183,8 +182,8 @@ impl ColumnStore {
         !self.light_checks.is_empty()
     }
 
-    pub(crate) fn take_light_checks(&mut self) -> Vec<LightCheck> {
-        mem::take(&mut self.light_checks)
+    pub(crate) fn drain_light_checks(&mut self, into: &mut Vec<LightCheck>) {
+        into.append(&mut self.light_checks);
     }
 
     pub(crate) fn section_light(&self, at: SectionPos) -> Option<SectionLight> {
@@ -669,7 +668,7 @@ mod tests {
         ];
         let column = Column::unlit(EXTENT.min_section_y, vec![None, None])
             .with_chunk_signs(ColumnPos::from(at), &entries);
-        let signs = column.signs();
+        let signs: Vec<_> = column.signs().collect();
         assert_eq!(signs.len(), 1);
         assert_eq!(signs[0].pos, at);
         assert_eq!(signs[0].texts.front_text.color, "red");
@@ -681,7 +680,7 @@ mod tests {
         assert!(!store.set_sign(BlockPos::new(500, 3, 0), texts.clone()));
         assert!(!store.set_sign(BlockPos::new(17, 200, -2), texts));
         let column = store.get(ColumnPos::from(at)).unwrap();
-        let sign = &column.signs()[0];
+        let sign = column.signs().next().unwrap();
         assert_eq!(sign.texts.front_text.color, "blue");
 
         assert!(store.remove_sign(at));
