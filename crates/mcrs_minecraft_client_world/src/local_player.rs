@@ -22,7 +22,7 @@ use mcrs_minecraft_protocol_game::serverbound::{
 
 use crate::attribute_packets;
 use crate::collision_tables::ClientPhysicsTables;
-use crate::columns::ColumnStore;
+use crate::column_store::ColumnStore;
 use crate::health_packets;
 use crate::hotbar_sync::SendSelectedSlot;
 use crate::local_motion::{self, LocalMotion};

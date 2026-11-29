@@ -24,13 +24,14 @@ use mcrs_voxel::{BlockPos, BlockStateId};
 use crate::attack_input::AttackInput;
 use crate::block_prediction::BlockPredictions;
 use crate::block_target::{BlockHit, EntityBox, Reach, Target, target};
-use crate::columns::{AIR, ColumnStore};
+use crate::column_store::ColumnStore;
 use crate::game_mode::PermissionLevel;
 use crate::hotbar_sync::SendSelectedSlot;
 use crate::local_motion::{self, LocalMotion};
 use crate::local_player::LocalPlayerTick;
 use crate::player::{Player, look_direction};
 use crate::scripted_input::ScriptedInput;
+use crate::section::AIR;
 
 const BREAK_DELAY: u8 = 5;
 const MISS_COOLDOWN: u32 = 10;

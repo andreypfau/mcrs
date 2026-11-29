@@ -12,7 +12,8 @@ use mcrs_minecraft_protocol_game::game_event::GameEventKind;
 use mcrs_minecraft_protocol_game::serverbound::ServerboundPlayerLoaded;
 use mcrs_voxel::{BlockPos, SectionPos};
 
-use crate::columns::{ColumnStore, Columns};
+use crate::column_store::ColumnStore;
+use crate::columns::Columns;
 use crate::player::Player;
 
 const TICK_ENDS_BEFORE_TIMEOUT: u8 = 60;

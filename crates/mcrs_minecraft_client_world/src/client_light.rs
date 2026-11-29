@@ -9,9 +9,13 @@ use mcrs_minecraft_light_engine::level::LightBounds;
 use mcrs_minecraft_light_engine::world::{Edit, LightWorld};
 use mcrs_voxel::{BlockPos, BlockStateId, ColumnPos, LocalPos, SectionPos};
 
-use crate::columns::{
-    AIR, ColumnStore, Columns, Extent, LightCheck, SectionLightChange, UnlitColumnLight,
-};
+use crate::column_store::ColumnStore;
+use crate::columns::Columns;
+use crate::extent::Extent;
+use crate::light_check::LightCheck;
+use crate::section::AIR;
+use crate::section_light_change::SectionLightChange;
+use crate::unlit_column_light::UnlitColumnLight;
 
 pub(crate) fn relight(
     store: &mut ColumnStore,

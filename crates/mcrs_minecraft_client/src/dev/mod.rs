@@ -8,7 +8,7 @@ use crate::stream;
 use crate::terrain_debug_entry;
 use mcrs_minecraft_client_gui::debug_screen::{DebugScreenSet, collecting};
 use mcrs_minecraft_client_gui::{debug_entry_fps, debug_entry_system_specs};
-use mcrs_minecraft_client_world::columns::ClientTerrainSet;
+use mcrs_minecraft_client_world::client_terrain_set::ClientTerrainSet;
 use mcrs_minecraft_client_world::local_player::LocalPlayerTick;
 
 pub mod census;

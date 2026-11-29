@@ -21,9 +21,12 @@ use mcrs_voxel::{ColumnPos, SectionPos};
 
 use crate::Unsettled;
 use crate::config::MAX_VIEW_DISTANCE;
-use mcrs_minecraft_client_world::columns::{
-    ClientTerrainSet, Column, ColumnChange, ColumnStore, Columns, Extent,
-};
+use mcrs_minecraft_client_world::client_terrain_set::ClientTerrainSet;
+use mcrs_minecraft_client_world::column::Column;
+use mcrs_minecraft_client_world::column_change::ColumnChange;
+use mcrs_minecraft_client_world::column_store::ColumnStore;
+use mcrs_minecraft_client_world::columns::Columns;
+use mcrs_minecraft_client_world::extent::Extent;
 
 pub struct LightVolumePlugin {
     pub radius: u8,
@@ -541,7 +544,8 @@ fn report_unsettled(mut unsettled: MessageWriter<Unsettled>) {
 mod tests {
     use super::*;
     use mcrs_minecraft_chunk::PalettedContainer;
-    use mcrs_minecraft_client_world::columns::{AIR, Dimension, Section};
+    use mcrs_minecraft_client_world::dimension::Dimension;
+    use mcrs_minecraft_client_world::section::{AIR, Section};
     use mcrs_minecraft_light_color::colors::LightType;
     use mcrs_minecraft_mesh::SECTION_VOLUME;
     use mcrs_voxel::BlockStateId;

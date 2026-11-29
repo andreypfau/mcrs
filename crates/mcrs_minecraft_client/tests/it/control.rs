@@ -12,7 +12,7 @@ use mcrs_minecraft_client_control::Reply;
 use mcrs_minecraft_client_control::Target;
 use mcrs_minecraft_client_entity::EntityDamaged;
 use mcrs_minecraft_client_world::block_breaking::BlockBreakingPlugin;
-use mcrs_minecraft_client_world::columns::ColumnStore;
+use mcrs_minecraft_client_world::column_store::ColumnStore;
 use mcrs_minecraft_client_world::local_motion::LocalMotion;
 use mcrs_minecraft_client_world::local_player::LocalPlayerPlugin;
 use mcrs_minecraft_client_world::player::Player;

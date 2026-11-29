@@ -8,9 +8,11 @@ use bevy::tasks::{AsyncComputeTaskPool, IoTaskPool, Task, futures::check_ready};
 use mcrs_minecraft_block::definition::{BlockDefinitions, Blocks};
 use mcrs_minecraft_client_gui::inflate_zip::inflate_zip;
 use mcrs_minecraft_client_world::camera_section_ready::CameraSectionReady;
-use mcrs_minecraft_client_world::columns::{
-    ClientTerrainSet, ColumnChange, ColumnStore, Columns, Extent,
-};
+use mcrs_minecraft_client_world::client_terrain_set::ClientTerrainSet;
+use mcrs_minecraft_client_world::column_change::ColumnChange;
+use mcrs_minecraft_client_world::column_store::ColumnStore;
+use mcrs_minecraft_client_world::columns::Columns;
+use mcrs_minecraft_client_world::extent::Extent;
 #[cfg(feature = "dev")]
 use mcrs_minecraft_engine_world::world::lifecycle::trace::{ColumnStage, TraceEvent};
 use mcrs_minecraft_mesh::SECTION_SIZE;
@@ -2310,7 +2312,9 @@ mod tests {
     }
 
     fn relit_fixture(meshes: usize) -> (Loader, ColumnStore) {
-        use mcrs_minecraft_client_world::columns::{Column, Extent, Section};
+        use mcrs_minecraft_client_world::column::Column;
+        use mcrs_minecraft_client_world::extent::Extent;
+        use mcrs_minecraft_client_world::section::Section;
 
         let stone = mcrs_voxel::BlockStateId::checked(1, 2).expect("a state past air");
         let mut store = ColumnStore::default();
@@ -2478,7 +2482,9 @@ mod tests {
     }
 
     fn a_column_taken_back_before_it_is_adopted_leaves_the_section_count_where_it_was() {
-        use mcrs_minecraft_client_world::columns::{Column, Extent, Section};
+        use mcrs_minecraft_client_world::column::Column;
+        use mcrs_minecraft_client_world::extent::Extent;
+        use mcrs_minecraft_client_world::section::Section;
 
         let mut loader = loader();
         let mut drawn = Messages::<SectionDrawn>::default();
@@ -2560,7 +2566,7 @@ mod tests {
         let pos = ColumnPos::new(2, 3);
         app.world_mut().write_message(ColumnChange::Arrived(
             pos,
-            Arc::new(mcrs_minecraft_client_world::columns::Column::unlit(
+            Arc::new(mcrs_minecraft_client_world::column::Column::unlit(
                 0,
                 Vec::new(),
             )),
@@ -2644,8 +2650,9 @@ mod tests {
             .expect("the stream resources exist")
     }
 
-    fn stone_column(sections: usize) -> mcrs_minecraft_client_world::columns::Column {
-        use mcrs_minecraft_client_world::columns::{Column, Section};
+    fn stone_column(sections: usize) -> mcrs_minecraft_client_world::column::Column {
+        use mcrs_minecraft_client_world::column::Column;
+        use mcrs_minecraft_client_world::section::Section;
 
         let stone = mcrs_voxel::BlockStateId::checked(1, 2).expect("a state past air");
         let section = || {

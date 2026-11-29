@@ -11,7 +11,7 @@ use mcrs_voxel::LocalPos;
 use mcrs_voxel::SectionPos;
 
 use crate::columns::Columns;
-use crate::columns::Extent;
+use crate::extent::Extent;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ClientBlocks<'a, C> {
