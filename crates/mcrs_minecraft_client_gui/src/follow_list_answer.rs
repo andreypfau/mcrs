@@ -29,9 +29,9 @@ mod tests {
         use mcrs_minecraft_client_world::world_list::{ReadWorldList, WorldStoreError};
 
         use super::super::*;
-        use crate::menu::{Menu, MenuBackground};
+        use crate::menu::MenuBackground;
         use crate::menu_test_app::{
-            click, read_like_the_store, screen, tap_escape, title_app, world,
+            click, read_like_the_store, screen, shown_menu, tap_escape, title_app, world,
         };
         use crate::select_world_screen;
 
@@ -39,7 +39,7 @@ mod tests {
         fn singleplayer_waits_for_the_answer_to_its_read() {
             let mut app = title_app();
             let rows = |app: &App| {
-                let menu = app.world().resource::<Menu>();
+                let menu = shown_menu(app.world()).unwrap();
                 match menu
                     .widgets
                     .get(select_world_screen::LIST)
@@ -83,7 +83,7 @@ mod tests {
             )));
             app.update();
             tap_escape(&mut app);
-            let background = app.world().resource::<Menu>().background;
+            let background = shown_menu(app.world()).unwrap().background;
             assert_eq!(
                 (screen(&app), background),
                 (Screen::WorldListError, MenuBackground::ErrorGradient)

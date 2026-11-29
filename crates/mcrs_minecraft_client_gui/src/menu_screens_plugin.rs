@@ -24,6 +24,7 @@ use crate::follow_menu_events::{DeleteTarget, follow_menu_events};
 use crate::menu::Menu;
 use crate::menu_draw::MenuLayer;
 use crate::menu_event::MenuEvent;
+use crate::menu_event_kind::MenuEventKind;
 use crate::menu_input::modifiers;
 use crate::menu_input_systems::MenuInputSystems;
 use crate::menu_options_systems::MenuOptionsSystems;
@@ -33,7 +34,8 @@ use crate::next_screen::next_screen;
 use crate::option_sub_screen;
 use crate::options_screen;
 use crate::panorama_view;
-use crate::project_menu::{SingleplayerActive, max_gui_scale, project_menu};
+use crate::project_menu::{SingleplayerActive, max_gui_scale, menu_pending, project_menu};
+use crate::screen_bridge::{ScreenBridge, close_screen_bridge};
 use crate::session_screens::{DisconnectReason, follow_session, show_failed_start};
 use crate::title_draw::{TitleLayer, TitleScreenState};
 use crate::video_settings_screen::{self, wheel_gui_scale};
@@ -47,7 +49,9 @@ use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::layer_stale;
 use mcrs_minecraft_gui_scene::spawn_layer;
 use mcrs_minecraft_gui_screen::ScreenStack;
+use mcrs_minecraft_gui_screen::TopScreen;
 use mcrs_minecraft_gui_screen::WorldShown;
+use mcrs_minecraft_gui_screen::despawn_without_entry;
 
 pub struct MenuScreensPlugin {
     pub preselected_world: Option<String>,
@@ -76,6 +80,7 @@ impl Plugin for MenuScreensPlugin {
             .add_message::<DeleteWorld>()
             .add_message::<CreateWorld>()
             .add_message::<WorldStoreFailed>()
+            .add_observer(despawn_without_entry::<ScreenBridge>)
             .add_systems(
                 PreUpdate,
                 (
@@ -103,7 +108,7 @@ impl Plugin for MenuScreensPlugin {
                                         .or_else(resource_changed::<ClientLanguage>)
                                         .or_else(resource_changed::<NewWorldForm>)
                                         .or_else(resource_changed::<WorldTypes>)
-                                        .or_else(not(resource_exists::<Menu>))
+                                        .or_else(menu_pending)
                                         .or_else(resource_changed::<WorldShown>),
                                 ),
                         ),
@@ -125,7 +130,10 @@ impl Plugin for MenuScreensPlugin {
                     )
                         .chain()
                         .after(MenuInputSystems)
-                        .run_if(resource_exists::<Menu>),
+                        .run_if(any_match_filter::<(With<Menu>, With<TopScreen>)>),
+                    close_screen_bridge.after(follow_menu_events).run_if(
+                        resource_equals(Screen::None).and_then(any_with_component::<ScreenBridge>),
+                    ),
                 ),
             )
             .add_systems(
@@ -160,7 +168,8 @@ fn add_screen_draws(app: &mut App) {
             (
                 crate::menu_draw::draw.run_if(
                     layer_stale::<MenuLayer>()
-                        .or_else(resource_changed_or_removed::<Menu>)
+                        .or_else(any_match_filter::<Changed<Menu>>)
+                        .or_else(any_component_removed::<Menu>)
                         .or_else(resource_changed::<WorldShown>),
                 ),
                 crate::message_screen::draw.run_if(
@@ -196,7 +205,7 @@ fn ctrl_wheel_gui_scale(
     keys: Res<ButtonInput<KeyCode>>,
     mut scroll: ResMut<AccumulatedMouseScroll>,
     mut options: ResMut<ClientOptions>,
-    menu: Option<ResMut<Menu>>,
+    menu: Option<Single<&mut Menu, With<TopScreen>>>,
     window: Single<&Window, With<PrimaryWindow>>,
 ) {
     if !modifiers(&keys).control || scroll.delta.y == 0.0 {
@@ -217,16 +226,18 @@ fn ctrl_wheel_gui_scale(
 fn write_menu_options(
     mut events: MessageReader<MenuEvent>,
     screen: Res<Screen>,
-    mut menu: ResMut<Menu>,
+    mut menu: Single<&mut Menu, With<TopScreen>>,
     mut options: ResMut<ClientOptions>,
     keys: Res<ButtonInput<KeyCode>>,
     (window, world): (Single<&Window, With<PrimaryWindow>>, Res<WorldShown>),
     mut changes: Local<Vec<WidgetEvent>>,
 ) {
     for event in events.read() {
-        match *event {
-            MenuEvent::Widget(change @ WidgetEvent::ValueChanged { .. }) => changes.push(change),
-            event if next_screen(*screen, event, *world).is_some() => {
+        match event.kind {
+            MenuEventKind::Widget(change @ WidgetEvent::ValueChanged { .. }) => {
+                changes.push(change);
+            }
+            kind if next_screen(*screen, kind, *world).is_some() => {
                 menu.widgets.apply_deferred(u64::MAX, &mut changes);
             }
             _ => {}
@@ -274,7 +285,7 @@ mod tests {
     mod jar {
 
         use bevy::input::keyboard::{Key, KeyboardInput};
-        use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
+        use bevy::input::mouse::{MouseButtonInput, MouseScrollUnit, MouseWheel};
         use bevy::input::touch::TouchPhase;
         use bevy::input::{ButtonState, InputPlugin};
         use bevy::time::Real;
@@ -296,7 +307,7 @@ mod tests {
         use crate::game_mode_switcher::GameModeSwitcher;
         use crate::menu_plugin::MenuPlugin;
         use crate::menu_test_app::{
-            caption, click, game_app, grab_mode, insert_gui_assets, screen, tap_escape,
+            caption, click, game_app, grab_mode, insert_gui_assets, screen, shown_menu, tap_escape,
         };
         use crate::mouse_settings_screen::mouse_settings_screen;
         use crate::options_screen::options_screen;
@@ -316,12 +327,43 @@ mod tests {
             tap_escape(&mut app);
             assert_eq!(screen(&app), Screen::Pause);
             assert_eq!(grab_mode(&mut app), CursorGrabMode::None);
-            assert!(app.world().contains_resource::<Menu>());
+            assert!(shown_menu(app.world()).is_some());
 
             click(&mut app, 150, 90);
             assert_eq!(screen(&app), Screen::None);
             assert_eq!(grab_mode(&mut app), CursorGrabMode::Locked);
-            assert!(!app.world().contains_resource::<Menu>());
+            assert!(shown_menu(app.world()).is_none());
+        }
+
+        #[test]
+        fn the_screen_stack_is_empty_in_the_frame_the_pause_screen_closes() {
+            type Press = fn(&mut App);
+            let escape: Press = |app| hold_key(app, KeyCode::Escape, Key::Escape);
+            let back_to_game: Press = |app| {
+                app.world_mut()
+                    .resource_mut::<GuiPointer>()
+                    .set_if_neq(GuiPointer::new(IVec2::new(150, 90).as_dvec2()));
+                app.world_mut().write_message(MouseButtonInput {
+                    button: MouseButton::Left,
+                    state: ButtonState::Pressed,
+                    window: Entity::PLACEHOLDER,
+                });
+            };
+            for (case, press) in [("escape", escape), ("back to game", back_to_game)] {
+                let mut app = game_app();
+                tap_escape(&mut app);
+                assert!(
+                    !app.world().resource::<ScreenStack>().is_empty(),
+                    "{case}: the pause screen is on the stack"
+                );
+                press(&mut app);
+                app.update();
+                assert_eq!(screen(&app), Screen::None, "{case}");
+                assert!(
+                    app.world().resource::<ScreenStack>().is_empty(),
+                    "{case}: the stack after one frame"
+                );
+            }
         }
 
         #[test]
@@ -375,12 +417,12 @@ mod tests {
             let language = ClientLanguage::load(ResourceSet::corpus().files()).unwrap();
             tap_escape(&mut app);
             assert_eq!(screen(&app), Screen::Pause);
-            assert!(!app.world().contains_resource::<Menu>());
+            assert!(shown_menu(app.world()).is_none());
 
             insert_gui_assets(app.world_mut());
             app.insert_resource(language);
             app.update();
-            assert!(app.world().contains_resource::<Menu>());
+            assert!(shown_menu(app.world()).is_some());
         }
 
         #[test]
@@ -420,7 +462,7 @@ mod tests {
             click(&mut app, 150, 135);
             assert_eq!(app.should_exit(), None);
             assert!(!app.world().resource::<Messages<LeaveRequest>>().is_empty());
-            let menu = app.world().resource::<Menu>();
+            let menu = shown_menu(app.world()).unwrap();
             assert!(!menu.widgets.get(crate::pause_screen::LAST).unwrap().active);
         }
 
@@ -738,7 +780,7 @@ mod tests {
                     scale: 1,
                 });
             let list_offset = |app: &App| {
-                let menu = app.world().resource::<Menu>();
+                let menu = shown_menu(app.world()).unwrap();
                 menu.widgets
                     .get(option_sub_screen::LIST)
                     .and_then(Widget::scroll_offset)
@@ -767,7 +809,7 @@ mod tests {
                     scale: 1,
                 });
             app.update();
-            let menu = app.world().resource::<Menu>();
+            let menu = shown_menu(app.world()).unwrap();
             let gui_scale = menu.widgets.get(video_settings_screen::GUI_SCALE).unwrap();
             assert_eq!(
                 (
@@ -809,7 +851,7 @@ mod tests {
                 let mut app = game_app();
                 open_sub_screen(&mut app, path);
                 let shown = |app: &App| {
-                    let menu = app.world().resource::<Menu>();
+                    let menu = shown_menu(app.world()).unwrap();
                     (screen(app), menu.widgets.focused())
                 };
                 let mut seen = vec![shown(&app)];

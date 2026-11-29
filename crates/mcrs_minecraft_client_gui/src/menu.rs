@@ -1,12 +1,12 @@
 use bevy::math::IVec2;
-use bevy::prelude::Resource;
+use bevy::prelude::Component;
 use mcrs_minecraft_client_widget::{WidgetId, Widgets};
 
 use mcrs_minecraft_font::Span;
 use mcrs_minecraft_gui_atlas::GuiSpriteId;
 use mcrs_minecraft_gui_atlas::GuiTextureId;
 
-#[derive(Resource, Debug)]
+#[derive(Component, Debug)]
 pub struct Menu {
     pub widgets: Widgets,
     pub background: MenuBackground,

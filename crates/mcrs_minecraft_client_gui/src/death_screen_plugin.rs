@@ -13,7 +13,10 @@ use crate::cursor_grab::grab;
 use crate::death_screen::{self, DeathScreen};
 use crate::menu::Menu;
 use crate::menu_event::MenuEvent;
+use crate::menu_event_kind::MenuEventKind;
 use crate::menu_input_systems::MenuInputSystems;
+use crate::screen_bridge::{ScreenBridge, close_screen_bridge};
+use mcrs_minecraft_gui_screen::TopScreen;
 
 pub struct DeathScreenPlugin;
 
@@ -35,6 +38,9 @@ impl Plugin for DeathScreenPlugin {
                     close_death_screen.run_if(
                         any_match_filter::<(With<Player>, Changed<Vitals>)>
                             .and_then(resource_equals(Screen::Death)),
+                    ),
+                    close_screen_bridge.run_if(
+                        resource_equals(Screen::None).and_then(any_with_component::<ScreenBridge>),
                     ),
                 )
                     .chain(),
@@ -81,7 +87,10 @@ fn close_death_screen(
     }
 }
 
-fn count_death_screen_ticks(mut death: ResMut<DeathScreen>, menu: Option<ResMut<Menu>>) {
+fn count_death_screen_ticks(
+    mut death: ResMut<DeathScreen>,
+    menu: Option<Single<&mut Menu, With<TopScreen>>>,
+) {
     let was_active = death.buttons_active();
     death.tick();
     if was_active || !death.buttons_active() {
@@ -102,13 +111,13 @@ fn follow_death_screen_buttons(
     screen: Res<Screen>,
     mut respawn: MessageWriter<RequestRespawn>,
     mut leave: MessageWriter<LeaveRequest>,
-    mut menu: Option<ResMut<Menu>>,
+    mut menu: Option<Single<&mut Menu, With<TopScreen>>>,
 ) {
     for event in events.read() {
         if *screen != Screen::Death {
             continue;
         }
-        let MenuEvent::Widget(WidgetEvent::Activated { widget, .. }) = *event else {
+        let MenuEventKind::Widget(WidgetEvent::Activated { widget, .. }) = event.kind else {
             continue;
         };
         match widget {
@@ -132,6 +141,7 @@ mod tests {
 
     use super::*;
     use crate::menu_test_app::{caption, click, drained, game_app, screen, tap_escape};
+    use mcrs_minecraft_gui_screen::ScreenStack;
 
     const RESPAWN_BUTTON: (i32, i32) = (200, 140);
 
@@ -180,6 +190,10 @@ mod tests {
         });
         app.update();
         assert_eq!(screen(&app), Screen::None);
+        assert!(
+            app.world().resource::<ScreenStack>().is_empty(),
+            "the death screen leaves the stack in the frame it closes"
+        );
     }
 
     #[test]

@@ -13,12 +13,14 @@ use crate::delete_world_screen;
 use crate::disconnected_screen;
 use crate::menu::Menu;
 use crate::menu_event::MenuEvent;
+use crate::menu_event_kind::MenuEventKind;
 use crate::next_screen::next_screen;
 use crate::pause_screen;
 use crate::select_world_screen::{self, selected_row, selected_world, world_at};
 use crate::title_draw::TitleScreenState;
 use crate::title_screen;
 use crate::world_list_error_screen;
+use mcrs_minecraft_gui_screen::TopScreen;
 use mcrs_minecraft_gui_screen::WorldShown;
 #[derive(Resource, Default, PartialEq)]
 pub(crate) struct DeleteTarget(pub(crate) Option<String>);
@@ -60,7 +62,7 @@ impl TitleActions<'_> {
 pub(crate) fn follow_menu_events(
     mut events: MessageReader<MenuEvent>,
     mut screen: ResMut<Screen>,
-    mut menu: ResMut<Menu>,
+    mut menu: Single<&mut Menu, With<TopScreen>>,
     mut buttons: ResMut<ButtonInput<MouseButton>>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
     (mut exit, mut leave): (MessageWriter<AppExit>, MessageWriter<LeaveRequest>),
@@ -72,7 +74,7 @@ pub(crate) fn follow_menu_events(
         if *screen != shown {
             continue;
         }
-        if let MenuEvent::Widget(WidgetEvent::Activated { widget, .. }) = *event {
+        if let MenuEventKind::Widget(WidgetEvent::Activated { widget, .. }) = event.kind {
             match (shown, widget) {
                 (Screen::Pause, pause_screen::LAST) => {
                     if let Some(last) = menu.widgets.get_mut(widget) {
@@ -116,27 +118,27 @@ pub(crate) fn follow_menu_events(
                 _ => {}
             }
         }
-        match (shown, *event) {
+        match (shown, event.kind) {
             (
                 Screen::SelectWorld,
-                MenuEvent::Widget(WidgetEvent::RowActivated {
+                MenuEventKind::Widget(WidgetEvent::RowActivated {
                     widget: select_world_screen::LIST,
                     row,
                 }),
             ) => {
                 title.play(&menu.widgets, Some(row), &mut screen);
             }
-            (Screen::DeleteWorldConfirmation, MenuEvent::CloseRequested) => {
+            (Screen::DeleteWorldConfirmation, MenuEventKind::CloseRequested) => {
                 title.reads.write(ReadWorldList);
             }
-            (Screen::CreateWorld(CreateWorldParent::SelectWorld), event)
-                if next_screen(shown, event, world) == Some(Screen::SelectWorld) =>
+            (Screen::CreateWorld(CreateWorldParent::SelectWorld), kind)
+                if next_screen(shown, kind, world) == Some(Screen::SelectWorld) =>
             {
                 title.reads.write(ReadWorldList);
             }
             _ => {}
         }
-        if let Some(next) = next_screen(shown, *event, world) {
+        if let Some(next) = next_screen(shown, event.kind, world) {
             screen.set_if_neq(next);
             if next == Screen::None {
                 grab(&mut cursor, true);
@@ -157,15 +159,15 @@ mod tests {
 
         use super::super::*;
         use crate::menu_test_app::{
-            advance, click, drained, grab_mode, press, screen, tap_escape, title_app, type_text,
-            world,
+            advance, click, drained, grab_mode, press, screen, shown_menu, tap_escape, title_app,
+            type_text, world,
         };
 
         #[test]
         fn the_screens_of_the_title_screen_close_to_it_and_escape_leaves_it_open() {
             let mut app = title_app();
             let shown = |app: &App| {
-                let menu = app.world().resource::<Menu>();
+                let menu = shown_menu(app.world()).unwrap();
                 (screen(app), menu.widgets.focused())
             };
             type Step = fn(&mut App);
@@ -221,7 +223,7 @@ mod tests {
             click(&mut app, 213, 118);
             assert_eq!(drained::<ReadWorldList>(&mut app), [ReadWorldList]);
             let state = |app: &App| {
-                let menu = app.world().resource::<Menu>();
+                let menu = shown_menu(app.world()).unwrap();
                 let Some(WidgetKind::SelectionList(list)) = menu
                     .widgets
                     .get(select_world_screen::LIST)

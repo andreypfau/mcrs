@@ -30,6 +30,7 @@ use mcrs_minecraft_gui_scene::GuiConfig;
 use mcrs_minecraft_gui_scene::GuiPointer;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_screen::GuiScreenPlugin;
+use mcrs_minecraft_gui_screen::TopScreen;
 use mcrs_minecraft_gui_screen::WorldShown;
 
 pub(crate) static ATLAS: LazyLock<GuiAtlasParts> = LazyLock::new(|| gui_atlas(&stitch_requests()));
@@ -123,8 +124,15 @@ pub(crate) fn grab_mode(app: &mut App) -> CursorGrabMode {
         .grab_mode
 }
 
+pub(crate) fn shown_menu(world: &World) -> Option<&Menu> {
+    world
+        .try_query_filtered::<&Menu, With<TopScreen>>()?
+        .single(world)
+        .ok()
+}
+
 pub(crate) fn caption(app: &App, widget: WidgetId) -> String {
-    let menu = app.world().resource::<Menu>();
+    let menu = shown_menu(app.world()).unwrap();
     menu.widgets.get(widget).unwrap().caption.clone()
 }
 

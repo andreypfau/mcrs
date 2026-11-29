@@ -24,6 +24,7 @@ use crate::menu::{Menu, MenuBackground};
 use crate::mouse_settings_screen::mouse_settings_screen;
 use crate::options_screen::{self, options_screen};
 use crate::pause_screen::pause_screen;
+use crate::screen_bridge::ScreenBridge;
 use crate::select_world_screen::{self, select_world_screen};
 use crate::session_screens::{DisconnectReason, Reason};
 use crate::title_screen::{self, accessibility_tooltip, title_screen};
@@ -314,9 +315,29 @@ pub(crate) fn widgets_of(
     Some(widgets)
 }
 
+#[cfg_attr(mcrs_lint, mcrs::event_condition)]
+pub(crate) fn menu_pending(screen: Res<Screen>, menus: Query<(), With<Menu>>) -> bool {
+    *screen != Screen::None && menus.is_empty()
+}
+
+fn opened_menu(
+    screen: Screen,
+    extent: GuiExtent,
+    source: &MenuSource,
+    events: &mut Vec<WidgetEvent>,
+) -> Option<Menu> {
+    let input = GuiInput::new(source.pointer.point());
+    let mut built = screen_menu(screen, extent, input, source)?;
+    built
+        .widgets
+        .focus_initial(None, gui_clock(&source.time), events);
+    events.clear();
+    Some(built)
+}
+
 pub(crate) fn project_menu(
     source: MenuSource,
-    menu: Option<ResMut<Menu>>,
+    bridge: Option<Single<(Entity, Option<&mut Menu>), With<ScreenBridge>>>,
     mut commands: Commands,
     mut shown: Local<Screen>,
     mut events: Local<Vec<WidgetEvent>>,
@@ -324,15 +345,25 @@ pub(crate) fn project_menu(
     let screen = *source.screen;
     let left = std::mem::replace(&mut *shown, screen);
     let extent = GuiExtent::new(source.size.width, source.size.height);
-    let Some(mut menu) = menu else {
-        let input = GuiInput::new(source.pointer.point());
-        if let Some(mut built) = screen_menu(screen, extent, input, &source) {
-            built
-                .widgets
-                .focus_initial(None, gui_clock(&source.time), &mut events);
-            commands.insert_resource(built);
+    let Some(bridge) = bridge else {
+        if screen == Screen::None {
+            return;
         }
-        events.clear();
+        match opened_menu(screen, extent, &source, &mut events) {
+            Some(built) => commands.spawn((ScreenBridge, built)),
+            None => commands.spawn(ScreenBridge),
+        };
+        return;
+    };
+    let (entity, menu) = bridge.into_inner();
+    if screen == Screen::None {
+        commands.entity(entity).try_despawn();
+        return;
+    }
+    let Some(mut menu) = menu else {
+        if let Some(built) = opened_menu(screen, extent, &source, &mut events) {
+            commands.entity(entity).try_insert(built);
+        }
         return;
     };
     let reopened =
@@ -346,7 +377,7 @@ pub(crate) fn project_menu(
         return;
     }
     let Some(mut built) = screen_menu(screen, extent, menu.widgets.input(), &source) else {
-        commands.remove_resource::<Menu>();
+        commands.entity(entity).try_remove::<Menu>();
         return;
     };
     if reopened || !keeps_widgets(screen) {

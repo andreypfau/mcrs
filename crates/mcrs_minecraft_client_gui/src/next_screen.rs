@@ -8,7 +8,7 @@ use crate::controls_screen;
 use crate::create_world_screen;
 use crate::delete_world_screen;
 use crate::disconnected_screen;
-use crate::menu_event::MenuEvent;
+use crate::menu_event_kind::MenuEventKind;
 use crate::option_sub_screen;
 use crate::options_screen;
 use crate::pause_screen;
@@ -93,9 +93,13 @@ fn target(shown: Screen, widget: WidgetId, world: WorldShown) -> Option<Screen> 
     }
 }
 
-pub(crate) fn next_screen(shown: Screen, event: MenuEvent, world: WorldShown) -> Option<Screen> {
+pub(crate) fn next_screen(
+    shown: Screen,
+    event: MenuEventKind,
+    world: WorldShown,
+) -> Option<Screen> {
     match event {
-        MenuEvent::CloseRequested
+        MenuEventKind::CloseRequested
             if matches!(
                 shown,
                 Screen::Title
@@ -108,8 +112,10 @@ pub(crate) fn next_screen(shown: Screen, event: MenuEvent, world: WorldShown) ->
         {
             None
         }
-        MenuEvent::CloseRequested => Some(parent(shown, world)),
-        MenuEvent::Widget(WidgetEvent::Activated { widget, .. }) => target(shown, widget, world),
-        MenuEvent::Widget(_) | MenuEvent::Confirmed => None,
+        MenuEventKind::CloseRequested => Some(parent(shown, world)),
+        MenuEventKind::Widget(WidgetEvent::Activated { widget, .. }) => {
+            target(shown, widget, world)
+        }
+        MenuEventKind::Widget(_) | MenuEventKind::Confirmed => None,
     }
 }

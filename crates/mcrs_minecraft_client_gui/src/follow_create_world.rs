@@ -7,7 +7,9 @@ use mcrs_minecraft_client_world::world_list::{CreateWorld, WorldTypes};
 use crate::create_world_screen::{self, NewWorldForm, edit_text, show_tab};
 use crate::menu::Menu;
 use crate::menu_event::MenuEvent;
+use crate::menu_event_kind::MenuEventKind;
 use crate::session_screens::{DisconnectReason, Reason};
+use mcrs_minecraft_gui_screen::TopScreen;
 pub(crate) fn on_create_world(screen: Res<Screen>) -> bool {
     matches!(*screen, Screen::CreateWorld(_))
 }
@@ -23,7 +25,7 @@ pub(crate) fn on_create_world(screen: Res<Screen>) -> bool {
 pub(crate) fn follow_create_world(
     mut events: MessageReader<MenuEvent>,
     (mut screen, mut reason): (ResMut<Screen>, ResMut<DisconnectReason>),
-    mut menu: ResMut<Menu>,
+    mut menu: Single<&mut Menu, With<TopScreen>>,
     mut form: ResMut<NewWorldForm>,
     (types, time): (Res<WorldTypes>, Res<Time<Real>>),
     mut creates: MessageWriter<CreateWorld>,
@@ -40,27 +42,27 @@ pub(crate) fn follow_create_world(
     };
     let mut next = *form;
     for event in events.read() {
-        match *event {
-            MenuEvent::Widget(WidgetEvent::ValueChanged {
+        match event.kind {
+            MenuEventKind::Widget(WidgetEvent::ValueChanged {
                 widget: create_world_screen::SEED,
             }) => {
                 if edit_text(&menu.widgets, create_world_screen::SEED).is_some_and(str::is_empty) {
                     next.seed_emptied(time.elapsed());
                 }
             }
-            MenuEvent::Widget(WidgetEvent::ValueChanged { widget }) => {
+            MenuEventKind::Widget(WidgetEvent::ValueChanged { widget }) => {
                 if let Some(widget) = menu.widgets.get(widget) {
                     next.write(widget);
                 }
             }
-            MenuEvent::Widget(WidgetEvent::TabChanged { tab, .. }) => {
+            MenuEventKind::Widget(WidgetEvent::TabChanged { tab, .. }) => {
                 show_tab(&mut menu.widgets, tab, &mut changes);
             }
-            MenuEvent::Widget(WidgetEvent::Activated {
+            MenuEventKind::Widget(WidgetEvent::Activated {
                 widget: create_world_screen::CREATE,
                 ..
             })
-            | MenuEvent::Confirmed => {
+            | MenuEventKind::Confirmed => {
                 if matches!(*screen, Screen::CreateWorld(_))
                     && let Some(world) = next.new_world(&menu.widgets, types)
                 {

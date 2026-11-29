@@ -17,6 +17,7 @@ use mcrs_minecraft_gui_scene::GuiLayer;
 use mcrs_minecraft_gui_scene::GuiQuad;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::gui_clock;
+use mcrs_minecraft_gui_screen::TopScreen;
 use mcrs_minecraft_gui_screen::WorldShown;
 
 const ERROR_GRADIENT_TOP: u32 = 0xFF40_2020;
@@ -82,7 +83,7 @@ pub fn request_menu_tooltip(menu: &mut Menu, now_ms: u64, font: &Font, tooltip: 
 
 #[cfg_attr(mcrs_lint, mcrs::alloc_sites(6))]
 pub(crate) fn draw(
-    menu: Option<ResMut<Menu>>,
+    menu: Option<Single<&mut Menu, With<TopScreen>>>,
     atlas: Option<Res<GuiAtlasLayout>>,
     font: Option<Res<Font>>,
     time: Res<Time<Real>>,
@@ -93,9 +94,10 @@ pub(crate) fn draw(
     let (layer, tooltip) = &mut *layer;
     let out = layer.redraw();
     tooltip.clear();
-    let (Some(mut menu), Some(atlas), Some(font)) = (menu, atlas, font) else {
+    let (Some(menu), Some(atlas), Some(font)) = (menu, atlas, font) else {
         return;
     };
+    let mut menu = menu.into_inner();
     let now_ms = gui_clock(&time);
     let scrolls = draw_menu(&menu, *world, now_ms, *size, &atlas, &font, out);
     if scrolls {
