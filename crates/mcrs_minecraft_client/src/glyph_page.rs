@@ -48,7 +48,7 @@ pub(crate) struct GlyphPage {
     missing: Vec2,
     unifont: Vec2,
     cells: HashMap<char, usize>,
-    pub(crate) pending: Vec<(usize, char)>,
+    pending: Vec<(usize, char)>,
 }
 
 impl GlyphPage {
@@ -122,6 +122,10 @@ impl GlyphPage {
             }
         };
         Some(Rect::from_corners(min, min + size))
+    }
+
+    fn has_pending(&self) -> bool {
+        !self.pending.is_empty()
     }
 
     fn write_pending(&mut self, font: &Font, pixels: &mut [u8]) {
@@ -225,7 +229,7 @@ impl GlyphPage {
 
 impl TextAssets {
     pub(crate) fn flush(&mut self, images: &mut Assets<Image>) {
-        if !self.page.pending.is_empty()
+        if self.page.has_pending()
             && let Some(mut image) = images.get_mut(&self.image)
             && let Some(pixels) = image.data.as_mut()
         {

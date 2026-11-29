@@ -169,7 +169,7 @@ impl SkyEnvironment {
         let color = |field| self.value(frame, field).color();
         let sunrise = color(SkyField::SunriseSunsetColor);
         let cloud = color(SkyField::CloudColor);
-        let [occluder_low, occluder_high] = if frame.camera[1] < self.min_y {
+        let [occluder_low, occluder_high] = if frame.camera_below(self.min_y) {
             OCCLUDER_ANGLES_BELOW_MIN_Y
         } else {
             OCCLUDER_ANGLES
@@ -364,11 +364,8 @@ fn evaluate_sky(
         *weather,
         &mut frame,
     );
-    let fog = environment.fog(&frame, render_distance.0, camera.forward().x);
-    frame
-        .reborrow()
-        .map_unchanged(|frame| &mut frame.fog)
-        .set_if_neq(fog);
+    let fog =
+        frame.derive_fog(|frame| environment.fog(frame, render_distance.0, camera.forward().x));
     let [red, green, blue] = fog.color;
     clear
         .map_unchanged(|clear| &mut clear.0)

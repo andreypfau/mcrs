@@ -252,7 +252,7 @@ fn effects(
 
 #[derive(Resource, Debug, Clone, PartialEq)]
 pub struct SkyFrame {
-    pub camera: [f32; 3],
+    camera: [f32; 3],
     pub rain: f32,
     pub thunder: f32,
     pub values: Vec<SkyValue>,
@@ -278,6 +278,16 @@ impl SkyFrame {
             .iter()
             .position(|candidate| *candidate == field)?;
         self.values.get(slot).copied()
+    }
+
+    #[must_use]
+    pub fn camera_below(&self, y: f32) -> bool {
+        self.camera[1] < y
+    }
+
+    pub fn derive_fog(&mut self, derive: impl FnOnce(&Self) -> FogParameters) -> FogParameters {
+        self.fog = derive(self);
+        self.fog
     }
 }
 

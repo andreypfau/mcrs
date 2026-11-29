@@ -32,7 +32,7 @@ pub fn display(
             status.faces * 100.0,
             status.groups * 100.0
         ),
-        match (cave.enabled, cave.took_ms()) {
+        match (cave.is_enabled(), cave.took_ms()) {
             (false, _) => "Sight lines: off".to_owned(),
             (true, None) => format!("Sight lines: {} sections", cave.reached()),
             (true, Some(ms)) => format!("Sight lines: {} sections in {ms:.3} ms", cave.reached()),
