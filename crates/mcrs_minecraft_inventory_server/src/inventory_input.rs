@@ -2,12 +2,12 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::message::Message;
 use mcrs_minecraft_container_click::Click;
 use mcrs_minecraft_inventory_client_view::SlotView;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_player_holders::HandAction;
 
 use crate::ClaimedSlot;
 
-#[derive(Message, Clone, Debug, PartialEq)]
+#[derive(Message, Clone, Debug)]
 #[non_exhaustive]
 pub enum InventoryInput {
     Click {

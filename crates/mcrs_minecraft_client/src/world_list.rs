@@ -255,6 +255,14 @@ fn create(
     })
 }
 
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::alloc_in_tick,
+        reason = "builds the world type table only on the run that collects a finished registry job"
+    )
+)]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(2))]
 fn finish_job(
     mut store: ResMut<WorldStore>,
     mut list: ResMut<WorldList>,

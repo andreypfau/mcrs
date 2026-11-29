@@ -6,7 +6,8 @@ use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_engine_item::{ItemCommandsExt, StackCommandsExt};
 use mcrs_minecraft_game_registries::registry_load::test_registries;
-use mcrs_minecraft_item_component::{Count, ItemStack};
+use mcrs_minecraft_item_component::Count;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_menu_geometry::{CreativeGeometry, CreativeTabIndex};
 use mcrs_minecraft_registries::CurrentRegistries;
 
@@ -85,7 +86,7 @@ fn hover_point(app: &mut App, target: Target) -> IVec2 {
                 found = (0..45).find(|slot| {
                     screen
                         .grid_stack(*slot, content)
-                        .is_some_and(|stack| stack.kind == item(name))
+                        .is_some_and(|stack| stack.kind() == item(name))
                 });
             });
             let slot = found.unwrap_or_else(|| panic!("the grid shows {name}"));

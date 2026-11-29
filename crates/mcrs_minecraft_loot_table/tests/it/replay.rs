@@ -8,7 +8,7 @@ use mcrs_minecraft_fixtures::fixture;
 use mcrs_minecraft_game_registries::registry_load::{
     load_registries, test_additions, test_packs, test_registries,
 };
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::read_saved;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_loot::context_key_set_keys::ContextKeySet;
@@ -26,7 +26,7 @@ use mcrs_voxel::BlockStateId;
 use serde::de::{MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
-use crate::fixture::{blocks, state};
+use crate::fixture::{blocks, exact_stacks, state};
 
 const MAGIC: &[u8; 8] = b"MCLOOTR0";
 
@@ -415,7 +415,10 @@ fn decode(stack: &SavedStack, replay: &Replay) -> Option<ItemStack> {
     ))
     .expect("the stack is SNBT");
     let names = RegistryNames::new(&replay.registries, &replay.items);
-    Some(read_saved(&saved, &names).expect("a stack of the vanilla registries"))
+    Some(ItemStack::normalize(
+        read_saved(&saved, &names).expect("a stack of the vanilla registries"),
+        &names,
+    ))
 }
 
 fn block_state(text: &str) -> BlockStateId {
@@ -559,7 +562,8 @@ fn differences(index: usize, case: &Case, replay: &Replay) -> Result<(), String>
                     false => decode(stack, replay),
                 })
                 .collect();
-            (stacks != expected).then(|| format!("stacks {stacks:?}, expected {expected:?}"))
+            (!exact_stacks(&stacks, &expected))
+                .then(|| format!("stacks {stacks:?}, expected {expected:?}"))
         }
         Outcome::Tests(expected) => {
             let condition = condition(case)?;

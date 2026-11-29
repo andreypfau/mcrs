@@ -7,9 +7,8 @@ use bevy_ecs::system::{Local, Res, ResMut};
 use bevy_ecs::world::World;
 use mcrs_engine_cell::CellId;
 use mcrs_engine_link::{Link, Placement};
-use mcrs_minecraft_engine::column_generation::GenerationAnswer;
-use mcrs_minecraft_engine::coordinator::dim_cells::DimCells;
-use mcrs_minecraft_engine::foreign_views::ForeignViews;
+use mcrs_minecraft_engine_columns::{ForeignViews, GenerationAnswer};
+use mcrs_minecraft_engine_host::DimCells;
 
 use mcrs_minecraft_engine_world::world::dimension_builders::DimensionBuild;
 use mcrs_minecraft_worldgen_generator::stages::FillContext;
@@ -99,7 +98,7 @@ pub(crate) fn generates_worlds(generation: Res<WorldGeneration>) -> bool {
         reason = "the asks allocate only on ticks that ask for columns, and the view list only when the views change, as it moves into the generation link"
     )
 )]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(2))]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(3))]
 pub(crate) fn ask_world_columns(
     mut cells: ResMut<DimCells>,
     mut generation: ResMut<WorldGeneration>,

@@ -95,11 +95,11 @@ behaviour.
 |---|---|---|---|---|
 | `mcrs_minecraft_engine_shared` | 4 | 25 | 2,528 | Vocabulary: messages, shared values, game time, dimension table |
 | `mcrs_minecraft_engine_columns` | 4 | 25 | 4,034 | Column store, cold and stored columns, column streams, light codec, heightmap |
-| `mcrs_minecraft_engine_player` | 4 | 36 | about 5,700 | Player spawn and despawn, persistence, movement, teleport, transfer, player tiles |
-| `mcrs_minecraft_engine_block` | 4 | 12 | 2,254 | Block simulation, block updates, block break, digs |
-| `mcrs_minecraft_engine_host` | 4 | about 26 | about 4,000 | Dimension cells, sub-app builder, roster, join placement, world state, autosave, host plugins of the shared lists |
-| `mcrs_minecraft_engine_edge` | 4 | 24 | 3,880 | The bridge, sessions, dimension inputs and outputs, entity replication, column views |
-| `mcrs_minecraft_engine` | 4 | 2 | about 160 | `EnginePlugin` and the code between two ticks |
+| `mcrs_minecraft_engine_player` | 4 | 38 | 5,992 | Player spawn and despawn, persistence, movement, teleport, transfer, player tiles |
+| `mcrs_minecraft_engine_block` | 4 | 13 | 2,248 | Block simulation, block updates, block break, digs |
+| `mcrs_minecraft_engine_host` | 4 | 25 | 3,860 | Dimension cells, sub-app builder, roster, join placement, world state, autosave, host plugins of the shared lists |
+| `mcrs_minecraft_engine_edge` | 4 | 26 | 3,884 | The bridge, sessions, dimension inputs and outputs, entity replication, column views |
+| `mcrs_minecraft_engine` | 4 | 3 | 35 | `EnginePlugin` and the code between two ticks |
 
 The counts come from `wc -l` of the files that move. "About" marks a crate that also takes a
 part of a file that splits (section "Cuts").
@@ -162,17 +162,22 @@ crate-private functions, in `persistence` (cut 8).
 `light_codec`, `stored_column`, `stored_columns_landing`, `wanted_column`.
 Cut 6 made `column_store_mail`. Cut 7 made the three files of the tick exchange.
 
-**`mcrs_minecraft_engine_player`** (36 modules): `carried_attributes`, `cell_crossing`,
+**`mcrs_minecraft_engine_player`** (38 modules): `carried_attributes`, `cell_crossing`,
 `client_info`, `client_on_ground`, `client_view_distance`, `consume_inbound_player_spawn`,
 `departure`, `despawn_inbound_player`, `dim_player_plugin`, `dimension_change`,
 `drain_player_despawn`, `enter_level_packets`, `game_mode`, `loaded_client`, `max_health`,
-`minecraft_entity`, `movement`, `network_id`, `op_level`, `persistence`, `player_bundle`,
+`minecraft_entity`, `movement`, `network_id`, `op_level`, `persistence`,
+`persistence_fixture`, `player_bundle`,
 `player_dimension_change`, `player_dimensions`, `player_order`, `player_signal`,
 `player_sprinting`, `player_state`, `player_tracker`, `pose_systems`, `publish_player_tiles`,
-`publish_pose`, `respawn_packet`, `send_own_attributes`, `shift_key`, `swing`, `teleport`.
+`publish_pose`, `respawn_packet`, `send_own_attributes`, `shift_key`, `swing`, `teleport`,
+`transform_serde`.
 The autosave part of `persistence` moves to the host (cut 3).
+The test helpers of `persistence` move to the file `persistence_fixture`. The feature `test-support`
+exposes them to a test of the facade.
 
-**`mcrs_minecraft_engine_block`** (12 modules): `advance_digs`, `block_break`, `block_mail`,
+**`mcrs_minecraft_engine_block`** (13 modules): `advance_digs`, `block_break`,
+`block_break_plugin`, `block_mail`,
 `block_simulation`, `block_update`, `break_session`, `cell_volume`, `dig_rate`, `diggers`,
 `random_tick_speed`, `use_item_on_request`, `world_kinds`.
 Cut 6 made `block_mail`.
@@ -187,10 +192,11 @@ Cut 6 made `block_mail`.
 `coordinator/whitelist_host_plugin`, `coordinator/world_clock_host_plugin`. Cut 2 made the five
 host plugins, and cut 3 made `autosave`. The files lose the prefix `coordinator/`.
 
-**`mcrs_minecraft_engine_edge`** (24 modules): the 23 files of `muxer/` and `view_radius`. The
-files lose the prefix `muxer/`.
+**`mcrs_minecraft_engine_edge`** (26 modules): the 23 files of `muxer/`, `view_radius`,
+`packet_delivery` and `forward_latency`. The files lose the prefix `muxer/`.
 
-**`mcrs_minecraft_engine`** (facade): `lib.rs` with `EnginePlugin`, and `between_ticks`.
+**`mcrs_minecraft_engine`** (facade): `engine_plugin` with `EnginePlugin`, and `between_ticks`.
+The modules are private, and `lib.rs` re-exports their items.
 `between_ticks` stays in the facade because it calls the host and the edge. `coordinator.rs`
 and `muxer.rs` hold only `mod` lines, so they go away.
 
@@ -206,6 +212,7 @@ feature to each of them.
 |---|---|
 | `world-access` | columns, block, host, edge, facade |
 | `telemetry-tracy` | player, edge |
+| `test-support` | shared, player; the engine crates take it as a dev-dependency feature |
 
 ### Shared state of RFD 6
 
@@ -255,6 +262,7 @@ cut is one pull request and lands before the extraction that needs it.
 | 6 | `block_simulation` and `column_store` to `cell_mail` | The block simulation and the column store each own the type of their part of the mail. `CellMail` holds the parts. | columns, block |
 | 7 | `cold_columns` to `block_simulation` | The columns side writes a `ColumnTicksAsk` for each cooling column and for each column of a save request. The block side answers each ask with a `ColumnTicksAnswer` in its system `hand_over_column_ticks`, which lives in `block_simulation`. `write_cold_columns` and the two save systems drain the asks and the answers. | columns |
 | 8 | `persistence` to `persisted_registry` (E0116) | `from_dat` moves into `persisted_registry`. The methods of `PersistedSnapshot` that read player types move to the extension trait `PersistedSnapshotExt` (public) and to six crate-private functions in `persistence`. Callers of the trait change only an import line. | shared |
+| 9 | `persistence` to `persisted_registry` (E0117) | The form of `AttributeInstances` in the save becomes the local newtype `SavedPlayerAttributes` over `SavedAttributes`. The newtype is transparent to serde, so the saved bytes do not change. | shared |
 
 Cut 7 is the only cut that changes the shape of a system. Section "The tick exchange of cut 7" describes it.
 
@@ -292,20 +300,17 @@ reads, and each extraction lists the rest.
 Today one cycle of 34 modules crosses four target crates: 13 player modules, 10 column modules,
 7 host modules and 4 block modules. A second cycle of 5 modules lies in `muxer/`.
 
-After cuts 1 to 7, the graph has no cycle that crosses two target crates. Six cycles stay, each
-inside one target crate. A module cycle inside one crate compiles. The map does not remove
-these, and this RFD does not claim to:
+After cuts 1 to 7, the graph has no cycle that crosses two target crates. The extraction left
+cycles inside the block, host and edge crates, and later refactors removed them. Two cycles
+stay, each inside one target crate. A module cycle inside one crate compiles. The map does not
+remove these, and this RFD does not claim to:
 
 | Crate | Modules |
 |---|---|
-| columns | `advance_production`, `cold_columns`, `column_asks`, `column_production`, `column_snapshot`, `column_store`, `column_streams`, `stored_column`, `stored_columns_landing`, `wanted_column` |
+| columns | `advance_production`, `cold_columns`, `column_asks`, `column_production`, `column_snapshot`, `column_store`, `column_store_mail`, `column_streams`, `stored_column`, `stored_columns_landing`, `wanted_column` |
 | player | `cell_crossing`, `consume_inbound_player_spawn`, `despawn_inbound_player`, `dim_player_plugin`, `minecraft_entity`, `player_dimension_change`, `publish_player_tiles` |
-| player | `persistence`, `teleport` |
-| block | `advance_digs`, `block_break` |
-| host | `coordinator/birth_clock`, `world_state` |
-| edge | `departure_routing`, `dim_outputs`, `entity_replication`, `latency`, `muxer_link` |
 
-Each of these is a refactor inside its new crate, after the extraction.
+Each of these is a refactor inside its crate.
 
 ## Migration
 
@@ -323,6 +328,7 @@ with no edit besides `use` paths, visibility, `mod` lines and `Cargo.toml`. Each
 | 6 | cut | Cut 6 | the access of `block_simulation` and `column_store` to the fields of `CellMail` |
 | 7 | cut | Cut 7 | the import of `BlockSimulation` in `cold_columns.rs`, `ColumnTickHolder`, `NoColumnTicks` and `CopiedTicks` |
 | 7a | cut | Cut 8 | the inherent methods of `PersistedSnapshot` in `persistence.rs` |
+| 7b | cut | Cut 9 | the impl of `PersistedForm` for `SavedAttributes` in `persistence.rs` |
 | 8 | extraction | Add `mcrs_minecraft_engine_shared` | the 25 shared files and the moved items from the engine crate |
 | 9 | extraction | Add `mcrs_minecraft_engine_columns` | the 24 column files and `src/heightmap/` |
 | 10 | extraction | Add `mcrs_minecraft_engine_player` | the 36 player files |
@@ -331,7 +337,7 @@ with no edit besides `use` paths, visibility, `mod` lines and `Cargo.toml`. Each
 | 13 | extraction | Add `mcrs_minecraft_engine_edge` | `src/muxer/`, `muxer.rs` and `view_radius.rs` |
 | 14 | cleanup | Regenerate `docs/crates.md` with `cargo run -p xtask -- crate-map` | the old description of `mcrs_minecraft_engine` |
 
-Steps 1 to 7a can land in any order. Step 8 needs steps 2, 4 and 7a. Step 9 needs steps 6 and 7.
+Steps 1 to 7b can land in any order. Step 8 needs steps 2, 4, 7a and 7b. Step 9 needs steps 6 and 7.
 Step 10 needs steps 1 and 5. Each extraction needs the extractions before it in the table,
 because each new crate depends only on crates that exist.
 

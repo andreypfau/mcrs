@@ -1,8 +1,9 @@
 use bevy::prelude::Component;
 use mcrs_minecraft_item_icon::{IconSources, ItemIcon, StackOverlay, resolve};
+use mcrs_minecraft_item_stack::StackWithTable;
+use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_model::item_model_asset::DisplayContext;
 use mcrs_minecraft_model::item_model_context::ItemModelContext;
-use mcrs_minecraft_model::stack_view::StackView;
 
 const GUI: ItemModelContext = ItemModelContext::new(DisplayContext::Gui);
 
@@ -14,7 +15,7 @@ pub struct SlotIcon {
 
 impl SlotIcon {
     #[must_use]
-    pub fn of(view: StackView<'_>, sources: &IconSources<'_>) -> Self {
+    pub fn of(view: StackWithTable<'_, ItemTable>, sources: &IconSources<'_>) -> Self {
         Self {
             icon: resolve(view, sources, &GUI),
             overlay: StackOverlay::of(view),

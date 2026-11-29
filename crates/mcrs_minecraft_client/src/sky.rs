@@ -320,6 +320,14 @@ struct FrameClocks<'w> {
     fixed: Option<Res<'w, Time<Fixed>>>,
 }
 
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::alloc_in_tick,
+        reason = "the lint counts the clone of the AttributeValue base value of each sky attribute; the sky fields are colors and floats and never hold a heap variant"
+    )
+)]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(5))]
 fn evaluate_sky(
     environment: Res<SkyEnvironment>,
     frame_clocks: FrameClocks,

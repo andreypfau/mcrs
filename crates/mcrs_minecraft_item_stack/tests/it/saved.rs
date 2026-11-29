@@ -23,7 +23,7 @@ use mcrs_minecraft_item_component::Equippable;
 use mcrs_minecraft_item_component::EquippableSlot;
 use mcrs_minecraft_item_component::Food;
 use mcrs_minecraft_item_component::ItemModel;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_component::ItemTemplate;
 use mcrs_minecraft_item_component::LodestoneTracker;
 use mcrs_minecraft_item_component::MaxDamage;
 use mcrs_minecraft_item_component::MaxStackSize;
@@ -40,7 +40,6 @@ use mcrs_minecraft_item_component::Unbreakable;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
 use mcrs_minecraft_item_stack::SavedError;
-use mcrs_minecraft_item_stack::SlotStack;
 use mcrs_minecraft_item_stack::read_saved;
 use mcrs_minecraft_item_stack::read_saved_optional;
 use mcrs_minecraft_item_stack::read_saved_with_slot;
@@ -637,7 +636,7 @@ fn the_writer_names_the_rule_that_a_stack_breaks() {
         level: NonZeroU8::MIN,
     }])
     .expect("one enchantment");
-    let cases: [(ItemStack, SavedError); 5] = [
+    let cases: [(ItemTemplate, SavedError); 5] = [
         (stack(999, 1), SavedError::UnnamedId(NameTable::Item)),
         (stack(AIR, 1), SavedError::AirItem),
         (
@@ -679,11 +678,7 @@ fn the_optional_form_is_an_empty_map_and_the_slot_is_an_unsigned_byte() {
         let read = read_saved_with_slot(&saved(input), &Names).map(|slotted| slotted.slot);
         assert_eq!(read, expected, "{input}");
     }
-    let slotted = SlotStack {
-        slot: 255,
-        stack: stone,
-    };
-    let written = write_saved_with_slot(&slotted, &Names).expect("a stone has a saved form");
+    let written = write_saved_with_slot(255, &stone, &Names).expect("a stone has a saved form");
     assert_same(
         &written,
         &saved(r#"{id:"minecraft:stone",count:3,Slot:-1b}"#),

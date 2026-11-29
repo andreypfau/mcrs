@@ -3,6 +3,7 @@ use bevy_ecs::query::QueryData;
 use mcrs_minecraft_item_component::ItemComponent;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::Neutral;
+use mcrs_minecraft_item_stack::Prototypes;
 use mcrs_minecraft_item_table::ItemTable;
 
 use crate::ComponentState;
@@ -31,7 +32,11 @@ impl<'w, T: ItemComponent + Component> EffectiveItem<'w, '_, T> {
 
     #[must_use]
     pub fn state(&self, table: &ItemTable) -> ComponentState<'w, T> {
-        ComponentState::of(self.get(), self.removed, table.prototype(*self.kind))
+        ComponentState::of(
+            self.get(),
+            self.removed,
+            table.prototypes().prototype(*self.kind),
+        )
     }
 }
 

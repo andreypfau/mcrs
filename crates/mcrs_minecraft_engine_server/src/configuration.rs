@@ -12,19 +12,14 @@ use bevy_ecs::system::ScheduleSystem;
 use bevy_math::DVec3;
 use bevy_state::prelude::in_state;
 use mcrs_minecraft_assets::AppState;
-use mcrs_minecraft_engine::client_info::ClientInfo;
-use mcrs_minecraft_engine::coordinator::join::place_joining_players;
-use mcrs_minecraft_engine::game_profile::GameProfile;
-use mcrs_minecraft_engine::muxer::dim_inputs::DimInputs;
-use mcrs_minecraft_engine::muxer::join::admit_placed_players;
-use mcrs_minecraft_engine::muxer::session::HostAnchorRef;
-use mcrs_minecraft_engine::persisted_registry::{
-    PersistedError, PersistedRegistry, PersistedSnapshot,
-};
-use mcrs_minecraft_engine::to_coordinator::JoinRequested;
-use mcrs_minecraft_engine::to_muxer::JoinPlaced;
-use mcrs_minecraft_engine::{PersistedSnapshotExt, SavedSpawn, SpawnOverride};
+use mcrs_minecraft_engine_edge::{DimInputs, HostAnchorRef, admit_placed_players};
+use mcrs_minecraft_engine_host::{JoinPlaced, JoinRequested, place_joining_players};
+use mcrs_minecraft_engine_player::ClientInfo;
+use mcrs_minecraft_engine_player::PersistedSnapshotExt;
 use mcrs_minecraft_engine_registries::SyncedRegistries;
+use mcrs_minecraft_engine_shared::{
+    GameProfile, PersistedError, PersistedRegistry, PersistedSnapshot, SavedSpawn, SpawnOverride,
+};
 use mcrs_minecraft_engine_world::entity::physics::{Rotation, Transform};
 use mcrs_minecraft_engine_world::entity::player::chunk_view::PlayerViewDistance;
 use mcrs_minecraft_engine_world::session::{Place, Session, SessionPlacement};
@@ -73,8 +68,7 @@ impl Plugin for ConfigurationStatePlugin {
         app.add_message::<JoinPlaced>();
         app.add_systems(
             Update,
-            initial_player_spawn()
-                .before(mcrs_minecraft_engine::muxer::bridge::bridge_inbound_to_channel),
+            initial_player_spawn().before(mcrs_minecraft_engine_edge::bridge_inbound_to_channel),
         );
     }
 }

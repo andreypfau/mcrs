@@ -11,8 +11,10 @@ use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
 use mcrs_minecraft_inventory_client_view::SlotView;
 use mcrs_minecraft_inventory_menu::MenuLayout;
 use mcrs_minecraft_item_component::Count;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::MaxStackSize;
+use mcrs_minecraft_item_stack::ItemStack;
+use mcrs_minecraft_item_stack::StackView;
+use mcrs_minecraft_item_stack::StackWithTable;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_nbt::NbtBudget;
 use mcrs_minecraft_network::event::Received;
@@ -36,8 +38,12 @@ pub(crate) fn set_creative_mode_slot(
     };
     let read = mcrs_minecraft_nbt::with_nbt_budget(unlimited, || {
         let packet = received.packet()?;
-        let stack = packet.item.read(&wire_names.names()).ok()?;
-        Some((packet.slot, stack))
+        let names = wire_names.names();
+        let stack = packet.item.read(&names).ok()?;
+        Some((
+            packet.slot,
+            stack.map(|stack| ItemStack::normalize(stack, &names)),
+        ))
     });
     let Ok(Some((slot, stack))) = read else {
         return;
@@ -78,7 +84,8 @@ pub(crate) fn apply_creative_packet(
     let stack = stack.as_ref();
     let creative = game_mode.is_some_and(|game_mode| game_mode.0 == GameMode::Creative);
     let fits = stack.is_none_or(|stack| {
-        stack.count.get() <= Count::capacity(table.effective::<MaxStackSize>(stack))
+        stack.count().get()
+            <= Count::capacity(StackWithTable::new(stack, &*table).get::<MaxStackSize>())
     });
     let entry = u16::try_from(slot)
         .ok()

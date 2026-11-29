@@ -1,6 +1,6 @@
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_stack::ItemStack;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum CreativeArea {
     Grid(Option<ItemStack>),
     Hotbar,

@@ -1,5 +1,3 @@
-use std::mem;
-
 use bevy_ecs::change_detection::DetectChangesMut;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::system::Commands;
@@ -17,7 +15,7 @@ use mcrs_minecraft_engine_item::Stacks;
 use mcrs_minecraft_engine_registries::RegistryNames;
 use mcrs_minecraft_engine_registries::read_packet_stack;
 use mcrs_minecraft_inventory_menu::MenuLayout;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::WireError;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_player_holders::PlayerHolders;
@@ -154,14 +152,15 @@ impl LocalInventory<'_, '_> {
             (occupant, stack.as_mut(), self.stacks.as_mut())
             && let Some(held) = stacks.count(occupant)
         {
-            let wanted = mem::replace(&mut value.count, held);
+            let wanted = value.count();
+            value.set_count(held);
             if stacks.equals_value(occupant, value) {
                 if wanted != held {
                     self.commands.entity(occupant).insert(wanted).touch();
                 }
                 return;
             }
-            value.count = wanted;
+            value.set_count(wanted);
         }
         if let Some(occupant) = occupant {
             self.commands.entity(occupant).despawn();

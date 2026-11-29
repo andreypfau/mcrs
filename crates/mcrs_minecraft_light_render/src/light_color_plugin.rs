@@ -38,6 +38,13 @@ fn read_corpus(asset_server: &AssetServer, directory: &str) -> Option<Vec<(Strin
     }
 }
 
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::blocking_in_system,
+        reason = "reads the light corpus from the asset source with block_on when the registries change; to be removed"
+    )
+)]
 fn rebuild_light_colors(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
@@ -70,6 +77,13 @@ fn rebuild_light_colors(
     commands.insert_resource(colors);
 }
 
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::blocking_in_system,
+        reason = "reads the item light corpus from the asset source with block_on when the registries change; to be removed"
+    )
+)]
 fn rebuild_item_lights(
     mut commands: Commands,
     asset_server: Res<AssetServer>,

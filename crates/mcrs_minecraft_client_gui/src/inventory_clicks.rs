@@ -23,7 +23,7 @@ use mcrs_minecraft_engine_item::{SlotRef, Slots, Stacks};
 use mcrs_minecraft_game_mode::Abilities;
 use mcrs_minecraft_inventory_client::{InventoryClientSet, MenuAction, MenuInput};
 use mcrs_minecraft_inventory_menu::MenuLayout;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_menu_geometry::{CreativeHit, CreativeTabIndex, MenuGeometry};
 use mcrs_minecraft_network::client::ClientNetworkSystems;
@@ -519,10 +519,10 @@ type Outputs<'w, 's> = (
     mcrs_lint,
     expect(
         mcrs::alloc_in_tick,
-        reason = "allocates only when the player copies or cuts the selected search text"
+        reason = "allocates the copied or cut search text and the search query of the creative screen"
     )
 )]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(1))]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(4))]
 fn click_in_menu(
     mut gestures: Gestures,
     pointer: ScreenPointer,

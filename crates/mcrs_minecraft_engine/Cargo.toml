@@ -1,6 +1,6 @@
 [package]
 name = "mcrs_minecraft_engine"
-description = "The packet bus, the bridge between the network and the dimension worlds, sessions, the host side of the dimension channels, the player state that the host and the dimensions share, the world clocks of the host, and heightmap upkeep"
+description = "The engine plugin and the code between two ticks of the host and the network edge"
 version.workspace = true
 edition.workspace = true
 
@@ -11,74 +11,12 @@ doctest = false
 workspace = true
 
 [dependencies]
-mcrs_minecraft_entity_attribute = { workspace = true, features = ["bevy", "serde", "wire"] }
-mcrs_minecraft_entity_key = { workspace = true, features = ["bevy"] }
-mcrs_minecraft_item_component.workspace = true
-time.workspace = true
-mcrs_minecraft_protocol_game.workspace = true
-mcrs_minecraft_pose = { workspace = true, features = ["bevy"] }
-mcrs_minecraft_swing = { workspace = true, features = ["bevy"] }
-mcrs_minecraft_physics.workspace = true
-mcrs_minecraft_text.workspace = true
-mcrs_minecraft_command.workspace = true
-mcrs_minecraft_save.workspace = true
-mcrs_minecraft_engine_registries.workspace = true
-mcrs_minecraft_resource.workspace = true
-mcrs_voxel.workspace = true
-mcrs_minecraft_assets.workspace = true
-mcrs_minecraft_biome_file.workspace = true
-mcrs_minecraft_block_entity.workspace = true
-mcrs_minecraft_dimension_environment = { workspace = true, features = ["bevy"] }
-mcrs_minecraft_nbt.workspace = true
-mcrs_minecraft_anvil.workspace = true
-mcrs_minecraft_simulation.workspace = true
-mcrs_minecraft_volume.workspace = true
-mcrs_minecraft_game_registries.workspace = true
-bevy_asset.workspace = true
-bevy_state.workspace = true
-bevy_tasks.workspace = true
-bevy_platform.workspace = true
-mcrs_engine_cell = { workspace = true, features = ["bevy"] }
-mcrs_engine_link.workspace = true
-mcrs_engine_store.workspace = true
-mcrs_minecraft_region_disk.workspace = true
-flume.workspace = true
-mcrs_engine_muxer.workspace = true
-mcrs_minecraft_replication.workspace = true
-serde.workspace = true
-serde_json.workspace = true
-mcrs_minecraft_game_mode = { workspace = true, features = ["bevy"] }
-mcrs_minecraft_block = { workspace = true, features = ["bevy"] }
-mcrs_minecraft_block_break.workspace = true
-mcrs_minecraft_chunk = { workspace = true, features = ["bevy"] }
-mcrs_minecraft_core = { workspace = true, features = ["bevy"] }
-mcrs_minecraft_damage = { workspace = true, features = ["bevy"] }
-mcrs_minecraft_dimension.workspace = true
-mcrs_minecraft_environment = { workspace = true, features = ["bevy"] }
-mcrs_minecraft_game_rule.workspace = true
-mcrs_minecraft_heightmap = { workspace = true, features = ["bevy"] }
-mcrs_minecraft_engine_world.workspace = true
-mcrs_minecraft_entity.workspace = true
-mcrs_minecraft_network = { workspace = true, features = ["bevy"] }
-mcrs_minecraft_move_validate.workspace = true
-mcrs_minecraft_protocol.workspace = true
-mcrs_minecraft_registries = { workspace = true, features = ["bevy"] }
+mcrs_minecraft_engine_host.workspace = true
+mcrs_minecraft_engine_edge.workspace = true
+mcrs_minecraft_engine_player.workspace = true
 bevy_app.workspace = true
 bevy_ecs.workspace = true
-bevy_math.workspace = true
-bytes.workspace = true
-derive_more.workspace = true
-rustc-hash.workspace = true
-smallvec.workspace = true
-thiserror.workspace = true
-tracing.workspace = true
-
-[dev-dependencies]
-bevy_time.workspace = true
-mcrs_minecraft_engine_registries = { workspace = true, features = ["test-support"] }
-mcrs_minecraft_worldgen_generator = { workspace = true, features = ["test-support"] }
-mcrs_minecraft_game_registries = { workspace = true, features = ["test-support"] }
 
 [features]
-telemetry-tracy = []
-world-access = []
+telemetry-tracy = ["mcrs_minecraft_engine_player/telemetry-tracy", "mcrs_minecraft_engine_edge/telemetry-tracy"]
+world-access = ["mcrs_minecraft_engine_host/world-access", "mcrs_minecraft_engine_edge/world-access"]

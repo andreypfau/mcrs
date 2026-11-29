@@ -6,13 +6,13 @@ use bevy_ecs::system::ResMut;
 use bevy_math::{DVec3, IVec3, Vec3};
 use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_core::{Direction, Look};
-use mcrs_minecraft_engine::block_action_ack::BlockActionAck;
-use mcrs_minecraft_engine::bus::{OutboundPlayerPacket, PacketPayload, PacketTarget};
-use mcrs_minecraft_engine::column_change::ColumnChange;
-use mcrs_minecraft_engine::column_streams::ColumnStreams;
-use mcrs_minecraft_engine::teleport::TeleportState;
+use mcrs_minecraft_engine_columns::ColumnStreams;
 use mcrs_minecraft_engine_item::{HolderCommandsExt, Slots};
+use mcrs_minecraft_engine_player::TeleportState;
 use mcrs_minecraft_engine_registries::{install_item_table, test_item_table};
+use mcrs_minecraft_engine_shared::{
+    BlockActionAck, ColumnChange, OutboundPlayerPacket, PacketPayload, PacketTarget,
+};
 use mcrs_minecraft_engine_world::block_update::BlockSetRequest;
 use mcrs_minecraft_engine_world::entity::physics::Transform;
 use mcrs_minecraft_engine_world::palette::air_section;
@@ -21,8 +21,9 @@ use mcrs_minecraft_engine_world::world::dimension::{DimensionTypeConfig, InDimen
 use mcrs_minecraft_engine_world::world::storage::random_ticks::RandomTickIndex;
 use mcrs_minecraft_engine_world::world::storage::section::SectionIndex;
 use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
-use mcrs_minecraft_item_component::{Count, ItemStack, Kind};
+use mcrs_minecraft_item_component::{Count, Kind};
 use mcrs_minecraft_item_key::item_keys::Item;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_table::{DefinitionFile, ItemTable, bake};
 use mcrs_minecraft_protocol::VarInt;
 use mcrs_minecraft_protocol::uuid::Uuid;

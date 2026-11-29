@@ -1,8 +1,7 @@
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
-use mcrs_minecraft_engine::persisted_registry::CaptureCause;
-use mcrs_minecraft_engine::persisted_registry::PersistedError;
 use mcrs_minecraft_engine_registries::RegistryNames;
+use mcrs_minecraft_engine_shared::{CaptureCause, PersistedError};
 use mcrs_minecraft_inventory_file::PlayerItems;
 use mcrs_minecraft_nbt::compound::NbtCompound;
 use mcrs_minecraft_nbt::tag::NbtTag;

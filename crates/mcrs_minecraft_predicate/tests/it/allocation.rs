@@ -124,7 +124,7 @@ fn an_item_match_allocates_nothing() {
         }"##,
     );
     let sharpness = Enchantments::new([enchantment("minecraft:sharpness", 2)]).unwrap();
-    let worn = sword().set(Damage(100)).set(sharpness);
+    let worn = sword().set(Damage(100), &*TABLE).set(sharpness, &*TABLE);
     let subject = ItemSubject::Stack(&worn);
     assert!(
         predicate.matches(subject, &TABLE),

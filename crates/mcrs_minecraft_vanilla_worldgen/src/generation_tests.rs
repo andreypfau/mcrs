@@ -6,7 +6,7 @@ use mcrs_minecraft_anvil::{ChunkStructures, SavedPiece};
 use mcrs_minecraft_biome::Biome;
 use mcrs_minecraft_biome::source::MultiNoiseBiomeSource;
 use mcrs_minecraft_chunk::VoxelId;
-use mcrs_minecraft_engine::column_generation::GenerationAnswer;
+use mcrs_minecraft_engine_columns::GenerationAnswer;
 use mcrs_minecraft_engine_world::entity::player::chunk_view::ChunkTrackingView;
 use mcrs_minecraft_engine_world::palette::ChunkBlocks;
 use mcrs_minecraft_resource::{ResourceKeyBuf, ResourceLocationBuf};
@@ -1044,7 +1044,7 @@ fn a_rebuilt_monument_marks_its_column_changed_once(
     use crate::saved_monuments::rebuild_saved_monument_rooms;
     use bevy_ecs::system::RunSystemOnce;
     use bevy_ecs::world::World;
-    use mcrs_minecraft_engine::stored_column::{
+    use mcrs_minecraft_engine_columns::{
         ColumnRecord, ColumnStructures, PendingColumnFacts, SectionChanged, TakenFromStore,
     };
     use mcrs_minecraft_engine_world::world_seed::WorldSeed;

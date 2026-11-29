@@ -1,9 +1,9 @@
 use bevy_app::{App, Plugin, Update};
 use bevy_ecs::prelude::*;
 use mcrs_minecraft_command_engine::{AppCommandsExt, RegistrationError, system_message};
-use mcrs_minecraft_engine::bus::OutboundPlayerPacket;
-use mcrs_minecraft_engine::coordinator::server_state_host_plugin::announce_tick_state;
-use mcrs_minecraft_engine::muxer::online_count::send_online_count;
+use mcrs_minecraft_engine_edge::send_online_count;
+use mcrs_minecraft_engine_host::announce_tick_state;
+use mcrs_minecraft_engine_shared::OutboundPlayerPacket;
 use mcrs_minecraft_engine_world::session::PlayerSession;
 use mcrs_minecraft_engine_world::tick_pace::TickPace;
 use mcrs_minecraft_engine_world::world::sub_app::AddDimensionPlugins;

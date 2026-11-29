@@ -1,5 +1,5 @@
 use glam::DVec3;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_loot::context_key_set_keys::ContextKeySet;
 use mcrs_minecraft_nbt::compound::NbtCompound;
 use mcrs_minecraft_predicate::DamageSource;
@@ -10,7 +10,7 @@ use crate::context_params::ContextParams;
 use crate::dynamic_name::DynamicName;
 use crate::tool::Tool;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub struct LootContext<'a, E> {
     pub origin: Option<DVec3>,

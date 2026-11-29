@@ -18,7 +18,11 @@ libm.workspace = true
 mcrs_minecraft_collision_table.workspace = true
 mcrs_minecraft_damage = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_dimension.workspace = true
-mcrs_minecraft_engine.workspace = true
+mcrs_minecraft_engine_host.workspace = true
+mcrs_minecraft_engine_block.workspace = true
+mcrs_minecraft_engine_player.workspace = true
+mcrs_minecraft_engine_columns.workspace = true
+mcrs_minecraft_engine_shared.workspace = true
 mcrs_minecraft_engine_damage.workspace = true
 mcrs_minecraft_engine_physics.workspace = true
 mcrs_minecraft_engine_world.workspace = true

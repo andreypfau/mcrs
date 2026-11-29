@@ -4,7 +4,7 @@ use mcrs_minecraft_fixtures::fixture;
 use mcrs_minecraft_item_component::ComponentType;
 use mcrs_minecraft_item_component::CustomName;
 use mcrs_minecraft_item_component::Damage;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_component::ItemTemplate;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::MapDecorations;
 use mcrs_minecraft_item_component::RepairCost;
@@ -100,7 +100,7 @@ impl NameLookup for Names {
     }
 }
 
-fn hashed(stack: Option<&ItemStack>) -> Option<HashedStack> {
+fn hashed(stack: Option<&ItemTemplate>) -> Option<HashedStack> {
     hash_stack(stack, &Names, &mut HashScratch::default()).expect("the test stack has a hash")
 }
 
@@ -228,7 +228,7 @@ fn component_type(kind: &str) -> ComponentType {
     ComponentType(u16::try_from(id).expect("the type id fits"))
 }
 
-fn stack_with(component: ComponentType, wire: &str) -> ItemStack {
+fn stack_with(component: ComponentType, wire: &str) -> ItemTemplate {
     let value = unhex(wire);
     let type_id = u8::try_from(component.0).expect("the type ids of the test are small");
     let mut frame = vec![0x01, 0x01, 0x01, 0x00, type_id];
@@ -242,7 +242,7 @@ fn stack_with(component: ComponentType, wire: &str) -> ItemStack {
 }
 
 struct SeenProfile {
-    stack: ItemStack,
+    stack: ItemTemplate,
     wire: String,
 }
 
@@ -432,7 +432,7 @@ fn a_hashed_stack_matches_a_stack_by_the_rule_of_the_specification() {
     let cases: [(
         &str,
         Option<HashedStack>,
-        Option<ItemStack>,
+        Option<ItemTemplate>,
         Result<bool, HashError>,
     ); 15] = [
         ("both empty", None, None, Ok(true)),

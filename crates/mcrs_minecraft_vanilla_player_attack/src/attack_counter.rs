@@ -7,7 +7,7 @@ use bevy_ecs::system::Query;
 use bevy_ecs::system::Res;
 use bevy_ecs::world::DeferredWorld;
 use mcrs_minecraft_damage::Vitals;
-use mcrs_minecraft_engine::loaded_client::UnloadedClient;
+use mcrs_minecraft_engine_player::UnloadedClient;
 use mcrs_minecraft_engine_world::birth_clock::BirthClock;
 use mcrs_minecraft_game_mode::PlayerGameMode;
 use mcrs_minecraft_network::event::Received;

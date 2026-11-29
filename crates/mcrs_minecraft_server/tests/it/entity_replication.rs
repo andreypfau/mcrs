@@ -1,11 +1,9 @@
 use bevy_ecs::prelude::*;
 use bevy_math::DVec3;
 use mcrs_engine_link::Placement;
-use mcrs_minecraft_engine::bus::{InboundPlayerDespawn, PacketPayload, to};
-use mcrs_minecraft_engine::channel_types::ToDim;
-use mcrs_minecraft_engine::muxer::bridge::dispatch_encode;
-use mcrs_minecraft_engine::muxer::bridge_queue::OutboundQueue;
-use mcrs_minecraft_engine::muxer::muxer_placement::MuxerPlacement;
+use mcrs_minecraft_engine_edge::{MuxerPlacement, OutboundQueue, dispatch_encode};
+use mcrs_minecraft_engine_host::ToDim;
+use mcrs_minecraft_engine_shared::{InboundPlayerDespawn, PacketPayload, to};
 use mcrs_minecraft_engine_world::entity::physics::Transform;
 use mcrs_minecraft_engine_world::session::PlayerSession;
 use mcrs_minecraft_network::metrics::BridgeTelemetry;
@@ -130,7 +128,7 @@ impl Viewer {
     fn new(own_id: i32) -> Self {
         let mut world = World::new();
         world.init_resource::<BridgeTelemetry>();
-        world.init_resource::<mcrs_minecraft_engine::muxer::bridge::PendingConnections>();
+        world.init_resource::<mcrs_minecraft_engine_edge::PendingConnections>();
         let (raw, frames) = mock_connection::make_mock_raw_connection();
         let connection = world
             .spawn((
@@ -213,9 +211,7 @@ impl Scene {
             .iter()
             .map(|&anchor| {
                 let session = server.session_of(anchor).unwrap();
-                Viewer::new(mcrs_minecraft_engine::network_id::player_network_id(
-                    session,
-                ))
+                Viewer::new(mcrs_minecraft_engine_player::player_network_id(session))
             })
             .collect();
         let mut scene = Self {

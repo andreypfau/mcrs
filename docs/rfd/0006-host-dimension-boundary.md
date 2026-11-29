@@ -401,7 +401,7 @@ Each row below names an old type and the step that deletes it.
 | `PlayerTransfer`, `Departure`, `CarriedPlayer`, `Crossing` | `EntityParcel` and the session part | step 7 |
 | `CaptureCause` | `RemovalCause` | step 7 |
 | `SimulationTicket`, `HeldSimulationArea`, `HotTicket` | `Ticket` | step 10 |
-| `RemoteTicket`, `RemoteTickets`, `TicketUpdate`, `TicketMail` | The ticket request and its answer | step 11 |
+| `RemoteTicket`, `RemoteTickets`, `TicketUpdate`, `TicketMail` | The ticket request and its answer; `RemoteTickets` is crate-private in `mcrs_minecraft_engine_player` | step 11 |
 | `GameRules` | `GameRuleValues` | #1162 |
 
 ## Options

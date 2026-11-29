@@ -19,7 +19,7 @@ use mcrs_minecraft_inventory_transaction::Plan;
 use mcrs_minecraft_inventory_transaction::Planned;
 use mcrs_minecraft_inventory_transaction::plan;
 use mcrs_minecraft_item_component::Count;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_stack::ItemStack;
 
 use crate::Gate;
 use crate::GateQuery;
@@ -362,7 +362,7 @@ fn set_count(world: &mut World, stack: Entity, count: u8) {
 
 fn spawn_copy(world: &mut World, original: Entity, count: u8) -> Option<Entity> {
     let mut value = (world.run_system_cached_with(value_of, original).ok())??;
-    value.count = Count::new(count)?;
+    value.set_count(Count::new(count)?);
     let entity = world.spawn_empty();
     let copy = entity.id();
     spawn_stack(entity, value);

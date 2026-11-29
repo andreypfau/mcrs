@@ -1,8 +1,6 @@
 use bevy_ecs::world::World;
-use mcrs_minecraft_engine::ability::PlayerFlying;
-use mcrs_minecraft_engine::game_profile::GameProfile;
-use mcrs_minecraft_engine::persisted_registry::CaptureCause;
-use mcrs_minecraft_engine::{UnreadablePlayerDat, load_player, write_player};
+use mcrs_minecraft_engine_player::{UnreadablePlayerDat, load_player, write_player};
+use mcrs_minecraft_engine_shared::{CaptureCause, GameProfile, PlayerFlying};
 use mcrs_minecraft_engine_world::entity::physics::Transform;
 use mcrs_minecraft_engine_world::world::world_save::WorldSave;
 use mcrs_minecraft_game_mode::PlayerGameMode;

@@ -8,7 +8,7 @@ use bevy_ecs::prelude::With;
 use bevy_ecs::world::World;
 use bevy_math::DVec3;
 use mcrs_minecraft_chunk::{BlockLight, LightStorage, SkyLight};
-use mcrs_minecraft_engine::muxer::tile_delta_log::TileDeltaLog;
+use mcrs_minecraft_engine_edge::TileDeltaLog;
 use mcrs_minecraft_engine_server::Placement;
 use mcrs_minecraft_engine_world::block_update::BlockSetRequest;
 use mcrs_minecraft_engine_world::entity::physics::Transform;

@@ -1,9 +1,8 @@
 use crate::mock_connection;
 
 use bevy_ecs::entity::Entity;
-use mcrs_minecraft_engine::bus::PacketTarget;
-use mcrs_minecraft_engine::muxer::bridge::bridge_outbound;
-use mcrs_minecraft_engine::muxer::bridge_queue::{OutboundQueue, QueuedPacket};
+use mcrs_minecraft_engine_edge::{OutboundQueue, QueuedPacket, bridge_outbound};
+use mcrs_minecraft_engine_shared::PacketTarget;
 use smallvec::SmallVec;
 
 use mcrs_minecraft_engine_world::session::PlayerSession;
@@ -127,7 +126,7 @@ fn the_queue_drains_in_the_order_of_the_writes() {
 
 #[test]
 fn a_shared_packet_changes_the_prediction_as_for_one_player() {
-    use mcrs_minecraft_engine::bus::{OutboundPlayerPacket, PacketPayload};
+    use mcrs_minecraft_engine_shared::{OutboundPlayerPacket, PacketPayload};
     use mcrs_minecraft_protocol::VarInt;
     use mcrs_minecraft_protocol_game::block::BlockStateNumber;
     use mcrs_minecraft_protocol_game::clientbound::{

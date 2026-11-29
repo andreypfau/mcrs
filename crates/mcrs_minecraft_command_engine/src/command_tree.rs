@@ -6,8 +6,9 @@ use bevy_ecs::system::Res;
 use bytes::Bytes;
 use mcrs_command::{Graph, GraphBuilder};
 use mcrs_minecraft_command::{CommandLevel, NoLookup, PermissionCheck, Source};
-use mcrs_minecraft_engine::ability::{OpLevelAnnounced, PlayerOpLevel};
-use mcrs_minecraft_engine::bus::{self, OutboundPlayerPacket, PacketPayload};
+use mcrs_minecraft_engine_shared::{
+    OpLevelAnnounced, OutboundPlayerPacket, PacketPayload, PlayerOpLevel,
+};
 use mcrs_minecraft_engine_world::session::PlayerSession;
 use mcrs_minecraft_protocol::{Packet, anyhow};
 use mcrs_minecraft_protocol_game::clientbound::ClientboundCommands;
@@ -37,7 +38,10 @@ impl CommandTreePackets {
         op_level: PlayerOpLevel,
     ) -> Option<OutboundPlayerPacket> {
         let packet = self.by_level.get(usize::from(op_level.clamped()))?.clone();
-        Some(bus::to(session, PacketPayload::Commands(packet)))
+        Some(mcrs_minecraft_engine_shared::to(
+            session,
+            PacketPayload::Commands(packet),
+        ))
     }
 
     pub(crate) fn new<S: CommandSet>(graph: &SetGraph<S>) -> anyhow::Result<Self> {

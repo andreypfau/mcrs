@@ -1,6 +1,6 @@
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_stack::ItemStack;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct PlayerItems {
     pub slots: [Option<ItemStack>; 41],
     pub cursor: Option<ItemStack>,
@@ -17,4 +17,19 @@ impl Default for PlayerItems {
             selected: 0,
         }
     }
+}
+
+impl PlayerItems {
+    #[must_use]
+    pub fn exact(&self, other: &Self) -> bool {
+        self.selected == other.selected
+            && ItemStack::exact_option(self.cursor.as_ref(), other.cursor.as_ref())
+            && exact_slots(&self.slots, &other.slots)
+            && exact_slots(&self.craft_grid, &other.craft_grid)
+    }
+}
+
+fn exact_slots(left: &[Option<ItemStack>], right: &[Option<ItemStack>]) -> bool {
+    (left.iter().zip(right))
+        .all(|(left, right)| ItemStack::exact_option(left.as_ref(), right.as_ref()))
 }
