@@ -2,6 +2,7 @@ use bevy_ecs::change_detection::Mut;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::message::Messages;
 use bevy_ecs::query::With;
+use bevy_ecs::resource::Resource;
 use bevy_ecs::system::In;
 use bevy_ecs::system::InMut;
 use bevy_ecs::system::Query;
@@ -52,7 +53,6 @@ use crate::local_inventory::StackNames;
 use crate::local_inventory::shows_inventory_menu;
 use crate::outbox::Outbox;
 use crate::outgoing::Outgoing;
-use crate::predict_click::ClickScratch;
 
 const ENTRIES: u16 = 46;
 const HOTBAR: core::ops::Range<u16> = 36..45;
@@ -64,7 +64,7 @@ const DROP_SLOT: i16 = -1;
 const SLOT_LOCK_NAMESPACE: &str = "minecraft";
 const SLOT_LOCK_PATH: &str = "creative_slot_lock";
 
-#[derive(Default)]
+#[derive(Resource, Default)]
 pub(crate) struct CreativeScratch {
     entries: Vec<EntryBefore>,
     writes: Vec<SlotWrite>,
@@ -101,8 +101,8 @@ enum Committed {
 }
 
 pub(crate) fn predict_creative(world: &mut World, viewer: Entity, creative: CreativeClick) {
-    world.try_resource_scope(|world, mut scratch: Mut<ClickScratch>| {
-        let scratch = &mut scratch.creative;
+    world.try_resource_scope(|world, mut scratch: Mut<CreativeScratch>| {
+        let scratch = &mut *scratch;
         let plan = world.run_system_cached_with(plan_creative, (viewer, creative, &mut *scratch));
         match plan {
             Ok(CreativePlan::Writes) => write_slots(world, scratch),

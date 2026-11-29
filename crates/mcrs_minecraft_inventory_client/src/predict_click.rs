@@ -49,14 +49,12 @@ use crate::click_source::ClickSource;
 use crate::local_inventory::StackNames;
 use crate::outbox::Outbox;
 use crate::outgoing::Outgoing;
-use crate::predict_creative::CreativeScratch;
 
 #[derive(Resource, Default)]
 pub(crate) struct ClickScratch {
     touched: Vec<SlotRef>,
     before: Vec<EntryBefore>,
     hash: HashScratch,
-    pub(crate) creative: CreativeScratch,
 }
 
 struct EntryBefore {
