@@ -104,10 +104,12 @@ impl BlockCatalog {
         }
     }
 
+    #[must_use]
     pub(crate) fn idle(&self) -> bool {
         self.to_bake.is_empty() && self.baking.is_none()
     }
 
+    #[must_use]
     pub(crate) fn shared_blocks(&self) -> Arc<Vec<BlockInfo>> {
         self.blocks.clone()
     }

@@ -23,6 +23,7 @@ impl ColumnTints {
         }
     }
 
+    #[must_use]
     pub(crate) fn idle(&self) -> bool {
         self.to_tint.is_empty() && self.tinting.is_empty()
     }

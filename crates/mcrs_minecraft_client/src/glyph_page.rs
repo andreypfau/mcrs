@@ -12,7 +12,7 @@ use mcrs_minecraft_font::{
     cell_origin, missing_glyph_pixels,
 };
 
-use crate::stream::BlockCatalog;
+use crate::block_catalog::BlockCatalog;
 
 pub struct TextAssetsPlugin;
 

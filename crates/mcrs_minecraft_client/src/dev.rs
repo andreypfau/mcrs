@@ -4,6 +4,8 @@ use mcrs_minecraft_render::DrawMask;
 use mcrs_minecraft_render::sky::SkyDrawsOnly;
 
 use crate::config::Knobs;
+use crate::dev_play_world::{PlayAtStart, play_at_start, read_world_list};
+use crate::loader::Loader;
 use crate::stream;
 use crate::terrain_debug_entry;
 use crate::{dev_census, dev_entry_frame, dev_flight, dev_raster, dev_traces};
@@ -12,13 +14,22 @@ use mcrs_minecraft_client_gui::{debug_entry_fps, debug_entry_system_specs};
 use mcrs_minecraft_client_world::columns::ClientTerrainSet;
 use mcrs_minecraft_client_world::local_player::LocalPlayerTick;
 
-pub use crate::dev_play_world::{PlayAtStart, play_at_start, read_world_list};
-
-pub struct DevPlugin;
+pub struct DevPlugin {
+    pub preselected_world: Option<String>,
+}
 
 impl Plugin for DevPlugin {
     fn build(&self, app: &mut App) {
         let knobs = Knobs::of(app);
+        if let Some(folder_id) = self
+            .preselected_world
+            .clone()
+            .filter(|_| knobs.play_at_start())
+        {
+            app.insert_resource(PlayAtStart { folder_id })
+                .add_systems(Startup, read_world_list)
+                .add_systems(Update, play_at_start.run_if(resource_exists::<PlayAtStart>));
+        }
         app.add_plugins(dev_raster::RasterPlugin).insert_resource(
             knobs
                 .raster_fraction()
@@ -86,7 +97,7 @@ impl Plugin for DevPlugin {
                 dev_entry_frame::display_triangles
                     .after(debug_entry_system_specs::display)
                     .before(terrain_debug_entry::display)
-                    .run_if(resource_exists::<stream::Loader>),
+                    .run_if(resource_exists::<Loader>),
             )
                 .in_set(DebugScreenSet::Collect)
                 .run_if(collecting),

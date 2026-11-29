@@ -281,11 +281,11 @@ impl SkyFrame {
     }
 
     #[must_use]
-    pub fn camera_below(&self, y: f32) -> bool {
+    pub(crate) fn camera_below(&self, y: f32) -> bool {
         self.camera[1] < y
     }
 
-    pub fn derive_fog(&mut self, inputs: &FogInputs) -> FogParameters {
+    pub(crate) fn derive_fog(&mut self, inputs: &FogInputs) -> FogParameters {
         self.fog = FogParameters::from_inputs(inputs);
         self.fog
     }

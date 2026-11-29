@@ -6,7 +6,8 @@ use mcrs_minecraft_block::definition::Blocks;
 
 use super::*;
 use crate::cave::CaveCull;
-use crate::stream::{MeshPacing, StreamPlugin, Streaming, refocus};
+use crate::stream::{MeshPacing, StreamPlugin, refocus};
+use crate::streaming::Streaming;
 use mcrs_minecraft_chunk::PalettedContainer;
 use mcrs_minecraft_mesh::SectionDraw;
 

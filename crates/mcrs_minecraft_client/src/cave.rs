@@ -185,6 +185,7 @@ impl CaveCull {
         Some(sorted[held / 2] as f32 / 1000.0)
     }
 
+    #[must_use]
     pub fn is_enabled(&self) -> bool {
         self.enabled
     }

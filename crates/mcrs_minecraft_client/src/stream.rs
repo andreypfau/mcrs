@@ -8,15 +8,13 @@ use mcrs_minecraft_client_world::columns::{ClientTerrainSet, ColumnChange, Colum
 use mcrs_minecraft_registries::CurrentRegistries;
 use mcrs_voxel::ColumnPos;
 
+use crate::block_catalog::BlockCatalog;
 use crate::block_catalog::bake_catalog;
-pub use crate::block_catalog::{BlockCatalog, load_gui_atlas};
 use crate::cave::{self, CaveCull};
-pub use crate::column_tints::ColumnTints;
-use crate::loader::Landed;
-pub use crate::loader::{Loader, Status};
+use crate::column_tints::ColumnTints;
+use crate::loader::Loader;
 use crate::section_drawn::SectionDrawn;
 use crate::stream_focus::StreamFocus;
-pub use crate::streaming::Streaming;
 use crate::tint::{self, BiomeTints};
 use crate::vanilla::VanillaAssets;
 use mcrs_minecraft_client_world::joined_game::CurrentDimension;
@@ -257,10 +255,9 @@ fn place_meshes(
     mut drawn: ResMut<Messages<SectionDrawn>>,
     focus: Res<StreamFocus>,
     store: Res<ColumnStore>,
-    mut meshed: Local<Vec<Landed>>,
 ) {
     let _placing = info_span!("stream place").entered();
-    loader.place_ready(&mut meshed, &store, &focus, &mut drawn);
+    loader.place_ready(&store, &focus, &mut drawn);
 }
 
 fn project_camera_section_ready(

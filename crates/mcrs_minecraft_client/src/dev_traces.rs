@@ -3,7 +3,7 @@ use mcrs_minecraft_client_world::joined_game::CurrentDimension;
 use mcrs_minecraft_engine_world::world::lifecycle::trace::ColumnTraceSink;
 use mcrs_minecraft_network::client::ClientConnection;
 
-use crate::stream::Loader;
+use crate::loader::Loader;
 
 pub fn record_traces(
     mut loader: ResMut<Loader>,

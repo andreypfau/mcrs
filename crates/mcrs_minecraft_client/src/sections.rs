@@ -80,6 +80,7 @@ impl Sections {
         }
     }
 
+    #[must_use]
     pub(crate) fn resident_count(&self) -> usize {
         self.tally.residents
     }
@@ -188,11 +189,11 @@ impl Sections {
 }
 
 #[cfg(test)]
-mod mesh_queue_tests {
+mod tests {
     use super::*;
 
     #[test]
-    pub(crate) fn a_requeued_section_does_not_underflow_the_entry_count() {
+    fn a_requeued_section_does_not_underflow_the_entry_count() {
         let mut sections = Sections::default();
         let requeued = [4, 0, 0];
         let other = [5, 0, 0];

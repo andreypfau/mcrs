@@ -108,6 +108,7 @@ pub mod window_options;
 #[cfg(all(feature = "singleplayer", not(target_family = "wasm")))]
 pub mod world_list;
 
+pub use block_catalog::load_gui_atlas;
 pub use client_core_plugins::ClientCorePlugins;
 pub use client_terrain_plugin::ClientTerrainPlugin;
 

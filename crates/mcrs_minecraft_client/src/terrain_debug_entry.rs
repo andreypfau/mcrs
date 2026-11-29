@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use mcrs_minecraft_resource::{ResourceLocation, rl};
 
 use crate::cave::CaveCull;
-use crate::stream::Streaming;
+use crate::streaming::Streaming;
 use mcrs_minecraft_client_gui::debug_displayer::DebugScreenDisplayer;
 use mcrs_minecraft_render::{DebugViews, SelectedView};
 

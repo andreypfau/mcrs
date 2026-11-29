@@ -49,11 +49,11 @@ impl Knobs {
         self.flag("TRACY_PREVIEW", false)
     }
 
-    pub fn chunk_guard(&self) -> Option<Guard> {
+    pub(crate) fn chunk_guard(&self) -> Option<Guard> {
         guard(self.knob("CHUNK_GUARD"))
     }
 
-    pub fn light_guard(&self) -> Option<Guard> {
+    pub(crate) fn light_guard(&self) -> Option<Guard> {
         guard(self.knob("LIGHT_GUARD"))
     }
 

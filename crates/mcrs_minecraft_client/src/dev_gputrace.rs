@@ -4,7 +4,7 @@ use objc2_metal::{
     MTLCaptureDescriptor, MTLCaptureDestination, MTLCaptureManager, MTLCreateSystemDefaultDevice,
 };
 
-use crate::stream;
+use crate::streaming::Streaming;
 
 const FRAMES: u32 = 10;
 
@@ -34,7 +34,7 @@ pub fn gputrace(
     mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
     auto: Res<AutoTrace>,
-    streaming: stream::Streaming,
+    streaming: Streaming,
     mut settled: Local<u32>,
     mut left: ResMut<CaptureFrames>,
 ) {

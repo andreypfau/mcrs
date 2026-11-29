@@ -35,6 +35,7 @@ pub struct Loader {
     replaced: Vec<Resident>,
     retired_blocks: Vec<Block>,
     meshing: Vec<MeshingSection>,
+    landed: Vec<Landed>,
     scratches: Vec<Scratch>,
     buckets: [DrawBucket; DrawKind::COUNT],
     owners: Vec<[i32; 3]>,
@@ -74,6 +75,7 @@ impl Loader {
             replaced: Vec::new(),
             retired_blocks: Vec::new(),
             meshing: Vec::new(),
+            landed: Vec::new(),
             scratches: Vec::new(),
             buckets: std::array::from_fn(|_| DrawBucket::new()),
             owners: vec![[0; 3]; budget.sections],
@@ -119,6 +121,7 @@ impl Loader {
         }
     }
 
+    #[must_use]
     pub(crate) fn idle(&self) -> bool {
         self.meshing.is_empty() && !self.dirty && self.sections.queued() == 0
     }
@@ -138,29 +141,31 @@ impl Loader {
 
     pub(crate) fn place_ready(
         &mut self,
-        meshed: &mut Vec<Landed>,
         store: &ColumnStore,
         focus: &StreamFocus,
         drawn: &mut Messages<SectionDrawn>,
     ) {
+        let mut landed = std::mem::take(&mut self.landed);
         self.meshing
             .retain_mut(|(at, slot, task)| match check_ready(task) {
                 Some(done) => {
-                    meshed.push((*at, *slot, done));
+                    landed.push((*at, *slot, done));
                     false
                 }
                 None => true,
             });
-        for (at, slot, (mesh, scratch)) in meshed.drain(..) {
+        for (at, slot, (mesh, scratch)) in landed.drain(..) {
             self.scratches.push(scratch);
             if self.discard_orphan(at, slot, store, focus) {
                 continue;
             }
             self.land(mesh, slot, focus, drawn);
         }
+        self.landed = landed;
         self.remesh_stale(store, focus, drawn);
     }
 
+    #[must_use]
     pub(crate) fn meshing_room(&self, in_flight: usize) -> usize {
         in_flight.saturating_sub(self.meshing.len())
     }
@@ -856,7 +861,7 @@ fn distance_from(camera: Vec3, section: [i32; 3]) -> f32 {
     (camera.clamp(min, max) - camera).length()
 }
 
-pub(crate) type Landed = ([i32; 3], u32, (SectionMesh, Scratch));
+type Landed = ([i32; 3], u32, (SectionMesh, Scratch));
 
 #[cfg(test)]
 #[path = "loader_tests.rs"]
