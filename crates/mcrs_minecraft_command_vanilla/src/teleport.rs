@@ -15,9 +15,9 @@ use mcrs_minecraft_command_engine::{
 };
 use mcrs_minecraft_core::Look;
 use mcrs_minecraft_core::LookAnchor;
-use mcrs_minecraft_engine::dimension_change::Arrival;
-use mcrs_minecraft_engine::network_id;
-use mcrs_minecraft_engine::teleport::{MAX_XZ, MAX_Y};
+use mcrs_minecraft_engine_player::Arrival;
+use mcrs_minecraft_engine_player::player_network_id;
+use mcrs_minecraft_engine_player::{MAX_XZ, MAX_Y};
 use mcrs_minecraft_engine_world::entity::physics::{Rotation, Transform};
 use mcrs_minecraft_engine_world::session::PlayerSession;
 use mcrs_minecraft_protocol::VarInt;
@@ -377,7 +377,7 @@ fn facing(
             Some((
                 mcrs_minecraft_command::anchored(part, position, eye_height),
                 Some(LookAtEntity {
-                    id: VarInt(network_id::player_network_id(player)),
+                    id: VarInt(player_network_id(player)),
                     anchor: part,
                 }),
             ))

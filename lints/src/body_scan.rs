@@ -52,6 +52,7 @@ pub struct BodyFacts {
     pub marker_removes: Vec<(DefId, Span)>,
     pub closures: Vec<LocalDefId>,
     pub calls: Vec<LocalDefId>,
+    pub foreign_calls: Vec<(Span, DefId)>,
     pub writes: Vec<DefId>,
 }
 
@@ -412,10 +413,11 @@ impl<'tcx> Scanner<'_, 'tcx> {
         {
             self.facts().blocking.push((expr.span, callee));
         }
-        if let Some(local) = callee.as_local()
-            && matches!(tcx.def_kind(callee), DefKind::Fn | DefKind::AssocFn)
-        {
-            self.facts().calls.push(local);
+        if matches!(tcx.def_kind(callee), DefKind::Fn | DefKind::AssocFn) {
+            match callee.as_local() {
+                Some(local) => self.facts().calls.push(local),
+                None => self.facts().foreign_calls.push((expr.span, callee)),
+            }
         }
         let empty = args.is_empty() && matches!(tcx.item_name(callee).as_str(), "new" | "default");
         if self.event == 0

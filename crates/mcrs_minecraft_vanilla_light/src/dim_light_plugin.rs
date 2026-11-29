@@ -4,7 +4,7 @@ use bevy_app::{App, FixedUpdate, Last, Plugin};
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::ScheduleLabel;
 use mcrs_engine_link::Placement;
-use mcrs_minecraft_engine::column_production::ColumnProduction;
+use mcrs_minecraft_engine_columns::ColumnProduction;
 use mcrs_minecraft_engine_world::block_update::BlockPlaced;
 use mcrs_minecraft_engine_world::entity::physics::Transform;
 use mcrs_minecraft_engine_world::entity::player::Player;
@@ -57,8 +57,7 @@ impl Plugin for DimLightPlugin {
                 feed_light_edits
                     .run_if(on_message::<SectionStageChanged>.or_eager(on_message::<BlockPlaced>)),
                 reprioritize_light_work,
-                feed_column_surfaces
-                    .after(mcrs_minecraft_engine::heightmap::update_column_heightmaps),
+                feed_column_surfaces.after(mcrs_minecraft_engine_columns::update_column_heightmaps),
             )
                 .chain()
                 .in_set(DimLightFeedSet),

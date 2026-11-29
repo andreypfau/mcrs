@@ -4,7 +4,7 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::query::With;
 use bevy_ecs::system::{Commands, Query};
 use bevy_ecs::world::World;
-use mcrs_minecraft_engine::persisted_registry::{CaptureCause, PersistedError};
+use mcrs_minecraft_engine_shared::{CaptureCause, PersistedError};
 use mcrs_minecraft_engine_world::entity::physics::Transform;
 use mcrs_minecraft_nbt::tag::NbtTag;
 

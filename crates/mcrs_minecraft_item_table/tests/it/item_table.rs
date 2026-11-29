@@ -3,13 +3,17 @@ use std::sync::LazyLock;
 use mcrs_minecraft_item_component::Builtin;
 use mcrs_minecraft_item_component::Count;
 use mcrs_minecraft_item_component::Damage;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_component::ItemComponent;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::MaxDamage;
 use mcrs_minecraft_item_component::MaxStackSize;
 use mcrs_minecraft_item_component::Neutral;
 use mcrs_minecraft_item_component::Rarity;
 use mcrs_minecraft_item_component::RepairCost;
+use mcrs_minecraft_item_stack::ItemStack;
+use mcrs_minecraft_item_stack::Prototypes;
+use mcrs_minecraft_item_stack::StackView;
+use mcrs_minecraft_item_stack::StackWithTable;
 use mcrs_minecraft_item_table::ItemTable;
 
 const STONE: Kind = Kind(0);
@@ -35,51 +39,50 @@ fn stack(kind: Kind) -> ItemStack {
     ItemStack::new(kind, Count::new(1).expect("one is a count"))
 }
 
+fn get<T: ItemComponent + Clone>(stack: &ItemStack) -> Option<T> {
+    StackWithTable::new(stack, &*TABLE).get::<T>().cloned()
+}
+
 #[test]
 fn the_effective_value_is_the_patch_entry_or_else_the_prototype() {
     let cases: [(&str, ItemStack, Option<Damage>); 5] = [
         ("no patch", stack(SWORD), Some(Damage(0))),
         (
             "an override",
-            stack(SWORD).set(Damage(12)),
+            stack(SWORD).set(Damage(12), &*TABLE),
             Some(Damage(12)),
         ),
-        ("a removal", stack(SWORD).unset::<Damage>(), None),
+        ("a removal", stack(SWORD).unset::<Damage>(&*TABLE), None),
         ("a type the prototype lacks", stack(STICK), None),
         (
             "a value the prototype lacks",
-            stack(STICK).set(Damage(3)),
+            stack(STICK).set(Damage(3), &*TABLE),
             Some(Damage(3)),
         ),
     ];
     for (name, stack, expected) in cases {
-        assert_eq!(
-            TABLE.effective::<Damage>(&stack),
-            expected.as_ref(),
-            "{name}"
-        );
+        assert_eq!(get::<Damage>(&stack), expected, "{name}");
     }
     assert_eq!(
-        TABLE.effective::<RepairCost>(&stack(STICK)),
-        Some(&RepairCost(0)),
+        get::<RepairCost>(&stack(STICK)),
+        None,
         "a neutral type the prototype lacks"
     );
 }
 
 #[test]
 fn an_entry_of_another_type_leaves_the_prototype_value() {
-    let stack = stack(STONE).set(Damage(4)).unset::<Rarity>();
-    assert_eq!(
-        TABLE.effective::<MaxStackSize>(&stack),
-        Some(&MaxStackSize(64))
-    );
+    let stack = stack(STONE)
+        .set(Damage(4), &*TABLE)
+        .unset::<Rarity>(&*TABLE);
+    assert_eq!(get::<MaxStackSize>(&stack), Some(MaxStackSize(64)));
 }
 
 #[test]
 fn a_kind_out_of_range_has_no_prototype_and_no_effective_value() {
     let kind = Kind(3);
     assert!(TABLE.prototype(kind).is_none(), "the table has three kinds");
-    assert_eq!(TABLE.effective::<MaxStackSize>(&stack(kind)), None);
+    assert_eq!(get::<MaxStackSize>(&stack(kind)), None);
 }
 
 #[test]

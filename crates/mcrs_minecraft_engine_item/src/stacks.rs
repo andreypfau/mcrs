@@ -6,9 +6,10 @@ use bevy_ecs::system::SystemParam;
 use bevy_ecs::world::World;
 use mcrs_minecraft_item_component::Count;
 use mcrs_minecraft_item_component::ItemComponent;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::Neutral;
+use mcrs_minecraft_item_stack::ItemStack;
+use mcrs_minecraft_item_stack::Prototypes;
 use mcrs_minecraft_item_table::ItemTable;
 
 use crate::ComponentState;
@@ -51,36 +52,36 @@ impl<'w> Stacks<'w, '_> {
         let Some(kind) = self.kind(stack) else {
             return ComponentState::Absent;
         };
-        self.rows.state(stack, self.table.prototype(kind))
+        self.rows
+            .state(stack, self.table.prototypes().prototype(kind))
     }
 
     #[must_use]
     pub fn to_value(&mut self, stack: Entity) -> Option<ItemStack> {
         let kind = self.kind(stack)?;
         let count = self.count(stack)?;
-        self.rows
-            .value(stack, self.table.prototype(kind), kind, count)
+        self.rows.value(stack, self.table.prototypes(), kind, count)
     }
 
     #[must_use]
     pub fn value_in(world: &World, stack: Entity) -> Option<ItemStack> {
         let kind = *world.get::<Kind>(stack)?;
         let count = *world.get::<Count>(stack)?;
-        let prototype = world.get_resource::<ItemTable>()?.prototype(kind);
+        let prototypes = world.get_resource::<ItemTable>()?.prototypes();
         let rows = world.get_resource::<ItemComponents>()?.rows();
         let cells = Cells::in_world(world, stack, |table| {
             row_mask(rows, |id| table.has_column(id))
         })?;
-        Some(value_of(rows, &cells, prototype, kind, count))
+        Some(value_of(rows, &cells, prototypes, kind, count))
     }
 
     #[must_use]
     pub fn equals_value(&mut self, stack: Entity, value: &ItemStack) -> bool {
-        if self.kind(stack) != Some(value.kind) || self.count(stack) != Some(value.count) {
+        if self.kind(stack) != Some(value.kind()) || self.count(stack) != Some(value.count()) {
             return false;
         }
         self.rows
-            .equals_value(stack, value, self.table.prototype(value.kind))
+            .equals_value(stack, value, self.table.prototypes())
     }
 
     #[must_use]

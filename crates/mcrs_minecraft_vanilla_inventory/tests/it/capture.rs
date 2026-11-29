@@ -1,5 +1,4 @@
-use mcrs_minecraft_engine::persisted_registry::CaptureCause;
-use mcrs_minecraft_engine::persisted_registry::PersistedSnapshot;
+use mcrs_minecraft_engine_shared::{CaptureCause, PersistedSnapshot};
 use mcrs_minecraft_protocol_game::item::ItemStackWithSlot;
 use mcrs_minecraft_registries::Named;
 

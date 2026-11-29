@@ -245,15 +245,15 @@ mod tests {
     use mcrs_minecraft_inventory_menu::MenuLayout;
     use mcrs_minecraft_item_component::Builtin;
     use mcrs_minecraft_item_component::Count;
-    use mcrs_minecraft_item_component::ItemStack;
     use mcrs_minecraft_item_component::Kind;
     use mcrs_minecraft_item_component::MaxStackSize;
     use mcrs_minecraft_item_icon::IconSources;
+    use mcrs_minecraft_item_stack::ItemStack;
     use mcrs_minecraft_item_stack::NameLookup;
     use mcrs_minecraft_item_stack::NameTable;
+    use mcrs_minecraft_item_stack::StackWithTable;
     use mcrs_minecraft_item_table::ItemTable;
     use mcrs_minecraft_menu_key::menu_keys::MenuType;
-    use mcrs_minecraft_model::stack_view::StackView;
     use mcrs_minecraft_player_holders::PlayerHolders;
     use mcrs_minecraft_player_holders::PlayerHoldersPlugin;
     use mcrs_minecraft_player_holders::restore_holders;
@@ -280,10 +280,7 @@ mod tests {
         let location = ResourceLocation::read("minecraft:stone").unwrap();
         let kind = Kind(TABLE.id(NameTable::Item, location).unwrap());
         let stack = ItemStack::new(kind, Count::new(1).unwrap());
-        let view = StackView {
-            stack: &stack,
-            table: &TABLE,
-        };
+        let view = StackWithTable::new(&stack, &*TABLE);
         let sources = IconSources {
             models: &MODELS,
             registries: None,

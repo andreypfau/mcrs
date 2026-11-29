@@ -14,7 +14,7 @@ workspace = true
 [dependencies]
 bevy_app.workspace = true
 bevy_ecs.workspace = true
-mcrs_minecraft_engine.workspace = true
+mcrs_minecraft_engine_player.workspace = true
 mcrs_minecraft_engine_item.workspace = true
 mcrs_minecraft_engine_world.workspace = true
 mcrs_minecraft_item_component = { workspace = true, features = ["bevy"] }
@@ -22,6 +22,7 @@ mcrs_minecraft_network.workspace = true
 mcrs_minecraft_protocol_game.workspace = true
 
 [dev-dependencies]
+mcrs_minecraft_item_stack.workspace = true
 bevy_time.workspace = true
 bytes.workspace = true
 mcrs_minecraft_core.workspace = true

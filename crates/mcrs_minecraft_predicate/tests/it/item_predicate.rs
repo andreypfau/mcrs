@@ -16,7 +16,6 @@ use mcrs_minecraft_item_component::EnchantmentId;
 use mcrs_minecraft_item_component::EnchantmentLevel;
 use mcrs_minecraft_item_component::Enchantments;
 use mcrs_minecraft_item_component::InteractAnimation;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::MaxDamage;
 use mcrs_minecraft_item_component::MaxStackSize;
@@ -25,6 +24,7 @@ use mcrs_minecraft_item_component::SlotGroup;
 use mcrs_minecraft_item_component::SwingAnimation;
 use mcrs_minecraft_item_component::SwingKind;
 use mcrs_minecraft_item_component::Unbreakable;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
 use mcrs_minecraft_item_table::ItemTable;
@@ -267,8 +267,10 @@ fn item_predicate_fields_test_item_and_count_pred_itm_002_003_gen_005() {
 
 #[test]
 fn the_matchers_read_the_effective_components_pred_itm_004_to_007() {
-    let damaged = sword().set(Damage(5));
-    let unbroken = sword().unset::<MaxDamage>().set(Unbreakable);
+    let damaged = sword().set(Damage(5), &*TABLE);
+    let unbroken = sword()
+        .unset::<MaxDamage>(&*TABLE)
+        .set(Unbreakable, &*TABLE);
     check(&[
         (
             "PRED-ITM-004",
@@ -348,12 +350,16 @@ fn the_matchers_read_the_effective_components_pred_itm_004_to_007() {
 #[test]
 #[expect(clippy::too_many_lines, reason = "one table of cases")]
 fn the_data_component_predicates_test_their_component_pred_itm_010_to_014() {
-    let worn = Held::Stack(sword().set(Damage(100)));
-    let overused = Held::Stack(sword().set(MaxDamage(1561)).set(Damage(2000)));
-    let enchanted =
-        Held::Stack(sword().set(
-            Enchantments::new([enchantment("minecraft:sharpness", 2)]).expect("one sharpness"),
-        ));
+    let worn = Held::Stack(sword().set(Damage(100), &*TABLE));
+    let overused = Held::Stack(
+        sword()
+            .set(MaxDamage(1561), &*TABLE)
+            .set(Damage(2000), &*TABLE),
+    );
+    let enchanted = Held::Stack(sword().set(
+        Enchantments::new([enchantment("minecraft:sharpness", 2)]).expect("one sharpness"),
+        &*TABLE,
+    ));
     let stick = Held::Stack(stack("minecraft:stick", 1));
     check(&[
         (
@@ -395,7 +401,11 @@ fn the_data_component_predicates_test_their_component_pred_itm_010_to_014() {
         (
             "PRED-ITM-010",
             r#"{"predicates": {"minecraft:damage": {"durability": {"min": 0}}}}"#,
-            Held::Stack(sword().set(MaxDamage(i32::MAX)).set(Damage(i32::MIN))),
+            Held::Stack(
+                sword()
+                    .set(MaxDamage(i32::MAX), &*TABLE)
+                    .set(Damage(i32::MIN), &*TABLE),
+            ),
             true,
         ),
         (
@@ -462,6 +472,12 @@ fn the_data_component_predicates_test_their_component_pred_itm_010_to_014() {
             "PRED-ITM-011",
             r#"{"predicates": {"minecraft:enchantments": []}}"#,
             Held::Empty,
+            false,
+        ),
+        (
+            "PRED-ITM-011",
+            r#"{"predicates": {"minecraft:stored_enchantments": []}}"#,
+            stick.clone(),
             false,
         ),
         (
@@ -597,15 +613,21 @@ fn attribute_modifiers_test_a_collection_pred_itm_020_col_001_to_004() {
 #[test]
 fn exact_and_presence_predicates_match_swing_and_piercing_components() {
     let spear = sword()
-        .set(AttackAnimation(SwingAnimation {
-            kind: SwingKind::Stab,
-            duration: 13,
-        }))
-        .set(InteractAnimation(SwingAnimation {
-            kind: SwingKind::None,
-            duration: 4,
-        }))
-        .set(PiercingWeapon::new());
+        .set(
+            AttackAnimation(SwingAnimation {
+                kind: SwingKind::Stab,
+                duration: 13,
+            }),
+            &*TABLE,
+        )
+        .set(
+            InteractAnimation(SwingAnimation {
+                kind: SwingKind::None,
+                duration: 4,
+            }),
+            &*TABLE,
+        )
+        .set(PiercingWeapon::new(), &*TABLE);
 
     check(&[
         (

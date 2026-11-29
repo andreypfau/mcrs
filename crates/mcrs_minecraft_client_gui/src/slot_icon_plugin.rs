@@ -10,9 +10,9 @@ use mcrs_minecraft_engine_item::Stacks;
 use mcrs_minecraft_gui_primitives::SlotIcon;
 use mcrs_minecraft_inventory_client::InventoryClientSet;
 use mcrs_minecraft_item_icon::IconSources;
+use mcrs_minecraft_item_stack::StackWithTable;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_model::item_model_bake::ItemModels;
-use mcrs_minecraft_model::stack_view::StackView;
 use mcrs_minecraft_network::client::ClientNetworkSystems;
 use mcrs_minecraft_registries::CurrentRegistries;
 
@@ -77,10 +77,7 @@ fn project_slot_icons(
         let Some(value) = stacks.to_value(stack) else {
             continue;
         };
-        let view = StackView {
-            stack: &value,
-            table: &table,
-        };
+        let view = StackWithTable::new(&value, &*table);
         let projected = SlotIcon::of(view, &sources);
         match icons.get_mut(stack) {
             Ok(mut slot) => {
@@ -110,12 +107,12 @@ mod tests {
     use mcrs_minecraft_inventory_menu::MenuLayout;
     use mcrs_minecraft_item_component::Count;
     use mcrs_minecraft_item_component::ItemModel;
-    use mcrs_minecraft_item_component::ItemStack;
     use mcrs_minecraft_item_component::Kind;
     use mcrs_minecraft_item_component::RegistryValue;
     use mcrs_minecraft_item_component::Trim;
     use mcrs_minecraft_item_component::TrimMaterialId;
     use mcrs_minecraft_item_component::TrimPatternId;
+    use mcrs_minecraft_item_stack::ItemStack;
     use mcrs_minecraft_item_stack::NameLookup;
     use mcrs_minecraft_item_stack::NameTable;
     use mcrs_minecraft_menu_key::menu_keys::MenuType;
@@ -204,7 +201,7 @@ mod tests {
             world.commands().entity(first).despawn();
             world
                 .commands()
-                .spawn_stack(stack("stick", 1).set(model))
+                .spawn_stack(stack("stick", 1).set(model, &*TABLE))
                 .put_at(holder, 0);
             world
                 .commands()
@@ -240,15 +237,12 @@ mod tests {
                 material: RegistryValue::Reference(TrimMaterialId(0)),
                 pattern: RegistryValue::Reference(TrimPatternId(0)),
             };
-            let chestplate = stack("iron_chestplate", 1).set(trim);
+            let chestplate = stack("iron_chestplate", 1).set(trim, &*TABLE);
             let holder = load(&mut app, vec![Some(chestplate.clone())]);
             let projected = occupant(&app, holder, 0);
             let icon = |app: &App| app.world().get::<SlotIcon>(projected).unwrap().icon;
             let expected = |registries| {
-                let view = StackView {
-                    stack: &chestplate,
-                    table: &TABLE,
-                };
+                let view = StackWithTable::new(&chestplate, &*TABLE);
                 let sources = IconSources {
                     models: &MODELS,
                     registries,

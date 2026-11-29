@@ -1,10 +1,10 @@
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_stack::HashScratch;
 use mcrs_minecraft_item_stack::HashedStack;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::matches_hashed;
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub enum SlotView {
     #[default]
     Unknown,
@@ -22,10 +22,14 @@ impl SlotView {
     ) -> bool {
         match self {
             Self::Unknown => false,
-            Self::Stack(sent) => sent.as_ref() == stack,
-            Self::Hashed(hashed) => {
-                matches_hashed(hashed.as_ref(), stack, names, scratch).unwrap_or(false)
-            }
+            Self::Stack(sent) => ItemStack::exact_option(sent.as_ref(), stack),
+            Self::Hashed(hashed) => matches_hashed(
+                hashed.as_ref(),
+                stack.map(ItemStack::as_template),
+                names,
+                scratch,
+            )
+            .unwrap_or(false),
         }
     }
 }

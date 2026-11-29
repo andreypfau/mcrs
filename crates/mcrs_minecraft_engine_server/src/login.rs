@@ -27,12 +27,10 @@ use crate::session_state::{
     LoginState, SessionsById, client_protocol, disconnect, duplicate_login_reason,
 };
 
-use mcrs_minecraft_engine::banlist::{BanEntry, BanList, EnforceBans};
-use mcrs_minecraft_engine::coordinator::ops::OpList;
-use mcrs_minecraft_engine::game_profile::GameProfile;
-use mcrs_minecraft_engine::muxer::disconnect::Departing;
-use mcrs_minecraft_engine::muxer::session::{HostAnchorRef, SessionBundle};
-use mcrs_minecraft_engine::whitelist::{EnforceWhitelist, Whitelist};
+use mcrs_minecraft_engine_edge::{Departing, HostAnchorRef, SessionBundle};
+use mcrs_minecraft_engine_shared::{
+    BanEntry, BanList, EnforceBans, EnforceWhitelist, GameProfile, OpList, Whitelist,
+};
 use mcrs_minecraft_engine_world::session::{Place, PlayerSessionCounter};
 
 #[derive(Resource, Clone, Copy, Debug)]
@@ -495,6 +493,21 @@ fn slow_login_reason() -> Text {
     Text::translate("multiplayer.disconnect.slow_login", Vec::new())
 }
 
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::alloc_in_tick,
+        reason = "builds the disconnect text only for a login that timed out"
+    )
+)]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(4))]
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::blocking_in_system,
+        reason = "the disconnect of a connection stamps the wall clock of the packet handover"
+    )
+)]
 fn end_slow_logins(
     mut logins: Query<(
         Entity,

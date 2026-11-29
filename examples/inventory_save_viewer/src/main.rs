@@ -51,9 +51,9 @@ fn main() -> anyhow::Result<()> {
     for (slot, stack) in inventory.items.slots.iter().enumerate() {
         if let Some(stack) = stack {
             let name = table
-                .name(NameTable::Item, stack.kind.0)
+                .name(NameTable::Item, stack.kind().0)
                 .context("the stack has an item without a name")?;
-            println!("slot {slot}: {} {name}", stack.count.get());
+            println!("slot {slot}: {} {name}", stack.count().get());
         }
     }
     println!("selected slot: {}", inventory.items.selected);

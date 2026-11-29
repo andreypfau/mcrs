@@ -13,16 +13,14 @@ use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_block::definition::schema::PropertyValue;
 use mcrs_minecraft_chunk::{BlockLight, LightStorage, SkyLight};
 use mcrs_minecraft_core::Direction;
-use mcrs_minecraft_engine::ability::PlayerOpLevel;
-use mcrs_minecraft_engine::block_simulation::{BlockSimulationPlugin, DimensionBlockRules};
-use mcrs_minecraft_engine::bus::PacketPayload;
-use mcrs_minecraft_engine::coordinator::dim_cells::DimCells;
-use mcrs_minecraft_engine::coordinator::ops::DefaultOpLevel;
-use mcrs_minecraft_engine::muxer::muxer_link::MuxerLink;
-use mcrs_minecraft_engine::world_kinds::WorldKinds;
+use mcrs_minecraft_engine_block::WorldKinds;
+use mcrs_minecraft_engine_block::{BlockSimulationPlugin, DimensionBlockRules};
+use mcrs_minecraft_engine_edge::MuxerLink;
 use mcrs_minecraft_engine_entity_motion::MotionState;
 use mcrs_minecraft_engine_entity_motion_replication::MotionId;
+use mcrs_minecraft_engine_host::DimCells;
 use mcrs_minecraft_engine_item::Dropped;
+use mcrs_minecraft_engine_shared::{DefaultOpLevel, PacketPayload, PlayerOpLevel};
 use mcrs_minecraft_engine_world::block_drops::{BlockDrops, DroppingBlock, ItemDropped};
 use mcrs_minecraft_engine_world::owned_columns::OwnedColumns;
 use mcrs_minecraft_engine_world::session::PlayerSession;
@@ -35,8 +33,9 @@ use mcrs_minecraft_engine_world::world::storage::section::SectionIndex;
 use mcrs_minecraft_engine_world::world::storage::section_stage::SectionStage;
 use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
 use mcrs_minecraft_item::ItemHoverMap;
-use mcrs_minecraft_item_component::{Count, ItemStack, Kind};
+use mcrs_minecraft_item_component::{Count, Kind};
 use mcrs_minecraft_item_key::item_keys::Item;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_protocol::uuid::Uuid;
 use mcrs_minecraft_protocol::{Bounded, Decode, Packet, VarInt};
 use mcrs_minecraft_protocol_game::chunk::{LightChunk, LightData};
@@ -1269,12 +1268,11 @@ mod exhaustive {
             .resource::<SeenDrops>()
             .0
             .clone();
-        assert_eq!(
-            seen,
-            [ItemDropped {
-                at: pos,
-                stack: ItemStack::new(Kind(Item::NoteBlock.id().number()), Count::new(1).unwrap()),
-            }]
+        let note_block =
+            ItemStack::new(Kind(Item::NoteBlock.id().number()), Count::new(1).unwrap());
+        assert!(
+            matches!(&seen[..], [drop] if drop.at == pos && drop.stack.exact(&note_block)),
+            "{seen:?}"
         );
         assert_eq!(block_at(&mut app, label, pos), Some(BlockStateId::AIR));
 

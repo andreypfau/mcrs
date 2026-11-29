@@ -1,14 +1,13 @@
 use std::collections::BTreeMap;
 
 use bevy_ecs::hierarchy::Children;
-use mcrs_minecraft_engine::UnreadablePlayerDat;
-use mcrs_minecraft_engine::apply_join_snapshot;
-use mcrs_minecraft_engine::persisted_registry::CaptureCause;
-use mcrs_minecraft_engine::persisted_registry::PersistedSnapshot;
 use mcrs_minecraft_engine_item::ItemCommandsExt;
 use mcrs_minecraft_engine_item::Selected;
 use mcrs_minecraft_engine_item::Slots;
 use mcrs_minecraft_engine_item::StackCommandsExt;
+use mcrs_minecraft_engine_player::UnreadablePlayerDat;
+use mcrs_minecraft_engine_player::apply_join_snapshot;
+use mcrs_minecraft_engine_shared::{CaptureCause, PersistedSnapshot};
 use mcrs_minecraft_engine_world::entity::player::Player;
 use mcrs_minecraft_protocol_game::item::ItemStackValue;
 use mcrs_minecraft_protocol_game::item::ItemStackWithSlot;
@@ -117,9 +116,8 @@ fn inv_sav_001_002_a_stack_keeps_its_patch_through_the_file() {
     let mut loading = app();
     let loading = loading.world_mut();
     let player = restore(loading, &file);
-    assert_eq!(
-        slot_stack(loading, player, 9),
-        Some(patched_stone()),
+    assert!(
+        slot_stack(loading, player, 9).is_some_and(|stack| stack.exact(&patched_stone())),
         "the loaded stack holds the patch"
     );
 }

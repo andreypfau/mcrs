@@ -42,9 +42,10 @@ use mcrs_minecraft_item_component::TooltipDisplay;
 use mcrs_minecraft_item_component::Unbreakable;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
+use mcrs_minecraft_item_stack::Prototype;
+use mcrs_minecraft_item_stack::Prototypes;
 use mcrs_minecraft_item_table::BakedItems;
 use mcrs_minecraft_item_table::DefinitionFile;
-use mcrs_minecraft_item_table::Prototype;
 use mcrs_minecraft_item_table::bake;
 use mcrs_minecraft_resource::ResourceLocation;
 use serde::Deserialize;
@@ -187,6 +188,7 @@ fn prototypes() -> impl Iterator<Item = &'static Prototype> {
         CORPUS
             .baked
             .table
+            .prototypes()
             .prototype(Kind(id))
             .expect("each item id below the item count has a prototype")
     })

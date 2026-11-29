@@ -3,10 +3,10 @@ use bevy::prelude::*;
 use bevy::window::{CursorOptions, PrimaryWindow};
 use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode, PreviousGameMode};
 use mcrs_minecraft_item_component::Count;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_icon::Overlays;
 use mcrs_minecraft_item_key::item_keys::Item;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
 use mcrs_minecraft_item_table::ItemTable;
@@ -148,6 +148,14 @@ impl Plugin for GameModeSwitcherPlugin {
     }
 }
 
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::alloc_in_tick,
+        reason = "builds the debug feedback text only on the key press that cannot open the switcher"
+    )
+)]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(5))]
 fn switch_game_mode(
     keys: Res<ButtonInput<KeyCode>>,
     screen: Res<Screen>,
@@ -423,10 +431,10 @@ mod tests {
     mod jar {
 
         use mcrs_minecraft_item_icon::{IconSources, StackOverlay, resolve};
+        use mcrs_minecraft_item_stack::StackWithTable;
         use mcrs_minecraft_model::item_model_asset::DisplayContext;
         use mcrs_minecraft_model::item_model_context::ItemModelContext;
         use mcrs_minecraft_model::resource_set::ResourceSet;
-        use mcrs_minecraft_model::stack_view::StackView;
         use mcrs_minecraft_resource::ResourceLocation;
 
         use super::*;
@@ -440,10 +448,7 @@ mod tests {
             let location = ResourceLocation::read(name).unwrap();
             let kind = Kind(TABLE.id(NameTable::Item, location).unwrap());
             let stack = ItemStack::new(kind, Count::new(1).unwrap());
-            let view = StackView {
-                stack: &stack,
-                table: &TABLE,
-            };
+            let view = StackWithTable::new(&stack, &*TABLE);
             let sources = IconSources {
                 models: &MODELS,
                 registries: None,

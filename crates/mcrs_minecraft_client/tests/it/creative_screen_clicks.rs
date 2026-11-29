@@ -20,6 +20,7 @@ use mcrs_minecraft_gui_scene::{GuiConfig, GuiPointerPlugin};
 use mcrs_minecraft_gui_screen::GuiScreenPlugin;
 use mcrs_minecraft_inventory_client::{CreativeArea, CreativeClick, MenuAction, MenuInput};
 use mcrs_minecraft_item_component::Kind;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::{NameLookup, NameTable, write_wire};
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_menu_geometry::{CREATIVE_TABS, CreativeGeometry, CreativeTabIndex};
@@ -822,7 +823,12 @@ fn send_server_cursor(world: &mut LocalWorld, stack: Option<Stack>) {
         app_world.resource::<ItemTable>(),
     );
     let mut bytes = Vec::new();
-    write_wire(value.as_ref(), &names, &mut bytes).unwrap();
+    write_wire(
+        value.as_ref().map(ItemStack::as_template),
+        &names,
+        &mut bytes,
+    )
+    .unwrap();
     let contents = ProtoStack::decode(&mut bytes.as_slice()).unwrap();
     let mut body = Vec::new();
     ClientboundSetCursorItem { contents }
@@ -884,7 +890,7 @@ fn sent_of(world: &World, action: &MenuAction) -> Option<Sent> {
         CreativeArea::Grid(shown) => Area::Grid(
             shown
                 .as_ref()
-                .map(|shown| stack_of(world, shown.kind, shown.count.get())),
+                .map(|shown| stack_of(world, shown.kind(), shown.count().get())),
         ),
         CreativeArea::Hotbar => Area::Hotbar,
         CreativeArea::Inventory => Area::Inventory,
@@ -930,7 +936,7 @@ fn assert_scroll_and_search(world: &World, row: &Row) {
         .filter_map(|index| shown.get(index))
         .map(|stack| {
             items
-                .name(NameTable::Item, stack.kind.0)
+                .name(NameTable::Item, stack.kind().0)
                 .unwrap()
                 .to_string()
         })

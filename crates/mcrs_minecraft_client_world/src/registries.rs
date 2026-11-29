@@ -362,7 +362,9 @@ mod tests {
     use mcrs_minecraft_block::definition::Blocks;
     use mcrs_minecraft_game_registries::registry_load::{load_received, sent_by, test_registries};
     use mcrs_minecraft_item_component::Kind;
-    use mcrs_minecraft_item_table::{ItemTable, Prototype};
+    use mcrs_minecraft_item_stack::Prototype;
+    use mcrs_minecraft_item_stack::Prototypes;
+    use mcrs_minecraft_item_table::ItemTable;
     use mcrs_minecraft_registries::{Diagnostics, Registries};
 
     use super::{ClientRegistriesPlugin, DATAPACK_REPORT, install};
@@ -412,7 +414,7 @@ mod tests {
         app.world_mut().increment_change_tick();
         let table = app.world().resource_ref::<ItemTable>();
         Installed {
-            prototype: table.prototype(Kind(1)).unwrap(),
+            prototype: table.prototypes().prototype(Kind(1)).unwrap(),
             changed: table.last_changed(),
         }
     }

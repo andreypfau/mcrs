@@ -3,14 +3,12 @@ use bevy_ecs::system::Commands;
 use bevy_ecs::system::Local;
 use bevy_ecs::system::Query;
 use bevy_ecs::system::ResMut;
-use mcrs_minecraft_engine::bus::OutboundPlayerPacket;
-use mcrs_minecraft_engine::bus::PacketPayload;
-use mcrs_minecraft_engine::bus::to;
 use mcrs_minecraft_engine_inventory_menu::MenuParts;
 use mcrs_minecraft_engine_inventory_menu::Menus;
 use mcrs_minecraft_engine_item::Selected;
 use mcrs_minecraft_engine_item::Slots;
 use mcrs_minecraft_engine_item::Stacks;
+use mcrs_minecraft_engine_shared::{OutboundPlayerPacket, PacketPayload, to};
 use mcrs_minecraft_engine_world::session::Owner;
 use mcrs_minecraft_inventory_menu::MenuLayout;
 use mcrs_minecraft_protocol_game::clientbound::ClientboundSetHeldSlot;
@@ -29,10 +27,10 @@ use mcrs_minecraft_player_holders::PlayerHolders;
     mcrs_lint,
     expect(
         mcrs::alloc_in_tick,
-        reason = "the slot list of a full content send moves into the outbound packet"
+        reason = "the slot list of a full content send moves into the outbound packet, and the wire form of each stack is written to a buffer"
     )
 )]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(1))]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(18))]
 pub(crate) fn send_full_state(
     mut sends: ResMut<FullSends>,
     players: Query<(&Owner, &Selected, &Menus, Option<&PlayerHolders>)>,

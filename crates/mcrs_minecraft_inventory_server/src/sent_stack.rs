@@ -1,5 +1,5 @@
 use mcrs_minecraft_engine_registries::RegistryNames;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::write_wire;
 use mcrs_minecraft_protocol_game::ProtoStack;
 use mcrs_minecraft_registries::Wire;
@@ -34,7 +34,7 @@ impl SentStack {
             return Self::empty();
         };
         bytes.clear();
-        if let Err(error) = write_wire(Some(&stack), names, bytes) {
+        if let Err(error) = write_wire(Some(stack.as_template()), names, bytes) {
             tracing::warn!("a stack of a player has no wire form: {error:?}");
             return Self::unsendable(stack);
         }

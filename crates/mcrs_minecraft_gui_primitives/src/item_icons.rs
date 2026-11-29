@@ -1,11 +1,11 @@
 use bevy::ecs::system::SystemParam;
 use bevy::math::IVec2;
 use bevy::prelude::*;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_icon::{IconMeshes, IconSources, ItemIcon, Overlays, StackOverlay};
+use mcrs_minecraft_item_stack::ItemStack;
+use mcrs_minecraft_item_stack::StackWithTable;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_model::item_model_bake::ItemModels;
-use mcrs_minecraft_model::stack_view::StackView;
 use mcrs_minecraft_registries::CurrentRegistries;
 
 use crate::slot_icon::SlotIcon;
@@ -31,7 +31,7 @@ impl ItemIcons<'_> {
         let (Some(models), Some(table)) = (self.models.as_deref(), self.table.as_deref()) else {
             return;
         };
-        let view = StackView { stack, table };
+        let view = StackWithTable::new(stack, table);
         let sources = IconSources {
             models,
             registries: self.registries.as_deref().map(|registries| &**registries),

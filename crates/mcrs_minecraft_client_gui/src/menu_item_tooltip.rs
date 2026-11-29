@@ -13,8 +13,10 @@ use mcrs_minecraft_entity_attribute::AttributeInstances;
 use mcrs_minecraft_entity_attribute::attribute_keys::Attribute;
 use mcrs_minecraft_inventory_menu::MenuLayout;
 use mcrs_minecraft_item::ItemHoverMap;
-use mcrs_minecraft_item_component::ItemStack;
-use mcrs_minecraft_item_table::{ItemTable, Prototype};
+use mcrs_minecraft_item_stack::ItemStack;
+use mcrs_minecraft_item_stack::Prototype;
+use mcrs_minecraft_item_stack::Prototypes;
+use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_item_tooltip::{
     AttackBases, TooltipDetail, TooltipInputs, TooltipView, append_tooltip_parts,
 };
@@ -52,13 +54,13 @@ impl TooltipSlot {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum HoveredStack<'a> {
     Entity(Entity),
     Value(&'a ItemStack),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct HoveredItem<'a> {
     pub(crate) menu: Entity,
     pub(crate) slot: TooltipSlot,
@@ -73,7 +75,7 @@ pub(crate) struct TooltipStyle {
     pub(crate) attack: AttackBases,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 struct ShownStack {
     menu: Entity,
     slot: TooltipSlot,
@@ -131,7 +133,7 @@ impl MenuItemTooltip {
                     HoveredStack::Entity(stack) => {
                         shown.stack == Some(stack) && stacks.equals_value(stack, &shown.value)
                     }
-                    HoveredStack::Value(value) => shown.stack.is_none() && shown.value == *value,
+                    HoveredStack::Value(value) => shown.stack.is_none() && shown.value.exact(value),
                 }
         });
         if current {
@@ -239,7 +241,7 @@ impl MenuItemTooltip {
 
 pub(crate) fn prototype_components(items: &ItemTable, stack: &ItemStack) -> usize {
     items
-        .prototype(stack.kind)
+        .prototype(stack.kind())
         .map_or(0, |prototype| Prototype::components(prototype).len())
 }
 
@@ -401,7 +403,7 @@ mod tests {
 
     fn chest_app() -> (App, Entity) {
         let items = test_item_table();
-        let renamed = stack(&items, "minecraft:stone").set(CustomName(Text::text("Rock")));
+        let renamed = stack(&items, "minecraft:stone").set(CustomName(Text::text("Rock")), &items);
         let plain = stack(&items, "minecraft:stone");
         let mut app = App::new();
         insert_gui_assets(app.world_mut());

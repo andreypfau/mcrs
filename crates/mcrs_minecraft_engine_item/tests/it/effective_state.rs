@@ -6,13 +6,14 @@ use mcrs_minecraft_engine_item::ComponentState;
 use mcrs_minecraft_engine_item::Effective;
 use mcrs_minecraft_engine_item::StackCommandsExt;
 use mcrs_minecraft_engine_item::Stacks;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::MaxDamage;
 use mcrs_minecraft_item_component::Rarity;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_table::ItemTable;
 
 use crate::fixture::PLAIN;
 use crate::fixture::SWORD;
+use crate::fixture::TABLE;
 use crate::fixture::app;
 use crate::fixture::count;
 use crate::fixture::spawn;
@@ -28,15 +29,15 @@ fn effective_state_follows_the_prototype_and_the_patch() {
         ),
         (
             ItemStack::new(SWORD, count(1))
-                .set(Rarity::Epic)
-                .set(MaxDamage(5)),
+                .set(Rarity::Epic, &*TABLE)
+                .set(MaxDamage(5), &*TABLE),
             ComponentState::Overridden(&Rarity::Epic),
             ComponentState::Overridden(&MaxDamage(5)),
         ),
         (
             ItemStack::new(SWORD, count(1))
-                .unset::<Rarity>()
-                .unset::<MaxDamage>(),
+                .unset::<Rarity>(&*TABLE)
+                .unset::<MaxDamage>(&*TABLE),
             ComponentState::Removed,
             ComponentState::Removed,
         ),
@@ -70,8 +71,8 @@ fn reset_gives_back_the_prototype_components() {
     let mut app = app();
     let world = app.world_mut();
     let patched = ItemStack::new(SWORD, count(1))
-        .unset::<Rarity>()
-        .set(MaxDamage(5));
+        .unset::<Rarity>(&*TABLE)
+        .set(MaxDamage(5), &*TABLE);
     let entity = spawn(world, patched);
     world
         .commands()
@@ -80,14 +81,19 @@ fn reset_gives_back_the_prototype_components() {
         .reset::<MaxDamage>();
     world.flush();
 
-    assert_eq!(value(world, entity), Some(ItemStack::new(SWORD, count(1))));
+    assert!(
+        value(world, entity).is_some_and(|stack| stack.exact(&ItemStack::new(SWORD, count(1))))
+    );
 }
 
 #[test]
 fn set_of_the_stored_value_leaves_it_unchanged() {
     let mut app = app();
     let world = app.world_mut();
-    let entity = spawn(world, ItemStack::new(SWORD, count(1)).set(MaxDamage(5)));
+    let entity = spawn(
+        world,
+        ItemStack::new(SWORD, count(1)).set(MaxDamage(5), &*TABLE),
+    );
     world.clear_trackers();
     world.commands().entity(entity).set(MaxDamage(5));
     world.flush();

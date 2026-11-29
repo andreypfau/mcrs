@@ -3,11 +3,10 @@ use std::path::PathBuf;
 use bevy_app::{App, AppExit, Plugin, PreStartup};
 use bevy_math::DVec3;
 use mcrs_minecraft_engine::EnginePlugin;
-use mcrs_minecraft_engine::SpawnOverride;
-use mcrs_minecraft_engine::ability::PlayerOpLevel;
-use mcrs_minecraft_engine::coordinator::default_game_mode::DefaultGameMode;
-use mcrs_minecraft_engine::coordinator::ops::{DefaultOpLevel, OpList};
-use mcrs_minecraft_engine::heightmap::HeightmapPredicatesPlugin;
+use mcrs_minecraft_engine_columns::HeightmapPredicatesPlugin;
+use mcrs_minecraft_engine_shared::{
+    DefaultGameMode, DefaultOpLevel, OpList, PlayerOpLevel, SpawnOverride,
+};
 use mcrs_minecraft_engine_world::world::lifecycle::trace::ColumnTraceSink;
 use mcrs_minecraft_engine_world::world::world_save::WorldSave;
 use mcrs_minecraft_engine_world::world_seed::WorldSeed;

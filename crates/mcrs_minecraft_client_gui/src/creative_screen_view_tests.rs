@@ -10,15 +10,16 @@ use mcrs_minecraft_gui_screen::GuiScreenPlugin;
 use mcrs_minecraft_inventory_click::{DragEntry, DragKind, DragSplit};
 use mcrs_minecraft_inventory_client::CreativeScreen;
 use mcrs_minecraft_inventory_file::PlayerItems;
-use mcrs_minecraft_item_component::{Count, ItemStack, Kind};
+use mcrs_minecraft_item_component::{Count, Kind};
 use mcrs_minecraft_item_icon::{IconSources, Overlays, StackOverlay, resolve};
+use mcrs_minecraft_item_stack::ItemStack;
+use mcrs_minecraft_item_stack::StackWithTable;
 use mcrs_minecraft_item_stack::{NameLookup, NameTable};
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_menu_geometry::{CreativeTabIndex, CreativeTabRow};
 use mcrs_minecraft_model::item_model_asset::DisplayContext;
 use mcrs_minecraft_model::item_model_context::ItemModelContext;
 use mcrs_minecraft_model::resource_set::ResourceSet;
-use mcrs_minecraft_model::stack_view::StackView;
 use mcrs_minecraft_player_holders::{PlayerHolders, PlayerHoldersPlugin, restore_holders};
 use mcrs_minecraft_resource::ResourceLocation;
 
@@ -128,10 +129,7 @@ pub(crate) fn item(name: &str) -> Kind {
 
 fn tab_icon(name: &str) -> SceneIcon {
     let stack = ItemStack::new(item(name), Count::new(1).unwrap());
-    let view = StackView {
-        stack: &stack,
-        table: &TABLE,
-    };
+    let view = StackWithTable::new(&stack, &*TABLE);
     let sources = IconSources {
         models: &MODELS,
         registries: None,

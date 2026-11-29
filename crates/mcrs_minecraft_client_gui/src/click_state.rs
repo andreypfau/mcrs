@@ -21,7 +21,7 @@ use mcrs_minecraft_engine_item::{SlotRef, Slots};
 use mcrs_minecraft_game_mode::Abilities;
 use mcrs_minecraft_inventory_client::{MenuAction, MenuInput};
 use mcrs_minecraft_inventory_menu::MenuLayout;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_menu_geometry::MenuGeometry;
 use mcrs_minecraft_player_holders::PlayerHolders;
 
