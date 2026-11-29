@@ -25,12 +25,8 @@ pub struct LastSentMovement(Option<SentMovement>);
 pub struct LastSentInput(Option<MovementInput>);
 
 impl LastSentInput {
-    pub(crate) fn record(&mut self, input: MovementInput) -> bool {
-        if self.0 == Some(input) {
-            return false;
-        }
-        self.0 = Some(input);
-        true
+    pub(crate) fn sent(input: MovementInput) -> Self {
+        Self(Some(input))
     }
 }
 

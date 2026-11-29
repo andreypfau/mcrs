@@ -194,7 +194,7 @@ fn send_movement(
 
     let (transform, motion, mut last_sent, mut last_input, mut load) = player.into_inner();
     let input = input.or(scripted.movement);
-    if *load == PlayerLoad::Loaded && last_input.record(input) {
+    if *load == PlayerLoad::Loaded && last_input.set_if_neq(LastSentInput::sent(input)) {
         connection.write_packet(&ServerboundPlayerInput {
             input: input_flags(input),
         });
