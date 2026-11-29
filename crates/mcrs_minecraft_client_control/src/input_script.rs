@@ -43,10 +43,16 @@ enum Step {
     Wait(u32),
 }
 
+#[derive(Clone, Copy)]
+struct HeldKey {
+    code: KeyCode,
+    shift: Shift,
+}
+
 #[derive(Default)]
 pub(crate) struct InputScript {
     steps: VecDeque<Step>,
-    held: Vec<KeyCode>,
+    held: Vec<HeldKey>,
 }
 
 #[derive(SystemParam)]
@@ -88,24 +94,36 @@ impl InputScript {
     }
 
     fn push_key(&mut self, code: KeyCode, state: ButtonState) {
-        let shift = if self.is_held(KeyCode::ShiftLeft) || self.is_held(KeyCode::ShiftRight) {
+        let current = if self.is_held(KeyCode::ShiftLeft) || self.is_held(KeyCode::ShiftRight) {
             Shift::Down
         } else {
             Shift::Up
         };
-        self.steps.push_back(Step::Key { code, state, shift });
+        let held = self.held.iter().find(|held| held.code == code).copied();
         match state {
             ButtonState::Pressed => {
-                if !self.is_held(code) {
-                    self.held.push(code);
+                self.steps.push_back(Step::Key {
+                    code,
+                    state,
+                    shift: current,
+                });
+                if held.is_none() {
+                    self.held.push(HeldKey {
+                        code,
+                        shift: current,
+                    });
                 }
             }
-            ButtonState::Released => self.held.retain(|held| *held != code),
+            ButtonState::Released => {
+                let shift = held.map_or(current, |held| held.shift);
+                self.steps.push_back(Step::Key { code, state, shift });
+                self.held.retain(|held| held.code != code);
+            }
         }
     }
 
     fn is_held(&self, code: KeyCode) -> bool {
-        self.held.contains(&code)
+        self.held.iter().any(|held| held.code == code)
     }
 
     pub(crate) fn pointer(&mut self, at: DVec2) {
@@ -115,14 +133,15 @@ impl InputScript {
 
     pub(crate) fn click(&mut self, at: DVec2, button: MouseButton, modifier: ClickModifier) {
         self.steps.push_back(Step::Move(at));
-        let hold = modifier == ClickModifier::Shift && !self.is_held(CLICK_MODIFIER);
-        if hold {
+        let shifted = modifier == ClickModifier::Shift;
+        let release_modifier = shifted && !self.is_held(CLICK_MODIFIER);
+        if shifted {
             self.push_key(CLICK_MODIFIER, ButtonState::Pressed);
         }
         for state in [ButtonState::Pressed, ButtonState::Released] {
             self.steps.push_back(Step::Button { button, state });
         }
-        if hold {
+        if release_modifier {
             self.push_key(CLICK_MODIFIER, ButtonState::Released);
         }
         self.settle();
@@ -240,8 +259,11 @@ mod tests {
         held.click(at, MouseButton::Left, ClickModifier::Shift);
         assert_eq!(
             keys(&held),
-            [(KeyCode::ShiftLeft, ButtonState::Pressed, Shift::Up)],
-            "a click does not release a shift the caller holds"
+            [
+                (KeyCode::ShiftLeft, ButtonState::Pressed, Shift::Up),
+                (KeyCode::ShiftLeft, ButtonState::Pressed, Shift::Down),
+            ],
+            "a click presses shift again and does not release a shift the caller holds"
         );
 
         let mut free = InputScript::default();
@@ -250,9 +272,9 @@ mod tests {
             keys(&free),
             [
                 (KeyCode::ShiftLeft, ButtonState::Pressed, Shift::Up),
-                (KeyCode::ShiftLeft, ButtonState::Released, Shift::Down),
+                (KeyCode::ShiftLeft, ButtonState::Released, Shift::Up),
             ],
-            "a click presses and releases its own shift"
+            "a release carries the shift of its press"
         );
 
         let mut chord = InputScript::default();
@@ -267,6 +289,17 @@ mod tests {
             shifts,
             [Shift::Down, Shift::Up],
             "shift applies to its chord only"
+        );
+
+        let mut crossed = InputScript::default();
+        crossed.press(Chord::parse("ShiftLeft").unwrap());
+        crossed.press(Chord::parse("E").unwrap());
+        crossed.release(Chord::parse("ShiftLeft").unwrap());
+        crossed.release(Chord::parse("E").unwrap());
+        assert_eq!(
+            keys(&crossed).last(),
+            Some(&(KeyCode::KeyE, ButtonState::Released, Shift::Down)),
+            "a key released after its shift still releases the shifted key"
         );
     }
 }
