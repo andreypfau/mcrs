@@ -49,7 +49,6 @@ mod tests {
     };
 
     use super::*;
-    use crate::menu::MenuBackground;
     use crate::menu_event_kind::MenuEventKind;
     use crate::menu_test_app::shown_menu;
     use crate::screen_bridge::ScreenBridge;
@@ -75,7 +74,7 @@ mod tests {
                 ))
                 .unwrap();
         }
-        commands.spawn((ScreenBridge, Menu::new(widgets, MenuBackground::Texture)));
+        commands.spawn((ScreenBridge, Menu::new(widgets)));
     }
 
     fn read_events(mut events: MessageReader<MenuEvent>, mut seen: ResMut<Seen>) {
@@ -115,7 +114,7 @@ mod tests {
                 Widget::new(id, rect, String::new(), kind).in_area(AreaSlot { area: LIST, row });
             widgets.push(widget).unwrap();
         }
-        commands.spawn((ScreenBridge, Menu::new(widgets, MenuBackground::Texture)));
+        commands.spawn((ScreenBridge, Menu::new(widgets)));
     }
 
     fn open_tab_bar(mut commands: Commands) {
@@ -131,7 +130,7 @@ mod tests {
         widgets
             .push(Widget::new(LIST, rect, String::new(), kind))
             .unwrap();
-        commands.spawn((ScreenBridge, Menu::new(widgets, MenuBackground::Texture)));
+        commands.spawn((ScreenBridge, Menu::new(widgets)));
     }
 
     const EDIT: WidgetId = WidgetId(1);
@@ -145,7 +144,7 @@ mod tests {
             .push(Widget::new(EDIT, rect, String::new(), kind))
             .unwrap();
         widgets.focus_initial(Some(EDIT), 0, &mut Vec::new());
-        commands.spawn((ScreenBridge, Menu::new(widgets, MenuBackground::Texture)));
+        commands.spawn((ScreenBridge, Menu::new(widgets)));
     }
 
     fn shown(app: &mut App, kind: MenuEventKind) -> MenuEvent {

@@ -19,7 +19,7 @@ const BELOW_CENTRE: i32 = 4;
 const OUTLINE: u32 = 0xFFA0_A0A0;
 
 #[derive(Component, Default)]
-#[require(GuiLayer = GuiLayer::new(GuiBand::Screen, 1))]
+#[require(GuiLayer = GuiLayer::new(GuiBand::Screen, 2))]
 pub struct MessageLayer;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

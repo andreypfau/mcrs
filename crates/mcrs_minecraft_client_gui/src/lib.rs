@@ -95,7 +95,6 @@ pub mod open_start_inventory;
 mod option_caption;
 mod option_sub_screen;
 mod options_screen;
-mod panorama_view;
 mod pause_screen;
 mod project_menu;
 mod screen_bridge;

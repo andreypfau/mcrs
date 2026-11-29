@@ -15,7 +15,6 @@ use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_atlas::background_region;
 use mcrs_minecraft_gui_primitives::ItemIcons;
 use mcrs_minecraft_gui_primitives::SlotIcon;
-use mcrs_minecraft_gui_primitives::{DIM_BOTTOM, DIM_TOP};
 use mcrs_minecraft_gui_primitives::{irect, point};
 use mcrs_minecraft_gui_scene::GuiLayer;
 use mcrs_minecraft_gui_scene::GuiSize;
@@ -75,11 +74,6 @@ pub(crate) fn menu_screen(
     let pointer = GuiPoint::new(cursor.x, cursor.y);
     let inventory = geometry.is_inventory();
     let out = layer.redraw();
-    out.push(GuiQuad::FillGradient {
-        rect: IRect::new(0, 0, size.width, size.height),
-        top: DIM_TOP,
-        bottom: DIM_BOTTOM,
-    });
     for part in geometry.background() {
         background(atlas, top_left, part, out);
     }
@@ -468,13 +462,9 @@ mod tests {
         let out = &layer.quads();
         let top_left = IVec2::new(125, 37);
         assert_eq!(inventory_window_corner(SIZE), top_left);
-        assert!(
-            matches!(out[0], GuiQuad::FillGradient { rect, top: 0xC010_1010, bottom: 0xD010_1010 } if rect == IRect::new(0, 0, 427, 240)),
-            "the dim gradient covers the whole screen first"
-        );
         let image = ATLAS.layout.region("container/inventory").min.as_vec2();
         assert_eq!(
-            out.get(1),
+            out.first(),
             Some(&GuiQuad::Texels {
                 rect: IRect::from_corners(top_left, top_left + IVec2::new(176, 166)),
                 texels: Rect::from_corners(image, image + Vec2::new(176.0, 166.0)),
@@ -482,18 +472,18 @@ mod tests {
             })
         );
         assert_eq!(
-            out.get(2),
+            out.get(1),
             Some(&GuiQuad::Figure {
                 rect: IRect::new(151, 45, 200, 115)
             }),
             "the figure draws over the image and under the slots and the carried stack"
         );
         assert!(
-            matches!(out[3], GuiQuad::Sprite { rect, region: "recipe_book/button", .. } if rect.min == IVec2::new(229, 98)),
+            matches!(out[2], GuiQuad::Sprite { rect, region: "recipe_book/button", .. } if rect.min == IVec2::new(229, 98)),
             "the recipe book button draws over the figure"
         );
         assert!(
-            matches!(out[4], GuiQuad::Sprite { rect, region: "container/slot_highlight_back", .. } if rect.min == top_left + IVec2::new(4, 80)),
+            matches!(out[3], GuiQuad::Sprite { rect, region: "container/slot_highlight_back", .. } if rect.min == top_left + IVec2::new(4, 80)),
             "the back highlight of the slot under the cursor draws under the stacks"
         );
         let armour: Vec<_> = out

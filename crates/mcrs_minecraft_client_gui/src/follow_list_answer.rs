@@ -29,11 +29,12 @@ mod tests {
         use mcrs_minecraft_client_world::world_list::{ReadWorldList, WorldStoreError};
 
         use super::super::*;
-        use crate::menu::MenuBackground;
         use crate::menu_test_app::{
             click, read_like_the_store, screen, shown_menu, tap_escape, title_app, world,
         };
+        use crate::screen_bridge::ScreenBridge;
         use crate::select_world_screen;
+        use mcrs_minecraft_gui_screen::Backdrop;
 
         #[test]
         fn singleplayer_waits_for_the_answer_to_its_read() {
@@ -83,10 +84,21 @@ mod tests {
             )));
             app.update();
             tap_escape(&mut app);
-            let background = shown_menu(app.world()).unwrap().background;
+            let backdrop = app
+                .world_mut()
+                .query_filtered::<&Backdrop, With<ScreenBridge>>()
+                .single(app.world())
+                .copied()
+                .unwrap();
             assert_eq!(
-                (screen(&app), background),
-                (Screen::WorldListError, MenuBackground::ErrorGradient)
+                (screen(&app), backdrop),
+                (
+                    Screen::WorldListError,
+                    Backdrop::Gradient {
+                        top: 0xFF40_2020,
+                        bottom: 0xFF50_1010
+                    }
+                )
             );
             click(&mut app, 213, 150);
             assert_eq!(screen(&app), Screen::Title);

@@ -3,6 +3,7 @@ use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_engine_inventory_menu::Menus;
 use mcrs_minecraft_gui_primitives::point;
 use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_screen::Backdrop;
 use mcrs_minecraft_gui_screen::EscapeRule;
 use mcrs_minecraft_gui_screen::FigurePlacement;
 use mcrs_minecraft_gui_screen::ScreenEntry;
@@ -25,6 +26,7 @@ pub(crate) const SURVIVAL_FIGURE: FigurePlacement = FigurePlacement {
 #[require(
     ScreenEntry = ScreenEntry { replace: ScreenReplace::All },
     EscapeRule = EscapeRule::Refuse,
+    Backdrop = Backdrop::InGameGradient,
     ShowsFigure
 )]
 pub struct ContainerScreen;

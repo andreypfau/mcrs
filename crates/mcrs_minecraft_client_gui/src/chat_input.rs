@@ -14,6 +14,7 @@ use mcrs_minecraft_chat_client::{
 };
 use mcrs_minecraft_client_widget::{Anchor, DOUBLE_CLICK_MS, GuiPoint, KeyModifiers};
 use mcrs_minecraft_command::Source;
+use mcrs_minecraft_gui_screen::Backdrop;
 use mcrs_minecraft_gui_screen::CHAT_KEY;
 use mcrs_minecraft_gui_screen::EscapeRule;
 use mcrs_minecraft_gui_screen::ScreenEntry;
@@ -56,6 +57,9 @@ impl Plugin for ChatScreenPlugin {
                 app.try_register_required_components_with::<ChatScreen, EscapeRule>(|| {
                     EscapeRule::Refuse
                 })
+            })
+            .and_then(|()| {
+                app.try_register_required_components_with::<ChatScreen, Backdrop>(|| Backdrop::None)
             })
         {
             error!("the chat does not require its screen entry: {error}");

@@ -12,7 +12,6 @@ use mcrs_minecraft_client_world::world_list::{
     CreateWorld, DeleteWorld, PlayWorld, ReadWorldList, WorldList, WorldStoreFailed, WorldTypes,
 };
 use mcrs_minecraft_network::client::{ConnectionEnded, LeaveRequest};
-use mcrs_minecraft_render::PanoramaView;
 use time::UtcOffset;
 
 use crate::accessibility_settings_screen;
@@ -33,9 +32,8 @@ use crate::mouse_settings_screen;
 use crate::next_screen::next_screen;
 use crate::option_sub_screen;
 use crate::options_screen;
-use crate::panorama_view;
 use crate::project_menu::{SingleplayerActive, max_gui_scale, menu_pending, project_menu};
-use crate::screen_bridge::{ScreenBridge, close_screen_bridge};
+use crate::screen_bridge::{ScreenBridge, close_screen_bridge, project_bridge_backdrop};
 use crate::session_screens::{DisconnectReason, follow_session, show_failed_start};
 use crate::title_draw::{TitleLayer, TitleScreenState};
 use crate::video_settings_screen::{self, wheel_gui_scale};
@@ -43,7 +41,6 @@ use crate::world_entry::LocalOffset;
 use crate::world_rows::{PreselectedWorld, project_world_rows};
 use mcrs_minecraft_font::ClientLanguage;
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
-use mcrs_minecraft_gui_render::panorama_shows;
 use mcrs_minecraft_gui_scene::GuiPhase;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::layer_stale;
@@ -112,6 +109,12 @@ impl Plugin for MenuScreensPlugin {
                                         .or_else(resource_changed::<WorldShown>),
                                 ),
                         ),
+                        project_bridge_backdrop.run_if(resource_changed::<Screen>.or_else(
+                            any_match_filter::<(
+                                With<ScreenBridge>,
+                                Or<(Added<ScreenBridge>, Changed<Menu>)>,
+                            )>,
+                        )),
                     )
                         .chain()
                         .after(InputSystems)
@@ -143,19 +146,6 @@ impl Plugin for MenuScreensPlugin {
                     spawn_layer::<MessageLayer>,
                     spawn_layer::<TitleLayer>,
                 ),
-            )
-            .add_systems(
-                PostUpdate,
-                panorama_view::project_panorama_view
-                    .before(GuiPhase::Batch)
-                    .run_if(
-                        resource_exists::<PanoramaView>.and_then(
-                            resource_changed::<Screen>
-                                .or_else(any_match_filter::<Added<Player>>)
-                                .or_else(any_component_removed::<Player>)
-                                .or_else(panorama_shows),
-                        ),
-                    ),
             );
         add_screen_draws(app);
     }

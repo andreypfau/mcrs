@@ -31,6 +31,7 @@ use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::layer_stale;
 use mcrs_minecraft_gui_scene::sprite;
 use mcrs_minecraft_gui_scene::{DebugModifier, DebugOverlayToggle};
+use mcrs_minecraft_gui_screen::Backdrop;
 use mcrs_minecraft_gui_screen::ScreenEntry;
 use mcrs_minecraft_gui_screen::ScreenStack;
 use mcrs_minecraft_gui_screen::TopScreen;
@@ -102,7 +103,11 @@ fn debug_feedback(key: &'static str) -> Text {
 }
 
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-#[require(ScreenEntry, GuiLayer = GuiLayer::new(GuiBand::Screen, 5))]
+#[require(
+    ScreenEntry,
+    Backdrop = Backdrop::None,
+    GuiLayer = GuiLayer::new(GuiBand::Screen, 5)
+)]
 pub struct GameModeSwitcher(pub GameMode);
 
 pub struct GameModeSwitcherPlugin;

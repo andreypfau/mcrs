@@ -13,10 +13,10 @@ mod gui_layer_slot;
 mod gui_render_plugin;
 mod gui_views;
 mod panorama_spin;
+mod project_backdrop;
 
 pub use gui_batch::{GuiBatch, GuiDraw, GuiDrawKind};
 pub use gui_camera::GuiCamera;
 pub use gui_glint::GLINT_ALPHA;
 pub use gui_items::{GuiItemsPlugin, draw_gui};
 pub use gui_render_plugin::GuiRenderPlugin;
-pub use panorama_spin::panorama_shows;

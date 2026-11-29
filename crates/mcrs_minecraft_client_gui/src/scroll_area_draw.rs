@@ -189,7 +189,6 @@ mod tests {
         };
 
         use super::*;
-        use crate::menu::MenuBackground;
         use crate::menu_draw::draw_menu;
         use crate::menu_test_app::ATLAS;
         use mcrs_minecraft_gui_primitives::gui_test_assets::corpus_font;
@@ -209,7 +208,7 @@ mod tests {
 
         fn quads(widgets: Widgets) -> Vec<GuiQuad> {
             let mut quads = Vec::new();
-            let menu = Menu::new(widgets, MenuBackground::None);
+            let menu = Menu::new(widgets);
             draw_menu(
                 &menu,
                 WorldShown(false),

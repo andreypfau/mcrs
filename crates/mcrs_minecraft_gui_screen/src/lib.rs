@@ -3,6 +3,7 @@
 extern crate alloc;
 
 mod backdrop;
+mod backdrop_inset;
 mod chat_key;
 mod close_top_screen;
 mod escape_rule;
@@ -15,6 +16,7 @@ mod world_pause;
 mod world_shown;
 
 pub use backdrop::Backdrop;
+pub use backdrop_inset::BackdropInset;
 pub use chat_key::CHAT_KEY;
 pub use close_top_screen::close_top_screen;
 pub use escape_rule::EscapeRule;

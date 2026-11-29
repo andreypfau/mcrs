@@ -1,16 +1,15 @@
 use bevy::math::{IRect, IVec2};
 use bevy::prelude::*;
 use bevy::time::Real;
-use mcrs_minecraft_client_widget::{TOOLTIP_WRAP_WIDTH, Widget, WidgetKind, WidgetPlacement};
+use mcrs_minecraft_client_widget::{TOOLTIP_WRAP_WIDTH, Widget, WidgetPlacement};
 
 use crate::leaf_draw::draw_leaf;
-use crate::menu::{Menu, MenuBackground};
+use crate::menu::Menu;
 use crate::scroll_area_draw::draw_scroll_area;
 use mcrs_minecraft_font::{Font, Wrap, wrap};
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_atlas::GuiTextureId;
 use mcrs_minecraft_gui_primitives::tile_texture;
-use mcrs_minecraft_gui_primitives::{DIM_BOTTOM, DIM_TOP};
 use mcrs_minecraft_gui_primitives::{LineGap, Tooltip};
 use mcrs_minecraft_gui_scene::GuiBand;
 use mcrs_minecraft_gui_scene::GuiLayer;
@@ -20,13 +19,11 @@ use mcrs_minecraft_gui_scene::gui_clock;
 use mcrs_minecraft_gui_screen::TopScreen;
 use mcrs_minecraft_gui_screen::WorldShown;
 
-const ERROR_GRADIENT_TOP: u32 = 0xFF40_2020;
-const ERROR_GRADIENT_BOTTOM: u32 = 0xFF50_1010;
 const BACKGROUND_TILE: i32 = 32;
 const SEPARATOR_HEIGHT: i32 = 2;
 
 #[derive(Component, Default)]
-#[require(GuiLayer = GuiLayer::new(GuiBand::Screen, 0), Tooltip)]
+#[require(GuiLayer = GuiLayer::new(GuiBand::Screen, 1), Tooltip)]
 pub struct MenuLayer;
 
 pub fn draw_menu(
@@ -38,7 +35,7 @@ pub fn draw_menu(
     font: &Font,
     out: &mut Vec<GuiQuad>,
 ) -> bool {
-    draw_background(menu, world, size, atlas, out);
+    draw_separators(menu, world, size, atlas, out);
     let shown = menu.widgets.iter().filter(|widget| {
         widget.visible && menu.widgets.placement(widget) == WidgetPlacement::Screen
     });
@@ -110,50 +107,22 @@ pub(crate) fn draw(
     request_menu_tooltip(menu, now_ms, &font, &mut *tooltip);
 }
 
-fn draw_background(
+fn draw_separators(
     menu: &Menu,
     world: WorldShown,
     size: GuiSize,
     atlas: &GuiAtlasLayout,
     out: &mut Vec<GuiQuad>,
 ) {
-    let tab_bar = menu
-        .widgets
-        .iter()
-        .find(|widget| widget.visible && matches!(widget.kind(), WidgetKind::TabBar(_)));
-    let top = tab_bar.map_or(0, |bar| bar.rect().y.saturating_add(bar.rect().height));
-    let screen = IRect::new(0, top, size.width, size.height);
-    let (background, header, footer) = match world {
-        WorldShown(false) => (
-            GuiTextureId::MenuBackground,
-            GuiTextureId::HeaderSeparator,
-            GuiTextureId::FooterSeparator,
-        ),
+    let Some(separators) = menu.separators else {
+        return;
+    };
+    let (header, footer) = match world {
+        WorldShown(false) => (GuiTextureId::HeaderSeparator, GuiTextureId::FooterSeparator),
         WorldShown(true) => (
-            GuiTextureId::InworldMenuBackground,
             GuiTextureId::InworldHeaderSeparator,
             GuiTextureId::InworldFooterSeparator,
         ),
-    };
-    match menu.background {
-        MenuBackground::None => {}
-        MenuBackground::Gradient => out.push(GuiQuad::FillGradient {
-            rect: screen,
-            top: DIM_TOP,
-            bottom: DIM_BOTTOM,
-        }),
-        MenuBackground::ErrorGradient => out.push(GuiQuad::FillGradient {
-            rect: screen,
-            top: ERROR_GRADIENT_TOP,
-            bottom: ERROR_GRADIENT_BOTTOM,
-        }),
-        MenuBackground::Texture => {
-            let tile = IVec2::splat(BACKGROUND_TILE);
-            tile_texture(atlas, background, screen, IVec2::ZERO, tile, out);
-        }
-    }
-    let Some(separators) = menu.separators else {
-        return;
     };
     let tops = [
         separators.header_height.map(|height| (header, height - 2)),
@@ -172,7 +141,7 @@ mod tests {
     use crate::menu::WidgetTooltip;
     use mcrs_minecraft_client_widget::{
         EditBox, EditBoxLook, GuiExtent, GuiInput, GuiKey, GuiPoint, GuiRect, KeyModifiers,
-        Overflow, Slider, TooltipDelay as Delay, WidgetId, Widgets,
+        Overflow, Slider, TooltipDelay as Delay, WidgetId, WidgetKind, Widgets,
     };
     use mcrs_minecraft_font::Span;
     use mcrs_minecraft_gui_atlas::GuiSpriteId;
@@ -193,7 +162,7 @@ mod tests {
         let mut widgets = Widgets::new(GuiExtent::new(GUI.width, GUI.height), input);
         widgets.push(widget).unwrap();
         widgets.mouse_move(mouse);
-        Menu::new(widgets, MenuBackground::None)
+        Menu::new(widgets)
     }
 
     mod jar {

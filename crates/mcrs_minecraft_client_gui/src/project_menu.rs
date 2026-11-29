@@ -20,7 +20,7 @@ use crate::delete_world_screen::delete_world_screen;
 use crate::disconnected_screen::disconnected_screen;
 use crate::follow_menu_events::DeleteTarget;
 use crate::level_loading_screen::level_loading_screen;
-use crate::menu::{Menu, MenuBackground};
+use crate::menu::Menu;
 use crate::mouse_settings_screen::mouse_settings_screen;
 use crate::options_screen::{self, options_screen};
 use crate::pause_screen::pause_screen;
@@ -118,7 +118,7 @@ fn screen_menu(
                     widget.active = source.singleplayer.0;
                 }
             }
-            let mut menu = Menu::new(widgets_of(extent, input, widgets)?, MenuBackground::None);
+            let mut menu = Menu::new(widgets_of(extent, input, widgets)?);
             menu.tooltips = vec![accessibility_tooltip(language)];
             menu.icons = vec![title_screen::ACCESSIBILITY_ICON];
             return Some(menu);
@@ -182,14 +182,11 @@ fn screen_menu(
             Vec::new(),
         ),
         Screen::WorldListError => {
-            return Some(Menu::new(
-                widgets_of(
-                    extent,
-                    input,
-                    world_list_error_screen(extent, language, font),
-                )?,
-                MenuBackground::ErrorGradient,
-            ));
+            return Some(Menu::new(widgets_of(
+                extent,
+                input,
+                world_list_error_screen(extent, language, font),
+            )?));
         }
         Screen::Options => (
             widgets_of(
@@ -239,14 +236,14 @@ fn screen_menu(
             return None;
         }
     };
-    let mut menu = Menu::new(widgets, MenuBackground::Texture);
+    let mut menu = Menu::new(widgets);
     menu.tooltips = tooltips;
     Some(menu)
 }
 
 fn select_world_menu(extent: GuiExtent, input: GuiInput, source: &MenuSource) -> Option<Menu> {
     let (widgets, hint) = select_world_screen(extent, &source.language, &source.font)?;
-    let mut menu = Menu::new(widgets_of(extent, input, widgets)?, MenuBackground::Texture);
+    let mut menu = Menu::new(widgets_of(extent, input, widgets)?);
     menu.hints = vec![hint];
     Some(menu)
 }
@@ -265,10 +262,9 @@ fn create_world_screen_menu(
             types,
             &source.form,
         ),
-        WorldTypes::Loading | WorldTypes::Failed(_) => Some(Menu::new(
-            widgets_of(extent, input, [])?,
-            MenuBackground::Texture,
-        )),
+        WorldTypes::Loading | WorldTypes::Failed(_) => {
+            Some(Menu::new(widgets_of(extent, input, [])?))
+        }
     }
 }
 

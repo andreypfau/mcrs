@@ -120,7 +120,6 @@ mod tests {
         use mcrs_minecraft_client_widget::{GuiExtent, GuiInput, GuiPoint, Tab, WidgetId, Widgets};
 
         use super::*;
-        use crate::menu::MenuBackground;
         use crate::menu_draw::draw_menu;
         use crate::menu_test_app::ATLAS;
         use mcrs_minecraft_gui_primitives::gui_test_assets::corpus_font;
@@ -167,7 +166,7 @@ mod tests {
                 let widget = Widget::new(WidgetId(1), rect, String::new(), kind);
                 widgets.push(widget).unwrap();
                 widgets.mouse_move(mouse);
-                let menu = Menu::new(widgets, MenuBackground::None);
+                let menu = Menu::new(widgets);
                 let mut quads = Vec::new();
                 draw_menu(
                     &menu,

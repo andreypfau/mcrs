@@ -9,7 +9,6 @@ use mcrs_minecraft_gui_atlas::GuiTextureId;
 #[derive(Component, Debug)]
 pub struct Menu {
     pub widgets: Widgets,
-    pub background: MenuBackground,
     pub separators: Option<MenuSeparators>,
     pub tooltips: Vec<WidgetTooltip>,
     pub hints: Vec<WidgetHint>,
@@ -20,10 +19,9 @@ pub struct Menu {
 
 impl Menu {
     #[must_use]
-    pub fn new(widgets: Widgets, background: MenuBackground) -> Self {
+    pub fn new(widgets: Widgets) -> Self {
         Self {
             widgets,
-            background,
             separators: None,
             tooltips: Vec::new(),
             hints: Vec::new(),
@@ -32,14 +30,6 @@ impl Menu {
             images: Vec::new(),
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MenuBackground {
-    None,
-    Gradient,
-    ErrorGradient,
-    Texture,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

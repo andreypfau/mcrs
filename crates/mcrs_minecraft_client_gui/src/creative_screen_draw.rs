@@ -1,4 +1,4 @@
-use bevy::math::{IRect, IVec2};
+use bevy::math::IVec2;
 use bevy::prelude::*;
 use bevy::time::Real;
 use mcrs_minecraft_client_widget::{EditBoxFrame, GuiPoint, GuiRect};
@@ -28,7 +28,6 @@ use mcrs_minecraft_gui_primitives::SlotIcon;
 use mcrs_minecraft_gui_primitives::Tooltip;
 use mcrs_minecraft_gui_primitives::draw_str_without_shadow;
 use mcrs_minecraft_gui_primitives::point;
-use mcrs_minecraft_gui_primitives::{DIM_BOTTOM, DIM_TOP};
 use mcrs_minecraft_gui_scene::GuiBand;
 use mcrs_minecraft_gui_scene::GuiLayer;
 use mcrs_minecraft_gui_scene::GuiPointer;
@@ -195,11 +194,6 @@ fn creative_screen(
     let tab = state.selected_tab();
     let visible = frame.content.visible_tabs();
     let out = layer.redraw();
-    out.push(GuiQuad::FillGradient {
-        rect: IRect::new(0, 0, frame.size.width, frame.size.height),
-        top: DIM_TOP,
-        bottom: DIM_BOTTOM,
-    });
     for other in unselected_tabs(visible, state.selected()) {
         out.push(local_sprite(
             top_left,
