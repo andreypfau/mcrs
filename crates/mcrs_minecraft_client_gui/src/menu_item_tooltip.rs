@@ -3,7 +3,6 @@ use bevy::time::Real;
 use mcrs_minecraft_client_widget::{
     GuiExtent, GuiPoint, GuiRect, TOOLTIP_WRAP_WIDTH, TooltipAnchor, TooltipRequest, WidgetId,
 };
-use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_container_click::Clicked;
 use mcrs_minecraft_engine_inventory_menu::{MenuParts, Menus};
 use mcrs_minecraft_engine_item::{SlotRef, Slots, Stacks};
@@ -27,6 +26,7 @@ use mcrs_minecraft_registries::CurrentRegistries;
 use mcrs_minecraft_text::Text;
 
 use crate::container_draw::ContainerLayer;
+use crate::menu_screen_kind::MenuScreens;
 use mcrs_minecraft_font::{ClientLanguage, Font, Span, Wrap, text_spans, wrap};
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_primitives::{LineGap, Tooltip};
@@ -310,15 +310,16 @@ pub(crate) fn request_menu_item_tooltip(
     atlas: Option<Res<GuiAtlasLayout>>,
     font: Option<Res<Font>>,
     config: Res<GuiConfig>,
-    screen: Res<Screen>,
+    screens: MenuScreens,
     time: Res<Time<Real>>,
     size: Res<GuiSize>,
     pointer: Res<GuiPointer>,
     mut container: Single<(&mut Tooltip, &mut GuiLayer), With<ContainerLayer>>,
     mut tooltip: Local<MenuItemTooltip>,
 ) {
-    let (Some(language), Some(atlas), Some(font), Some(registries), Screen::Menu) =
-        (language, atlas, font, registries, *screen)
+    let shown = (player.single().ok()).and_then(|(_, menus, _)| screens.on_top(menus));
+    let (Some(language), Some(atlas), Some(font), Some(registries), Some(_)) =
+        (language, atlas, font, registries, shown)
     else {
         tooltip.leave();
         return;
@@ -389,8 +390,10 @@ mod tests {
     use mcrs_test_alloc::CountingAllocator;
 
     use super::*;
+    use crate::container_screen::ContainerScreen;
     use crate::menu_test_app::insert_gui_assets;
     use mcrs_minecraft_gui_primitives::gui_test_assets::GUI;
+    use mcrs_minecraft_gui_screen::GuiScreenPlugin;
 
     fn stack(items: &ItemTable, item: &str) -> ItemStack {
         let name = ResourceLocation::read(item).unwrap();
@@ -419,9 +422,9 @@ mod tests {
                 scale: 1,
             })
             .insert_resource(GuiPointer::default())
-            .insert_resource(Screen::Menu)
             .init_resource::<Time<Real>>()
-            .add_plugins((ItemPlugin::default(), PlayerHoldersPlugin))
+            .add_plugins((GuiScreenPlugin, ItemPlugin::default(), PlayerHoldersPlugin))
+            .init_resource::<ButtonInput<KeyCode>>()
             .add_systems(
                 Update,
                 (
@@ -452,7 +455,13 @@ mod tests {
         commands.spawn_stack(renamed).put_at(chest, 0);
         commands.spawn_stack(plain).put_at(chest, 1);
         world.flush();
+        let menu = open_menu(&mut app, player);
+        app.world_mut().entity_mut(menu).insert(ContainerScreen);
         (app, player)
+    }
+
+    fn open_menu(app: &mut App, player: Entity) -> Entity {
+        app.world().get::<Menus>(player).unwrap().open().unwrap()
     }
 
     #[global_allocator]
@@ -510,15 +519,12 @@ mod tests {
 
     #[test]
     fn the_hover_delay_starts_again_after_a_frame_without_the_menu_screen() {
-        let (mut app, _) = chest_app();
+        let (mut app, player) = chest_app();
         assert_eq!(hover(&mut app, 1).as_deref(), Some("Stone"));
-        app.world_mut()
-            .resource_mut::<Screen>()
-            .set_if_neq(Screen::None);
+        let menu = open_menu(&mut app, player);
+        app.world_mut().entity_mut(menu).remove::<ContainerScreen>();
         frame(&mut app);
-        app.world_mut()
-            .resource_mut::<Screen>()
-            .set_if_neq(Screen::Menu);
+        app.world_mut().entity_mut(menu).insert(ContainerScreen);
         frame(&mut app);
         assert_eq!(shown_lines(&app), Vec::<String>::new());
         frame(&mut app);

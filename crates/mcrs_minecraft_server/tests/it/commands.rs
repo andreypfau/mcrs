@@ -2042,7 +2042,7 @@ fn client_tree_of(
 
 #[test]
 fn the_client_parses_the_tree_it_receives_and_shows_the_usage_of_the_caret() {
-    use mcrs_minecraft_chat_client::{ChatAbilities, CommandInput, Context, Hint};
+    use mcrs_minecraft_chat_client::{ChatAbilities, CommandInput, Context, Hint, RequestIds};
     use mcrs_minecraft_command::{NoLookup, Source};
     let mut server = start();
     let (_, packets) = server.join(OPERATOR, "Op");
@@ -2056,8 +2056,13 @@ fn the_client_parses_the_tree_it_receives_and_shows_the_usage_of_the_caret() {
         completions: &[],
     };
     let mut input = CommandInput::default();
+    let mut ids = RequestIds::default();
     let mut lines = |line: &str| -> Vec<String> {
-        assert_eq!(input.refresh(line, line.len(), &cx), None, "{line}");
+        assert_eq!(
+            input.refresh(line, line.len(), &cx, &mut ids),
+            None,
+            "{line}"
+        );
         input
             .hints()
             .iter()
@@ -2078,7 +2083,7 @@ fn the_client_parses_the_tree_it_receives_and_shows_the_usage_of_the_caret() {
     );
     assert_eq!(lines("/gamemode creative "), ["[<target>]"]);
     let line = "/execute in minecraft:the_end run tp @s ";
-    assert_eq!(input.refresh(line, line.len(), &cx), None);
+    assert_eq!(input.refresh(line, line.len(), &cx, &mut ids), None);
     let [Hint::Error(error)] = input.hints() else {
         panic!("{:?}", input.hints());
     };

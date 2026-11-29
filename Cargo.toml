@@ -32,6 +32,7 @@ serde_path_to_error = "0.1.20"
 bevy_ecs = { version = "0.20.1", features = ["debug"] }
 bevy_app = { version = "0.20.1" }
 bevy_math = "0.20.1"
+bevy_input = { version = "0.20.1", default-features = false }
 glam = { version = "0.33.12", default-features = false, features = ["all-types"] }
 bevy_time = "0.20.1"
 bevy_tasks = "0.20.1"
@@ -266,6 +267,7 @@ mcrs_minecraft_gui_atlas = { path = "crates/mcrs_minecraft_gui_atlas" }
 mcrs_minecraft_gui_scene = { path = "crates/mcrs_minecraft_gui_scene" }
 mcrs_minecraft_gui_primitives = { path = "crates/mcrs_minecraft_gui_primitives" }
 mcrs_minecraft_gui_render = { path = "crates/mcrs_minecraft_gui_render" }
+mcrs_minecraft_gui_screen = { path = "crates/mcrs_minecraft_gui_screen" }
 mcrs_minecraft_block_entity_oracle = { path = "tools/mcrs_minecraft_block_entity_oracle" }
 mcrs_minecraft_render = { path = "crates/mcrs_minecraft_render" }
 mcrs_minecraft_light_render = { path = "crates/mcrs_minecraft_light_render" }

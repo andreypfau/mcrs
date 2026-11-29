@@ -96,8 +96,8 @@ mod tests {
     use bevy::app::App;
     use bevy::prelude::DetectChanges;
     use bevy::prelude::World;
-    use mcrs_minecraft_client_world::screen::Screen;
-    use mcrs_minecraft_engine_inventory_menu::{MenuButtons, MenuCommandsExt, MenuParts};
+    use bevy::prelude::{ButtonInput, KeyCode};
+    use mcrs_minecraft_engine_inventory_menu::{MenuButtons, MenuCommandsExt, MenuParts, Menus};
     use mcrs_minecraft_engine_item::HolderCommandsExt;
     use mcrs_minecraft_engine_item::ItemCommandsExt;
     use mcrs_minecraft_engine_item::ItemPlugin;
@@ -127,12 +127,14 @@ mod tests {
 
     use super::*;
     use crate::container_draw::{ContainerLayer, container_draw};
+    use crate::container_screen::ContainerScreen;
     use crate::hotbar::{HotbarLayer, hotbar_draw};
     use crate::menu_test_app;
     use mcrs_minecraft_gui_scene::GuiLayer;
     use mcrs_minecraft_gui_scene::GuiPointer;
     use mcrs_minecraft_gui_scene::GuiSize;
     use mcrs_minecraft_gui_scene::SceneIcon;
+    use mcrs_minecraft_gui_screen::GuiScreenPlugin;
 
     const GUI: ItemModelContext = ItemModelContext::new(DisplayContext::Gui);
 
@@ -266,8 +268,8 @@ mod tests {
                 scale: 1,
             })
             .insert_resource(GuiPointer::new(bevy::math::DVec2::ZERO))
-            .insert_resource(Screen::Menu)
-            .add_plugins(PlayerHoldersPlugin);
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_plugins((GuiScreenPlugin, PlayerHoldersPlugin));
             let world = app.world_mut();
             world.spawn(HotbarLayer);
             world.spawn(ContainerLayer);
@@ -292,6 +294,8 @@ mod tests {
                     .put_at(holder, index);
             }
             world.flush();
+            let menu = world.get::<Menus>(player).unwrap().open().unwrap();
+            world.entity_mut(menu).insert(ContainerScreen);
             app.update();
 
             let world = app.world_mut();

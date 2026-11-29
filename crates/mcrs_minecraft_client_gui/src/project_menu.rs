@@ -234,7 +234,7 @@ fn screen_menu(
             )?,
             Vec::new(),
         ),
-        Screen::None | Screen::Menu | Screen::GameModeSwitcher(_) | Screen::Chat => {
+        Screen::None => {
             return None;
         }
     };

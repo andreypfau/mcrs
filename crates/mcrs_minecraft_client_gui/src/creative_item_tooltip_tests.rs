@@ -3,9 +3,9 @@ use std::time::Duration;
 use bevy::prelude::*;
 use bevy::time::Real;
 use mcrs_minecraft_client_world::player::Player;
-use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_engine_item::{ItemCommandsExt, StackCommandsExt};
 use mcrs_minecraft_game_registries::registry_load::test_registries;
+use mcrs_minecraft_inventory_client::CreativeScreen;
 use mcrs_minecraft_item_component::Count;
 use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_menu_geometry::{CreativeGeometry, CreativeTabIndex};
@@ -13,8 +13,7 @@ use mcrs_minecraft_registries::CurrentRegistries;
 
 use crate::creative_item_tooltip::request_creative_item_tooltip;
 use crate::creative_screen_draw::draw_creative_screen;
-use crate::creative_screen_shown::creative_screen_shown;
-use crate::creative_screen_view_tests::{creative, creative_app, item};
+use crate::creative_screen_view_tests::{creative, creative_app, item, open_creative};
 use mcrs_minecraft_gui_primitives::Tooltip;
 use mcrs_minecraft_gui_scene::GuiConfig;
 use mcrs_minecraft_gui_scene::GuiPointer;
@@ -66,14 +65,12 @@ fn tooltip_app() -> App {
             advanced_tooltips: false,
         })
         .add_systems(
-            Update,
+            PostUpdate,
             request_creative_item_tooltip
                 .after(draw_creative_screen)
-                .run_if(creative_screen_shown),
+                .run_if(any_with_component::<CreativeScreen>),
         );
-    app.world_mut()
-        .resource_mut::<Screen>()
-        .set_if_neq(Screen::Menu);
+    open_creative(app.world_mut());
     frame(&mut app);
     app
 }

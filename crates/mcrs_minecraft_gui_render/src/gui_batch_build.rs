@@ -9,12 +9,14 @@ use mcrs_minecraft_gui_atlas::BLANK;
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_primitives::ItemIcons;
 use mcrs_minecraft_gui_primitives::{CountLabel, Decorated, decorations};
+use mcrs_minecraft_gui_scene::GuiBand;
 use mcrs_minecraft_gui_scene::GuiFade;
 use mcrs_minecraft_gui_scene::GuiLayer;
 use mcrs_minecraft_gui_scene::GuiQuad;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::SceneIcon;
 use mcrs_minecraft_gui_scene::WHITE;
+use mcrs_minecraft_gui_screen::ScreenStack;
 use mcrs_minecraft_item_icon::{GuiVertex, IconLayer, IconMeshes, ItemIcon, Overlays};
 use mcrs_minecraft_model::atlas::rgba;
 
@@ -49,7 +51,8 @@ fn push_triangles(vertices: &mut Vec<GuiVertex>, [a, b, c, d]: [GuiVertex; 4]) {
 }
 
 pub(crate) fn build_gui_batch(
-    layers: Query<(Entity, &GuiLayer)>,
+    layers: Query<(Entity, &GuiLayer, Option<&ChildOf>)>,
+    stack: Option<Res<ScreenStack>>,
     size: Res<GuiSize>,
     atlas: Option<Res<GuiAtlasLayout>>,
     font: Option<Res<Font>>,
@@ -74,11 +77,13 @@ pub(crate) fn build_gui_batch(
     };
     let blank = atlas.uv(atlas.region(BLANK));
     order.clear();
-    order.extend(layers.iter().map(|(entity, layer)| LayerSlot {
-        order: layer.order(),
-        entity,
-    }));
-    order.sort_unstable_by_key(|slot| slot.order);
+    let stack = stack.as_deref();
+    order.extend(
+        layers
+            .iter()
+            .filter_map(|(entity, layer, parent)| layer_slot(entity, layer, parent, stack)),
+    );
+    order.sort_unstable();
     let mut emitter = BatchEmitter {
         batch,
         clips: &mut clips,
@@ -91,7 +96,7 @@ pub(crate) fn build_gui_batch(
         has_glint: false,
     };
     for slot in order.iter() {
-        let Ok((_, layer)) = layers.get(slot.entity) else {
+        let Ok((_, layer, _)) = layers.get(slot.entity) else {
             continue;
         };
         for (quad, icon) in layer.drawn() {
@@ -121,6 +126,47 @@ pub(crate) fn build_gui_batch(
     emitter.finish();
     let has_glint = emitter.has_glint;
     glint.set_if_neq(BatchGlint { has_glint });
+}
+
+fn layer_slot(
+    entity: Entity,
+    layer: &GuiLayer,
+    parent: Option<&ChildOf>,
+    stack: Option<&ScreenStack>,
+) -> Option<LayerSlot> {
+    let depth = match layer.band {
+        GuiBand::Hud | GuiBand::Overlay => 0,
+        GuiBand::Screen => screen_depth(entity, parent, stack)?,
+    };
+    Some(LayerSlot {
+        band: layer.band,
+        depth,
+        part: layer.part,
+        entity,
+    })
+}
+
+fn screen_depth(
+    entity: Entity,
+    parent: Option<&ChildOf>,
+    stack: Option<&ScreenStack>,
+) -> Option<usize> {
+    let Some(stack) = stack else {
+        return Some(0);
+    };
+    let candidates = [Some(entity), parent.map(ChildOf::parent)];
+    let Some(screen) = candidates
+        .into_iter()
+        .flatten()
+        .find(|&candidate| stack.index_of(candidate).is_some())
+    else {
+        return Some(0);
+    };
+    if stack.top() == Some(screen) {
+        stack.index_of(screen)
+    } else {
+        None
+    }
 }
 
 struct BatchEmitter<'a> {
@@ -352,8 +398,119 @@ mod tests {
     use mcrs_minecraft_resource::ResourceLocation;
 
     use mcrs_minecraft_gui_primitives::gui_test_assets::{ATLAS, MODELS, TABLE, corpus_font};
-    use mcrs_minecraft_gui_scene::GuiBand;
+    use mcrs_minecraft_gui_screen::GuiScreenPlugin;
+    use mcrs_minecraft_gui_screen::ScreenEntry;
     use mcrs_minecraft_item_icon::StackOverlay;
+
+    fn insert_batch_inputs(world: &mut World) {
+        world.insert_resource(GuiSize::default());
+        world.insert_resource(ATLAS.layout.clone());
+        world.insert_resource(corpus_font().clone());
+        world.init_resource::<GuiFade>();
+        world.init_resource::<GlyphCache>();
+        world.init_resource::<GuiBatch>();
+        world.init_resource::<BatchGlint>();
+    }
+
+    #[derive(Clone, Copy)]
+    enum Owner {
+        Startup,
+        Screen(usize),
+        ChildOf(usize),
+    }
+
+    struct Layer {
+        band: GuiBand,
+        part: u8,
+        owner: Owner,
+        x: i32,
+    }
+
+    struct Case<'a> {
+        name: &'a str,
+        layers: &'a [Layer],
+        drawn: &'a [i32],
+    }
+
+    const fn layer(band: GuiBand, part: u8, owner: Owner, x: i32) -> Layer {
+        Layer {
+            band,
+            part,
+            owner,
+            x,
+        }
+    }
+
+    #[test]
+    fn the_batch_takes_the_top_screen_and_sorts_by_band_depth_and_part() {
+        use GuiBand::{Hud, Overlay, Screen};
+        let cases = [
+            Case {
+                name: "a screen below the top is skipped and a startup screen layer stays at depth 0",
+                layers: &[
+                    layer(Overlay, 0, Owner::Startup, 4),
+                    layer(Screen, 0, Owner::Screen(1), 3),
+                    layer(Screen, 0, Owner::Screen(0), 2),
+                    layer(Screen, 3, Owner::Startup, 5),
+                    layer(Hud, 0, Owner::Startup, 1),
+                ],
+                drawn: &[1, 5, 3, 4],
+            },
+            Case {
+                name: "a child part of the top screen sorts by its part",
+                layers: &[
+                    layer(Overlay, 1, Owner::Startup, 9),
+                    layer(Screen, 1, Owner::Screen(1), 6),
+                    layer(Screen, 0, Owner::ChildOf(0), 8),
+                    layer(Overlay, 0, Owner::Startup, 10),
+                    layer(Screen, 0, Owner::ChildOf(1), 7),
+                ],
+                drawn: &[7, 6, 10, 9],
+            },
+        ];
+        for Case {
+            name,
+            layers,
+            drawn,
+        } in cases
+        {
+            let mut app = App::new();
+            app.add_plugins(GuiScreenPlugin);
+            let world = app.world_mut();
+            let screens = [
+                world.spawn(ScreenEntry::default()).id(),
+                world.spawn(ScreenEntry::default()).id(),
+            ];
+            for spec in layers {
+                let mut gui_layer = GuiLayer::new(spec.band, spec.part);
+                gui_layer.push(GuiQuad::Fill {
+                    rect: IRect::new(spec.x, 0, spec.x + 1, 1),
+                    color: WHITE,
+                });
+                match spec.owner {
+                    Owner::Startup => {
+                        world.spawn(gui_layer);
+                    }
+                    Owner::Screen(index) => {
+                        world.entity_mut(screens[index]).insert(gui_layer);
+                    }
+                    Owner::ChildOf(index) => {
+                        world.spawn((gui_layer, ChildOf(screens[index])));
+                    }
+                }
+            }
+            insert_batch_inputs(world);
+            world.run_system_once(build_gui_batch).unwrap();
+            let left_edges: Vec<i32> = world
+                .resource::<GuiBatch>()
+                .vertices
+                .iter()
+                .step_by(6)
+                .map(|vertex| vertex.pos[0] as i32)
+                .collect();
+            assert_eq!(left_edges, drawn, "{name}");
+        }
+    }
 
     #[test]
     fn a_stack_overlay_draws_the_count_beside_an_icon() {
@@ -377,13 +534,7 @@ mod tests {
             );
             let mut world = World::new();
             world.spawn(layer);
-            world.insert_resource(GuiSize::default());
-            world.insert_resource(ATLAS.layout.clone());
-            world.insert_resource(corpus_font().clone());
-            world.init_resource::<mcrs_minecraft_gui_scene::GuiFade>();
-            world.init_resource::<GlyphCache>();
-            world.init_resource::<GuiBatch>();
-            world.init_resource::<BatchGlint>();
+            insert_batch_inputs(&mut world);
             world.run_system_once(build_gui_batch).unwrap();
             let batch = world.resource::<GuiBatch>();
             let flat: usize = batch

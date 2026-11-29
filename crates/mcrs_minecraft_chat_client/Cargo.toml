@@ -13,6 +13,7 @@ doctest = false
 workspace = true
 
 [dependencies]
+bevy_ecs = { workspace = true, optional = true }
 mcrs_minecraft_protocol_game.workspace = true
 mcrs_minecraft_chat.workspace = true
 mcrs_minecraft_client_widget.workspace = true
@@ -22,6 +23,10 @@ mcrs_minecraft_command_argument_vanilla.workspace = true
 mcrs_minecraft_item.workspace = true
 mcrs_minecraft_protocol.workspace = true
 mcrs_minecraft_wire.workspace = true
+
+[features]
+default = []
+bevy = ["dep:bevy_ecs"]
 
 [dev-dependencies]
 mcrs_minecraft_resource.workspace = true

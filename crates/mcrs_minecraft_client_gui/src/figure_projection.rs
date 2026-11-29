@@ -57,7 +57,9 @@ pub(crate) fn figure_lights(tilt_degrees: f32) -> [Vec3; 2] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::figure_placement::FigurePlacement;
+    use crate::container_screen::SURVIVAL_FIGURE;
+    use crate::figure_points::figure_points;
+    use crate::figure_points::placed_at;
     use mcrs_minecraft_item_icon::light_factor;
     use mcrs_minecraft_pose::Pose;
 
@@ -69,9 +71,11 @@ mod tests {
 
     #[test]
     fn angles_follow_the_mouse_around_the_eye() {
-        let eye = FigurePlacement::SURVIVAL
-            .points(ORIGIN, Pose::Standing.player_dimensions())
-            .eye;
+        let eye = figure_points(
+            placed_at(SURVIVAL_FIGURE, ORIGIN),
+            Pose::Standing.player_dimensions(),
+        )
+        .eye;
         let mice = [
             (Vec2::new(175.0, 60.0), -0.25, 0.14),
             (Vec2::new(215.0, 60.0), 15.58, 0.14),
@@ -93,7 +97,7 @@ mod tests {
     fn projection_puts_feet_on_their_pixel_and_light_on_screen() {
         let window = UVec2::new(854, 480);
         let standing = Pose::Standing.player_dimensions();
-        let feet = FigurePlacement::SURVIVAL.points(ORIGIN, standing).feet;
+        let feet = figure_points(placed_at(SURVIVAL_FIGURE, ORIGIN), standing).feet;
         let upright = clip_from_figure(feet, 0.0, window, 2, 30.0);
         let window_from_clip =
             |clip: Vec3| Vec2::new((clip.x + 1.0) / 2.0, (1.0 - clip.y) / 2.0) * window.as_vec2();

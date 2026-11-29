@@ -1,14 +1,10 @@
 use bevy::prelude::*;
-use mcrs_minecraft_game_mode::GameMode;
 
 #[derive(Resource, Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
     #[default]
     None,
     Title,
-    Menu,
-    GameModeSwitcher(GameMode),
-    Chat,
     Pause,
     Death,
     Options,

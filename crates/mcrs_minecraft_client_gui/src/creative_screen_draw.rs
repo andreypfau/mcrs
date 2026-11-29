@@ -3,11 +3,9 @@ use bevy::prelude::*;
 use bevy::time::Real;
 use mcrs_minecraft_client_widget::{EditBoxFrame, GuiPoint, GuiRect};
 use mcrs_minecraft_client_world::player::Player;
-use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_container_gesture::DragPreview;
 use mcrs_minecraft_engine_inventory_menu::{MenuParts, Menus};
 use mcrs_minecraft_engine_item::Slots;
-use mcrs_minecraft_game_mode::Abilities;
 use mcrs_minecraft_inventory_menu::MenuLayout;
 use mcrs_minecraft_item_icon::Overlays;
 use mcrs_minecraft_menu_geometry::{
@@ -15,13 +13,12 @@ use mcrs_minecraft_menu_geometry::{
 };
 use mcrs_minecraft_player_holders::PlayerHolders;
 
-use crate::creative_screen_shown::shows_creative_screen;
 use crate::creative_screen_state::CreativeScreenState;
 use crate::creative_tab_content::CreativeTabContent;
 use crate::edit_box_draw;
-use crate::figure_placement::FigurePlacement;
 use crate::menu_label_text::LABEL_COLOR;
 use crate::menu_screen;
+use crate::menu_screen_kind::{MenuScreenKind, MenuScreens};
 use crate::menu_stacks::MenuStacks;
 use crate::shown_drag_preview::ShownDragPreview;
 use mcrs_minecraft_font::{ClientLanguage, Font, Span};
@@ -39,6 +36,7 @@ use mcrs_minecraft_gui_scene::GuiQuad;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::WHITE;
 use mcrs_minecraft_gui_scene::gui_clock;
+use mcrs_minecraft_gui_screen::{FigurePlacement, ShowsFigure};
 
 #[derive(Component, Default)]
 #[require(GuiLayer = GuiLayer::new(GuiBand::Screen, 4), Tooltip)]
@@ -55,9 +53,9 @@ const HIGHLIGHT_SIZE: i32 = 24;
 const DESTROY_SLOT_KEY: &str = "inventory.binSlot";
 
 pub(crate) fn draw_creative_screen(
-    screen: Option<Res<Screen>>,
-    player: Query<(&PlayerHolders, &Menus, Option<&Abilities>), With<Player>>,
-    menus: Query<(&MenuLayout, &MenuParts)>,
+    screens: MenuScreens,
+    player: Query<(&PlayerHolders, &Menus), With<Player>>,
+    menus: Query<(&MenuLayout, &MenuParts, Option<&ShowsFigure>)>,
     holders: Query<&Slots>,
     (creative, content): (Res<CreativeScreenState>, Res<CreativeTabContent>),
     atlas: Option<Res<GuiAtlasLayout>>,
@@ -78,13 +76,14 @@ pub(crate) fn draw_creative_screen(
     let (Some(atlas), Some(font), Some(language)) = (atlas, font, language) else {
         return;
     };
-    let Ok((player, player_menus, abilities)) = player.single() else {
+    let Ok((player, player_menus)) = player.single() else {
         return;
     };
-    if !screen.is_some_and(|screen| shows_creative_screen(*screen, player_menus, abilities)) {
+    if screens.on_top(player_menus) != Some(MenuScreenKind::Creative) {
         return;
     }
-    let Some((layout, parts)) = player_menus.open().and_then(|menu| menus.get(menu).ok()) else {
+    let Some((layout, parts, figure)) = player_menus.open().and_then(|menu| menus.get(menu).ok())
+    else {
         return;
     };
     stacks.collect(layout, parts, player.cursor, |slot| {
@@ -104,6 +103,7 @@ pub(crate) fn draw_creative_screen(
         now_ms,
         size: *size,
         pointer: *pointer,
+        figure: figure.and_then(|figure| figure.0),
     };
     creative_screen(&frame, &icons, &text_tooltip, layer, request);
     if creative.selected_tab().kind == CreativeTabKind::Search
@@ -167,6 +167,7 @@ struct CreativeFrame<'a> {
     now_ms: u64,
     size: GuiSize,
     pointer: GuiPointer,
+    figure: Option<FigurePlacement>,
 }
 
 impl CreativeFrame<'_> {
@@ -207,9 +208,9 @@ fn creative_screen(
         ));
     }
     menu_screen::background(frame.atlas, top_left, tab.kind.background().part(), out);
-    if let Some(placement) = FigurePlacement::for_creative_tab(tab.kind) {
+    if let Some(placement) = frame.figure {
         out.push(GuiQuad::Figure {
-            rect: placement.rect_at(top_left),
+            rect: placement.rect,
         });
     }
     if tab.kind == CreativeTabKind::Search {

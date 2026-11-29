@@ -47,6 +47,7 @@ use mcrs_minecraft_gui_scene::GuiPhase;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::layer_stale;
 use mcrs_minecraft_gui_scene::spawn_layer;
+use mcrs_minecraft_gui_screen::ScreenStack;
 
 pub struct MenuScreensPlugin {
     pub preselected_world: Option<String>,
@@ -88,6 +89,7 @@ impl Plugin for MenuScreensPlugin {
                             .in_set(MenuOptionsSystems),
                         follow_session.run_if(
                             not(resource_equals(Screen::None))
+                                .or_else(|stack: Res<ScreenStack>| !stack.is_empty())
                                 .or_else(on_message::<ConnectionEnded>)
                                 .or_else(on_message::<LocalServerStopped>),
                         ),
@@ -180,9 +182,10 @@ fn add_screen_draws(app: &mut App) {
 
 fn open_pause_screen(
     mut screen: ResMut<Screen>,
+    stack: Res<ScreenStack>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
 ) {
-    if *screen == Screen::None {
+    if *screen == Screen::None && stack.is_empty() {
         *screen = Screen::Pause;
         grab(&mut cursor, false);
     }
@@ -254,9 +257,6 @@ fn write_menu_options(
             Screen::MouseSettings(_) => mouse_settings_screen::write_option(&mut next, widget),
             Screen::None
             | Screen::Title
-            | Screen::Menu
-            | Screen::GameModeSwitcher(_)
-            | Screen::Chat
             | Screen::Pause
             | Screen::Death
             | Screen::Controls(_)
@@ -296,6 +296,7 @@ mod tests {
         use crate::accessibility_settings_screen::accessibility_settings_screen;
         use crate::controls_screen::controls_screen;
         use crate::corpus_language::corpus_language;
+        use crate::game_mode_switcher::GameModeSwitcher;
         use crate::menu_plugin::MenuPlugin;
         use crate::menu_test_app::{
             caption, click, game_app, grab_mode, insert_gui_assets, screen, tap_escape,
@@ -304,11 +305,13 @@ mod tests {
         use crate::options_screen::options_screen;
         use crate::pause_screen::pause_screen;
         use crate::video_settings_screen::video_settings_screen;
+        use mcrs_minecraft_game_mode::GameMode;
         use mcrs_minecraft_gui_primitives::gui_test_assets::GUI;
         use mcrs_minecraft_gui_primitives::gui_test_assets::corpus_font;
         use mcrs_minecraft_gui_scene::GuiConfig;
         use mcrs_minecraft_gui_scene::GuiPointer;
         use mcrs_minecraft_gui_scene::GuiSize;
+        use mcrs_minecraft_gui_screen::GuiScreenPlugin;
 
         #[test]
         fn escape_opens_the_pause_screen_and_back_to_game_takes_the_mouse_again() {
@@ -325,10 +328,27 @@ mod tests {
         }
 
         #[test]
+        fn escape_closes_an_open_switcher_without_opening_the_pause_screen() {
+            let mut app = game_app();
+            app.world_mut().spawn(GameModeSwitcher(GameMode::Creative));
+            app.update();
+            app.world_mut()
+                .query_filtered::<&mut CursorOptions, With<PrimaryWindow>>()
+                .single_mut(app.world_mut())
+                .unwrap()
+                .grab_mode = CursorGrabMode::Locked;
+            tap_escape(&mut app);
+            assert_eq!(screen(&app), Screen::None);
+            assert_eq!(grab_mode(&mut app), CursorGrabMode::Locked);
+            assert!(app.world().resource::<ScreenStack>().is_empty());
+        }
+
+        #[test]
         fn escape_before_the_atlas_loads_shows_the_pause_screen_once_it_loads() {
             let mut app = App::new();
             app.add_plugins((
                 InputPlugin,
+                GuiScreenPlugin,
                 MenuPlugin,
                 MenuScreensPlugin {
                     preselected_world: None,

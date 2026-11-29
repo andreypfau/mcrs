@@ -12,8 +12,7 @@ use crate::chat_view::{
 };
 use crate::edit_box_draw;
 use mcrs_minecraft_client_world::GuiTick;
-use mcrs_minecraft_client_world::chat::{Chat, ChatInput};
-use mcrs_minecraft_client_world::screen::Screen;
+use mcrs_minecraft_client_world::chat::Chat;
 use mcrs_minecraft_font::{ClientLanguage, Font, Hover, Span, SpanEvents, Wrap, text_spans, wrap};
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_primitives::Tooltip;
@@ -220,11 +219,11 @@ fn input_runs(screen: &ChatScreen, runs: &mut Vec<EditBoxRun>) {
     if screen.is_draft() {
         return runs.push(EditBoxRun::new(0..input.len(), GRAY));
     }
-    if !screen.commands.is_command() || screen.commands.input() != input {
+    let Some(highlights) = screen.command_highlights() else {
         return runs.push(EditBoxRun::new(0..input.len(), INPUT_TEXT));
-    }
+    };
     let mut at = 0;
-    for &(span, highlight) in screen.commands.highlights() {
+    for &(span, highlight) in highlights {
         if span.start > at {
             runs.push(EditBoxRun::new(at..span.start, GRAY));
         }
@@ -256,12 +255,11 @@ fn input_box(
         rect: IRect::new(2, size.height - 14, size.width - 2, size.height - 2),
         color: INPUT_FILL,
     });
-    let input = screen.input();
     runs.clear();
     input_runs(screen, runs);
-    screen.edit().draw(
+    screen.draw_input(
         EditBoxFrame {
-            suggestion: screen.commands.list().and_then(|list| list.ghost(input)),
+            suggestion: screen.ghost_suggestion(),
             ..EditBoxFrame::new(input_bounds(size), now_ms)
         },
         &|text| font.str_width(text),
@@ -274,8 +272,7 @@ fn input_box(
 pub fn draw(
     (chat, lines): (Res<Chat>, Res<crate::chat_input::ChatLines>),
     tick: Res<GuiTick>,
-    input: Res<ChatInput>,
-    screen: Res<Screen>,
+    input: Option<Single<&ChatScreen>>,
     (language, atlas, font): (
         Option<Res<ClientLanguage>>,
         Option<Res<GuiAtlasLayout>>,
@@ -297,7 +294,7 @@ pub fn draw(
     let font = &*font;
     let size = *size;
     let mouse = point(pointer.point());
-    let open = *screen == Screen::Chat;
+    let open = input.is_some();
     let pointer = open.then(|| ChatPointer {
         at: mouse,
         language: &language,
@@ -320,21 +317,16 @@ pub fn draw(
         let spans = text_spans(text, &language, u32::from(alpha) << 24 | 0x00FF_FFFF);
         draw_centered_text(font, size.width / 2, size.height - 72, &spans, out);
     }
-    if !open {
+    let Some(screen) = input else {
         return;
-    }
-    let screen = &input.0;
+    };
+    let screen = *screen;
     let now_ms = gui_clock(&time);
-    let blink = screen.edit().next_blink_ms(now_ms);
+    let blink = screen.next_blink_ms(now_ms);
     input_box(size, &atlas, font, screen, now_ms, &mut runs, out);
-    if let Some((list, rows)) = screen
-        .commands
-        .list()
-        .zip(chat_suggestions::list_rows(size, font, screen))
-    {
-        chat_suggestions::suggestion_list(font, list, &rows, out);
-        let tip =
-            chat_suggestions::row_at(rows.rect, mouse).and(list.entries().tooltip(list.selected()));
+    if let Some(rows) = chat_suggestions::list_rows(size, font, screen) {
+        chat_suggestions::suggestion_list(font, screen, &rows, out);
+        let tip = chat_suggestions::row_at(rows.rect, mouse).and(screen.suggestion_tooltip());
         if let Some(tip) = tip {
             tooltip.request(mouse, |rows| {
                 rows.push(match tip {
@@ -397,8 +389,8 @@ impl Plugin for ChatDrawPlugin {
                     layer_stale::<ChatLayer>()
                         .or_else(resource_changed::<Chat>)
                         .or_else(resource_changed::<crate::chat_input::ChatLines>)
-                        .or_else(resource_changed::<ChatInput>)
-                        .or_else(resource_changed::<Screen>)
+                        .or_else(any_match_filter::<Changed<ChatScreen>>)
+                        .or_else(any_component_removed::<ChatScreen>)
                         .or_else(resource_changed::<GuiPointer>)
                         .or_else(resource_changed::<GuiConfig>)
                         .or_else(resource_exists_and_changed::<ClientLanguage>)
