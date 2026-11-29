@@ -9,7 +9,7 @@ use mcrs_minecraft_gui_render::GuiCamera;
 use crate::camera::PlayerCamera;
 use crate::config::{self, Knobs};
 
-pub const OFFSCREEN_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
+pub const OFFSCREEN_FRAME: Duration = Duration::from_millis(50);
 
 const EXPECTED: &str = "expected <width>x<height> in pixels, each above 0";
 
