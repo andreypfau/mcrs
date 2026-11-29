@@ -18,6 +18,7 @@ use bevy_window::Window;
 
 use crate::chord::Chord;
 use crate::key_name;
+use crate::key_name::Shift;
 use crate::request::ClickModifier;
 
 const CLICK_MODIFIER: KeyCode = KeyCode::ShiftLeft;
@@ -27,6 +28,7 @@ enum Step {
     Key {
         code: KeyCode,
         state: ButtonState,
+        shift: Shift,
     },
     Character {
         character: char,
@@ -44,6 +46,7 @@ enum Step {
 #[derive(Default)]
 pub(crate) struct InputScript {
     steps: VecDeque<Step>,
+    held: Vec<KeyCode>,
 }
 
 #[derive(SystemParam)]
@@ -73,21 +76,36 @@ impl InputScript {
 
     fn push_presses(&mut self, chord: Chord) {
         for &code in chord.keys() {
-            self.steps.push_back(Step::Key {
-                code,
-                state: ButtonState::Pressed,
-            });
+            self.push_key(code, ButtonState::Pressed);
         }
     }
 
     pub(crate) fn release(&mut self, chord: Chord) {
         for &code in chord.keys().iter().rev() {
-            self.steps.push_back(Step::Key {
-                code,
-                state: ButtonState::Released,
-            });
+            self.push_key(code, ButtonState::Released);
         }
         self.settle();
+    }
+
+    fn push_key(&mut self, code: KeyCode, state: ButtonState) {
+        let shift = if self.is_held(KeyCode::ShiftLeft) || self.is_held(KeyCode::ShiftRight) {
+            Shift::Down
+        } else {
+            Shift::Up
+        };
+        self.steps.push_back(Step::Key { code, state, shift });
+        match state {
+            ButtonState::Pressed => {
+                if !self.is_held(code) {
+                    self.held.push(code);
+                }
+            }
+            ButtonState::Released => self.held.retain(|held| *held != code),
+        }
+    }
+
+    fn is_held(&self, code: KeyCode) -> bool {
+        self.held.contains(&code)
     }
 
     pub(crate) fn pointer(&mut self, at: DVec2) {
@@ -97,20 +115,15 @@ impl InputScript {
 
     pub(crate) fn click(&mut self, at: DVec2, button: MouseButton, modifier: ClickModifier) {
         self.steps.push_back(Step::Move(at));
-        if modifier == ClickModifier::Shift {
-            self.steps.push_back(Step::Key {
-                code: CLICK_MODIFIER,
-                state: ButtonState::Pressed,
-            });
+        let hold = modifier == ClickModifier::Shift && !self.is_held(CLICK_MODIFIER);
+        if hold {
+            self.push_key(CLICK_MODIFIER, ButtonState::Pressed);
         }
         for state in [ButtonState::Pressed, ButtonState::Released] {
             self.steps.push_back(Step::Button { button, state });
         }
-        if modifier == ClickModifier::Shift {
-            self.steps.push_back(Step::Key {
-                code: CLICK_MODIFIER,
-                state: ButtonState::Released,
-            });
+        if hold {
+            self.push_key(CLICK_MODIFIER, ButtonState::Released);
         }
         self.settle();
     }
@@ -149,8 +162,8 @@ impl InputWriters<'_, '_> {
     fn write(&mut self, step: Step) {
         let (window, settings) = *self.window;
         match step {
-            Step::Key { code, state } => {
-                let logical = key_name::logical_key(code);
+            Step::Key { code, state, shift } => {
+                let logical = key_name::logical_key(code, shift);
                 self.keyboard.write(KeyboardInput {
                     key_code: code,
                     logical_key: logical.key,
@@ -201,5 +214,59 @@ impl InputWriters<'_, '_> {
             }
             Step::Wait(_) => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn keys(script: &InputScript) -> Vec<(KeyCode, ButtonState, Shift)> {
+        script
+            .steps
+            .iter()
+            .filter_map(|step| match step {
+                Step::Key { code, state, shift } => Some((*code, *state, *shift)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_shift_click_keeps_a_held_shift_and_shift_chords_capitalise_letters() {
+        let at = DVec2::ZERO;
+        let mut held = InputScript::default();
+        held.press(Chord::parse("ShiftLeft").unwrap());
+        held.click(at, MouseButton::Left, ClickModifier::Shift);
+        assert_eq!(
+            keys(&held),
+            [(KeyCode::ShiftLeft, ButtonState::Pressed, Shift::Up)],
+            "a click does not release a shift the caller holds"
+        );
+
+        let mut free = InputScript::default();
+        free.click(at, MouseButton::Left, ClickModifier::Shift);
+        assert_eq!(
+            keys(&free),
+            [
+                (KeyCode::ShiftLeft, ButtonState::Pressed, Shift::Up),
+                (KeyCode::ShiftLeft, ButtonState::Released, Shift::Down),
+            ],
+            "a click presses and releases its own shift"
+        );
+
+        let mut chord = InputScript::default();
+        chord.key(Chord::parse("ShiftLeft+E").unwrap(), 1);
+        chord.key(Chord::parse("E").unwrap(), 1);
+        let shifts: Vec<Shift> = keys(&chord)
+            .into_iter()
+            .filter(|(code, state, _)| *code == KeyCode::KeyE && *state == ButtonState::Pressed)
+            .map(|(_, _, shift)| shift)
+            .collect();
+        assert_eq!(
+            shifts,
+            [Shift::Down, Shift::Up],
+            "shift applies to its chord only"
+        );
     }
 }

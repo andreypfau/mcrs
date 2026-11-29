@@ -49,6 +49,7 @@ const DIGITS: [KeyCode; 10] = [
 ];
 
 const LOWER_LETTERS: &str = "abcdefghijklmnopqrstuvwxyz";
+const UPPER_LETTERS: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 const DIGIT_TEXT: &str = "0123456789";
 
@@ -134,6 +135,12 @@ const KNOWN_KEYS: [KnownKey; 48] = [
     printable(KeyCode::Slash, "/"),
 ];
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Shift {
+    Up,
+    Down,
+}
+
 pub(crate) struct LogicalKey {
     pub(crate) key: Key,
     pub(crate) text: Option<&'static str>,
@@ -164,11 +171,15 @@ pub(crate) fn typed_code(character: char) -> KeyCode {
     char_code(character).unwrap_or(KeyCode::Unidentified(NativeKeyCode::Unidentified))
 }
 
-pub(crate) fn logical_key(code: KeyCode) -> LogicalKey {
+pub(crate) fn logical_key(code: KeyCode, shift: Shift) -> LogicalKey {
     let letter = LETTERS.iter().position(|letter| *letter == code);
     let digit = DIGITS.iter().position(|digit| *digit == code);
     let text = match (letter, digit) {
-        (Some(index), _) => LOWER_LETTERS.get(index..=index),
+        (Some(index), _) => match shift {
+            Shift::Up => LOWER_LETTERS,
+            Shift::Down => UPPER_LETTERS,
+        }
+        .get(index..=index),
         (None, Some(index)) => DIGIT_TEXT.get(index..=index),
         (None, None) => None,
     };
