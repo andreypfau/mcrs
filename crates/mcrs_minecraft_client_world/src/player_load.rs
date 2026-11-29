@@ -12,7 +12,7 @@ use mcrs_minecraft_protocol_game::game_event::GameEventKind;
 use mcrs_minecraft_protocol_game::serverbound::ServerboundPlayerLoaded;
 use mcrs_voxel::{BlockPos, SectionPos};
 
-use crate::columns::ColumnStore;
+use crate::columns::{ColumnStore, Columns};
 use crate::player::Player;
 
 const TICK_ENDS_BEFORE_TIMEOUT: u8 = 60;
@@ -98,10 +98,9 @@ fn level_ready(columns: &ColumnStore, position: DVec3) -> bool {
 }
 
 fn outside_height(columns: &ColumnStore, position: DVec3) -> bool {
-    let Some(dimension) = columns.dimension() else {
+    let Some(extent) = columns.extent() else {
         return false;
     };
-    let extent = dimension.extent;
     let Ok(sections) = i64::try_from(extent.sections) else {
         return false;
     };

@@ -26,7 +26,7 @@ use crate::chat_view::{self, ChatFocus};
 use crate::cursor_grab::grab;
 use crate::edit_input::{clipboard_text, copy_text, pastes, screen_key};
 use crate::menu_input;
-use mcrs_minecraft_client_world::chat::{self, Chat, ClientLookup, CommandWorld, SendChat};
+use mcrs_minecraft_client_world::chat::{Chat, ClientLookup, CommandWorld, SendChat};
 use mcrs_minecraft_client_world::chat_history::CommandHistoryFile;
 use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_font::{
@@ -264,13 +264,7 @@ fn chat_keys(
     let now_ms = gui_clock(&time);
     let lookup = world.lookup();
     let source = Source::new(world.level(), &lookup);
-    let cx = chat::context(
-        &world,
-        &source,
-        chat.abilities,
-        chat.options,
-        &chat.completions,
-    );
+    let cx = world.context(&source, chat.abilities, chat.options, &chat.completions);
     let width = menu_input::text_width(font.as_deref());
     let rect = chat_view::input_bounds(*keys.size);
     if let Some((initial, style)) = opened {

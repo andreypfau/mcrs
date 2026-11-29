@@ -135,6 +135,12 @@ pub struct ColumnStore {
     unlit_arrivals: HashSet<ColumnPos>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DimensionEntry {
+    Same,
+    Changed,
+}
+
 #[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum UnlitColumnLight {
     #[default]
@@ -144,16 +150,18 @@ pub enum UnlitColumnLight {
 }
 
 impl ColumnStore {
-    pub fn enter(&mut self, dimension: impl Into<Dimension>) {
+    pub fn enter(&mut self, dimension: impl Into<Dimension>) -> DimensionEntry {
         let dimension = dimension.into();
-        if self.dimension.as_ref() != Some(&dimension) {
-            for (pos, column) in self.columns.drain() {
-                self.changes.push(ColumnChange::Departed(pos, column));
-            }
-            self.dimension = Some(dimension);
-            self.light_checks.clear();
-            self.unlit_arrivals.clear();
+        if self.dimension.as_ref() == Some(&dimension) {
+            return DimensionEntry::Same;
         }
+        for (pos, column) in self.columns.drain() {
+            self.changes.push(ColumnChange::Departed(pos, column));
+        }
+        self.dimension = Some(dimension);
+        self.light_checks.clear();
+        self.unlit_arrivals.clear();
+        DimensionEntry::Changed
     }
 
     pub fn clear(&mut self) {
@@ -165,8 +173,10 @@ impl ColumnStore {
         self.unlit_arrivals.clear();
     }
 
-    pub fn dimension(&self) -> Option<&Dimension> {
-        self.dimension.as_ref()
+    pub fn has_sky_light(&self) -> bool {
+        self.dimension
+            .as_ref()
+            .is_some_and(|dimension| dimension.sky_light)
     }
 
     fn holds_nothing(&self) -> bool {
@@ -309,8 +319,8 @@ impl ColumnStore {
         !self.light_checks.is_empty()
     }
 
-    pub(crate) fn take_light_checks(&mut self) -> Vec<LightCheck> {
-        std::mem::take(&mut self.light_checks)
+    pub(crate) fn drain_light_checks(&mut self, into: &mut Vec<LightCheck>) {
+        into.append(&mut self.light_checks);
     }
 
     pub(crate) fn section_light(&self, at: SectionPos) -> Option<SectionLight> {
@@ -925,6 +935,26 @@ impl Arrivals {
         }
     }
 
+    fn push(&mut self, arrival: Arrival) {
+        self.queue.push_back(arrival);
+    }
+
+    fn pop(&mut self) -> Option<Arrival> {
+        self.queue.pop_front()
+    }
+
+    fn put_back(&mut self, arrival: Arrival) {
+        self.queue.push_front(arrival);
+    }
+
+    fn drop_pending(&mut self) {
+        self.queue.clear();
+    }
+
+    fn start_batch(&mut self) {
+        self.batch_started_at = Some(Instant::now());
+    }
+
     fn rate_after_batch(&mut self, batch_size: u32) -> f32 {
         if let (Some(started), true) = (self.batch_started_at.take(), batch_size > 0) {
             let measured = started.elapsed().as_nanos() as f64 / batch_size as f64;
@@ -1001,7 +1031,7 @@ fn on_level_chunk(
         let column = column.with_chunk_signs(packet.pos, &packet.chunk_data.block_entities);
         Ok(Some((packet.pos, column)))
     });
-    arrivals.queue.push_back(Arrival::Column(task));
+    arrivals.push(Arrival::Column(task));
 }
 
 fn on_light_update(
@@ -1013,7 +1043,7 @@ fn on_light_update(
     };
     let pos = ColumnPos::new(update.x.0, update.z.0);
     match unpack_light_data(&update.light_data, extent.sections + 2) {
-        Ok(light) => arrivals.queue.push_back(Arrival::Light(pos, light)),
+        Ok(light) => arrivals.push(Arrival::Light(pos, light)),
         Err(error) => error!("light update for column {pos:?}: {error:#}"),
     }
 }
@@ -1028,7 +1058,7 @@ fn on_block_update(
             pos: update.block_pos,
             state: sent_state(update.block_state_id.0, &blocks),
         };
-        arrivals.queue.push_back(Arrival::Blocks(vec![change]));
+        arrivals.push(Arrival::Blocks(vec![change]));
     }
 }
 
@@ -1050,7 +1080,7 @@ fn on_block_entity_data(
         return;
     }
     match SignUpdate::from_compound(data) {
-        Ok(texts) => arrivals.queue.push_back(Arrival::Sign(update.pos, texts)),
+        Ok(texts) => arrivals.push(Arrival::Sign(update.pos, texts)),
         Err(error) => error!("sign update at {:?}: {error}", update.pos),
     }
 }
@@ -1090,7 +1120,7 @@ fn on_section_blocks_update(
             state: sent_state(entry.block_state(), &blocks),
         })
         .collect();
-    arrivals.queue.push_back(Arrival::Blocks(changes));
+    arrivals.push(Arrival::Blocks(changes));
 }
 
 fn on_block_changed_ack(
@@ -1098,9 +1128,7 @@ fn on_block_changed_ack(
     mut arrivals: ResMut<Arrivals>,
 ) {
     if let Some(ack) = event.packet() {
-        arrivals
-            .queue
-            .push_back(Arrival::Acknowledge(ack.sequence.0));
+        arrivals.push(Arrival::Acknowledge(ack.sequence.0));
     }
 }
 
@@ -1110,14 +1138,12 @@ fn sent_state(number: u16, blocks: &Blocks) -> BlockStateId {
 
 fn on_forget(event: On<Received<ClientboundForgetLevelChunk>>, mut arrivals: ResMut<Arrivals>) {
     if let Some(forget) = event.packet() {
-        arrivals
-            .queue
-            .push_back(Arrival::Forget(ColumnPos::new(forget.x, forget.z)));
+        arrivals.push(Arrival::Forget(ColumnPos::new(forget.x, forget.z)));
     }
 }
 
 fn on_batch_start(_: On<Received<ClientboundChunkBatchStart>>, mut arrivals: ResMut<Arrivals>) {
-    arrivals.queue.push_back(Arrival::BatchStart);
+    arrivals.push(Arrival::BatchStart);
 }
 
 fn on_batch_finished(
@@ -1125,9 +1151,7 @@ fn on_batch_finished(
     mut arrivals: ResMut<Arrivals>,
 ) {
     if let Some(finished) = event.packet() {
-        arrivals
-            .queue
-            .push_back(Arrival::BatchEnd(finished.batch_size.0.max(0) as u32));
+        arrivals.push(Arrival::BatchEnd(finished.batch_size.0.max(0) as u32));
     }
 }
 
@@ -1152,12 +1176,13 @@ impl LightStep<'_> {
     fn settle(&mut self, mut store: Mut<'_, ColumnStore>, when: Settling) {
         if store.has_light_checks() {
             let store = store.as_mut();
-            let checks = store.take_light_checks();
+            let mut checks = Vec::new();
+            store.drain_light_checks(&mut checks);
             if let Some(blocks) = self.blocks {
                 client_light::relight(store, &block_light_registry(blocks), &checks);
             }
         }
-        let can_light = self.blocks.is_some() && store.dimension().is_some();
+        let can_light = self.blocks.is_some() && store.extent().is_some();
         let named = when == Settling::NamedByServer;
         if can_light && store.has_unlit_arrivals() && !(named && self.server.is_empty()) {
             let store = store.as_mut();
@@ -1180,7 +1205,7 @@ impl LightStep<'_> {
 
 #[cfg_attr(mcrs_lint, mcrs::event_condition)]
 fn columns_unsettled(arrivals: Res<Arrivals>, store: Res<ColumnStore>) -> bool {
-    !arrivals.queue.is_empty()
+    arrivals.pending() > 0
         || store.has_changes()
         || store.has_light_checks()
         || store.has_unlit_arrivals()
@@ -1211,14 +1236,13 @@ fn settle_columns(
         server: Vec::new(),
         due: &mut due,
     };
-    while let Some(arrival) = arrivals.queue.pop_front() {
+    while let Some(arrival) = arrivals.pop() {
         match arrival {
             Arrival::Enter(dimension) => {
                 light.settle(store.reborrow(), Settling::NamedByServer);
-                if store.dimension.as_ref() != Some(&dimension) {
+                if store.enter(dimension) == DimensionEntry::Changed {
                     predictions.clear();
                 }
-                store.enter(dimension);
             }
             Arrival::Forget(pos) => {
                 light.settle(store.reborrow(), Settling::NamedByServer);
@@ -1247,7 +1271,7 @@ fn settle_columns(
                     );
                 }
             }
-            Arrival::BatchStart => arrivals.batch_started_at = Some(Instant::now()),
+            Arrival::BatchStart => arrivals.start_batch(),
             Arrival::BatchEnd(batch_size) => {
                 let desired_chunks_per_tick = arrivals.rate_after_batch(batch_size);
                 if let Some((_, connection)) = connection.as_mut() {
@@ -1258,7 +1282,7 @@ fn settle_columns(
             }
             Arrival::Column(mut task) => match check_ready(&mut task) {
                 None => {
-                    arrivals.queue.push_front(Arrival::Column(task));
+                    arrivals.put_back(Arrival::Column(task));
                     break;
                 }
                 Some(Ok(Some((pos, column)))) => {
@@ -1274,7 +1298,7 @@ fn settle_columns(
                             ConnectionEnd::Lost(format!("Internal Exception: {error}")),
                         );
                     }
-                    arrivals.queue.clear();
+                    arrivals.drop_pending();
                     break;
                 }
             },
@@ -1816,14 +1840,14 @@ mod tests {
 
         let mut arrivals = app.world_mut().resource_mut::<Arrivals>();
         let changes = [broken, beside].map(|pos| BlockChange { pos, state: placed });
-        arrivals.queue.push_back(Arrival::Blocks(changes.into()));
+        arrivals.push(Arrival::Blocks(changes.into()));
         app.update();
         let store = app.world().resource::<ColumnStore>();
         assert_eq!(block(store, 3, 4, 5), AIR, "the prediction holds the block");
         assert_eq!(block(store, 4, 4, 5), placed);
 
         let mut arrivals = app.world_mut().resource_mut::<Arrivals>();
-        arrivals.queue.push_back(Arrival::Acknowledge(sequence));
+        arrivals.push(Arrival::Acknowledge(sequence));
         app.update();
         let store = app.world().resource::<ColumnStore>();
         assert_eq!(block(store, 3, 4, 5), placed);
@@ -1867,7 +1891,7 @@ mod tests {
                 },
             );
         }
-        store.take_light_checks();
+        store.drain_light_checks(&mut Vec::new());
         app
     }
 
@@ -2139,16 +2163,14 @@ mod tests {
         let rows = 4;
         let unchanged = || (0..rows).map(|_| RowLight::Unchanged).collect::<Vec<_>>();
         let mut arrivals = app.world_mut().resource_mut::<Arrivals>();
-        arrivals.queue.push_back(Arrival::Light(
+        arrivals.push(Arrival::Light(
             ColumnPos::new(0, 0),
             ColumnLight {
                 sky: unchanged(),
                 block: unchanged(),
             },
         ));
-        arrivals
-            .queue
-            .push_back(Arrival::Forget(ColumnPos::new(9, 9)));
+        arrivals.push(Arrival::Forget(ColumnPos::new(9, 9)));
         app.update();
         assert_each_section_relit_once(&app);
         assert_eq!(sky_and_block(&app, BlockPos::new(16, 20, 5)).1, 14);
@@ -2361,8 +2383,8 @@ mod tests {
             extent: Some(EXTENT),
             ..Arrivals::default()
         };
-        arrivals.queue.push_back(Arrival::BatchStart);
-        arrivals.queue.push_back(Arrival::Forget(a));
+        arrivals.push(Arrival::BatchStart);
+        arrivals.push(Arrival::Forget(a));
         assert!(!arrivals.holds_nothing());
         arrivals.clear();
         assert_eq!(arrivals.pending(), 0);

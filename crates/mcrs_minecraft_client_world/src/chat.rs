@@ -217,6 +217,22 @@ impl CommandWorld<'_, '_> {
     pub fn level(&self) -> CommandLevel {
         CommandLevel::from(self.level.iter().next().map_or(0, |level| level.0))
     }
+
+    pub fn context<'a>(
+        &'a self,
+        source: &'a Source<'a, ClientLookup<'a>>,
+        abilities: ChatAbilities,
+        options: ChatOptions,
+        completions: &'a [String],
+    ) -> Context<'a, ClientLookup<'a>> {
+        Context {
+            tree: &self.tree.0,
+            source,
+            abilities,
+            auto_suggest: options.auto_suggest,
+            completions,
+        }
+    }
 }
 
 pub struct ClientChatPlugin {
@@ -308,22 +324,6 @@ pub fn log_messages(
         if allowed {
             chat.log.push(message.text.clone(), tick.0, message.tag);
         }
-    }
-}
-
-pub fn context<'a>(
-    world: &'a CommandWorld,
-    source: &'a Source<'a, ClientLookup<'a>>,
-    abilities: ChatAbilities,
-    options: ChatOptions,
-    completions: &'a [String],
-) -> Context<'a, ClientLookup<'a>> {
-    Context {
-        tree: &world.tree.0,
-        source,
-        abilities,
-        auto_suggest: options.auto_suggest,
-        completions,
     }
 }
 
