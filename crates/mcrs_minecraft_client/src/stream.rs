@@ -266,20 +266,7 @@ pub struct Streaming<'w> {
 
 impl Streaming<'_> {
     pub fn status(&self) -> Status {
-        let loader = &self.loader;
-        Status {
-            columns: loader.columns,
-            sections: loader.sections.tally.residents,
-            sections_total: loader.sections_total,
-            evicted: loader.evicted,
-            quads: loader.quads.held() as f32 / loader.quads.capacity() as f32,
-            models: loader.models.held() as f32 / loader.models.capacity() as f32,
-            faces: loader.faces.held() as f32 / loader.faces.capacity() as f32,
-            groups: loader.groups.held() as f32 / loader.groups.capacity() as f32,
-            queued: loader.sections.queued(),
-            meshing: loader.meshing.len(),
-            uploads_waiting: self.uploads.waiting(),
-        }
+        self.loader.status(self.uploads.waiting())
     }
 
     pub fn done(&self) -> bool {
@@ -289,11 +276,8 @@ impl Streaming<'_> {
     fn idle(&self) -> bool {
         self.catalog.to_bake.is_empty()
             && self.catalog.baking.is_none()
-            && self.tints.to_tint.is_empty()
-            && self.tints.tinting.is_empty()
-            && self.loader.meshing.is_empty()
-            && !self.loader.dirty
-            && self.loader.sections.queued() == 0
+            && self.tints.idle()
+            && self.loader.idle()
     }
 }
 
@@ -325,6 +309,79 @@ impl Loader {
             #[cfg(feature = "dev")]
             trace: Vec::new(),
         }
+    }
+
+    fn status(&self, uploads_waiting: usize) -> Status {
+        Status {
+            columns: self.columns,
+            sections: self.sections.tally.residents,
+            sections_total: self.sections_total,
+            evicted: self.evicted,
+            quads: self.quads.held() as f32 / self.quads.capacity() as f32,
+            models: self.models.held() as f32 / self.models.capacity() as f32,
+            faces: self.faces.held() as f32 / self.faces.capacity() as f32,
+            groups: self.groups.held() as f32 / self.groups.capacity() as f32,
+            queued: self.sections.queued(),
+            meshing: self.meshing.len(),
+            uploads_waiting,
+        }
+    }
+
+    fn idle(&self) -> bool {
+        self.meshing.is_empty() && !self.dirty && self.sections.queued() == 0
+    }
+
+    fn reanchor(&mut self, eye: Vec3, focus: &StreamFocus) {
+        if eye.distance(self.anchor) > HYSTERESIS {
+            self.anchor = eye;
+            self.requeue_deferred(focus);
+        }
+    }
+
+    fn mark_all_stale(&mut self) {
+        let drawn = self.sections.residents().map(|(at, _)| at);
+        let meshing = self.meshing.iter().map(|(at, _, _)| *at);
+        self.stale.extend(drawn.chain(meshing));
+    }
+
+    fn place_ready(
+        &mut self,
+        meshed: &mut Vec<Landed>,
+        store: &ColumnStore,
+        focus: &StreamFocus,
+        drawn: &mut Messages<SectionDrawn>,
+    ) {
+        self.meshing
+            .retain_mut(|(at, slot, task)| match check_ready(task) {
+                Some(done) => {
+                    meshed.push((*at, *slot, done));
+                    false
+                }
+                None => true,
+            });
+        for (at, slot, (mesh, scratch)) in meshed.drain(..) {
+            self.scratches.push(scratch);
+            if self.discard_orphan(at, slot, store, focus) {
+                continue;
+            }
+            self.land(mesh, slot, focus, drawn);
+        }
+        self.remesh_stale(store, focus, drawn);
+    }
+
+    fn meshing_room(&self, in_flight: usize) -> usize {
+        in_flight.saturating_sub(self.meshing.len())
+    }
+
+    fn start_meshing(
+        &mut self,
+        at: [i32; 3],
+        slot: u32,
+        spawn: impl FnOnce(Scratch) -> Task<(SectionMesh, Scratch)>,
+    ) {
+        let scratch = self.scratches.pop().unwrap_or_default();
+        self.sections.start_meshing(at);
+        self.meshing.push((at, slot, spawn(scratch)));
     }
 
     fn surrounded(&self, pos: ColumnPos, store: &ColumnStore) -> bool {
@@ -577,7 +634,7 @@ impl Loader {
                     #[cfg(feature = "dev")]
                     self.trace.push(TraceEvent::Forget(pos));
                     self.columns -= 1;
-                    tints.to_tint.retain(|queued| *queued != pos);
+                    tints.forget(pos);
                     for (sy, section) in column.sections() {
                         if section.is_some() {
                             self.sections_total -= 1;
@@ -592,7 +649,7 @@ impl Loader {
                     self.trace
                         .push(TraceEvent::mark(pos, ColumnStage::Received));
                     self.columns += 1;
-                    tints.to_tint.push(pos);
+                    tints.owe(pos);
                     for (_, section) in column.sections() {
                         let Some(section) = section else { continue };
                         self.sections_total += 1;
@@ -1202,6 +1259,51 @@ impl ColumnTints {
         }
     }
 
+    fn idle(&self) -> bool {
+        self.to_tint.is_empty() && self.tinting.is_empty()
+    }
+
+    fn owe(&mut self, pos: ColumnPos) {
+        self.to_tint.push(pos);
+    }
+
+    fn forget(&mut self, pos: ColumnPos) {
+        self.to_tint.retain(|queued| *queued != pos);
+    }
+
+    fn clear(&mut self) {
+        self.to_tint.clear();
+        self.tinting.clear();
+    }
+
+    fn upload_ready(&mut self, uploads: &Uploads) {
+        self.tinting
+            .retain_mut(|(origin, task)| match check_ready(task) {
+                Some(data) => {
+                    uploads.push(Upload::Tints {
+                        origin: *origin,
+                        size: SECTION_SIZE as u32,
+                        data,
+                    });
+                    false
+                }
+                None => true,
+            });
+    }
+
+    fn start_tinting(&mut self, palette: &BiomeTints, store: &ColumnStore) {
+        let pool = AsyncComputeTaskPool::get();
+        for pos in std::mem::take(&mut self.to_tint) {
+            let corner = self.corner(pos);
+            let world = store.around(pos);
+            let palette = palette.clone();
+            self.tinting.push((
+                corner,
+                pool.spawn(async move { tint::tint_column(&world, &palette, pos) }),
+            ));
+        }
+    }
+
     fn corner(&self, pos: ColumnPos) -> [u32; 2] {
         let wrapped = |axis: i32, size: u32| (axis * SECTION_SIZE as i32).rem_euclid(size as i32);
         [
@@ -1480,10 +1582,7 @@ fn refocus(loader: &mut Loader, mut focus: StreamFocus, eye: Vec3) -> StreamFocu
     if focus.look_from(eye) {
         loader.rebuild_blended();
     }
-    if eye.distance(loader.anchor) > HYSTERESIS {
-        loader.anchor = eye;
-        loader.requeue_deferred(&focus);
-    }
+    loader.reanchor(eye, &focus);
     focus
 }
 
@@ -1591,8 +1690,7 @@ fn derive_biome_tints(
 
 fn clear_biome_tints(mut commands: Commands, mut tints: ResMut<ColumnTints>) {
     commands.remove_resource::<BiomeTints>();
-    tints.to_tint.clear();
-    tints.tinting.clear();
+    tints.clear();
 }
 
 fn tint_columns(
@@ -1601,34 +1699,12 @@ fn tint_columns(
     uploads: Res<Uploads>,
     store: Res<ColumnStore>,
 ) {
-    let tints = &mut *tints;
-    tints
-        .tinting
-        .retain_mut(|(origin, task)| match check_ready(task) {
-            Some(data) => {
-                uploads.push(Upload::Tints {
-                    origin: *origin,
-                    size: SECTION_SIZE as u32,
-                    data,
-                });
-                false
-            }
-            None => true,
-        });
+    tints.upload_ready(&uploads);
     let Some(palette) = palette.filter(|palette| !palette.is_empty()) else {
         return;
     };
-    let pool = AsyncComputeTaskPool::get();
     let palette = BiomeTints::clone(&palette);
-    for pos in std::mem::take(&mut tints.to_tint) {
-        let corner = tints.corner(pos);
-        let world = store.around(pos);
-        let palette = palette.clone();
-        tints.tinting.push((
-            corner,
-            pool.spawn(async move { tint::tint_column(&world, &palette, pos) }),
-        ));
-    }
+    tints.start_tinting(&palette, &store);
 }
 
 type Landed = ([i32; 3], u32, (SectionMesh, Scratch));
@@ -1649,25 +1725,7 @@ fn place_meshes(
     mut meshed: Local<Vec<Landed>>,
 ) {
     let _placing = info_span!("stream place").entered();
-    let loader = &mut *loader;
-    loader
-        .meshing
-        .retain_mut(|(at, slot, task)| match check_ready(task) {
-            Some(done) => {
-                meshed.push((*at, *slot, done));
-                false
-            }
-            None => true,
-        });
-    for (at, slot, (mesh, scratch)) in meshed.drain(..) {
-        loader.scratches.push(scratch);
-        if loader.discard_orphan(at, slot, &store, &focus) {
-            continue;
-        }
-        loader.land(mesh, slot, &focus, &mut drawn);
-    }
-
-    loader.remesh_stale(&store, &focus, &mut drawn);
+    loader.place_ready(&mut meshed, &store, &focus, &mut drawn);
 }
 
 fn project_camera_section_ready(
@@ -1724,10 +1782,7 @@ fn remesh_on_light_options(
     if !options_changed && !shade_changed {
         return;
     }
-    let loader = &mut *loader;
-    let drawn = loader.sections.residents().map(|(at, _)| at);
-    let meshing = loader.meshing.iter().map(|(at, _, _)| *at);
-    loader.stale.extend(drawn.chain(meshing));
+    loader.mark_all_stale();
 }
 
 #[cfg_attr(
@@ -1753,7 +1808,7 @@ fn admit_meshing(
     let _admitting = info_span!("stream admit").entered();
     let loader = &mut *loader;
     let pool = AsyncComputeTaskPool::get();
-    let room = pacing.in_flight.saturating_sub(loader.meshing.len());
+    let room = loader.meshing_room(pacing.in_flight);
     let wanted = loader.take_wanted(room.min(pacing.per_frame), &store, &focus);
     for (taken, &at) in wanted.iter().enumerate() {
         let Some(slot) = loader.take_slot() else {
@@ -1766,11 +1821,7 @@ fn admit_meshing(
         let blocks = catalog.blocks.clone();
         let smooth_light = options.smooth_light;
         let shade = shade.0;
-        let mut scratch = loader.scratches.pop().unwrap_or_default();
-        loader.sections.start_meshing(at);
-        loader.meshing.push((
-            at,
-            slot,
+        loader.start_meshing(at, slot, |mut scratch| {
             pool.spawn(async move {
                 let mesh = mcrs_minecraft_mesh::mesh_section(
                     &world,
@@ -1782,8 +1833,8 @@ fn admit_meshing(
                     &mut scratch,
                 );
                 (mesh, scratch)
-            }),
-        ));
+            })
+        });
     }
 }
 
