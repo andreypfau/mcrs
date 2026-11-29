@@ -7,6 +7,7 @@ use mcrs_minecraft_gui_screen::EscapeRule;
 use mcrs_minecraft_gui_screen::ScreenEntry;
 use mcrs_minecraft_gui_screen::ScreenReplace;
 use mcrs_minecraft_gui_screen::ShowsFigure;
+use mcrs_minecraft_gui_screen::TopScreen;
 use mcrs_minecraft_inventory_client::CreativeScreen;
 use mcrs_minecraft_inventory_client::shows_inventory_menu;
 
@@ -70,9 +71,22 @@ impl MenuScreenKind {
     }
 }
 
+fn kind_of(creative: bool) -> MenuScreenKind {
+    if creative {
+        MenuScreenKind::Creative
+    } else {
+        MenuScreenKind::Container
+    }
+}
+
 pub(crate) type MenuScreenMarkers = (ContainerScreen, CreativeScreen);
 
-type ScreenKinds = (Entity, Has<ContainerScreen>, Has<CreativeScreen>);
+type ScreenKinds = (
+    Entity,
+    Has<ContainerScreen>,
+    Has<CreativeScreen>,
+    Has<TopScreen>,
+);
 type AnyKind = Or<(With<ContainerScreen>, With<CreativeScreen>)>;
 
 #[derive(SystemParam)]
@@ -83,16 +97,17 @@ pub(crate) struct MenuScreens<'w, 's> {
 
 impl MenuScreens<'_, '_> {
     pub(crate) fn shown(&self, menus: &Menus) -> Option<MenuScreenKind> {
-        let (_, _, creative) = self.screens.get(menus.open()?).ok()?;
-        Some(if creative {
-            MenuScreenKind::Creative
-        } else {
-            MenuScreenKind::Container
-        })
+        let (_, _, creative, _) = self.screens.get(menus.open()?).ok()?;
+        Some(kind_of(creative))
+    }
+
+    pub(crate) fn on_top(&self, menus: &Menus) -> Option<MenuScreenKind> {
+        let (_, _, creative, top) = self.screens.get(menus.open()?).ok()?;
+        top.then(|| kind_of(creative))
     }
 
     pub(crate) fn clicked(&self, menus: &Menus) -> Option<MenuScreenKind> {
-        match self.shown(menus)? {
+        match self.on_top(menus)? {
             MenuScreenKind::Creative if self.creative_content.is_some() => {
                 Some(MenuScreenKind::Creative)
             }
@@ -101,16 +116,20 @@ impl MenuScreens<'_, '_> {
     }
 
     pub(crate) fn swaps(&self, screen: Entity) -> bool {
-        matches!(self.screens.get(screen), Ok((_, true, true)))
+        matches!(self.screens.get(screen), Ok((_, true, true, _)))
     }
 
     fn any(&self, kind: MenuScreenKind) -> bool {
         self.screens
             .iter()
-            .any(|(_, container, creative)| match kind {
+            .any(|(_, container, creative, _)| match kind {
                 MenuScreenKind::Container => container,
                 MenuScreenKind::Creative => creative,
             })
+    }
+
+    pub(crate) fn contains(&self, screen: Entity) -> bool {
+        self.screens.contains(screen)
     }
 
     pub(crate) fn is_empty(&self) -> bool {

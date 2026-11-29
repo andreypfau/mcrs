@@ -21,6 +21,7 @@ use crate::creative_tab_content::CreativeTabContent;
 use crate::menu_item_tooltip::{
     self, HoveredItem, HoveredStack, LineSources, MenuItemTooltip, TooltipSlot, TooltipStyle,
 };
+use crate::menu_screen_kind::{MenuScreenKind, MenuScreens};
 use mcrs_minecraft_font::{ClientLanguage, Font};
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_primitives::Tooltip;
@@ -52,7 +53,7 @@ pub(crate) fn request_creative_item_tooltip(
     creative: Res<CreativeScreenState>,
     content: Res<CreativeTabContent>,
     time: Res<Time<Real>>,
-    (size, pointer): (Res<GuiSize>, Res<GuiPointer>),
+    (size, pointer, screens): (Res<GuiSize>, Res<GuiPointer>, MenuScreens),
     mut layer: Single<(&mut Tooltip, &mut GuiLayer), With<CreativeLayer>>,
     mut tooltip: Local<MenuItemTooltip>,
 ) {
@@ -67,6 +68,10 @@ pub(crate) fn request_creative_item_tooltip(
         tooltip.leave();
         return;
     };
+    if screens.on_top(player_menus) != Some(MenuScreenKind::Creative) {
+        tooltip.leave();
+        return;
+    }
     if language.is_changed()
         || items.is_changed()
         || registries.is_changed()

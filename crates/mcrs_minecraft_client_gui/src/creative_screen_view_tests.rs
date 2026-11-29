@@ -6,6 +6,7 @@ use mcrs_minecraft_container_gesture::DragPreview;
 use mcrs_minecraft_engine_inventory_menu::Menus;
 use mcrs_minecraft_engine_item::{ItemCommandsExt, ItemPlugin, StackCommandsExt};
 use mcrs_minecraft_game_mode::{Abilities, GameMode};
+use mcrs_minecraft_gui_screen::GuiScreenPlugin;
 use mcrs_minecraft_inventory_click::{DragEntry, DragKind, DragSplit};
 use mcrs_minecraft_inventory_client::CreativeScreen;
 use mcrs_minecraft_inventory_file::PlayerItems;
@@ -149,7 +150,13 @@ pub(crate) fn creative_app() -> App {
     let mut app = App::new();
     insert_gui_assets(app.world_mut());
     app.insert_resource::<ItemTable>(*TABLE)
-        .add_plugins((ItemPlugin::default(), PlayerHoldersPlugin, SlotIconPlugin))
+        .add_plugins((
+            GuiScreenPlugin,
+            ItemPlugin::default(),
+            PlayerHoldersPlugin,
+            SlotIconPlugin,
+        ))
+        .init_resource::<ButtonInput<KeyCode>>()
         .insert_resource(MODELS.clone())
         .insert_resource(GuiSize {
             width: 427,

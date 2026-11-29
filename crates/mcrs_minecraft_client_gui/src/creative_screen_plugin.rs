@@ -8,6 +8,7 @@ use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_creative_content::OperatorCondition;
 use mcrs_minecraft_game_mode::Abilities;
 use mcrs_minecraft_gui_screen::ShowsFigure;
+use mcrs_minecraft_gui_screen::TopScreen;
 use mcrs_minecraft_inventory_client::CreativeScreen;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_menu_geometry::{CreativeGeometry, CreativeTabKind};
@@ -101,6 +102,8 @@ impl Plugin for CreativeScreenPlugin {
                         layer_stale::<CreativeLayer>()
                             .or_else(any_match_filter::<Added<CreativeScreen>>)
                             .or_else(any_component_removed::<CreativeScreen>)
+                            .or_else(any_match_filter::<Added<TopScreen>>)
+                            .or_else(any_component_removed::<TopScreen>)
                             .or_else(any_match_filter::<Changed<ShowsFigure>>)
                             .or_else(resource_changed::<CreativeScreenState>)
                             .or_else(resource_changed::<CreativeTabContent>)

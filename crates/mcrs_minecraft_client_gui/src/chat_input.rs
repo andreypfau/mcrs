@@ -82,8 +82,22 @@ impl Plugin for ChatScreenPlugin {
     }
 }
 
-fn close_under_another_screen(screens: Query<Entity, With<ChatScreen>>, mut commands: Commands) {
-    for entity in &screens {
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::alloc_in_tick,
+        reason = "the kept draft copies the typed text once, when another screen covers the chat"
+    )
+)]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(1))]
+fn close_under_another_screen(
+    screens: Query<(Entity, &ChatScreen)>,
+    mut chat: ResMut<Chat>,
+    mut lines: ResMut<ChatLines>,
+    mut commands: Commands,
+) {
+    for (entity, screen) in &screens {
+        leave_draft(&mut chat, screen, None, &mut lines);
         commands.entity(entity).try_despawn();
     }
 }
@@ -404,12 +418,21 @@ fn close(
             file.save(chat.history.command_file());
         }
     }
+    leave_draft(chat, screen, Some(&closed), lines);
+}
+
+fn leave_draft(
+    chat: &mut Chat,
+    screen: &ChatScreen,
+    closed: Option<&Closed>,
+    lines: &mut ChatLines,
+) {
     let unsent = if chat.options.save_unsent {
         UnsentDraft::Save
     } else {
         UnsentDraft::Discard
     };
-    chat.draft = mcrs_minecraft_chat_client::keeps_draft(screen.input(), Some(&closed), unsent)
+    chat.draft = mcrs_minecraft_chat_client::keeps_draft(screen.input(), closed, unsent)
         .then(|| screen.input().to_owned());
     lines.lines.reset_scroll();
 }

@@ -79,7 +79,7 @@ pub(crate) fn draw_creative_screen(
     let Ok((player, player_menus)) = player.single() else {
         return;
     };
-    if screens.shown(player_menus) != Some(MenuScreenKind::Creative) {
+    if screens.on_top(player_menus) != Some(MenuScreenKind::Creative) {
         return;
     }
     let Some((layout, parts, figure)) = player_menus.open().and_then(|menu| menus.get(menu).ok())

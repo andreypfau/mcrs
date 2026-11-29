@@ -73,7 +73,7 @@ pub(crate) fn container_draw(
     if let Some(language) = language {
         stacks.labels.follow(open, title, language.into());
     }
-    if screens.shown(player_menus) != Some(MenuScreenKind::Container) {
+    if screens.on_top(player_menus) != Some(MenuScreenKind::Container) {
         return;
     }
     let (Some(atlas), Some(font), Some(geometry)) = (atlas, font, MenuGeometry::of_layout(layout))

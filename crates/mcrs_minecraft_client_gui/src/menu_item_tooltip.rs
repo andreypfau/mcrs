@@ -315,7 +315,7 @@ pub(crate) fn request_menu_item_tooltip(
     mut container: Single<(&mut Tooltip, &mut GuiLayer), With<ContainerLayer>>,
     mut tooltip: Local<MenuItemTooltip>,
 ) {
-    let shown = (player.single().ok()).and_then(|(_, menus, _)| screens.shown(menus));
+    let shown = (player.single().ok()).and_then(|(_, menus, _)| screens.on_top(menus));
     let (Some(language), Some(atlas), Some(font), Some(registries), Some(_)) =
         (language, atlas, font, registries, shown)
     else {
@@ -391,6 +391,7 @@ mod tests {
     use crate::container_screen::ContainerScreen;
     use crate::menu_test_app::insert_gui_assets;
     use mcrs_minecraft_gui_primitives::gui_test_assets::GUI;
+    use mcrs_minecraft_gui_screen::GuiScreenPlugin;
 
     fn stack(items: &ItemTable, item: &str) -> ItemStack {
         let name = ResourceLocation::read(item).unwrap();
@@ -420,7 +421,8 @@ mod tests {
             })
             .insert_resource(GuiPointer::default())
             .init_resource::<Time<Real>>()
-            .add_plugins((ItemPlugin::default(), PlayerHoldersPlugin))
+            .add_plugins((GuiScreenPlugin, ItemPlugin::default(), PlayerHoldersPlugin))
+            .init_resource::<ButtonInput<KeyCode>>()
             .add_systems(
                 Update,
                 (

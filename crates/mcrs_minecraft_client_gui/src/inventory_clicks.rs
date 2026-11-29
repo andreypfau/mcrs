@@ -36,6 +36,7 @@ use mcrs_minecraft_gui_scene::layer_stale;
 use mcrs_minecraft_gui_scene::spawn_layer;
 use mcrs_minecraft_gui_screen::ScreenStack;
 use mcrs_minecraft_gui_screen::ShowsFigure;
+use mcrs_minecraft_gui_screen::TopScreen;
 
 pub struct InventoryClicksPlugin;
 
@@ -65,6 +66,7 @@ impl Plugin for InventoryClicksPlugin {
             .add_observer(menu_screen_kind::lose_kind_with_entry)
             .add_observer(restart_on_open)
             .add_observer(restart_on_close)
+            .add_observer(restart_when_covered)
             .add_systems(
                 PostUpdate,
                 (
@@ -90,6 +92,8 @@ impl Plugin for InventoryClicksPlugin {
                             layer_stale::<ContainerLayer>()
                                 .or_else(any_match_filter::<Added<ContainerScreen>>)
                                 .or_else(any_component_removed::<ContainerScreen>)
+                                .or_else(any_match_filter::<Added<TopScreen>>)
+                                .or_else(any_component_removed::<TopScreen>)
                                 .or_else(any_match_filter::<Changed<ShowsFigure>>)
                                 .or_else(slot_view_changed())
                                 .or_else(any_component_removed::<MenuTitle>),
@@ -118,7 +122,17 @@ fn restart_on_close(
 ) {
     if !screens.swaps(event.entity) {
         input.set_if_neq(PendingInput::Stale);
-        drag_preview.set_if_neq(ShownDragPreview::default());
+    }
+    drag_preview.set_if_neq(ShownDragPreview::default());
+}
+
+fn restart_when_covered(
+    event: On<Remove<TopScreen>>,
+    screens: MenuScreens,
+    mut input: ResMut<PendingInput>,
+) {
+    if screens.contains(event.entity) {
+        input.set_if_neq(PendingInput::Stale);
     }
 }
 
@@ -181,7 +195,7 @@ fn click_in_menu(
             return;
         }
         None => {
-            state.restart(&mut gestures, &mut world_and_outputs.p1());
+            state.reset(&mut gestures);
             return;
         }
     }
@@ -227,12 +241,16 @@ fn click_in_menu(
 
 #[cfg(test)]
 mod tests {
+    use bevy::input::keyboard::KeyboardInput;
+    use bevy::input::mouse::{MouseButtonInput, MouseWheel};
+    use bevy::time::Real;
     use bevy::window::CursorGrabMode;
     use mcrs_minecraft_engine_inventory_menu::MenuOf;
     use mcrs_minecraft_game_mode::GameMode;
-    use mcrs_minecraft_gui_screen::{
-        EscapeRule, GuiScreenPlugin, ScreenEntry, ScreenReplace, TopScreen,
-    };
+    use mcrs_minecraft_gui_scene::GuiPointer;
+    use mcrs_minecraft_gui_screen::{EscapeRule, GuiScreenPlugin, ScreenEntry, ScreenReplace};
+    use mcrs_minecraft_inventory_client::MenuInput;
+    use mcrs_minecraft_player_holders::PlayerHolders;
 
     use super::*;
 
@@ -258,6 +276,40 @@ mod tests {
             .id();
         app.world_mut().spawn(MenuOf(player));
         app
+    }
+
+    fn click_app() -> App {
+        let mut app = key_app();
+        app.init_resource::<PendingInput>()
+            .init_resource::<ShownDragPreview>()
+            .init_resource::<GuiSize>()
+            .init_resource::<GuiPointer>()
+            .init_resource::<Time<Real>>()
+            .add_message::<MouseButtonInput>()
+            .add_message::<KeyboardInput>()
+            .add_message::<MouseWheel>()
+            .add_message::<MenuInput>()
+            .add_observer(restart_on_open)
+            .add_observer(restart_on_close)
+            .add_observer(restart_when_covered)
+            .add_systems(Update, click_in_menu.after(follow_game_mode));
+        let player = app
+            .world_mut()
+            .query_filtered::<Entity, With<Player>>()
+            .single(app.world())
+            .unwrap();
+        app.world_mut().entity_mut(player).insert(PlayerHolders {
+            cursor: Entity::PLACEHOLDER,
+            craft_grid: Entity::PLACEHOLDER,
+            craft_result: Entity::PLACEHOLDER,
+        });
+        app
+    }
+
+    fn clicked(app: &mut App) -> Option<MenuScreenKind> {
+        app.world_mut()
+            .run_system_cached(|stacks: LocalStacks| stacks.clicked())
+            .unwrap()
     }
 
     fn shown(app: &mut App) -> Option<MenuScreenKind> {
@@ -368,5 +420,23 @@ mod tests {
             let stack = app.world().resource::<ScreenStack>();
             assert_eq!(stack.index_of(menu), None, "{case}: the stack");
         }
+    }
+
+    #[test]
+    fn a_covered_inventory_takes_no_clicks_and_restarts_its_input_when_it_returns() {
+        let mut app = click_app();
+        press(&mut app, KeyCode::KeyE);
+        let pending = |app: &App| *app.world().resource::<PendingInput>();
+        assert_eq!(clicked(&mut app), Some(MenuScreenKind::Container));
+        assert_eq!(pending(&app), PendingInput::Live, "the open inventory");
+        let cover = app.world_mut().spawn(ScreenEntry::default()).id();
+        app.update();
+        assert_eq!(clicked(&mut app), None, "the covered inventory");
+        assert_eq!(pending(&app), PendingInput::Stale, "the covered inventory");
+        app.world_mut().despawn(cover);
+        assert_eq!(clicked(&mut app), Some(MenuScreenKind::Container));
+        assert_eq!(pending(&app), PendingInput::Stale, "the returned inventory");
+        app.update();
+        assert_eq!(pending(&app), PendingInput::Live, "after one frame on top");
     }
 }
