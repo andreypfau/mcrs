@@ -26,6 +26,17 @@ const SEPARATOR_HEIGHT: i32 = 2;
 #[require(GuiLayer = GuiLayer::new(GuiBand::Screen, 1), Tooltip)]
 pub struct MenuLayer;
 
+type ShownLayer<'w, 's> = Single<
+    'w,
+    's,
+    (
+        Option<&'static mut Menu>,
+        &'static mut GuiLayer,
+        &'static mut Tooltip,
+    ),
+    (With<TopScreen>, With<MenuLayer>),
+>;
+
 pub fn draw_menu(
     menu: &Menu,
     world: WorldShown,
@@ -80,21 +91,31 @@ pub fn request_menu_tooltip(menu: &mut Menu, now_ms: u64, font: &Font, tooltip: 
 
 #[cfg_attr(mcrs_lint, mcrs::alloc_sites(6))]
 pub(crate) fn draw(
-    menu: Option<Single<&mut Menu, With<TopScreen>>>,
+    top: Option<ShownLayer>,
+    mut covered: Query<(&mut GuiLayer, &mut Tooltip), (With<MenuLayer>, Without<TopScreen>)>,
     atlas: Option<Res<GuiAtlasLayout>>,
     font: Option<Res<Font>>,
     time: Res<Time<Real>>,
     size: Res<GuiSize>,
     world: Res<WorldShown>,
-    mut layer: Single<(&mut GuiLayer, &mut Tooltip), With<MenuLayer>>,
 ) {
-    let (layer, tooltip) = &mut *layer;
-    let out = layer.redraw();
-    tooltip.clear();
-    let (Some(menu), Some(atlas), Some(font)) = (menu, atlas, font) else {
+    for (mut layer, mut tooltip) in &mut covered {
+        if layer.due(u64::MAX) {
+            layer.redraw();
+        }
+        if tooltip.lines().is_some() {
+            tooltip.clear();
+        }
+    }
+    let Some(top) = top else {
         return;
     };
-    let mut menu = menu.into_inner();
+    let (menu, mut layer, mut tooltip) = top.into_inner();
+    let out = layer.redraw();
+    tooltip.clear();
+    let (Some(mut menu), Some(atlas), Some(font)) = (menu, atlas, font) else {
+        return;
+    };
     let now_ms = gui_clock(&time);
     let scrolls = draw_menu(&menu, *world, now_ms, *size, &atlas, &font, out);
     if scrolls {
@@ -104,7 +125,7 @@ pub(crate) fn draw(
         layer.redraw_at(at);
     }
     let menu = menu.bypass_change_detection();
-    request_menu_tooltip(menu, now_ms, &font, &mut *tooltip);
+    request_menu_tooltip(menu, now_ms, &font, &mut tooltip);
 }
 
 fn draw_separators(
@@ -118,8 +139,8 @@ fn draw_separators(
         return;
     };
     let (header, footer) = match world {
-        WorldShown(false) => (GuiTextureId::HeaderSeparator, GuiTextureId::FooterSeparator),
-        WorldShown(true) => (
+        WorldShown::Hidden => (GuiTextureId::HeaderSeparator, GuiTextureId::FooterSeparator),
+        WorldShown::Shown => (
             GuiTextureId::InworldHeaderSeparator,
             GuiTextureId::InworldFooterSeparator,
         ),
@@ -175,7 +196,7 @@ mod tests {
             let mut quads = Vec::new();
             draw_menu(
                 menu,
-                WorldShown(false),
+                WorldShown::Hidden,
                 0,
                 GUI,
                 &ATLAS.layout,
@@ -359,7 +380,7 @@ mod tests {
                 let mut quads = Vec::new();
                 draw_menu(
                     &menu,
-                    WorldShown(false),
+                    WorldShown::Hidden,
                     now_ms,
                     GUI,
                     &ATLAS.layout,

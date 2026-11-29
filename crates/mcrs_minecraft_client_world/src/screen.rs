@@ -7,11 +7,6 @@ pub enum Screen {
     Title,
     Pause,
     Death,
-    Options,
-    VideoSettings,
-    AccessibilitySettings(AccessibilityParent),
-    Controls(ControlsParent),
-    MouseSettings(ControlsParent),
     SelectWorld,
     WorldListError,
     DeleteWorldConfirmation,
@@ -31,17 +26,5 @@ pub enum ScreenMessage {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CreateWorldParent {
     SelectWorld,
-    Title,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ControlsParent {
-    Options,
-    AccessibilitySettings(AccessibilityParent),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AccessibilityParent {
-    Options,
     Title,
 }

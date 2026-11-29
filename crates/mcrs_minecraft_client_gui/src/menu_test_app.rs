@@ -17,11 +17,17 @@ use mcrs_minecraft_resource::ResourceLocationBuf;
 use mcrs_minecraft_save::{ListedLevel, WorldSummary};
 use time::UtcOffset;
 
+use crate::accessibility_settings_screen::AccessibilitySettingsScreen;
+use crate::controls_screen::ControlsScreen;
 use crate::creative_screen_plugin::CreativeScreenPlugin;
 use crate::inventory_clicks::InventoryClicksPlugin;
 use crate::menu::Menu;
 use crate::menu_plugin::MenuPlugin;
 use crate::menu_screens_plugin::MenuScreensPlugin;
+use crate::mouse_settings_screen::MouseSettingsScreen;
+use crate::options_screen::OptionsScreen;
+use crate::screen_bridge::ScreenBridge;
+use crate::video_settings_screen::VideoSettingsScreen;
 use mcrs_minecraft_font::ClientLanguage;
 use mcrs_minecraft_gui_atlas::GuiAtlasParts;
 use mcrs_minecraft_gui_atlas::StitchRequests;
@@ -30,6 +36,7 @@ use mcrs_minecraft_gui_scene::GuiConfig;
 use mcrs_minecraft_gui_scene::GuiPointer;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_screen::GuiScreenPlugin;
+use mcrs_minecraft_gui_screen::ScreenStack;
 use mcrs_minecraft_gui_screen::TopScreen;
 use mcrs_minecraft_gui_screen::WorldShown;
 
@@ -79,7 +86,7 @@ pub(crate) fn game_app() -> App {
     insert_gui_assets(app.world_mut());
     app.world_mut().spawn((Window::default(), PrimaryWindow));
     app.world_mut().spawn(Player);
-    app.insert_resource(WorldShown(true));
+    app.insert_resource(WorldShown::Shown);
     app.update();
     app
 }
@@ -114,6 +121,40 @@ pub(crate) fn click(app: &mut App, x: i32, y: i32) {
 
 pub(crate) fn screen(app: &App) -> Screen {
     *app.world().resource::<Screen>()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Stacked {
+    Bridge(Screen),
+    Options,
+    VideoSettings,
+    AccessibilitySettings,
+    Controls,
+    MouseSettings,
+    Other,
+}
+
+pub(crate) fn stacked(app: &App) -> Vec<Stacked> {
+    let world = app.world();
+    let screen = |entity: Entity| {
+        let entity = world.entity(entity);
+        if entity.contains::<ScreenBridge>() {
+            Stacked::Bridge(*world.resource::<Screen>())
+        } else if entity.contains::<OptionsScreen>() {
+            Stacked::Options
+        } else if entity.contains::<VideoSettingsScreen>() {
+            Stacked::VideoSettings
+        } else if entity.contains::<AccessibilitySettingsScreen>() {
+            Stacked::AccessibilitySettings
+        } else if entity.contains::<ControlsScreen>() {
+            Stacked::Controls
+        } else if entity.contains::<MouseSettingsScreen>() {
+            Stacked::MouseSettings
+        } else {
+            Stacked::Other
+        }
+    };
+    world.resource::<ScreenStack>().iter().map(screen).collect()
 }
 
 pub(crate) fn grab_mode(app: &mut App) -> CursorGrabMode {
@@ -151,7 +192,7 @@ pub(crate) fn title_app() -> App {
         .single(app.world())
         .unwrap();
     app.world_mut().despawn(player);
-    app.insert_resource(WorldShown(false));
+    app.insert_resource(WorldShown::Hidden);
     app.world_mut()
         .resource_mut::<Screen>()
         .set_if_neq(Screen::Title);

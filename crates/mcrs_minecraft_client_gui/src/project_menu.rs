@@ -1,19 +1,14 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::time::Real;
-use bevy::window::PrimaryWindow;
 use mcrs_minecraft_client_options::ClientOptions;
-use mcrs_minecraft_client_widget::{GuiExtent, GuiInput, Widget, WidgetEvent, WidgetId, Widgets};
+use mcrs_minecraft_client_widget::{GuiExtent, GuiInput, WidgetEvent, WidgetId};
 use mcrs_minecraft_client_world::hardcore_mode::HardcoreMode;
 use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_client_world::session::LocalServer;
 use mcrs_minecraft_client_world::world_list::{WorldList, WorldTypes};
 
-use crate::accessibility_settings_screen::{
-    self, accessibility_settings_screen, fov_effects_tooltip,
-};
-use crate::controls_screen::{self, controls_screen};
 use crate::create_world_screen::{self, NewWorldForm, create_world_menu};
 use crate::death_screen::DeathScreen;
 use crate::delete_world_screen::delete_world_screen;
@@ -21,52 +16,36 @@ use crate::disconnected_screen::disconnected_screen;
 use crate::follow_menu_events::DeleteTarget;
 use crate::level_loading_screen::level_loading_screen;
 use crate::menu::Menu;
-use crate::mouse_settings_screen::mouse_settings_screen;
-use crate::options_screen::{self, options_screen};
+use crate::message_screen::MessageLayer;
 use crate::pause_screen::pause_screen;
 use crate::screen_bridge::ScreenBridge;
 use crate::select_world_screen::{self, select_world_screen};
 use crate::session_screens::{DisconnectReason, Reason};
+use crate::title_draw::TitleLayer;
 use crate::title_screen::{self, accessibility_tooltip, title_screen};
-use crate::video_settings_screen::{self, video_settings_screen};
+use crate::widgets_of::widgets_of;
 use crate::world_list_error_screen::world_list_error_screen;
 use mcrs_minecraft_font::{ClientLanguage, Font, Span};
 use mcrs_minecraft_gui_scene::GuiPointer;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::WHITE;
 use mcrs_minecraft_gui_scene::gui_clock;
-use mcrs_minecraft_gui_scene::window_framebuffer;
+use mcrs_minecraft_gui_screen::ScreenEntry;
+use mcrs_minecraft_gui_screen::ScreenStack;
+use mcrs_minecraft_gui_screen::TopScreen;
 use mcrs_minecraft_gui_screen::WorldShown;
 #[derive(Resource)]
 pub(crate) struct SingleplayerActive(pub(crate) bool);
 
 fn keeps_widgets(screen: Screen) -> bool {
-    matches!(
-        screen,
-        Screen::Options
-            | Screen::VideoSettings
-            | Screen::AccessibilitySettings(_)
-            | Screen::Controls(_)
-            | Screen::MouseSettings(_)
-            | Screen::SelectWorld
-            | Screen::CreateWorld(_)
-    )
+    matches!(screen, Screen::SelectWorld | Screen::CreateWorld(_))
 }
 
 fn kept_focus(left: Screen, screen: Screen) -> Option<WidgetId> {
     match (left, screen) {
-        (Screen::VideoSettings, Screen::Options) => Some(options_screen::VIDEO),
-        (Screen::AccessibilitySettings(_), Screen::Options) => Some(options_screen::ACCESSIBILITY),
-        (Screen::Controls(_), Screen::Options) => Some(options_screen::CONTROLS),
-        (Screen::Controls(_), Screen::AccessibilitySettings(_)) => {
-            Some(accessibility_settings_screen::CONTROLS)
-        }
-        (Screen::Options, Screen::Title) => Some(title_screen::OPTIONS),
-        (Screen::AccessibilitySettings(_), Screen::Title) => Some(title_screen::ACCESSIBILITY),
         (Screen::SelectWorld, Screen::Title) => Some(title_screen::SINGLEPLAYER),
         (_, Screen::SelectWorld) => Some(select_world_screen::SEARCH),
         (_, Screen::CreateWorld(_)) => Some(create_world_screen::NAME),
-        (Screen::MouseSettings(_), Screen::Controls(_)) => Some(controls_screen::MOUSE_SETTINGS),
         _ => None,
     }
 }
@@ -87,20 +66,11 @@ pub(crate) struct MenuSource<'w, 's> {
     form: Res<'w, NewWorldForm>,
     delete_target: Res<'w, DeleteTarget>,
     time: Res<'w, Time<Real>>,
-    window: Single<'w, 's, &'static Window, With<PrimaryWindow>>,
     death: Option<Res<'w, DeathScreen>>,
     hardcore: Query<'w, 's, &'static HardcoreMode, With<Player>>,
     world: Res<'w, WorldShown>,
 }
 
-pub(crate) fn max_gui_scale(window: &Window) -> u32 {
-    GuiSize::auto_scale(window_framebuffer(window))
-}
-
-#[expect(
-    clippy::too_many_lines,
-    reason = "one match lists the builder of every menu screen"
-)]
 fn screen_menu(
     screen: Screen,
     extent: GuiExtent,
@@ -109,7 +79,6 @@ fn screen_menu(
 ) -> Option<Menu> {
     let language = &*source.language;
     let font = &source.font;
-    let options = &*source.options;
     let (widgets, tooltips) = match screen {
         Screen::Title => {
             let mut widgets = title_screen(extent, language);
@@ -188,50 +157,6 @@ fn screen_menu(
                 world_list_error_screen(extent, language, font),
             )?));
         }
-        Screen::Options => (
-            widgets_of(
-                extent,
-                input,
-                options_screen(extent, language, font, options.fov)?,
-            )?,
-            Vec::new(),
-        ),
-        Screen::VideoSettings => (
-            widgets_of(
-                extent,
-                input,
-                video_settings_screen(
-                    extent,
-                    language,
-                    font,
-                    options,
-                    max_gui_scale(&source.window),
-                )?,
-            )?,
-            vec![video_settings_screen::improved_transparency_tooltip(
-                language,
-            )],
-        ),
-        Screen::AccessibilitySettings(_) => (
-            widgets_of(
-                extent,
-                input,
-                accessibility_settings_screen(extent, language, font, options)?,
-            )?,
-            vec![fov_effects_tooltip(language)],
-        ),
-        Screen::Controls(_) => (
-            widgets_of(extent, input, controls_screen(extent, language, font)?)?,
-            Vec::new(),
-        ),
-        Screen::MouseSettings(_) => (
-            widgets_of(
-                extent,
-                input,
-                mouse_settings_screen(extent, language, font, options)?,
-            )?,
-            Vec::new(),
-        ),
         Screen::None => {
             return None;
         }
@@ -299,18 +224,6 @@ fn reason_spans(source: &MenuSource) -> Vec<Span> {
         .unwrap_or_default()
 }
 
-pub(crate) fn widgets_of(
-    extent: GuiExtent,
-    input: GuiInput,
-    list: impl IntoIterator<Item = Widget>,
-) -> Option<Widgets> {
-    let mut widgets = Widgets::new(extent, input);
-    for widget in list {
-        widgets.push(widget).ok()?;
-    }
-    Some(widgets)
-}
-
 #[cfg_attr(mcrs_lint, mcrs::event_condition)]
 pub(crate) fn menu_pending(screen: Res<Screen>, menus: Query<(), With<Menu>>) -> bool {
     *screen != Screen::None && menus.is_empty()
@@ -333,25 +246,37 @@ fn opened_menu(
 
 pub(crate) fn project_menu(
     source: MenuSource,
-    bridge: Option<Single<(Entity, Option<&mut Menu>), With<ScreenBridge>>>,
+    bridge: Option<Single<(Entity, Option<&mut Menu>, Option<Ref<TopScreen>>), With<ScreenBridge>>>,
+    stack: Res<ScreenStack>,
     mut commands: Commands,
     mut shown: Local<Screen>,
     mut events: Local<Vec<WidgetEvent>>,
 ) {
     let screen = *source.screen;
-    let left = std::mem::replace(&mut *shown, screen);
     let extent = GuiExtent::new(source.size.width, source.size.height);
     let Some(bridge) = bridge else {
+        *shown = screen;
         if screen == Screen::None {
             return;
         }
+        let layers = children![TitleLayer, MessageLayer];
         match opened_menu(screen, extent, &source, &mut events) {
-            Some(built) => commands.spawn((ScreenBridge, built)),
-            None => commands.spawn(ScreenBridge),
+            Some(built) => commands.spawn((ScreenBridge, built, layers)),
+            None => commands.spawn((ScreenBridge, layers)),
         };
         return;
     };
-    let (entity, menu) = bridge.into_inner();
+    let (entity, menu, top) = bridge.into_inner();
+    let Some(top) = top else {
+        if screen != *shown {
+            close_above(&stack, entity, commands.reborrow());
+        }
+        if screen == Screen::None {
+            commands.entity(entity).try_despawn();
+        }
+        return;
+    };
+    let left = std::mem::replace(&mut *shown, screen);
     if screen == Screen::None {
         commands.entity(entity).try_despawn();
         return;
@@ -362,9 +287,11 @@ pub(crate) fn project_menu(
         }
         return;
     };
+    let returned = top.is_added();
     let reopened =
         left != screen || (matches!(screen, Screen::CreateWorld(_)) && source.types.is_changed());
-    let rearranged = menu.widgets.screen() != extent
+    let rearranged = returned
+        || menu.widgets.screen() != extent
         || source.options.is_changed()
         || source.language.is_changed()
         || source.form.is_changed()
@@ -377,22 +304,32 @@ pub(crate) fn project_menu(
         return;
     };
     if reopened || !keeps_widgets(screen) {
-        built.widgets.focus_initial(
-            kept_focus(left, screen),
-            gui_clock(&source.time),
-            &mut events,
-        );
+        let focus = if reopened {
+            kept_focus(left, screen)
+        } else {
+            returned_focus(screen, returned, &menu)
+        };
+        built
+            .widgets
+            .focus_initial(focus, gui_clock(&source.time), &mut events);
         events.clear();
         *menu = built;
         return;
     }
-    menu.widgets.set_screen(extent);
-    for placed in built.widgets.iter() {
-        menu.widgets.set_rect(placed.id(), placed.rect());
-        if let Some(widget) = menu.widgets.get_mut(placed.id()) {
-            widget.caption.clone_from(&placed.caption);
-        }
+    menu.rearrange(built);
+}
+
+fn returned_focus(screen: Screen, returned: bool, menu: &Menu) -> Option<WidgetId> {
+    match (screen, returned) {
+        (Screen::Title, true) => menu.widgets.focused(),
+        _ => None,
     }
-    menu.tooltips = built.tooltips;
-    menu.hints = built.hints;
+}
+
+fn close_above(stack: &ScreenStack, bridge: Entity, mut commands: Commands) {
+    for screen in stack.iter().skip_while(|&screen| screen != bridge).skip(1) {
+        commands
+            .entity(screen)
+            .try_remove::<(ScreenEntry, TopScreen)>();
+    }
 }

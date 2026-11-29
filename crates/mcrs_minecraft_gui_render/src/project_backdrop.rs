@@ -29,16 +29,16 @@ enum BackdropQuad {
 
 fn world_texture(world: WorldShown) -> GuiTextureId {
     match world {
-        WorldShown(false) => GuiTextureId::MenuBackground,
-        WorldShown(true) => GuiTextureId::InworldMenuBackground,
+        WorldShown::Hidden => GuiTextureId::MenuBackground,
+        WorldShown::Shown => GuiTextureId::InworldMenuBackground,
     }
 }
 
 fn panorama_draw(backdrop: Backdrop, world: WorldShown) -> PanoramaDraw {
     match backdrop {
         Backdrop::Default => match world {
-            WorldShown(false) => PanoramaDraw::Blurred,
-            WorldShown(true) => PanoramaDraw::Hidden,
+            WorldShown::Hidden => PanoramaDraw::Blurred,
+            WorldShown::Shown => PanoramaDraw::Hidden,
         },
         Backdrop::Panorama => PanoramaDraw::Plain,
         Backdrop::PanoramaOverWorld => PanoramaDraw::Blurred,
@@ -134,10 +134,10 @@ mod tests {
         scale: 1,
     };
 
-    fn backdrop_app(world: bool) -> App {
+    fn backdrop_app(world: WorldShown) -> App {
         let mut app = App::new();
         app.add_plugins(GuiScreenPlugin)
-            .insert_resource(WorldShown(world))
+            .insert_resource(world)
             .insert_resource(SIZE)
             .insert_resource(ATLAS.layout.clone())
             .init_resource::<PanoramaView>()
@@ -191,48 +191,60 @@ mod tests {
         let cases = [
             (
                 Backdrop::Default,
-                false,
+                WorldShown::Hidden,
                 None,
                 PanoramaDraw::Blurred,
                 Some(texture(MenuBackground, 0)),
             ),
             (
                 Backdrop::Default,
-                true,
+                WorldShown::Shown,
                 None,
                 PanoramaDraw::Hidden,
                 Some(texture(InworldMenuBackground, 0)),
             ),
             (
                 Backdrop::Default,
-                false,
+                WorldShown::Hidden,
                 Some(24),
                 PanoramaDraw::Blurred,
                 Some(texture(MenuBackground, 24)),
             ),
-            (Backdrop::Panorama, false, None, PanoramaDraw::Plain, None),
+            (
+                Backdrop::Panorama,
+                WorldShown::Hidden,
+                None,
+                PanoramaDraw::Plain,
+                None,
+            ),
             (
                 Backdrop::PanoramaOverWorld,
-                true,
+                WorldShown::Shown,
                 None,
                 PanoramaDraw::Blurred,
                 Some(texture(InworldMenuBackground, 0)),
             ),
             (
                 Backdrop::InGameGradient,
-                true,
+                WorldShown::Shown,
                 None,
                 PanoramaDraw::Hidden,
                 Some(gradient(0xC010_1010, 0xD010_1010)),
             ),
             (
                 error,
-                false,
+                WorldShown::Hidden,
                 None,
                 PanoramaDraw::Hidden,
                 Some(gradient(0xFF40_2020, 0xFF50_1010)),
             ),
-            (Backdrop::None, true, None, PanoramaDraw::Hidden, None),
+            (
+                Backdrop::None,
+                WorldShown::Shown,
+                None,
+                PanoramaDraw::Hidden,
+                None,
+            ),
         ];
         for (backdrop, world, inset, panorama, quads) in cases {
             let mut app = backdrop_app(world);
@@ -247,14 +259,14 @@ mod tests {
             assert_eq!(
                 (view, drawn_under(&mut app, screen)),
                 (panorama, quads),
-                "{backdrop:?} in a world: {world}, inset {inset:?}"
+                "{backdrop:?} in a world: {world:?}, inset {inset:?}"
             );
         }
     }
 
     #[test]
     fn a_screen_that_leaves_the_stack_and_stays_spawned_draws_no_background() {
-        let mut app = backdrop_app(true);
+        let mut app = backdrop_app(WorldShown::Shown);
         let screen = app
             .world_mut()
             .spawn((ScreenEntry::default(), Backdrop::InGameGradient))
@@ -270,7 +282,7 @@ mod tests {
 
     #[test]
     fn the_panorama_hides_when_the_last_screen_leaves() {
-        let mut app = backdrop_app(false);
+        let mut app = backdrop_app(WorldShown::Hidden);
         let screen = app.world_mut().spawn(ScreenEntry::default()).id();
         app.update();
         app.world_mut().entity_mut(screen).despawn();

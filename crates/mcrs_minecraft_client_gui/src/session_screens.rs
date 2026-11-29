@@ -269,7 +269,7 @@ mod tests {
                 .single(app.world())
                 .unwrap();
             app.world_mut().despawn(player);
-            app.insert_resource(WorldShown(false));
+            app.insert_resource(WorldShown::Hidden);
             app.insert_resource(Screen::Title)
                 .insert_resource(CameraSectionReady(false));
             advance(&mut app, 0);

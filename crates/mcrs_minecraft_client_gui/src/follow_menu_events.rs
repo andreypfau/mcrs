@@ -7,6 +7,7 @@ use mcrs_minecraft_client_world::screen::{CreateWorldParent, Screen, ScreenMessa
 use mcrs_minecraft_client_world::world_list::{DeleteWorld, PlayWorld, ReadWorldList, WorldList};
 use mcrs_minecraft_network::client::LeaveRequest;
 
+use crate::accessibility_settings_screen::AccessibilitySettingsScreen;
 use crate::create_world_screen::NewWorldForm;
 use crate::cursor_grab::grab;
 use crate::delete_world_screen;
@@ -15,19 +16,18 @@ use crate::menu::Menu;
 use crate::menu_event::MenuEvent;
 use crate::menu_event_kind::MenuEventKind;
 use crate::next_screen::next_screen;
+use crate::options_screen::OptionsScreen;
 use crate::pause_screen;
+use crate::screen_bridge::ScreenBridge;
 use crate::select_world_screen::{self, selected_row, selected_world, world_at};
 use crate::title_draw::TitleScreenState;
 use crate::title_screen;
 use crate::world_list_error_screen;
-use mcrs_minecraft_gui_screen::TopScreen;
-use mcrs_minecraft_gui_screen::WorldShown;
 #[derive(Resource, Default, PartialEq)]
 pub(crate) struct DeleteTarget(pub(crate) Option<String>);
 
 #[derive(SystemParam)]
 pub(crate) struct TitleActions<'w> {
-    world: Res<'w, WorldShown>,
     state: ResMut<'w, TitleScreenState>,
     worlds: Res<'w, WorldList>,
     delete_target: ResMut<'w, DeleteTarget>,
@@ -62,16 +62,20 @@ impl TitleActions<'_> {
 pub(crate) fn follow_menu_events(
     mut events: MessageReader<MenuEvent>,
     mut screen: ResMut<Screen>,
-    mut menu: Single<&mut Menu, With<TopScreen>>,
+    bridge: Single<(Entity, &mut Menu), With<ScreenBridge>>,
     mut buttons: ResMut<ButtonInput<MouseButton>>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
-    (mut exit, mut leave): (MessageWriter<AppExit>, MessageWriter<LeaveRequest>),
+    (mut exit, mut leave, mut commands): (
+        MessageWriter<AppExit>,
+        MessageWriter<LeaveRequest>,
+        Commands,
+    ),
     mut title: TitleActions,
 ) {
     let shown = *screen;
-    let world = *title.world;
+    let (bridge, mut menu) = bridge.into_inner();
     for event in events.read() {
-        if *screen != shown {
+        if *screen != shown || event.screen != bridge {
             continue;
         }
         if let MenuEventKind::Widget(WidgetEvent::Activated { widget, .. }) = event.kind {
@@ -85,6 +89,12 @@ pub(crate) fn follow_menu_events(
                 (Screen::Disconnected, disconnected_screen::BACK)
                 | (Screen::WorldListError, world_list_error_screen::CANCEL) => {
                     title.state.end_fade();
+                }
+                (Screen::Pause, pause_screen::OPTIONS) | (Screen::Title, title_screen::OPTIONS) => {
+                    commands.spawn(OptionsScreen);
+                }
+                (Screen::Title, title_screen::ACCESSIBILITY) => {
+                    commands.spawn(AccessibilitySettingsScreen);
                 }
                 (Screen::Title, title_screen::QUIT) => {
                     exit.write(AppExit::Success);
@@ -132,13 +142,13 @@ pub(crate) fn follow_menu_events(
                 title.reads.write(ReadWorldList);
             }
             (Screen::CreateWorld(CreateWorldParent::SelectWorld), kind)
-                if next_screen(shown, kind, world) == Some(Screen::SelectWorld) =>
+                if next_screen(shown, kind) == Some(Screen::SelectWorld) =>
             {
                 title.reads.write(ReadWorldList);
             }
             _ => {}
         }
-        if let Some(next) = next_screen(shown, event.kind, world) {
+        if let Some(next) = next_screen(shown, event.kind) {
             screen.set_if_neq(next);
             if next == Screen::None {
                 grab(&mut cursor, true);
@@ -155,12 +165,11 @@ mod tests {
         use bevy::input::keyboard::{Key, KeyboardInput};
         use bevy::window::CursorGrabMode;
         use mcrs_minecraft_client_widget::WidgetKind;
-        use mcrs_minecraft_client_world::screen::AccessibilityParent;
 
         use super::super::*;
         use crate::menu_test_app::{
-            advance, click, drained, grab_mode, press, screen, shown_menu, tap_escape, title_app,
-            type_text, world,
+            Stacked, advance, click, drained, grab_mode, press, screen, shown_menu, stacked,
+            tap_escape, title_app, type_text, world,
         };
 
         #[test]
@@ -168,7 +177,7 @@ mod tests {
             let mut app = title_app();
             let shown = |app: &App| {
                 let menu = shown_menu(app.world()).unwrap();
-                (screen(app), menu.widgets.focused())
+                (stacked(app), menu.widgets.focused())
             };
             type Step = fn(&mut App);
             let steps: [Step; 7] = [
@@ -180,6 +189,7 @@ mod tests {
                 |app| click(app, 213, 118),
                 tap_escape,
             ];
+            let title = Stacked::Bridge(Screen::Title);
             let mut seen = vec![shown(&app)];
             for step in steps {
                 step(&mut app);
@@ -188,17 +198,17 @@ mod tests {
             assert_eq!(
                 seen,
                 [
-                    (Screen::Title, None),
-                    (Screen::Title, None),
-                    (Screen::Options, None),
-                    (Screen::Title, Some(title_screen::OPTIONS)),
+                    (vec![title], None),
+                    (vec![title], None),
+                    (vec![title, Stacked::Options], None),
+                    (vec![title], Some(title_screen::OPTIONS)),
+                    (vec![title, Stacked::AccessibilitySettings], None),
+                    (vec![title], Some(title_screen::ACCESSIBILITY)),
                     (
-                        Screen::AccessibilitySettings(AccessibilityParent::Title),
-                        None
+                        vec![Stacked::Bridge(Screen::SelectWorld)],
+                        Some(select_world_screen::SEARCH)
                     ),
-                    (Screen::Title, Some(title_screen::ACCESSIBILITY)),
-                    (Screen::SelectWorld, Some(select_world_screen::SEARCH)),
-                    (Screen::Title, Some(title_screen::SINGLEPLAYER)),
+                    (vec![title], Some(title_screen::SINGLEPLAYER)),
                 ]
             );
             assert_eq!(grab_mode(&mut app), CursorGrabMode::None);

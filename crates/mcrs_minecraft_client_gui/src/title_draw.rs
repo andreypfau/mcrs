@@ -6,6 +6,7 @@ use bevy::time::Real;
 use mcrs_minecraft_client_widget::GuiExtent;
 use mcrs_minecraft_client_world::screen::Screen;
 
+use crate::screen_bridge::ScreenBridge;
 use crate::title_screen::{TitleText, notice_lines, version_text};
 use mcrs_minecraft_font::Font;
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
@@ -18,6 +19,7 @@ use mcrs_minecraft_gui_scene::GuiQuad;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::WHITE;
 use mcrs_minecraft_gui_scene::gui_clock;
+use mcrs_minecraft_gui_screen::TopScreen;
 
 const FADE_DELAY_MS: u64 = 1000;
 const FADE_MS: u64 = 1000;
@@ -129,10 +131,11 @@ pub(crate) fn draw(
 pub(crate) fn project_title_fade(
     mut state: ResMut<TitleScreenState>,
     screen: Res<Screen>,
+    bridge: Query<(), (With<ScreenBridge>, With<TopScreen>)>,
     time: Res<Time<Real>>,
     mut fade: ResMut<GuiFade>,
 ) {
-    let alpha = if *screen == Screen::Title {
+    let alpha = if *screen == Screen::Title && !bridge.is_empty() {
         GuiFade::new(state.alpha(gui_clock(&time)))
     } else {
         GuiFade::OPAQUE

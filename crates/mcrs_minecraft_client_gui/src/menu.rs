@@ -30,6 +30,18 @@ impl Menu {
             images: Vec::new(),
         }
     }
+
+    pub fn rearrange(&mut self, built: Self) {
+        self.widgets.set_screen(built.widgets.screen());
+        for placed in built.widgets.iter() {
+            self.widgets.set_rect(placed.id(), placed.rect());
+            if let Some(widget) = self.widgets.get_mut(placed.id()) {
+                widget.caption.clone_from(&placed.caption);
+            }
+        }
+        self.tooltips = built.tooltips;
+        self.hints = built.hints;
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

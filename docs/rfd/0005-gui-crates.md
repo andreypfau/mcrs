@@ -452,7 +452,7 @@ Three kinds reuse a type that exists.
 | `EscapeRule` | An enum component, `Close` or `Refuse`. `ScreenEntry` requires it with `Close`. A kind requires `Refuse` when Escape must not close the screen. A kind may change the value while the screen is open. |
 | `CHAT_KEY` | The default key of the binding `key.chat` (`docs/spec/client-chat.md`). No key binding exists yet; a later binding replaces this one item. `gui_chat` opens the chat with it, and `gui_creative` selects the search tab with it. |
 | `Backdrop` | An enum component. `ScreenEntry` requires it with `Default`. |
-| `WorldShown` | A resource, `WorldShown(bool)`. The client app writes it. |
+| `WorldShown` | A resource, an enum `Hidden` or `Shown`. `Hidden` is the default. The client app writes it. |
 | `ShowsFigure` | A component, `ShowsFigure(Option<FigurePlacement>)`: the rect of the inventory figure in GUI units and the GUI units for each block. |
 | `close_top_screen` | The one Escape system. |
 
@@ -991,7 +991,7 @@ dialog crate needs ready, so that crate adds only its own kind, layout and actio
   draw the item element and its tooltip. `network` sends `custom` actions and the disconnect of
   the warning screen. `chat_client` writes `suggest_command` into the chat (DLG-CLK-001).
 - It requires no `Backdrop`, so `Default` applies (WID-SCR-008). In the configuration phase
-  `WorldShown` is `false`, and the dialog draws the panorama with blur and the menu texture.
+  `WorldShown` is `Hidden`, and the dialog draws the panorama with blur and the menu texture.
 - It requires `EscapeRule::Refuse` and runs its cancel action on Escape (DLG-KEY-002).
 
 **What the split adds for dialogs.** Each gap of the screen model and of the widgets has a step.

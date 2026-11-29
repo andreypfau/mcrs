@@ -8,6 +8,7 @@ use mcrs_minecraft_gui_screen::ScreenEntry;
 use mcrs_minecraft_gui_screen::ScreenReplace;
 
 use crate::menu::Menu;
+use crate::menu_draw::MenuLayer;
 
 const ERROR_GRADIENT_TOP: u32 = 0xFF40_2020;
 const ERROR_GRADIENT_BOTTOM: u32 = 0xFF50_1010;
@@ -15,7 +16,8 @@ const ERROR_GRADIENT_BOTTOM: u32 = 0xFF50_1010;
 #[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[require(
     ScreenEntry = ScreenEntry { replace: ScreenReplace::All },
-    EscapeRule = EscapeRule::Refuse
+    EscapeRule = EscapeRule::Refuse,
+    MenuLayer
 )]
 pub(crate) struct ScreenBridge;
 
@@ -37,11 +39,6 @@ fn bridge_backdrop(screen: Screen) -> Backdrop {
         Screen::None
         | Screen::Pause
         | Screen::Death
-        | Screen::Options
-        | Screen::VideoSettings
-        | Screen::AccessibilitySettings(_)
-        | Screen::Controls(_)
-        | Screen::MouseSettings(_)
         | Screen::SelectWorld
         | Screen::DeleteWorldConfirmation
         | Screen::CreateWorld(_)

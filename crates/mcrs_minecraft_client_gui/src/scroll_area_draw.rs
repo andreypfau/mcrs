@@ -32,12 +32,12 @@ pub(crate) fn draw_scroll_area(
     let frame = widget.list_frame();
     let mut scrolls = false;
     let (background, header, footer) = match world {
-        WorldShown(false) => (
+        WorldShown::Hidden => (
             GuiTextureId::MenuListBackground,
             GuiTextureId::HeaderSeparator,
             GuiTextureId::FooterSeparator,
         ),
-        WorldShown(true) => (
+        WorldShown::Shown => (
             GuiTextureId::InworldMenuListBackground,
             GuiTextureId::InworldHeaderSeparator,
             GuiTextureId::InworldFooterSeparator,
@@ -211,7 +211,7 @@ mod tests {
             let menu = Menu::new(widgets);
             draw_menu(
                 &menu,
-                WorldShown(false),
+                WorldShown::Hidden,
                 0,
                 GUI,
                 &ATLAS.layout,

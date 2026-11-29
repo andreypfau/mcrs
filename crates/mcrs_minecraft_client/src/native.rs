@@ -332,6 +332,9 @@ pub fn run() -> AppExit {
     if knobs.opens_inventory() {
         app.add_observer(mcrs_minecraft_client_gui::open_start_inventory::open_start_inventory);
     }
+    if let Some(start) = knobs.start_option_screens() {
+        app.insert_resource(start);
+    }
     app.add_plugins((
         mcrs_minecraft_client_gui::creative_screen_plugin::CreativeScreenPlugin,
         mcrs_minecraft_client_gui::inventory_figure::InventoryFigurePlugin,

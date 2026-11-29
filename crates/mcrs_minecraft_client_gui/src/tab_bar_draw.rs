@@ -170,7 +170,7 @@ mod tests {
                 let mut quads = Vec::new();
                 draw_menu(
                     &menu,
-                    WorldShown(false),
+                    WorldShown::Hidden,
                     0,
                     GUI,
                     &ATLAS.layout,
