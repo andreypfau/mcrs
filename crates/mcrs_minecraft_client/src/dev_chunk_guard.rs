@@ -3,7 +3,7 @@ use mcrs_minecraft_client_world::columns::ColumnStore;
 use mcrs_minecraft_engine_world::entity::physics::Transform as PhysicsTransform;
 use mcrs_voxel::{BlockPos, ColumnPos};
 
-use super::knobs::Guard;
+use crate::dev_knobs::Guard;
 use mcrs_minecraft_client_world::player::Player;
 
 pub struct ChunkGuardPlugin {

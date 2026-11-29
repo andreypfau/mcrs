@@ -6,36 +6,23 @@ use mcrs_minecraft_render::sky::SkyDrawsOnly;
 use crate::config::Knobs;
 use crate::stream;
 use crate::terrain_debug_entry;
+use crate::{dev_census, dev_entry_frame, dev_flight, dev_raster, dev_traces};
 use mcrs_minecraft_client_gui::debug_screen::{DebugScreenSet, collecting};
 use mcrs_minecraft_client_gui::{debug_entry_fps, debug_entry_system_specs};
 use mcrs_minecraft_client_world::columns::ClientTerrainSet;
 use mcrs_minecraft_client_world::local_player::LocalPlayerTick;
 
-pub mod census;
-pub mod chunk_guard;
-pub mod entry_frame;
-pub mod flight;
-#[cfg(target_os = "macos")]
-pub mod gputrace;
-#[cfg(all(feature = "singleplayer", not(target_family = "wasm")))]
-pub mod join_menu;
-pub mod knobs;
-pub mod light_guard;
-pub mod play_world;
-pub mod raster;
-pub mod traces;
-#[cfg(feature = "telemetry-tracy")]
-pub mod tracy_preview;
+pub use crate::dev_play_world::{PlayAtStart, play_at_start, read_world_list};
 
 pub struct DevPlugin;
 
 impl Plugin for DevPlugin {
     fn build(&self, app: &mut App) {
         let knobs = Knobs::of(app);
-        app.add_plugins(raster::RasterPlugin).insert_resource(
+        app.add_plugins(dev_raster::RasterPlugin).insert_resource(
             knobs
                 .raster_fraction()
-                .map(raster::Raster)
+                .map(dev_raster::Raster)
                 .unwrap_or_default(),
         );
         if let Some(bits) = knobs.draw_mask() {
@@ -45,16 +32,19 @@ impl Plugin for DevPlugin {
             app.insert_resource(SkyDrawsOnly(only));
         }
         #[cfg(target_os = "macos")]
-        app.insert_resource(gputrace::AutoTrace(knobs.gputrace_path()))
-            .init_resource::<gputrace::CaptureFrames>()
-            .add_systems(Update, gputrace::gputrace.run_if(gputrace::trace_due));
+        app.insert_resource(crate::dev_gputrace::AutoTrace(knobs.gputrace_path()))
+            .init_resource::<crate::dev_gputrace::CaptureFrames>()
+            .add_systems(
+                Update,
+                crate::dev_gputrace::gputrace.run_if(crate::dev_gputrace::trace_due),
+            );
         #[cfg(not(target_family = "wasm"))]
         {
             if let Some(level) = knobs.light_guard() {
-                app.add_plugins(light_guard::LightGuardPlugin { level });
+                app.add_plugins(crate::dev_light_guard::LightGuardPlugin { level });
             }
             if let Some(level) = knobs.chunk_guard() {
-                app.add_plugins(chunk_guard::ChunkGuardPlugin { level });
+                app.add_plugins(crate::dev_chunk_guard::ChunkGuardPlugin { level });
             }
             if knobs.hot_clocks() {
                 std::thread::Builder::new()
@@ -71,29 +61,29 @@ impl Plugin for DevPlugin {
             }
         }
         if let Some(seconds) = knobs.census_interval() {
-            app.insert_resource(census::Census::every(seconds))
-                .add_systems(Update, census::census.run_if(census::due));
+            app.insert_resource(dev_census::Census::every(seconds))
+                .add_systems(Update, dev_census::census.run_if(dev_census::due));
         }
         #[cfg(feature = "telemetry-tracy")]
         if knobs.tracy_preview() {
-            app.init_resource::<tracy_preview::Preview>()
-                .add_systems(Update, tracy_preview::request);
+            app.init_resource::<crate::dev_tracy_preview::Preview>()
+                .add_systems(Update, crate::dev_tracy_preview::request);
         }
         app.add_systems(
             Update,
-            traces::record_traces
+            dev_traces::record_traces
                 .in_set(ClientTerrainSet::Build)
                 .after(stream::flush_streams)
                 .run_if(stream::can_stream),
         )
-        .insert_resource(entry_frame::UploadBudget(knobs.upload_budget()))
+        .insert_resource(dev_entry_frame::UploadBudget(knobs.upload_budget()))
         .add_systems(
             Update,
             (
-                entry_frame::display
+                dev_entry_frame::display
                     .after(debug_entry_fps::display)
                     .before(debug_entry_fps::display_version),
-                entry_frame::display_triangles
+                dev_entry_frame::display_triangles
                     .after(debug_entry_system_specs::display)
                     .before(terrain_debug_entry::display)
                     .run_if(resource_exists::<stream::Loader>),
@@ -109,14 +99,14 @@ pub fn script_flight(app: &mut App) {
     let Some(speed) = knobs.scripted_flight() else {
         return;
     };
-    app.insert_resource(flight::ScriptedFlight {
+    app.insert_resource(dev_flight::ScriptedFlight {
         flying_speed: speed,
         turn_at: knobs.turn_after(),
         turned: false,
     })
     .add_systems(
         FixedUpdate,
-        flight::fly_scripted
+        dev_flight::fly_scripted
             .after(crate::input::read_movement_keys)
             .before(LocalPlayerTick),
     );
