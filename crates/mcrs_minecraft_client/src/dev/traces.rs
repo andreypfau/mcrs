@@ -11,9 +11,7 @@ pub fn record_traces(
     current: Option<Single<&CurrentDimension, With<ClientConnection>>>,
 ) {
     match (&traces, &current) {
-        (Some(traces), Some(current)) => {
-            traces.record(current.key.as_str(), loader.trace.drain(..))
-        }
-        _ => loader.trace.clear(),
+        (Some(traces), Some(current)) => traces.record(current.key.as_str(), loader.drain_traces()),
+        _ => loader.clear_traces(),
     }
 }

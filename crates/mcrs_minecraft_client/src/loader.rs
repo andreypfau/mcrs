@@ -50,7 +50,7 @@ pub struct Loader {
     faces: Arena,
     groups: Arena,
     #[cfg(feature = "dev")]
-    pub(crate) trace: Vec<TraceEvent>,
+    trace: Vec<TraceEvent>,
 }
 
 struct DrawBucket {
@@ -91,6 +91,16 @@ impl Loader {
             #[cfg(feature = "dev")]
             trace: Vec::new(),
         }
+    }
+
+    #[cfg(feature = "dev")]
+    pub(crate) fn drain_traces(&mut self) -> impl Iterator<Item = TraceEvent> + '_ {
+        self.trace.drain(..)
+    }
+
+    #[cfg(feature = "dev")]
+    pub(crate) fn clear_traces(&mut self) {
+        self.trace.clear();
     }
 
     pub(crate) fn status(&self, uploads_waiting: usize) -> Status {
