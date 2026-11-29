@@ -19,7 +19,7 @@ import Example from '~/components/Example.astro';
 
 Компонент регистрируется в `build` плагина через `register_persisted`, а сам плагин добавляется через `add_persistence_plugin`. Оба метода есть в трейте `PersistedAppExt` из `mcrs_minecraft_engine`:[^pr744]
 
-<Example file="crates/mcrs_minecraft_engine/src/persisted_registry.rs" from="pub trait PersistedAppExt" title="PersistedAppExt" />
+<Example file="crates/mcrs_minecraft_engine_shared/src/persisted_registry.rs" from="pub trait PersistedAppExt" title="PersistedAppExt" />
 
 `register_persisted::<T>(keys, scope)` требует от компонента `Serialize` и `Deserialize`, потому что снапшот хранит его как NBT под заданными ключами. Ключи - статический список ключей верхнего уровня, одинаковых в снапшоте и в файле игрока. С одним ключом все значение лежит под ним. С несколькими ключами компонент должен сериализоваться в compound, и каждое поле попадает под ключ с тем же именем.
 
@@ -33,7 +33,7 @@ import Example from '~/components/Example.astro';
 
 `TravelOnly` подходит для состояния, которое относится к соединению, а не к сохранению. Так движок регистрирует собственное состояние сессии, например настройки клиента и дальность прорисовки. Компонент `ShiftKey` показывает, держит ли игрок клавишу shift, и движок переносит его под ключом `mcrs:shift_key`:[^pr970]
 
-<Example file="crates/mcrs_minecraft_engine/src/persistence.rs" from=".register_persisted::<ShiftKey>(SHIFT_KEY_KEYS, PersistScope::TravelOnly);" title="Клавиша shift переезжает и не попадает в файл" />
+<Example file="crates/mcrs_minecraft_engine_player/src/persistence.rs" from=".register_persisted::<ShiftKey>(SHIFT_KEY_KEYS, PersistScope::TravelOnly);" title="Клавиша shift переезжает и не попадает в файл" />
 
 Через этот реестр сервер сохраняет и переносит только компоненты игроков.
 
@@ -43,7 +43,7 @@ import Example from '~/components/Example.astro';
 
 `register_persisted` сохраняет компонент в том виде, который дает serde. Если файлу нужна другая форма, зарегистрируйте сохраняемую форму через `register_persisted_as::<T, F>(keys, scope)`. У формы `F` есть `Serialize` и `Deserialize`, и она реализует `PersistedForm<T>`, то есть умеет переводить значение в обе стороны. Так движок сохраняет режим игры: как целое число `playerGameType` в файле игрока.
 
-<Example file="crates/mcrs_minecraft_engine/src/persistence.rs" from="impl PersistedForm<PlayerGameMode> for GameType" title="Режим игры сохраняется как целое число" />
+<Example file="crates/mcrs_minecraft_engine_player/src/persistence.rs" from="impl PersistedForm<PlayerGameMode> for GameType" title="Режим игры сохраняется как целое число" />
 
 `from_value` строит форму из компонента, когда сервер снимает снапшот. `into_value` превращает сохраненную форму обратно в компонент. Если она вернет `Err`, загрузка игрока провалится так же, как с файлом, который сервер не смог разобрать.
 
