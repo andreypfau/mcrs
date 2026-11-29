@@ -226,6 +226,13 @@ pub fn run() -> AppExit {
     .insert_resource(knobs.start_screen())
     .init_resource::<mcrs_minecraft_gui_atlas::StitchRequests>()
     .add_systems(
+        First,
+        mcrs_minecraft_client::show_world.run_if(
+            any_match_filter::<Added<player::Player>>
+                .or_else(any_component_removed::<player::Player>),
+        ),
+    )
+    .add_systems(
         Update,
         mcrs_minecraft_client::load_gui_atlas.run_if(not(resource_exists::<
             mcrs_minecraft_gui_atlas::GuiAtlasLayout,

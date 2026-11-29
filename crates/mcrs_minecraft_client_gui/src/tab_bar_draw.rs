@@ -125,6 +125,7 @@ mod tests {
         use crate::menu_test_app::ATLAS;
         use mcrs_minecraft_gui_primitives::gui_test_assets::corpus_font;
         use mcrs_minecraft_gui_scene::GuiSize;
+        use mcrs_minecraft_gui_screen::WorldShown;
 
         const GUI: GuiSize = GuiSize {
             width: 427,
@@ -168,7 +169,15 @@ mod tests {
                 widgets.mouse_move(mouse);
                 let menu = Menu::new(widgets, MenuBackground::None);
                 let mut quads = Vec::new();
-                draw_menu(&menu, 0, GUI, &ATLAS.layout, corpus_font(), &mut quads);
+                draw_menu(
+                    &menu,
+                    WorldShown(false),
+                    0,
+                    GUI,
+                    &ATLAS.layout,
+                    corpus_font(),
+                    &mut quads,
+                );
 
                 let mut from = 0;
                 for (left, name) in [28, 152, 276].into_iter().zip(sprites) {

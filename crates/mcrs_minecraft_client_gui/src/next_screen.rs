@@ -15,13 +15,13 @@ use crate::pause_screen;
 use crate::select_world_screen;
 use crate::title_screen;
 use crate::world_list_error_screen;
-use crate::world_presence::WorldPresence;
+use mcrs_minecraft_gui_screen::WorldShown;
 
-fn parent(screen: Screen, world: WorldPresence) -> Screen {
+fn parent(screen: Screen, world: WorldShown) -> Screen {
     match screen {
         Screen::Options => match world {
-            WorldPresence::InWorld => Screen::Pause,
-            WorldPresence::NoWorld => Screen::Title,
+            WorldShown(true) => Screen::Pause,
+            WorldShown(false) => Screen::Title,
         },
         Screen::AccessibilitySettings(AccessibilityParent::Title) => Screen::Title,
         Screen::VideoSettings
@@ -46,7 +46,7 @@ fn parent(screen: Screen, world: WorldPresence) -> Screen {
     }
 }
 
-fn target(shown: Screen, widget: WidgetId, world: WorldPresence) -> Option<Screen> {
+fn target(shown: Screen, widget: WidgetId, world: WorldShown) -> Option<Screen> {
     match (shown, widget) {
         (Screen::Pause, pause_screen::OPTIONS) | (Screen::Title, title_screen::OPTIONS) => {
             Some(Screen::Options)
@@ -93,7 +93,7 @@ fn target(shown: Screen, widget: WidgetId, world: WorldPresence) -> Option<Scree
     }
 }
 
-pub(crate) fn next_screen(shown: Screen, event: MenuEvent, world: WorldPresence) -> Option<Screen> {
+pub(crate) fn next_screen(shown: Screen, event: MenuEvent, world: WorldShown) -> Option<Screen> {
     match event {
         MenuEvent::CloseRequested
             if matches!(

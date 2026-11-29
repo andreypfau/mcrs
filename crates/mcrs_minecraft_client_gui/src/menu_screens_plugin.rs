@@ -38,7 +38,6 @@ use crate::session_screens::{DisconnectReason, follow_session, show_failed_start
 use crate::title_draw::{TitleLayer, TitleScreenState};
 use crate::video_settings_screen::{self, wheel_gui_scale};
 use crate::world_entry::LocalOffset;
-use crate::world_presence::world_presence;
 use crate::world_rows::{PreselectedWorld, project_world_rows};
 use mcrs_minecraft_font::ClientLanguage;
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
@@ -48,6 +47,7 @@ use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::layer_stale;
 use mcrs_minecraft_gui_scene::spawn_layer;
 use mcrs_minecraft_gui_screen::ScreenStack;
+use mcrs_minecraft_gui_screen::WorldShown;
 
 pub struct MenuScreensPlugin {
     pub preselected_world: Option<String>,
@@ -104,8 +104,7 @@ impl Plugin for MenuScreensPlugin {
                                         .or_else(resource_changed::<NewWorldForm>)
                                         .or_else(resource_changed::<WorldTypes>)
                                         .or_else(not(resource_exists::<Menu>))
-                                        .or_else(any_component_removed::<Player>)
-                                        .or_else(any_match_filter::<Added<Player>>),
+                                        .or_else(resource_changed::<WorldShown>),
                                 ),
                         ),
                     )
@@ -160,7 +159,9 @@ fn add_screen_draws(app: &mut App) {
         (
             (
                 crate::menu_draw::draw.run_if(
-                    layer_stale::<MenuLayer>().or_else(resource_changed_or_removed::<Menu>),
+                    layer_stale::<MenuLayer>()
+                        .or_else(resource_changed_or_removed::<Menu>)
+                        .or_else(resource_changed::<WorldShown>),
                 ),
                 crate::message_screen::draw.run_if(
                     layer_stale::<MessageLayer>()
@@ -219,17 +220,13 @@ fn write_menu_options(
     mut menu: ResMut<Menu>,
     mut options: ResMut<ClientOptions>,
     keys: Res<ButtonInput<KeyCode>>,
-    (window, players): (
-        Single<&Window, With<PrimaryWindow>>,
-        Query<(), With<Player>>,
-    ),
+    (window, world): (Single<&Window, With<PrimaryWindow>>, Res<WorldShown>),
     mut changes: Local<Vec<WidgetEvent>>,
 ) {
-    let world = world_presence(&players);
     for event in events.read() {
         match *event {
             MenuEvent::Widget(change @ WidgetEvent::ValueChanged { .. }) => changes.push(change),
-            event if next_screen(*screen, event, world).is_some() => {
+            event if next_screen(*screen, event, *world).is_some() => {
                 menu.widgets.apply_deferred(u64::MAX, &mut changes);
             }
             _ => {}
@@ -373,6 +370,7 @@ mod tests {
             .init_resource::<Time<Real>>();
             app.world_mut().spawn((Window::default(), PrimaryWindow));
             app.world_mut().spawn(Player);
+            app.insert_resource(WorldShown(true));
             app.update();
             let language = ClientLanguage::load(ResourceSet::corpus().files()).unwrap();
             tap_escape(&mut app);

@@ -6,7 +6,6 @@ use mcrs_minecraft_client_widget::{TOOLTIP_WRAP_WIDTH, Widget, WidgetKind, Widge
 use crate::leaf_draw::draw_leaf;
 use crate::menu::{Menu, MenuBackground};
 use crate::scroll_area_draw::draw_scroll_area;
-use crate::world_presence::WorldPresence;
 use mcrs_minecraft_font::{Font, Wrap, wrap};
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_atlas::GuiTextureId;
@@ -18,6 +17,7 @@ use mcrs_minecraft_gui_scene::GuiLayer;
 use mcrs_minecraft_gui_scene::GuiQuad;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::gui_clock;
+use mcrs_minecraft_gui_screen::WorldShown;
 
 const ERROR_GRADIENT_TOP: u32 = 0xFF40_2020;
 const ERROR_GRADIENT_BOTTOM: u32 = 0xFF50_1010;
@@ -30,25 +30,27 @@ pub struct MenuLayer;
 
 pub fn draw_menu(
     menu: &Menu,
+    world: WorldShown,
     now_ms: u64,
     size: GuiSize,
     atlas: &GuiAtlasLayout,
     font: &Font,
     out: &mut Vec<GuiQuad>,
 ) -> bool {
-    draw_background(menu, size, atlas, out);
+    draw_background(menu, world, size, atlas, out);
     let shown = menu.widgets.iter().filter(|widget| {
         widget.visible && menu.widgets.placement(widget) == WidgetPlacement::Screen
     });
     let mut scrolls = false;
     for widget in shown {
-        scrolls |= draw_widget(menu, widget, now_ms, atlas, font, out);
+        scrolls |= draw_widget(menu, world, widget, now_ms, atlas, font, out);
     }
     scrolls
 }
 
 pub(crate) fn draw_widget(
     menu: &Menu,
+    world: WorldShown,
     widget: &Widget,
     now_ms: u64,
     atlas: &GuiAtlasLayout,
@@ -56,7 +58,7 @@ pub(crate) fn draw_widget(
     out: &mut Vec<GuiQuad>,
 ) -> bool {
     if widget.kind().is_scroll_container() {
-        draw_scroll_area(menu, widget, now_ms, atlas, font, out)
+        draw_scroll_area(menu, world, widget, now_ms, atlas, font, out)
     } else {
         draw_leaf(menu, widget, now_ms, atlas, font, out)
     }
@@ -85,6 +87,7 @@ pub(crate) fn draw(
     font: Option<Res<Font>>,
     time: Res<Time<Real>>,
     size: Res<GuiSize>,
+    world: Res<WorldShown>,
     mut layer: Single<(&mut GuiLayer, &mut Tooltip), With<MenuLayer>>,
 ) {
     let (layer, tooltip) = &mut *layer;
@@ -94,7 +97,7 @@ pub(crate) fn draw(
         return;
     };
     let now_ms = gui_clock(&time);
-    let scrolls = draw_menu(&menu, now_ms, *size, &atlas, &font, out);
+    let scrolls = draw_menu(&menu, *world, now_ms, *size, &atlas, &font, out);
     if scrolls {
         layer.redraw_at(now_ms);
     }
@@ -105,20 +108,26 @@ pub(crate) fn draw(
     request_menu_tooltip(menu, now_ms, &font, &mut *tooltip);
 }
 
-fn draw_background(menu: &Menu, size: GuiSize, atlas: &GuiAtlasLayout, out: &mut Vec<GuiQuad>) {
+fn draw_background(
+    menu: &Menu,
+    world: WorldShown,
+    size: GuiSize,
+    atlas: &GuiAtlasLayout,
+    out: &mut Vec<GuiQuad>,
+) {
     let tab_bar = menu
         .widgets
         .iter()
         .find(|widget| widget.visible && matches!(widget.kind(), WidgetKind::TabBar(_)));
     let top = tab_bar.map_or(0, |bar| bar.rect().y.saturating_add(bar.rect().height));
     let screen = IRect::new(0, top, size.width, size.height);
-    let (background, header, footer) = match menu.world {
-        WorldPresence::NoWorld => (
+    let (background, header, footer) = match world {
+        WorldShown(false) => (
             GuiTextureId::MenuBackground,
             GuiTextureId::HeaderSeparator,
             GuiTextureId::FooterSeparator,
         ),
-        WorldPresence::InWorld => (
+        WorldShown(true) => (
             GuiTextureId::InworldMenuBackground,
             GuiTextureId::InworldHeaderSeparator,
             GuiTextureId::InworldFooterSeparator,
@@ -193,7 +202,15 @@ mod tests {
 
         fn quads(menu: &Menu) -> Vec<GuiQuad> {
             let mut quads = Vec::new();
-            draw_menu(menu, 0, GUI, &ATLAS.layout, corpus_font(), &mut quads);
+            draw_menu(
+                menu,
+                WorldShown(false),
+                0,
+                GUI,
+                &ATLAS.layout,
+                corpus_font(),
+                &mut quads,
+            );
             quads
         }
 
@@ -369,7 +386,15 @@ mod tests {
                 let mut menu = menu(widget, GuiPoint::new(300, 200));
                 act(&mut menu.widgets);
                 let mut quads = Vec::new();
-                draw_menu(&menu, now_ms, GUI, &ATLAS.layout, corpus_font(), &mut quads);
+                draw_menu(
+                    &menu,
+                    WorldShown(false),
+                    now_ms,
+                    GUI,
+                    &ATLAS.layout,
+                    corpus_font(),
+                    &mut quads,
+                );
                 let mut expected = Vec::new();
                 if let Some(id) = frame {
                     draw_sprite(&ATLAS.layout.sprite(id), irect(rect), &mut expected);

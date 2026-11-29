@@ -3,7 +3,6 @@ use bevy::prelude::*;
 use bevy::time::Real;
 use bevy::window::{CursorOptions, PrimaryWindow};
 use mcrs_minecraft_client_widget::{WidgetEvent, Widgets};
-use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_client_world::screen::{CreateWorldParent, Screen, ScreenMessage};
 use mcrs_minecraft_client_world::world_list::{DeleteWorld, PlayWorld, ReadWorldList, WorldList};
 use mcrs_minecraft_network::client::LeaveRequest;
@@ -20,13 +19,13 @@ use crate::select_world_screen::{self, selected_row, selected_world, world_at};
 use crate::title_draw::TitleScreenState;
 use crate::title_screen;
 use crate::world_list_error_screen;
-use crate::world_presence::world_presence;
+use mcrs_minecraft_gui_screen::WorldShown;
 #[derive(Resource, Default, PartialEq)]
 pub(crate) struct DeleteTarget(pub(crate) Option<String>);
 
 #[derive(SystemParam)]
-pub(crate) struct TitleActions<'w, 's> {
-    players: Query<'w, 's, (), With<Player>>,
+pub(crate) struct TitleActions<'w> {
+    world: Res<'w, WorldShown>,
     state: ResMut<'w, TitleScreenState>,
     worlds: Res<'w, WorldList>,
     delete_target: ResMut<'w, DeleteTarget>,
@@ -37,7 +36,7 @@ pub(crate) struct TitleActions<'w, 's> {
     deletes: MessageWriter<'w, DeleteWorld>,
 }
 
-impl TitleActions<'_, '_> {
+impl TitleActions<'_> {
     fn play(&mut self, widgets: &Widgets, row: Option<usize>, screen: &mut Screen) {
         if let Some(world) = row.and_then(|row| world_at(widgets, &self.worlds, row))
             && !world.is_disabled()
@@ -68,7 +67,7 @@ pub(crate) fn follow_menu_events(
     mut title: TitleActions,
 ) {
     let shown = *screen;
-    let world = world_presence(&title.players);
+    let world = *title.world;
     for event in events.read() {
         if *screen != shown {
             continue;

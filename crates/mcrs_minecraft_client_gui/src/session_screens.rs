@@ -240,6 +240,7 @@ mod tests {
         use mcrs_minecraft_gui_primitives::gui_test_assets::GUI;
         use mcrs_minecraft_gui_primitives::gui_test_assets::corpus_font;
         use mcrs_minecraft_gui_scene::WHITE;
+        use mcrs_minecraft_gui_screen::WorldShown;
 
         fn join(app: &mut App) -> Entity {
             app.world_mut()
@@ -268,6 +269,7 @@ mod tests {
                 .single(app.world())
                 .unwrap();
             app.world_mut().despawn(player);
+            app.insert_resource(WorldShown(false));
             app.insert_resource(Screen::Title)
                 .insert_resource(CameraSectionReady(false));
             advance(&mut app, 0);

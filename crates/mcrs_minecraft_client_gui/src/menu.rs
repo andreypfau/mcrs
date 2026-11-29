@@ -2,7 +2,6 @@ use bevy::math::IVec2;
 use bevy::prelude::Resource;
 use mcrs_minecraft_client_widget::{WidgetId, Widgets};
 
-use crate::world_presence::WorldPresence;
 use mcrs_minecraft_font::Span;
 use mcrs_minecraft_gui_atlas::GuiSpriteId;
 use mcrs_minecraft_gui_atlas::GuiTextureId;
@@ -11,7 +10,6 @@ use mcrs_minecraft_gui_atlas::GuiTextureId;
 pub struct Menu {
     pub widgets: Widgets,
     pub background: MenuBackground,
-    pub world: WorldPresence,
     pub separators: Option<MenuSeparators>,
     pub tooltips: Vec<WidgetTooltip>,
     pub hints: Vec<WidgetHint>,
@@ -26,7 +24,6 @@ impl Menu {
         Self {
             widgets,
             background,
-            world: WorldPresence::NoWorld,
             separators: None,
             tooltips: Vec::new(),
             hints: Vec::new(),

@@ -112,5 +112,4 @@ mod video_settings_screen;
 pub mod wheel_notches;
 mod world_entry;
 mod world_list_error_screen;
-mod world_presence;
 mod world_rows;

@@ -30,6 +30,7 @@ use mcrs_minecraft_gui_scene::GuiConfig;
 use mcrs_minecraft_gui_scene::GuiPointer;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_screen::GuiScreenPlugin;
+use mcrs_minecraft_gui_screen::WorldShown;
 
 pub(crate) static ATLAS: LazyLock<GuiAtlasParts> = LazyLock::new(|| gui_atlas(&stitch_requests()));
 
@@ -77,6 +78,7 @@ pub(crate) fn game_app() -> App {
     insert_gui_assets(app.world_mut());
     app.world_mut().spawn((Window::default(), PrimaryWindow));
     app.world_mut().spawn(Player);
+    app.insert_resource(WorldShown(true));
     app.update();
     app
 }
@@ -141,6 +143,7 @@ pub(crate) fn title_app() -> App {
         .single(app.world())
         .unwrap();
     app.world_mut().despawn(player);
+    app.insert_resource(WorldShown(false));
     app.world_mut()
         .resource_mut::<Screen>()
         .set_if_neq(Screen::Title);

@@ -86,6 +86,7 @@ pub mod section_drawn;
 mod sections;
 #[cfg(not(target_family = "wasm"))]
 pub mod settle;
+mod show_world;
 pub mod sign_text;
 #[cfg(not(target_family = "wasm"))]
 mod skin_download;
@@ -111,6 +112,7 @@ pub mod world_list;
 pub use block_catalog::load_gui_atlas;
 pub use client_core_plugins::ClientCorePlugins;
 pub use client_terrain_plugin::ClientTerrainPlugin;
+pub use show_world::show_world;
 
 #[derive(Message)]
 pub struct Unsettled;

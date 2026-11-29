@@ -3,7 +3,6 @@ use mcrs_minecraft_client_widget::{SelectionList, Widget, WidgetKind, WidgetPlac
 
 use crate::leaf_draw::draw_leaf;
 use crate::menu::Menu;
-use crate::world_presence::WorldPresence;
 use mcrs_minecraft_font::Font;
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_atlas::GuiSpriteId;
@@ -15,12 +14,14 @@ use mcrs_minecraft_gui_primitives::tile_texture;
 use mcrs_minecraft_gui_primitives::{irect, point};
 use mcrs_minecraft_gui_scene::GuiQuad;
 use mcrs_minecraft_gui_scene::WHITE;
+use mcrs_minecraft_gui_screen::WorldShown;
 
 const BACKGROUND_TILE: i32 = 32;
 const ROW_INSET: i32 = 2;
 
 pub(crate) fn draw_scroll_area(
     menu: &Menu,
+    world: WorldShown,
     widget: &Widget,
     now_ms: u64,
     atlas: &GuiAtlasLayout,
@@ -30,13 +31,13 @@ pub(crate) fn draw_scroll_area(
     let rect = irect(widget.rect());
     let frame = widget.list_frame();
     let mut scrolls = false;
-    let (background, header, footer) = match menu.world {
-        WorldPresence::NoWorld => (
+    let (background, header, footer) = match world {
+        WorldShown(false) => (
             GuiTextureId::MenuListBackground,
             GuiTextureId::HeaderSeparator,
             GuiTextureId::FooterSeparator,
         ),
-        WorldPresence::InWorld => (
+        WorldShown(true) => (
             GuiTextureId::InworldMenuListBackground,
             GuiTextureId::InworldHeaderSeparator,
             GuiTextureId::InworldFooterSeparator,
@@ -209,7 +210,15 @@ mod tests {
         fn quads(widgets: Widgets) -> Vec<GuiQuad> {
             let mut quads = Vec::new();
             let menu = Menu::new(widgets, MenuBackground::None);
-            draw_menu(&menu, 0, GUI, &ATLAS.layout, corpus_font(), &mut quads);
+            draw_menu(
+                &menu,
+                WorldShown(false),
+                0,
+                GUI,
+                &ATLAS.layout,
+                corpus_font(),
+                &mut quads,
+            );
             quads
         }
 

@@ -29,13 +29,13 @@ use crate::session_screens::{DisconnectReason, Reason};
 use crate::title_screen::{self, accessibility_tooltip, title_screen};
 use crate::video_settings_screen::{self, video_settings_screen};
 use crate::world_list_error_screen::world_list_error_screen;
-use crate::world_presence::world_presence;
 use mcrs_minecraft_font::{ClientLanguage, Font, Span};
 use mcrs_minecraft_gui_scene::GuiPointer;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::WHITE;
 use mcrs_minecraft_gui_scene::gui_clock;
 use mcrs_minecraft_gui_scene::window_framebuffer;
+use mcrs_minecraft_gui_screen::WorldShown;
 #[derive(Resource)]
 pub(crate) struct SingleplayerActive(pub(crate) bool);
 
@@ -89,7 +89,7 @@ pub(crate) struct MenuSource<'w, 's> {
     window: Single<'w, 's, &'static Window, With<PrimaryWindow>>,
     death: Option<Res<'w, DeathScreen>>,
     hardcore: Query<'w, 's, &'static HardcoreMode, With<Player>>,
-    players: Query<'w, 's, (), With<Player>>,
+    world: Res<'w, WorldShown>,
 }
 
 pub(crate) fn max_gui_scale(window: &Window) -> u32 {
@@ -322,13 +322,11 @@ pub(crate) fn project_menu(
     mut events: Local<Vec<WidgetEvent>>,
 ) {
     let screen = *source.screen;
-    let world = world_presence(&source.players);
     let left = std::mem::replace(&mut *shown, screen);
     let extent = GuiExtent::new(source.size.width, source.size.height);
     let Some(mut menu) = menu else {
         let input = GuiInput::new(source.pointer.point());
         if let Some(mut built) = screen_menu(screen, extent, input, &source) {
-            built.world = world;
             built
                 .widgets
                 .focus_initial(None, gui_clock(&source.time), &mut events);
@@ -343,7 +341,7 @@ pub(crate) fn project_menu(
         || source.options.is_changed()
         || source.language.is_changed()
         || source.form.is_changed()
-        || menu.world != world;
+        || source.world.is_changed();
     if !reopened && !rearranged {
         return;
     }
@@ -351,7 +349,6 @@ pub(crate) fn project_menu(
         commands.remove_resource::<Menu>();
         return;
     };
-    built.world = world;
     if reopened || !keeps_widgets(screen) {
         built.widgets.focus_initial(
             kept_focus(left, screen),
@@ -362,7 +359,6 @@ pub(crate) fn project_menu(
         *menu = built;
         return;
     }
-    menu.world = world;
     menu.widgets.set_screen(extent);
     for placed in built.widgets.iter() {
         menu.widgets.set_rect(placed.id(), placed.rect());
