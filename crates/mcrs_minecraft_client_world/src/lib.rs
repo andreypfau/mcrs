@@ -26,7 +26,7 @@ mod column_fixtures;
 pub mod column_store;
 pub mod columns;
 pub mod dimension;
-pub mod dimension_entry;
+pub mod dimension_switch;
 pub mod extent;
 pub mod food_level;
 pub mod game_mode;

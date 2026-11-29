@@ -11,7 +11,7 @@ use crate::column::{Column, SectionSlot};
 use crate::column_change::ColumnChange;
 use crate::columns::{Columns, column_volume};
 use crate::dimension::Dimension;
-use crate::dimension_entry::DimensionEntry;
+use crate::dimension_switch::DimensionSwitch;
 use crate::extent::Extent;
 use crate::light_check::LightCheck;
 use crate::neighbourhood::Neighbourhood;
@@ -30,10 +30,10 @@ pub struct ColumnStore {
 }
 
 impl ColumnStore {
-    pub fn enter(&mut self, dimension: impl Into<Dimension>) -> DimensionEntry {
+    pub fn enter(&mut self, dimension: impl Into<Dimension>) -> DimensionSwitch {
         let dimension = dimension.into();
         if self.dimension.as_ref() == Some(&dimension) {
-            return DimensionEntry::Same;
+            return DimensionSwitch::Kept;
         }
         for (pos, column) in self.columns.drain() {
             self.changes.push(ColumnChange::Departed(pos, column));
@@ -41,7 +41,7 @@ impl ColumnStore {
         self.dimension = Some(dimension);
         self.light_checks.clear();
         self.unlit_arrivals.clear();
-        DimensionEntry::Changed
+        DimensionSwitch::Switched
     }
 
     pub fn clear(&mut self) {

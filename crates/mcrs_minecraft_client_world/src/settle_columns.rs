@@ -17,7 +17,7 @@ use crate::client_light;
 use crate::column_change::ColumnChange;
 use crate::column_store::ColumnStore;
 use crate::columns::Columns;
-use crate::dimension_entry::DimensionEntry;
+use crate::dimension_switch::DimensionSwitch;
 use crate::sign::sign_block;
 
 fn drop_replaced_sign(
@@ -116,7 +116,7 @@ pub(crate) fn settle_columns(
         match arrival {
             Arrival::Enter(dimension) => {
                 light.settle(store.reborrow(), Settling::NamedByServer);
-                if store.enter(dimension) == DimensionEntry::Changed {
+                if store.enter(dimension) == DimensionSwitch::Switched {
                     predictions.clear();
                 }
             }
