@@ -22,7 +22,7 @@ use crate::camera::PlayerCamera;
 use crate::vanilla::VanillaAssets;
 use mcrs_minecraft_client_world::registries::SessionSet;
 use mcrs_minecraft_client_world::session::session_boundary;
-use mcrs_minecraft_fog::{FogInputs, FogParameters};
+use mcrs_minecraft_fog::FogInputs;
 use mcrs_minecraft_model::vanilla_source;
 use mcrs_minecraft_render::sky::{ExtractedSky, SkyDrawsOnly, SkyEffects, SkyRenderPlugin};
 use mcrs_minecraft_render::{RenderDistance, SkyUniform, WorldFog};
@@ -214,10 +214,10 @@ impl SkyEnvironment {
         }
     }
 
-    fn fog(&self, frame: &SkyFrame, render_distance: u8, view_east: f32) -> FogParameters {
+    fn fog_inputs(&self, frame: &SkyFrame, render_distance: u8, view_east: f32) -> FogInputs {
         let color = |field| self.value(frame, field).color();
         let sunrise = color(SkyField::SunriseSunsetColor);
-        FogParameters::from_inputs(&FogInputs {
+        FogInputs {
             fog_color: rgb(color(SkyField::FogColor)).to_array(),
             sky_color: rgb(color(SkyField::SkyColor)).to_array(),
             sunrise_color: rgb(sunrise).to_array(),
@@ -232,7 +232,7 @@ impl SkyEnvironment {
             view_east,
             rain_level: frame.rain,
             thunder_level: frame.thunder * frame.rain,
-        })
+        }
     }
 }
 
@@ -364,8 +364,8 @@ fn evaluate_sky(
         *weather,
         &mut frame,
     );
-    let fog =
-        frame.derive_fog(|frame| environment.fog(frame, render_distance.0, camera.forward().x));
+    let inputs = environment.fog_inputs(&frame, render_distance.0, camera.forward().x);
+    let fog = frame.derive_fog(&inputs);
     let [red, green, blue] = fog.color;
     clear
         .map_unchanged(|clear| &mut clear.0)

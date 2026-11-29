@@ -285,8 +285,8 @@ impl SkyFrame {
         self.camera[1] < y
     }
 
-    pub fn derive_fog(&mut self, derive: impl FnOnce(&Self) -> FogParameters) -> FogParameters {
-        self.fog = derive(self);
+    pub fn derive_fog(&mut self, inputs: &FogInputs) -> FogParameters {
+        self.fog = FogParameters::from_inputs(inputs);
         self.fog
     }
 }
