@@ -17,9 +17,10 @@ use crate::{ClientPlugins, ClientTerrainPlugin, vanilla};
 use mcrs_minecraft_client_world::block_breaking::BlockBreakingPlugin;
 use mcrs_minecraft_client_world::game_mode::GameModePlugin;
 use mcrs_minecraft_client_world::hotbar_sync::HotbarSyncPlugin;
-use mcrs_minecraft_client_world::local_player::LocalPlayerPlugin;
-use mcrs_minecraft_client_world::registries::{ClientRegistriesPlugin, SessionSet};
-use mcrs_minecraft_client_world::{local_player, player};
+use mcrs_minecraft_client_world::local_player_plugin::LocalPlayerPlugin;
+use mcrs_minecraft_client_world::registries::ClientRegistriesPlugin;
+use mcrs_minecraft_client_world::session::SessionSet;
+use mcrs_minecraft_client_world::{local_player, player_at};
 
 pub const CANVAS: &str = "#mcrs";
 
@@ -161,7 +162,8 @@ pub fn run() {
                  The server logs both at startup."
             );
             let (yaw, pitch) = knobs.look_override().unwrap_or((0.0, 0.0));
-            app.world_mut().spawn(player::player_at(SPAWN, yaw, pitch));
+            app.world_mut()
+                .spawn(player_at::player_at(SPAWN, yaw, pitch));
         }
     }
     app.run();

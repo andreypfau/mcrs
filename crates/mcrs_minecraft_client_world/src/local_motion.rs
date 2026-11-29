@@ -19,7 +19,6 @@ use mcrs_minecraft_protocol_game::entity::MetaDataValue;
 use mcrs_minecraft_protocol_game::entity_data_index::POSE;
 use mcrs_minecraft_resource::ResourceLocation;
 
-use crate::abilities;
 use crate::apply_entity_data::apply_entity_data;
 use crate::joined_game::JoinedGame;
 use crate::local_player::{LastSentInput, Sprint};
@@ -110,10 +109,19 @@ fn spawned(
     }
 }
 
+#[must_use]
+pub(crate) fn flight_after_change(mode: GameMode, flying: bool) -> bool {
+    match mode {
+        GameMode::Survival | GameMode::Adventure => false,
+        GameMode::Creative => flying,
+        GameMode::Spectator => true,
+    }
+}
+
 impl LocalMotion {
     pub(crate) fn spawned(mode: GameMode, position: DVec3) -> Self {
         Self(PlayerState {
-            flight0: abilities::flight_after_change(mode, false),
+            flight0: flight_after_change(mode, false),
             ..PlayerState::new(position)
         })
     }

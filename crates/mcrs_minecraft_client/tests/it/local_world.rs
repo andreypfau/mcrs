@@ -8,7 +8,7 @@ use mcrs_minecraft_client_entity::ClientEntityPlugin;
 use mcrs_minecraft_client_gui::container_screen::ContainerScreen;
 use mcrs_minecraft_client_gui::menu_screen_kind::MenuScreenKind;
 use mcrs_minecraft_client_world::GuiTickPlugin;
-use mcrs_minecraft_client_world::chat::ClientChatPlugin;
+use mcrs_minecraft_client_world::client_chat_plugin::ClientChatPlugin;
 use mcrs_minecraft_client_world::column_cache_plugin::ColumnCachePlugin;
 use mcrs_minecraft_client_world::game_mode::GameModePlugin;
 use mcrs_minecraft_client_world::game_packets::GAME_CLIENTBOUND;

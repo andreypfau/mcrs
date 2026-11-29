@@ -4,7 +4,7 @@ use mcrs_minecraft_network::event::Received;
 use mcrs_minecraft_protocol_game::clientbound::ClientboundSetTime;
 use mcrs_minecraft_resource::Id;
 
-use crate::registries::SessionSet;
+use crate::session::SessionSet;
 use crate::session::session_boundary;
 
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]

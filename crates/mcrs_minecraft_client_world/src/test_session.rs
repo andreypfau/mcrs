@@ -55,9 +55,9 @@ use crate::game_packets::GAME_CLIENTBOUND;
 use crate::health_packets::{NEW_PLAYER_FOOD, NEW_PLAYER_VITALS};
 use crate::joined_game::JoinedGame;
 use crate::local_motion::LocalMotion;
-use crate::local_player::LocalPlayerPlugin;
+use crate::local_player_plugin::LocalPlayerPlugin;
 use crate::movement_input::MovementInput;
-use crate::player::player_at;
+use crate::player_at::player_at;
 use crate::player_load::PlayerLoad;
 use crate::section::{AIR, Section};
 

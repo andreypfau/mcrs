@@ -4,7 +4,6 @@ use std::sync::Arc;
 use bevy::app::{App, Plugin, Update};
 use bevy::asset::AssetServer;
 use bevy::asset::io::AssetSourceId;
-use bevy::ecs::schedule::SystemSet;
 use bevy::log::{error, info};
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
@@ -23,7 +22,6 @@ use mcrs_minecraft_game_registries::registry_load::{RegistryLoadError, load_rece
 use mcrs_minecraft_inventory_client::InventoryClientPlugin;
 use mcrs_minecraft_item::Items;
 use mcrs_minecraft_item_table::ItemTable;
-use mcrs_minecraft_network::ConnectionState;
 use mcrs_minecraft_network::client::{
     ClientNetworkSystems, ConnectionEnd, ConnectionEnded, RegistriesReceived,
     close_connection_later, finish_configuration,
@@ -35,9 +33,10 @@ use mcrs_minecraft_registries::{CurrentRegistries, Diagnostics, Received, Regist
 
 use crate::collision_tables::{ClientPhysicsTables, build_collision_tables};
 use crate::item_table_cache::{BakedItemTable, ItemTableCache};
-use crate::joined_game::{self, CurrentDimension};
+use crate::joined_game::CurrentDimension;
+use crate::joined_game_packets;
 use crate::received::{received, received_tags};
-use crate::session::session_boundary;
+use crate::session::{SessionSet, session_boundary};
 
 const DATAPACK_REPORT: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -51,12 +50,6 @@ pub struct LocalCorpus(DirectoryPacks);
 pub struct LastConfiguration {
     pub received: Received,
     pub vanilla_known: bool,
-}
-
-#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SessionSet {
-    Clear,
-    Derive,
 }
 
 #[derive(Default)]
@@ -114,7 +107,7 @@ impl Plugin for ClientRegistriesPlugin {
                 Update,
                 ClientNetworkSystems::Deliver.run_if(resource_exists::<Blocks>),
             );
-        joined_game::add_observers(app);
+        joined_game_packets::add_observers(app);
         crate::session::add_observers(app);
         crate::clock_sync::add_systems(app);
         crate::pong::add_observers(app);
@@ -306,14 +299,6 @@ fn check_corpus_version(assets: &AssetServer) -> Result<(), String> {
     .map_err(|error| format!("{}: {error}", path.display()))?;
     mcrs_minecraft_core::check_corpus_version(&bytes)
         .map_err(|error| format!("{}: {error}", path.display()))
-}
-
-pub fn entered_configuration(
-    connections: Query<&ConnectionState, Changed<ConnectionState>>,
-) -> bool {
-    connections
-        .iter()
-        .any(|state| *state == ConnectionState::Configuration)
 }
 
 fn clear_derived_tables(

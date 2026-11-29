@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use mcrs_minecraft_game_mode::{Abilities, GameMode};
+use mcrs_minecraft_game_mode::Abilities;
 use mcrs_minecraft_network::event::Received;
 use mcrs_minecraft_protocol_game::clientbound::{
     ClientboundGameEvent, ClientboundLogin, ClientboundPlayerAbilities, ClientboundRespawn,
@@ -7,7 +7,7 @@ use mcrs_minecraft_protocol_game::clientbound::{
 use mcrs_minecraft_protocol_game::game_event::GameEventKind;
 use mcrs_minecraft_protocol_game::player::PlayerSpawnInfo;
 
-use crate::local_motion::LocalMotion;
+use crate::local_motion::{LocalMotion, flight_after_change};
 use crate::player::Player;
 
 #[must_use]
@@ -19,15 +19,6 @@ pub(crate) fn received(abilities: Abilities, packet: ClientboundPlayerAbilities)
         flying_speed: packet.flying_speed,
         walking_speed: packet.walking_speed,
         ..abilities
-    }
-}
-
-#[must_use]
-pub(crate) fn flight_after_change(mode: GameMode, flying: bool) -> bool {
-    match mode {
-        GameMode::Survival | GameMode::Adventure => false,
-        GameMode::Creative => flying,
-        GameMode::Spectator => true,
     }
 }
 
@@ -106,6 +97,7 @@ mod tests {
     use super::*;
     use crate::test_session::{FLOOR_TOP, TestSession, login, spawn_info};
     use bevy::math::DVec3;
+    use mcrs_minecraft_game_mode::GameMode;
 
     fn change(mode: GameMode) -> ClientboundGameEvent {
         ClientboundGameEvent {

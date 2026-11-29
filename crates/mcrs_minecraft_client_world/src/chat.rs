@@ -1,6 +1,5 @@
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
-use std::path::PathBuf;
 #[cfg(not(target_family = "wasm"))]
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -19,7 +18,7 @@ use mcrs_minecraft_command_argument_block::BlockLookup;
 use mcrs_minecraft_command_argument_vanilla::ClientGraph;
 use mcrs_minecraft_command_registry::RegistryLookup;
 use mcrs_minecraft_dimension::Dimension;
-use mcrs_minecraft_network::client::{ClientConnection, ClientNetworkSystems, ConnectionEnded};
+use mcrs_minecraft_network::client::ClientConnection;
 use mcrs_minecraft_protocol::uuid::Uuid;
 use mcrs_minecraft_protocol::{Bounded, VarInt, WritePacket};
 use mcrs_minecraft_protocol_game::player::MessageSignature;
@@ -32,12 +31,8 @@ use mcrs_minecraft_registries::CurrentRegistries;
 use mcrs_minecraft_resource::{ResourceKeyBuf, ResourceLocation};
 
 use crate::GuiTick;
-use crate::chat_history::{self, CommandHistoryFile};
-use crate::chat_packets;
 use crate::game_mode::PermissionLevel;
 use crate::player::Player;
-use crate::registries::SessionSet;
-use crate::session::session_boundary;
 
 #[derive(Message, Clone, Debug)]
 pub struct SendChat(pub Outgoing);
@@ -235,60 +230,7 @@ impl CommandWorld<'_, '_> {
     }
 }
 
-pub struct ClientChatPlugin {
-    pub command_history: Option<PathBuf>,
-}
-
-impl Plugin for ClientChatPlugin {
-    fn build(&self, app: &mut App) {
-        let mut chat = Chat::default();
-        if let Some(path) = &self.command_history {
-            if let Ok(file) = std::fs::read_to_string(path) {
-                chat.history = History::from_command_file(&file);
-            }
-            app.insert_resource(CommandHistoryFile::new(path.clone()));
-        }
-        app.insert_resource(chat)
-            .init_resource::<CommandTree>()
-            .init_resource::<OnlinePlayers>()
-            .add_message::<ChatMessage>()
-            .add_message::<SendChat>()
-            .add_message::<ConnectionEnded>()
-            .add_systems(
-                Update,
-                clear_session_chat
-                    .in_set(SessionSet::Clear)
-                    .run_if(session_boundary),
-            )
-            .add_systems(
-                Update,
-                chat_history::finish_history_write.run_if(chat_history::history_writing),
-            )
-            .add_systems(
-                Update,
-                (
-                    log_messages
-                        .before(SessionSet::Clear)
-                        .run_if(on_message::<ChatMessage>),
-                    send_chat.run_if(on_message::<SendChat>),
-                    request_suggestions.run_if(any_match_filter::<Changed<ChatScreen>>),
-                )
-                    .after(ClientNetworkSystems::Receive)
-                    .before(ClientNetworkSystems::Flush),
-            )
-            .add_observer(chat_packets::on_commands)
-            .add_observer(chat_packets::on_suggestions)
-            .add_observer(chat_packets::on_system_chat)
-            .add_observer(chat_packets::on_player_chat)
-            .add_observer(chat_packets::on_disguised_chat)
-            .add_observer(chat_packets::on_action_bar)
-            .add_observer(chat_packets::on_custom_completions)
-            .add_observer(chat_packets::on_player_info_update)
-            .add_observer(chat_packets::on_player_info_remove);
-    }
-}
-
-fn clear_session_chat(
+pub(crate) fn clear_session_chat(
     mut chat: ResMut<Chat>,
     mut players: ResMut<OnlinePlayers>,
     mut tree: ResMut<CommandTree>,
@@ -357,7 +299,10 @@ const NOTHING_SEEN: MessageSignature = MessageSignature {
         reason = "the chat packet carries the wall-clock timestamp in milliseconds that the protocol requires"
     )
 )]
-fn send_chat(mut sent: MessageReader<SendChat>, connection: Option<Single<&mut ClientConnection>>) {
+pub(crate) fn send_chat(
+    mut sent: MessageReader<SendChat>,
+    connection: Option<Single<&mut ClientConnection>>,
+) {
     let Some(mut connection) = connection else {
         sent.clear();
         return;
@@ -367,7 +312,7 @@ fn send_chat(mut sent: MessageReader<SendChat>, connection: Option<Single<&mut C
     }
 }
 
-fn request_suggestions(
+pub(crate) fn request_suggestions(
     mut screens: Query<&mut ChatScreen>,
     connection: Option<Single<&mut ClientConnection>>,
 ) {
