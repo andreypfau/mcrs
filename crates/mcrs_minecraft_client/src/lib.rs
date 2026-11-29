@@ -20,10 +20,12 @@ use bevy::prelude::*;
 
 #[cfg(target_os = "macos")]
 pub mod app_nap;
+mod block_catalog;
 pub mod camera;
 pub mod cave;
 mod client_core_plugins;
 mod client_terrain_plugin;
+mod column_tints;
 pub mod config;
 #[cfg(all(feature = "control", unix))]
 pub mod control;
@@ -39,8 +41,10 @@ pub mod hand_keys_plugin;
 pub mod headless;
 pub mod input;
 pub mod light_volume;
+mod loader;
 #[cfg(all(feature = "singleplayer", not(target_family = "wasm")))]
 pub mod local_server;
+mod mesh_queue;
 pub mod name_tag;
 #[cfg(not(target_family = "wasm"))]
 pub mod offscreen;
@@ -55,6 +59,7 @@ pub mod scene_record;
 #[cfg(not(target_family = "wasm"))]
 pub mod screenshot;
 pub mod section_drawn;
+mod sections;
 #[cfg(not(target_family = "wasm"))]
 pub mod settle;
 pub mod sign_text;
@@ -64,6 +69,7 @@ pub mod sky;
 pub mod sky_state;
 pub mod stream;
 pub mod stream_focus;
+mod streaming;
 pub mod terrain_debug_entry;
 #[cfg(all(feature = "test-support", not(target_family = "wasm")))]
 pub mod test_support;
