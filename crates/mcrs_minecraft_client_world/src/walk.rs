@@ -10,7 +10,7 @@ use mcrs_minecraft_physics::{
 
 use crate::collision_tables::ClientPhysicsTables;
 use crate::collision_view::ClientBlocks;
-use crate::columns::ColumnStore;
+use crate::column_store::ColumnStore;
 use crate::local_motion::LocalMotion;
 use crate::local_player::Sprint;
 use crate::movement_input::MovementInput;

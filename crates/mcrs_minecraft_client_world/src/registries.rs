@@ -23,7 +23,6 @@ use mcrs_minecraft_game_registries::registry_load::{RegistryLoadError, load_rece
 use mcrs_minecraft_inventory_client::InventoryClientPlugin;
 use mcrs_minecraft_item::Items;
 use mcrs_minecraft_item_table::ItemTable;
-use mcrs_minecraft_network::ConnectionState;
 use mcrs_minecraft_network::client::{
     ClientNetworkSystems, ConnectionEnd, ConnectionEnded, RegistriesReceived,
     close_connection_later, finish_configuration,
@@ -33,9 +32,11 @@ use mcrs_minecraft_player_holders::PlayerHoldersPlugin;
 use mcrs_minecraft_protocol_game::clientbound::ClientboundUpdateTags;
 use mcrs_minecraft_registries::{CurrentRegistries, Diagnostics, Received, Registries};
 
+use crate::clock_sync;
 use crate::collision_tables::{ClientPhysicsTables, build_collision_tables};
 use crate::item_table_cache::{BakedItemTable, ItemTableCache};
-use crate::joined_game::{self, CurrentDimension};
+use crate::joined_game::CurrentDimension;
+use crate::joined_game_packets;
 use crate::received::{received, received_tags};
 use crate::session::session_boundary;
 
@@ -114,9 +115,15 @@ impl Plugin for ClientRegistriesPlugin {
                 Update,
                 ClientNetworkSystems::Deliver.run_if(resource_exists::<Blocks>),
             );
-        joined_game::add_observers(app);
+        joined_game_packets::add_observers(app);
         crate::session::add_observers(app);
         crate::clock_sync::add_systems(app);
+        app.add_systems(
+            Update,
+            clock_sync::reset_game_time
+                .in_set(SessionSet::Clear)
+                .run_if(session_boundary),
+        );
         crate::pong::add_observers(app);
     }
 
@@ -306,14 +313,6 @@ fn check_corpus_version(assets: &AssetServer) -> Result<(), String> {
     .map_err(|error| format!("{}: {error}", path.display()))?;
     mcrs_minecraft_core::check_corpus_version(&bytes)
         .map_err(|error| format!("{}: {error}", path.display()))
-}
-
-pub fn entered_configuration(
-    connections: Query<&ConnectionState, Changed<ConnectionState>>,
-) -> bool {
-    connections
-        .iter()
-        .any(|state| *state == ConnectionState::Configuration)
 }
 
 fn clear_derived_tables(

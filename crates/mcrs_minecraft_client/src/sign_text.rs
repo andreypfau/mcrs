@@ -6,8 +6,11 @@ use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_client_gui::sign_text::{
     self, Glow, OutlineRange, Paint, Side, Sight, SignQuad, packed_light,
 };
-use mcrs_minecraft_client_world::columns::{ColumnChange, ColumnStore, Columns, SignEntity};
+use mcrs_minecraft_client_world::column_change::ColumnChange;
+use mcrs_minecraft_client_world::column_store::ColumnStore;
+use mcrs_minecraft_client_world::columns::Columns;
 use mcrs_minecraft_client_world::sign::{SignBlock, sign_block};
+use mcrs_minecraft_client_world::sign_entity::SignEntity;
 use mcrs_minecraft_render::world_text::{TextVertex, WorldText};
 use mcrs_minecraft_volume::LightVolume;
 use mcrs_voxel::{BlockPos, ColumnPos, LocalPos, SectionPos};
@@ -25,7 +28,7 @@ impl Plugin for SignTextPlugin {
             sync_signs
                 .run_if(resource_exists::<TextAssets>)
                 .run_if(resource_exists::<Blocks>)
-                .after(mcrs_minecraft_client_world::columns::ClientTerrainSet::Settle),
+                .after(mcrs_minecraft_client_world::client_terrain_set::ClientTerrainSet::Settle),
         );
     }
 }
@@ -120,7 +123,6 @@ fn build_column(
     };
     column
         .signs()
-        .iter()
         .filter_map(|sign| {
             let section = store.stored_section(SectionPos::from(sign.pos))?;
             let state = *section.blocks.get(LocalPos::from(sign.pos).index())?;
@@ -135,7 +137,7 @@ fn holds_signs(store: &ColumnStore, scene: &SignScene, pos: ColumnPos) -> bool {
     scene.columns.contains_key(&pos)
         || store
             .get(pos)
-            .is_some_and(|column| !column.signs().is_empty())
+            .is_some_and(|column| column.signs().next().is_some())
 }
 
 #[cfg_attr(

@@ -18,7 +18,7 @@ use mcrs_minecraft_registries::{CurrentRegistries, Registries};
 use mcrs_minecraft_resource::ResourceLocation;
 
 use crate::chat::{
-    self, Chat, ChatMessage, CommandTree, CommandWorld, MessageOrigin, OnlinePlayer, OnlinePlayers,
+    Chat, ChatMessage, CommandTree, CommandWorld, MessageOrigin, OnlinePlayer, OnlinePlayers,
 };
 
 const STATIC_REGISTRIES: [ResourceLocation<'static>; 5] = [
@@ -66,13 +66,7 @@ pub(crate) fn on_suggestions(
     let chat = &mut *chat;
     let lookup = world.lookup();
     let source = Source::new(world.level(), &lookup);
-    let cx = chat::context(
-        &world,
-        &source,
-        chat.abilities,
-        chat.options,
-        &chat.completions,
-    );
+    let cx = world.context(&source, chat.abilities, chat.options, &chat.completions);
     let start = usize::try_from(reply.start.0).unwrap_or_default();
     let length = usize::try_from(reply.length.0).unwrap_or_default();
     screen.reply_suggestions(

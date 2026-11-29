@@ -1,6 +1,6 @@
 use crate::chunk_map::JoinedTraces;
 use bevy::prelude::*;
-use mcrs_minecraft_client_world::columns::ColumnStore;
+use mcrs_minecraft_client_world::column_store::ColumnStore;
 use mcrs_minecraft_client_world::joined_game::CurrentDimension;
 use mcrs_minecraft_client_world::player_view::ChunkCacheRadius;
 use mcrs_minecraft_engine_world::world::lifecycle::trace::{ColumnSample, ColumnStage};
