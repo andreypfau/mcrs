@@ -10,6 +10,8 @@ macro_rules! builtin_key {
         const ALL: &[BuiltinKey] = &[$(BuiltinKey::$name,)*];
 
         impl BuiltinKey {
+            pub const COUNT: usize = ALL.len();
+
             #[must_use]
             pub const fn path(self) -> &'static str {
                 match self {

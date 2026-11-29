@@ -1,10 +1,10 @@
 use bevy_app::{App, AppExit};
 use mcrs_minecraft_core::VERSION;
-use mcrs_minecraft_engine::coordinator::default_game_mode::DefaultGameMode;
 use mcrs_minecraft_engine_server::world_options::{FailedStart, WorldLock};
 use mcrs_minecraft_engine_server::{
     DataPack, DimensionWorldsPlugin, GameMode, ServerCorePlugin, WorldOpenError,
 };
+use mcrs_minecraft_engine_shared::DefaultGameMode;
 use mcrs_minecraft_engine_world::world::dimension_list::DimensionList;
 use mcrs_minecraft_engine_world::world_seed::WorldSeed;
 use mcrs_minecraft_game_registries::dimension::Dimensions;

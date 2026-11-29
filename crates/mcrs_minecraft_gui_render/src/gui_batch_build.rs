@@ -342,12 +342,13 @@ pub(crate) fn push_flat_quad(
 mod tests {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
-    use mcrs_minecraft_item_component::{Count, ItemStack, Kind};
+    use mcrs_minecraft_item_component::{Count, Kind};
     use mcrs_minecraft_item_icon::{IconSources, resolve};
+    use mcrs_minecraft_item_stack::ItemStack;
+    use mcrs_minecraft_item_stack::StackWithTable;
     use mcrs_minecraft_item_stack::{NameLookup, NameTable};
     use mcrs_minecraft_model::item_model_asset::DisplayContext;
     use mcrs_minecraft_model::item_model_context::ItemModelContext;
-    use mcrs_minecraft_model::stack_view::StackView;
     use mcrs_minecraft_resource::ResourceLocation;
 
     use mcrs_minecraft_gui_primitives::gui_test_assets::{ATLAS, MODELS, TABLE, corpus_font};
@@ -359,10 +360,7 @@ mod tests {
         let location = ResourceLocation::read("minecraft:stone").unwrap();
         let kind = Kind(TABLE.id(NameTable::Item, location).unwrap());
         let stack = ItemStack::new(kind, Count::new(17).unwrap());
-        let view = StackView {
-            stack: &stack,
-            table: &TABLE,
-        };
+        let view = StackWithTable::new(&stack, &*TABLE);
         let sources = IconSources {
             models: &MODELS,
             registries: None,

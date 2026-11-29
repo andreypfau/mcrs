@@ -5,10 +5,8 @@ use bevy_app::Update;
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::schedule::SystemCondition;
 use bevy_ecs::schedule::common_conditions::on_message;
-use mcrs_minecraft_engine::bus::InboundPlayerDespawn;
-use mcrs_minecraft_engine::despawn_inbound_player::InboundPlayerDespawnSet;
-use mcrs_minecraft_engine::persisted_registry::PersistScope;
-use mcrs_minecraft_engine::persisted_registry::PersistedAppExt;
+use mcrs_minecraft_engine_player::InboundPlayerDespawnSet;
+use mcrs_minecraft_engine_shared::{InboundPlayerDespawn, PersistScope, PersistedAppExt};
 use mcrs_minecraft_engine_world::entity::player::ChangeDimensionRequest;
 
 use crate::carried_codec::CARRIED_KEYS;

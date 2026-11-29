@@ -34,7 +34,7 @@ use mcrs_minecraft_item_component::Instrument;
 use mcrs_minecraft_item_component::InstrumentId;
 use mcrs_minecraft_item_component::InteractAnimation;
 use mcrs_minecraft_item_component::ItemName;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_component::ItemTemplate;
 use mcrs_minecraft_item_component::LodestoneTracker;
 use mcrs_minecraft_item_component::Lore;
 use mcrs_minecraft_item_component::MapDecorations;
@@ -725,7 +725,7 @@ impl<L: NameLookup> Walk<'_, L> {
     fn template<S: SavedSink>(
         &self,
         sink: &mut S,
-        stack: &ItemStack,
+        stack: &ItemTemplate,
         levels: u32,
     ) -> Result<S::Node, Fault> {
         let depth = self.depth.saturating_add(levels);
@@ -738,7 +738,7 @@ impl<L: NameLookup> Walk<'_, L> {
         }
         let count = stack.count.get();
         saved_patch(
-            stack,
+            stack.patch(),
             self.names,
             sink,
             depth,
@@ -893,14 +893,13 @@ impl<L: NameLookup> Walk<'_, L> {
 }
 
 pub(crate) fn saved_patch<S: SavedSink, L: NameLookup>(
-    stack: &ItemStack,
+    patch: &[PatchEntry],
     names: &L,
     sink: &mut S,
     depth: u32,
     unsaved: Fault,
 ) -> Result<Option<S::Node>, Fault> {
-    let mut entries = stack
-        .patch()
+    let mut entries = patch
         .iter()
         .filter(|entry| is_saved(entry, S::WIRE_ONLY))
         .peekable();

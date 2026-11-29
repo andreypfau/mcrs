@@ -8,13 +8,14 @@ use mcrs_minecraft_item_component::Builtin;
 use mcrs_minecraft_item_component::BuiltinKey;
 use mcrs_minecraft_item_component::CustomComponent;
 use mcrs_minecraft_item_component::ItemComponent;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_component::ItemTemplate;
 use mcrs_minecraft_item_component::PatchEntry;
-use mcrs_minecraft_item_table::Prototype;
+use mcrs_minecraft_item_stack::Prototype;
 use rustc_hash::FxHasher;
 
 use crate::cells::Cells;
 use crate::column::Column;
+use crate::row_mask::RowMask;
 use crate::undecoded::Undecoded;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,7 +32,7 @@ pub(crate) struct Row {
     neutral: bool,
     equal: fn(&Row, &Cells, &Cells) -> bool,
     hash: fn(&Row, &Cells, usize, &mut FxHasher),
-    diff: fn(&Row, &Cells, Option<&'static Prototype>, ItemStack) -> ItemStack,
+    diff: fn(&Row, &Cells, Option<&'static Prototype>, ItemTemplate) -> ItemTemplate,
     gives: fn(&Row, &Cells, Option<&'static Prototype>, Option<&PatchEntry>) -> bool,
     insert_entry: fn(&mut EntityWorldMut, &PatchEntry) -> bool,
     insert_static: fn(&mut EntityWorldMut, &'static Builtin),
@@ -81,12 +82,11 @@ impl Row {
                     entries.hash(hasher);
                 }
             },
-            diff: |row, cells, _, stack| match cells.get(undecoded(row)) {
-                Some(entries) => entries
-                    .0
-                    .iter()
-                    .fold(stack, |stack, entry| stack.with_entry(entry.clone())),
-                None => stack,
+            diff: |row, cells, _, template| match cells.get(undecoded(row)) {
+                Some(entries) => entries.0.iter().fold(template, |template, entry| {
+                    template.with_entry(entry.clone())
+                }),
+                None => template,
             },
             gives: |_, _, _, _| false,
             insert_entry: |_, _| false,
@@ -118,9 +118,9 @@ impl Row {
         &self,
         cells: &Cells,
         prototype: Option<&'static Prototype>,
-        stack: ItemStack,
-    ) -> ItemStack {
-        (self.diff)(self, cells, prototype, stack)
+        template: ItemTemplate,
+    ) -> ItemTemplate {
+        (self.diff)(self, cells, prototype, template)
     }
 
     pub(crate) fn gives(
@@ -141,28 +141,10 @@ impl Row {
     }
 }
 
-pub(crate) fn row_mask(rows: &[Row], has: impl Fn(ComponentId) -> bool) -> u128 {
+pub(crate) fn row_mask(rows: &[Row], has: impl Fn(ComponentId) -> bool) -> RowMask {
     (rows.iter().enumerate())
         .filter(|(_, row)| has(row.id()))
-        .fold(0, |mask, (index, _)| mask | bit(index))
-}
-
-pub(crate) fn bit(index: usize) -> u128 {
-    u32::try_from(index)
-        .ok()
-        .and_then(|index| 1u128.checked_shl(index))
-        .unwrap_or(0)
-}
-
-pub(crate) fn bits(mut mask: u128) -> impl Iterator<Item = usize> {
-    core::iter::from_fn(move || {
-        if mask == 0 {
-            return None;
-        }
-        let index = mask.trailing_zeros();
-        mask &= mask - 1;
-        usize::try_from(index).ok()
-    })
+        .fold(RowMask::EMPTY, |mask, (index, _)| mask.with(index))
 }
 
 fn column<T>(row: &Row) -> Column<T> {
@@ -218,12 +200,12 @@ fn diff<T: ItemComponent + Component>(
     row: &Row,
     cells: &Cells,
     prototype: Option<&'static Prototype>,
-    stack: ItemStack,
-) -> ItemStack {
+    template: ItemTemplate,
+) -> ItemTemplate {
     match needed::<T>(row, cells, prototype) {
-        Needed::Nothing => stack,
-        Needed::Value(value) => stack.set(value.clone()),
-        Needed::Removal => stack.unset::<T>(),
+        Needed::Nothing => template,
+        Needed::Value(value) => template.set(value.clone()),
+        Needed::Removal => template.unset::<T>(),
     }
 }
 

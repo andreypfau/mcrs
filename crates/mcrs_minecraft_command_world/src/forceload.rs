@@ -6,7 +6,7 @@ use mcrs_minecraft_command_engine::{
     Call, CommandFailure, CommandOutput, CommandRegistrar, CommandResult, Feedback,
 };
 use mcrs_minecraft_command_vanilla::{VanillaCommands, VanillaContext};
-use mcrs_minecraft_engine::teleport::MAX_XZ_BLOCKS;
+use mcrs_minecraft_engine_player::MAX_XZ_BLOCKS;
 use mcrs_minecraft_engine_world::world::lifecycle::column_loading::ColumnLoading;
 use mcrs_minecraft_text::{IntoText, ItemHover, Text, TranslateArg};
 use mcrs_voxel::{ColumnPos, SectionPos};

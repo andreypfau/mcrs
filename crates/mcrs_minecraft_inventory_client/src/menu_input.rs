@@ -3,7 +3,7 @@ use bevy_ecs::message::Message;
 
 use crate::MenuAction;
 
-#[derive(Message, Clone, Debug, PartialEq)]
+#[derive(Message, Clone, Debug)]
 pub struct MenuInput {
     pub viewer: Entity,
     pub action: MenuAction,

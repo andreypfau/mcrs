@@ -10,8 +10,8 @@ use mcrs_minecraft_inventory_minigame::KitPlugin;
 use mcrs_minecraft_inventory_minigame::KitSnapshot;
 use mcrs_minecraft_inventory_minigame::LeaveGame;
 use mcrs_minecraft_item_component::Count;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Kind;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_vanilla_inventory::PlayerInventories;
 use mcrs_minecraft_vanilla_inventory::PlayerInventoryCommandsExt;
@@ -49,17 +49,15 @@ fn a_player_holds_the_kit_in_the_game_and_its_own_items_after_it() {
 
     world.trigger(EnterGame { entity: player });
     world.flush();
-    assert_eq!(
-        capture(world, player),
-        kit,
+    assert!(
+        capture(world, player).exact(&kit),
         "the player holds the kit alone"
     );
 
     world.trigger(LeaveGame { entity: player });
     world.flush();
-    assert_eq!(
-        capture(world, player),
-        own,
+    assert!(
+        capture(world, player).exact(&own),
         "the player holds its own stacks and selected slot again"
     );
     assert!(

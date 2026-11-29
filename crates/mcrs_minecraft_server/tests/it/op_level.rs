@@ -1,10 +1,8 @@
 use bevy_ecs::entity::Entity;
 use mcrs_minecraft_command_engine::{CommandLimits, CommandPlugin};
 use mcrs_minecraft_command_vanilla::{VanillaCommands, VanillaCommandsPlugin};
-use mcrs_minecraft_engine::ability::PlayerOpLevel;
-use mcrs_minecraft_engine::bus::PacketPayload;
-use mcrs_minecraft_engine::coordinator::op_list_host_plugin::OpListHostPlugin;
-use mcrs_minecraft_engine::coordinator::ops::{OPS_FILE, OpList, OpListEntry};
+use mcrs_minecraft_engine_host::OpListHostPlugin;
+use mcrs_minecraft_engine_shared::{OPS_FILE, OpList, OpListEntry, PacketPayload, PlayerOpLevel};
 use mcrs_minecraft_game_mode::GameMode;
 use mcrs_minecraft_item::ItemHoverMap;
 use mcrs_minecraft_protocol::Bounded;

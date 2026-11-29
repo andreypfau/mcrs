@@ -2,7 +2,7 @@ use alloc::vec::Vec;
 
 use mcrs_minecraft_item_component::BuiltinKey;
 use mcrs_minecraft_item_component::ComponentType;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_component::ItemTemplate;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::PatchEntry;
 use mcrs_minecraft_resource::ResourceLocation;
@@ -25,7 +25,7 @@ pub struct HashedStack {
 }
 
 pub fn hash_stack<L: NameLookup>(
-    stack: Option<&ItemStack>,
+    stack: Option<&ItemTemplate>,
     names: &L,
     scratch: &mut HashScratch,
 ) -> Result<Option<HashedStack>, HashError> {
@@ -50,7 +50,7 @@ pub fn hash_stack<L: NameLookup>(
 
 pub fn matches_hashed<L: NameLookup>(
     hashed: Option<&HashedStack>,
-    stack: Option<&ItemStack>,
+    stack: Option<&ItemTemplate>,
     names: &L,
     scratch: &mut HashScratch,
 ) -> Result<bool, HashError> {

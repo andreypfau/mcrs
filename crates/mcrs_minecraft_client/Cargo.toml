@@ -99,6 +99,7 @@ bevy = { version = "0.20.1", default-features = false, features = ["file_watcher
 mcrs_minecraft_server = { workspace = true, optional = true }
 mcrs_minecraft_engine_server = { workspace = true, optional = true }
 mcrs_minecraft_engine = { workspace = true, optional = true }
+mcrs_minecraft_engine_shared = { workspace = true, optional = true }
 mcrs_minecraft_server_settings = { workspace = true, optional = true }
 mcrs_minecraft_vanilla_worldgen = { workspace = true, optional = true }
 mcrs_minecraft_worldgen = { workspace = true, optional = true }
@@ -122,7 +123,7 @@ web-sys = { version = "0.3", features = ["Window", "Location", "UrlSearchParams"
 [features]
 default = ["singleplayer"]
 pbr = ["bevy/bevy_pbr"]
-singleplayer = ["dep:mcrs_minecraft_server", "dep:mcrs_minecraft_engine_server", "dep:mcrs_minecraft_engine", "dep:mcrs_minecraft_server_settings", "dep:mcrs_minecraft_vanilla_worldgen", "dep:mcrs_minecraft_worldgen"]
+singleplayer = ["dep:mcrs_minecraft_server", "dep:mcrs_minecraft_engine_server", "dep:mcrs_minecraft_engine", "dep:mcrs_minecraft_engine_shared", "dep:mcrs_minecraft_server_settings", "dep:mcrs_minecraft_vanilla_worldgen", "dep:mcrs_minecraft_worldgen"]
 dev = ["dep:mcrs_minecraft_engine_inventory_menu", "dep:mcrs_minecraft_inventory_menu", "dep:mcrs_minecraft_menu_key", "dep:mcrs_minecraft_text", "dep:mcrs_minecraft_item_component", "dep:mcrs_minecraft_item_stack", "dep:mcrs_minecraft_item_table"]
 webgpu = ["bevy/webgpu"]
 webgl2 = ["bevy/webgl2"]

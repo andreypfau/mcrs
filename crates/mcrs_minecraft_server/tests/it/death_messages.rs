@@ -1,6 +1,6 @@
 use mcrs_minecraft_command_engine::CommandPlugin;
 use mcrs_minecraft_command_vanilla::{VanillaCommands, VanillaCommandsPlugin};
-use mcrs_minecraft_engine::bus::PacketPayload;
+use mcrs_minecraft_engine_shared::PacketPayload;
 use mcrs_minecraft_engine_world::game_rules::GameRules;
 use mcrs_minecraft_game_rule::GameRule;
 use mcrs_minecraft_protocol::Bounded;

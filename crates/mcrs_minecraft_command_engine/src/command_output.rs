@@ -7,7 +7,7 @@ use crate::source_state::SourceState;
 use crate::system_message::system_message;
 use bevy_ecs::prelude::{Res, ResMut};
 use bevy_ecs::system::SystemParam;
-use mcrs_minecraft_engine::bus::OutboundPlayerPacket;
+use mcrs_minecraft_engine_shared::OutboundPlayerPacket;
 use mcrs_minecraft_engine_world::session::PlayerSession;
 use mcrs_minecraft_text::{Color, IntoText, Text};
 

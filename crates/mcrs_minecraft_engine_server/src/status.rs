@@ -7,7 +7,7 @@ use bevy_ecs::prelude::{Resource, resource_changed};
 use bevy_ecs::query::{Changed, With};
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::system::Populated;
-use mcrs_minecraft_engine::game_profile::GameProfile;
+use mcrs_minecraft_engine_shared::GameProfile;
 use mcrs_minecraft_network::{ServerSideConnection, StatusPlayers, StatusPublisher};
 use mcrs_minecraft_protocol::ConnectionState;
 use mcrs_minecraft_protocol::uuid::Uuid;

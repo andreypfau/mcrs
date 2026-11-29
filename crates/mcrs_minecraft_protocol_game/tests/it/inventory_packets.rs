@@ -8,7 +8,7 @@ use mcrs_minecraft_engine_registries::RegistryNames;
 use mcrs_minecraft_engine_registries::test_item_table;
 use mcrs_minecraft_game_registries::registry_load::test_registries;
 use mcrs_minecraft_item_component::Count;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_component::ItemTemplate;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_key::item_keys::Item;
 use mcrs_minecraft_item_stack::HashScratch;
@@ -98,12 +98,12 @@ fn sword(fixture: &Fixture) -> ProtoStack {
     ProtoStack::new(item(fixture, "diamond_sword"), 1, patch)
 }
 
-fn one(fixture: &Fixture, path: &str) -> ItemStack {
+fn one(fixture: &Fixture, path: &str) -> ItemTemplate {
     let count = Count::new(1).expect("1 is a count");
-    ItemStack::new(Kind(item(fixture, path).number()), count)
+    ItemTemplate::new(Kind(item(fixture, path).number()), count)
 }
 
-fn sword_stack(fixture: &Fixture) -> ItemStack {
+fn sword_stack(fixture: &Fixture) -> ItemTemplate {
     one(fixture, "diamond_sword")
         .set(mcrs_minecraft_item_component::Damage(7))
         .set(mcrs_minecraft_item_component::CustomName(

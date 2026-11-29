@@ -14,12 +14,12 @@ use bevy_ecs::system::{Res, ResMut};
 use bevy_log::{Level, LogPlugin, tracing_subscriber};
 use mcrs_minecraft_client_jar::{Directory, Progress, RELEASE, candidates, locate};
 use mcrs_minecraft_console::{ConsolePlugin, log_console_answers};
-use mcrs_minecraft_engine::banlist::{BANLIST_FILE, BanList};
-use mcrs_minecraft_engine::coordinator::ops::{OPS_FILE, OpList};
-use mcrs_minecraft_engine::whitelist::{WHITELIST_FILE, Whitelist};
 use mcrs_minecraft_engine_server::{
     DimensionWorldsPlugin, EmptyForwardingSecret, ForwardingSecret, NetworkCompressionThreshold,
     ServerCorePlugin, ServerNetworkPlugin, ShutdownRequest,
+};
+use mcrs_minecraft_engine_shared::{
+    BANLIST_FILE, BanList, OPS_FILE, OpList, WHITELIST_FILE, Whitelist,
 };
 use mcrs_minecraft_engine_world::world::sub_app::AddDimensionPlugins;
 use mcrs_minecraft_lang::{EN_US, Language};
@@ -27,7 +27,7 @@ use mcrs_minecraft_server::{MinecraftServerPlugins, VanillaMobBrainPlugin};
 use mcrs_minecraft_server_settings::ServerSettings;
 use mcrs_minecraft_vanilla_worldgen::WorldGenPlugin;
 
-const LOG_FILTER: &str = "mcrs_minecraft_server=debug,mcrs_minecraft_engine=debug,mcrs_minecraft_engine::muxer::column_views=trace,mcrs_minecraft_engine_world::entity::player::chunk_view=trace,mcrs_minecraft_network=debug";
+const LOG_FILTER: &str = "mcrs_minecraft_server=debug,mcrs_minecraft_engine=debug,mcrs_minecraft_engine_edge::column_views=trace,mcrs_minecraft_engine_world::entity::player::chunk_view=trace,mcrs_minecraft_network=debug";
 
 fn main() -> AppExit {
     let runtime = match tokio::runtime::Runtime::new() {

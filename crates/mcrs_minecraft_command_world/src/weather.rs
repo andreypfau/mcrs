@@ -6,7 +6,7 @@ use mcrs_minecraft_command_engine::{
     Call, CommandOutput, CommandRegistrar, CommandResult, EffectQueue, Feedback,
 };
 use mcrs_minecraft_command_vanilla::{VanillaCommands, VanillaContext};
-use mcrs_minecraft_engine::server_edit::ServerEdit;
+use mcrs_minecraft_engine_shared::ServerEdit;
 use mcrs_minecraft_text::Text;
 
 use crate::server_change::ServerChange;

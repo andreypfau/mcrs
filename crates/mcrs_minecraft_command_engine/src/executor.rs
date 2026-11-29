@@ -14,7 +14,7 @@ use bevy_ecs::prelude::In;
 use bevy_ecs::system::SystemId;
 use bevy_ecs::world::World;
 use mcrs_command::{Executor, Failure};
-use mcrs_minecraft_engine::bus::OutboundPlayerPacket;
+use mcrs_minecraft_engine_shared::OutboundPlayerPacket;
 use mcrs_minecraft_engine_world::owned_columns::{OwnedColumns, owns};
 use mcrs_minecraft_engine_world::session::PlayerSession;
 use mcrs_minecraft_text::Text;

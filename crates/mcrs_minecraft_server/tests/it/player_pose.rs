@@ -1,4 +1,4 @@
-use mcrs_minecraft_engine::network_id::player_network_id;
+use mcrs_minecraft_engine_player::player_network_id;
 use mcrs_minecraft_pose::Pose;
 use mcrs_minecraft_protocol::uuid::Uuid;
 use mcrs_minecraft_protocol::{Decode, Packet};

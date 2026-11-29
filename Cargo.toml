@@ -104,6 +104,12 @@ mcrs_minecraft_snbt = { path = "crates/mcrs_minecraft_snbt" }
 mcrs_minecraft_nbt_path = { path = "crates/mcrs_minecraft_nbt_path" }
 mcrs_minecraft_network = { path = "crates/mcrs_minecraft_network", default-features = false }
 mcrs_minecraft_engine_world = { path = "crates/mcrs_minecraft_engine_world" }
+mcrs_minecraft_engine_shared = { path = "crates/mcrs_minecraft_engine_shared" }
+mcrs_minecraft_engine_columns = { path = "crates/mcrs_minecraft_engine_columns" }
+mcrs_minecraft_engine_player = { path = "crates/mcrs_minecraft_engine_player" }
+mcrs_minecraft_engine_block = { path = "crates/mcrs_minecraft_engine_block" }
+mcrs_minecraft_engine_host = { path = "crates/mcrs_minecraft_engine_host" }
+mcrs_minecraft_engine_edge = { path = "crates/mcrs_minecraft_engine_edge" }
 mcrs_minecraft_engine = { path = "crates/mcrs_minecraft_engine" }
 mcrs_minecraft_engine_server = { path = "crates/mcrs_minecraft_engine_server", default-features = false }
 mcrs_voxel = { path = "crates/mcrs_voxel" }
@@ -330,7 +336,7 @@ mcrs_minecraft_console.workspace = true
 mcrs_minecraft_lang.workspace = true
 mcrs_minecraft_server_settings.workspace = true
 mcrs_minecraft_engine_server.workspace = true
-mcrs_minecraft_engine.workspace = true
+mcrs_minecraft_engine_shared.workspace = true
 mcrs_minecraft_engine_world.workspace = true
 mcrs_minecraft_vanilla_worldgen.workspace = true
 bevy_diagnostic = { version = "0.20.1", optional = true }
@@ -347,6 +353,7 @@ mcrs_minecraft_game_registries = { workspace = true, features = ["test-support"]
 mcrs_minecraft_dimension.workspace = true
 mcrs_minecraft_engine_world.workspace = true
 mcrs_minecraft_engine = { workspace = true, features = ["world-access"] }
+mcrs_minecraft_engine_host.workspace = true
 mcrs_minecraft_network = { workspace = true, features = ["bevy"] }
 bevy_asset.workspace = true
 mcrs_minecraft_biome_file.workspace = true
