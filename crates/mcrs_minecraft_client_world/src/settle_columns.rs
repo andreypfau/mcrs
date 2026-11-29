@@ -52,8 +52,7 @@ impl LightStep<'_> {
     fn settle(&mut self, mut store: Mut<'_, ColumnStore>, when: Settling) {
         if store.has_light_checks() {
             let store = store.as_mut();
-            let mut checks = Vec::new();
-            store.drain_light_checks(&mut checks);
+            let checks = store.take_light_checks();
             if let Some(blocks) = self.blocks {
                 client_light::relight(store, &block_light_registry(blocks), &checks);
             }
@@ -294,7 +293,7 @@ mod tests {
                 },
             );
         }
-        store.drain_light_checks(&mut Vec::new());
+        store.take_light_checks();
         app
     }
 

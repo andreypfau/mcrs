@@ -26,7 +26,7 @@ use crate::tint::{self, BiomeTints};
 use crate::vanilla::VanillaAssets;
 use mcrs_minecraft_client_world::joined_game::CurrentDimension;
 use mcrs_minecraft_client_world::player::Player;
-use mcrs_minecraft_client_world::session::SessionSet;
+use mcrs_minecraft_client_world::registries::SessionSet;
 use mcrs_minecraft_client_world::session::session_boundary;
 use mcrs_minecraft_dimension::CardinalLight;
 use mcrs_minecraft_dimension_environment::dimension_type::DimensionTypeFile;

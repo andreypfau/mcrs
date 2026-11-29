@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::mem;
 use std::sync::Arc;
 
 use bevy::ecs::prelude::Resource;
@@ -53,7 +54,7 @@ impl ColumnStore {
         self.unlit_arrivals.clear();
     }
 
-    pub fn has_sky_light(&self) -> bool {
+    pub(crate) fn has_sky_light(&self) -> bool {
         self.dimension
             .as_ref()
             .is_some_and(|dimension| dimension.sky_light)
@@ -182,8 +183,8 @@ impl ColumnStore {
         !self.light_checks.is_empty()
     }
 
-    pub(crate) fn drain_light_checks(&mut self, into: &mut Vec<LightCheck>) {
-        into.append(&mut self.light_checks);
+    pub(crate) fn take_light_checks(&mut self) -> Vec<LightCheck> {
+        mem::take(&mut self.light_checks)
     }
 
     pub(crate) fn section_light(&self, at: SectionPos) -> Option<SectionLight> {
@@ -271,11 +272,9 @@ mod tests {
 
     use mcrs_minecraft_block::block_entity_type_keys::BlockEntityType;
     use mcrs_minecraft_block_entity::SignUpdate;
-    use mcrs_minecraft_chunk::VoxelId;
     use mcrs_minecraft_chunk::section::Biomes;
-    use mcrs_minecraft_chunk::{PalettedContainer, SectionKind};
-    use mcrs_minecraft_protocol::Decode;
-    use mcrs_minecraft_protocol::VarInt;
+    use mcrs_minecraft_chunk::{PalettedContainer, SectionKind, VoxelId};
+    use mcrs_minecraft_protocol::{Decode, VarInt};
     use mcrs_minecraft_protocol_game::chunk::{
         ChunkData, ChunkDataBlockEntity, ChunkSection, LightData,
     };
@@ -292,7 +291,6 @@ mod tests {
         light, observed, one_lit_cell, section_of_states, state, written,
     };
     use crate::section::AIR;
-    use crate::sign_entity::SignEntity;
 
     #[test]
     fn a_relight_moves_a_remembered_column_to_a_new_handle() {
@@ -671,7 +669,7 @@ mod tests {
         ];
         let column = Column::unlit(EXTENT.min_section_y, vec![None, None])
             .with_chunk_signs(ColumnPos::from(at), &entries);
-        let signs: Vec<&SignEntity> = column.signs().collect();
+        let signs = column.signs();
         assert_eq!(signs.len(), 1);
         assert_eq!(signs[0].pos, at);
         assert_eq!(signs[0].texts.front_text.color, "red");
@@ -683,7 +681,7 @@ mod tests {
         assert!(!store.set_sign(BlockPos::new(500, 3, 0), texts.clone()));
         assert!(!store.set_sign(BlockPos::new(17, 200, -2), texts));
         let column = store.get(ColumnPos::from(at)).unwrap();
-        let sign = column.signs().next().unwrap();
+        let sign = &column.signs()[0];
         assert_eq!(sign.texts.front_text.color, "blue");
 
         assert!(store.remove_sign(at));

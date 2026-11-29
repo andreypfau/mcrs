@@ -4,9 +4,6 @@ use mcrs_minecraft_network::event::Received;
 use mcrs_minecraft_protocol_game::clientbound::ClientboundSetTime;
 use mcrs_minecraft_resource::Id;
 
-use crate::session::SessionSet;
-use crate::session::session_boundary;
-
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ClientGameTime(pub Option<i64>);
 
@@ -18,16 +15,10 @@ pub(crate) fn add_systems(app: &mut App) {
                 .in_set(WorldClockSystems)
                 .run_if(game_time_known),
         )
-        .add_systems(
-            Update,
-            reset_game_time
-                .in_set(SessionSet::Clear)
-                .run_if(session_boundary),
-        )
         .add_observer(on_set_time);
 }
 
-fn reset_game_time(mut time: ResMut<ClientGameTime>) {
+pub(crate) fn reset_game_time(mut time: ResMut<ClientGameTime>) {
     time.set_if_neq(ClientGameTime::default());
 }
 

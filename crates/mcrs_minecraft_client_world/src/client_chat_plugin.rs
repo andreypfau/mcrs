@@ -10,7 +10,8 @@ use crate::chat::{
 };
 use crate::chat_history::{self, CommandHistoryFile};
 use crate::chat_packets;
-use crate::session::{SessionSet, session_boundary};
+use crate::registries::SessionSet;
+use crate::session::session_boundary;
 
 pub struct ClientChatPlugin {
     pub command_history: Option<PathBuf>,

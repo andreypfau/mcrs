@@ -4,6 +4,7 @@ use std::sync::Arc;
 use bevy::app::{App, Plugin, Update};
 use bevy::asset::AssetServer;
 use bevy::asset::io::AssetSourceId;
+use bevy::ecs::schedule::SystemSet;
 use bevy::log::{error, info};
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
@@ -31,12 +32,13 @@ use mcrs_minecraft_player_holders::PlayerHoldersPlugin;
 use mcrs_minecraft_protocol_game::clientbound::ClientboundUpdateTags;
 use mcrs_minecraft_registries::{CurrentRegistries, Diagnostics, Received, Registries};
 
+use crate::clock_sync;
 use crate::collision_tables::{ClientPhysicsTables, build_collision_tables};
 use crate::item_table_cache::{BakedItemTable, ItemTableCache};
 use crate::joined_game::CurrentDimension;
 use crate::joined_game_packets;
 use crate::received::{received, received_tags};
-use crate::session::{SessionSet, session_boundary};
+use crate::session::session_boundary;
 
 const DATAPACK_REPORT: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -50,6 +52,12 @@ pub struct LocalCorpus(DirectoryPacks);
 pub struct LastConfiguration {
     pub received: Received,
     pub vanilla_known: bool,
+}
+
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SessionSet {
+    Clear,
+    Derive,
 }
 
 #[derive(Default)]
@@ -110,6 +118,12 @@ impl Plugin for ClientRegistriesPlugin {
         joined_game_packets::add_observers(app);
         crate::session::add_observers(app);
         crate::clock_sync::add_systems(app);
+        app.add_systems(
+            Update,
+            clock_sync::reset_game_time
+                .in_set(SessionSet::Clear)
+                .run_if(session_boundary),
+        );
         crate::pong::add_observers(app);
     }
 

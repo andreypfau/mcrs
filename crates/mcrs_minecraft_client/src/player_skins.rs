@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use bevy::prelude::*;
 use mcrs_minecraft_client_gui::inventory_figure::InventoryFigure;
-use mcrs_minecraft_client_world::session::SessionSet;
+use mcrs_minecraft_client_world::registries::SessionSet;
 use mcrs_minecraft_client_world::session::session_boundary;
 use mcrs_minecraft_entity::entity_type_keys::EntityType;
 use mcrs_minecraft_entity_render::{PlayerModel, PlayerSkin};

@@ -18,8 +18,7 @@ use mcrs_minecraft_client_world::block_breaking::BlockBreakingPlugin;
 use mcrs_minecraft_client_world::game_mode::GameModePlugin;
 use mcrs_minecraft_client_world::hotbar_sync::HotbarSyncPlugin;
 use mcrs_minecraft_client_world::local_player_plugin::LocalPlayerPlugin;
-use mcrs_minecraft_client_world::registries::ClientRegistriesPlugin;
-use mcrs_minecraft_client_world::session::SessionSet;
+use mcrs_minecraft_client_world::registries::{ClientRegistriesPlugin, SessionSet};
 use mcrs_minecraft_client_world::{local_player, player_at};
 
 pub const CANVAS: &str = "#mcrs";

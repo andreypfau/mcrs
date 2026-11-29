@@ -4,7 +4,7 @@ use bevy_ecs::schedule::SystemCondition;
 use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_client_world::column_change::ColumnChange;
 use mcrs_minecraft_client_world::column_store::ColumnStore;
-use mcrs_minecraft_client_world::session::SessionSet;
+use mcrs_minecraft_client_world::registries::SessionSet;
 use mcrs_minecraft_client_world::session::session_boundary;
 use mcrs_minecraft_engine_entity_motion::{
     MotionPass, MotionPassPlugin, MotionRelease, MotionSteps,

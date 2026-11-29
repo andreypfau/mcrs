@@ -87,12 +87,8 @@ impl Column {
         self.with_signs(signs)
     }
 
-    pub fn signs(&self) -> impl Iterator<Item = &SignEntity> {
-        self.signs.iter()
-    }
-
-    pub fn holds_signs(&self) -> bool {
-        !self.signs.is_empty()
+    pub fn signs(&self) -> &[SignEntity] {
+        &self.signs
     }
 
     pub fn decode(

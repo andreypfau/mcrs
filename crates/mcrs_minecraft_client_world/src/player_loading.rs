@@ -45,7 +45,7 @@ pub(crate) fn on_game_event(
         return;
     };
     if let PlayerLoad::Loading(progress) = &mut *load {
-        progress.level_chunks_started = true;
+        progress.start_level_chunks();
     }
 }
 
@@ -74,7 +74,7 @@ pub(crate) fn end_player_load(
             .as_deref()
             .is_some_and(|columns| level_ready(columns, transform.translation))
     };
-    if progress.level_chunks_started && ready() {
+    if progress.ready_to_end(ready()) {
         connection.write_packet(&ServerboundPlayerLoaded);
         load.set_if_neq(PlayerLoad::Loaded);
     } else if progress.tick_ends_sent >= TICK_ENDS_BEFORE_TIMEOUT {

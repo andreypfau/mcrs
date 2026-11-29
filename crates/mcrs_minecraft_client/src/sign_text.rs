@@ -123,6 +123,7 @@ fn build_column(
     };
     column
         .signs()
+        .iter()
         .filter_map(|sign| {
             let section = store.stored_section(SectionPos::from(sign.pos))?;
             let state = *section.blocks.get(LocalPos::from(sign.pos).index())?;
@@ -134,7 +135,10 @@ fn build_column(
 }
 
 fn holds_signs(store: &ColumnStore, scene: &SignScene, pos: ColumnPos) -> bool {
-    scene.columns.contains_key(&pos) || store.get(pos).is_some_and(|column| column.holds_signs())
+    scene.columns.contains_key(&pos)
+        || store
+            .get(pos)
+            .is_some_and(|column| !column.signs().is_empty())
 }
 
 #[cfg_attr(

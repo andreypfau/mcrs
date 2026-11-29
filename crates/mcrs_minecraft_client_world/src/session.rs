@@ -21,12 +21,6 @@ pub struct SessionEntities(Vec<Entity>);
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct LevelChunksLoadStarted;
 
-#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SessionSet {
-    Clear,
-    Derive,
-}
-
 pub fn session_boundary(
     connections: Query<&ConnectionState, Changed<ConnectionState>>,
     mut ended: MessageReader<ConnectionEnded>,

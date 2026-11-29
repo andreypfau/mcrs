@@ -186,8 +186,7 @@ mod tests {
     use mcrs_minecraft_protocol::{Encode, VarInt};
     use mcrs_minecraft_protocol_game::entity::{MetaDataValue, Metadata, MetadataEntry};
     use mcrs_minecraft_registries::Declaration;
-    use mcrs_minecraft_resource::ResourceLocationBuf;
-    use mcrs_minecraft_resource::{Id, ResourceKeyBuf};
+    use mcrs_minecraft_resource::{Id, ResourceKeyBuf, ResourceLocationBuf};
 
     fn name(text: &str) -> ResourceLocationBuf {
         ResourceLocationBuf::read(text).unwrap()
