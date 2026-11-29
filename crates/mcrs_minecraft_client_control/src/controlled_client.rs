@@ -14,7 +14,7 @@ use mcrs_minecraft_client_world::block_breaking::Targets;
 use mcrs_minecraft_client_world::block_target;
 use mcrs_minecraft_client_world::block_target::Reach;
 use mcrs_minecraft_client_world::chat::SendChat;
-use mcrs_minecraft_client_world::columns::ColumnStore;
+use mcrs_minecraft_client_world::column_store::ColumnStore;
 use mcrs_minecraft_client_world::food_level::FoodLevel;
 use mcrs_minecraft_client_world::joined_game::JoinedGame;
 use mcrs_minecraft_client_world::local_motion;

@@ -11,7 +11,7 @@ use crate::terrain_debug_entry;
 use crate::{dev_census, dev_entry_frame, dev_flight, dev_raster, dev_traces};
 use mcrs_minecraft_client_gui::debug_screen::{DebugScreenSet, collecting};
 use mcrs_minecraft_client_gui::{debug_entry_fps, debug_entry_system_specs};
-use mcrs_minecraft_client_world::columns::ClientTerrainSet;
+use mcrs_minecraft_client_world::client_terrain_set::ClientTerrainSet;
 use mcrs_minecraft_client_world::local_player::LocalPlayerTick;
 
 pub struct DevPlugin {

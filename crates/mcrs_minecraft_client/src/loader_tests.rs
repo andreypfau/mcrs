@@ -421,7 +421,9 @@ fn a_section_is_queued_when_the_last_of_its_neighbours_arrives_not_when_it_does(
 }
 
 fn relit_fixture(meshes: usize) -> (Loader, ColumnStore) {
-    use mcrs_minecraft_client_world::columns::{Column, Extent, Section};
+    use mcrs_minecraft_client_world::column::Column;
+    use mcrs_minecraft_client_world::extent::Extent;
+    use mcrs_minecraft_client_world::section::Section;
 
     let stone = mcrs_voxel::BlockStateId::checked(1, 2).expect("a state past air");
     let mut store = ColumnStore::default();
@@ -589,7 +591,9 @@ fn a_mesh_read_out_of_a_column_the_server_took_back_is_thrown_away() {
 }
 
 fn a_column_taken_back_before_it_is_adopted_leaves_the_section_count_where_it_was() {
-    use mcrs_minecraft_client_world::columns::{Column, Extent, Section};
+    use mcrs_minecraft_client_world::column::Column;
+    use mcrs_minecraft_client_world::extent::Extent;
+    use mcrs_minecraft_client_world::section::Section;
 
     let mut loader = loader();
     let mut drawn = Messages::<SectionDrawn>::default();
@@ -654,7 +658,7 @@ fn a_column_that_arrives_before_the_camera_is_kept_for_the_mesher() {
     let pos = ColumnPos::new(2, 3);
     app.world_mut().write_message(ColumnChange::Arrived(
         pos,
-        Arc::new(mcrs_minecraft_client_world::columns::Column::unlit(
+        Arc::new(mcrs_minecraft_client_world::column::Column::unlit(
             0,
             Vec::new(),
         )),
@@ -738,8 +742,9 @@ fn status(app: &mut App) -> Status {
         .expect("the stream resources exist")
 }
 
-fn stone_column(sections: usize) -> mcrs_minecraft_client_world::columns::Column {
-    use mcrs_minecraft_client_world::columns::{Column, Section};
+fn stone_column(sections: usize) -> mcrs_minecraft_client_world::column::Column {
+    use mcrs_minecraft_client_world::column::Column;
+    use mcrs_minecraft_client_world::section::Section;
 
     let stone = mcrs_voxel::BlockStateId::checked(1, 2).expect("a state past air");
     let section = || {

@@ -3,7 +3,10 @@ use std::collections::BinaryHeap;
 use bevy::platform::collections::HashSet;
 use bevy::prelude::*;
 use bevy::tasks::{Task, futures::check_ready};
-use mcrs_minecraft_client_world::columns::{ColumnChange, ColumnStore, Columns, Extent};
+use mcrs_minecraft_client_world::column_change::ColumnChange;
+use mcrs_minecraft_client_world::column_store::ColumnStore;
+use mcrs_minecraft_client_world::columns::Columns;
+use mcrs_minecraft_client_world::extent::Extent;
 #[cfg(feature = "dev")]
 use mcrs_minecraft_engine_world::world::lifecycle::trace::{ColumnStage, TraceEvent};
 use mcrs_minecraft_mesh::SECTION_SIZE;

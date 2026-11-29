@@ -3,7 +3,7 @@ use bevy_ecs::query::{Changed, With};
 use bevy_ecs::system::Query;
 use glam::DVec3;
 use mcrs_minecraft_client_world::joined_game::JoinedGame;
-use mcrs_minecraft_client_world::local_player::LocalPlayerPlugin;
+use mcrs_minecraft_client_world::local_player_plugin::LocalPlayerPlugin;
 use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_dimension::dimension_keys::OVERWORLD;
 use mcrs_minecraft_entity::entity_type_keys::EntityType;

@@ -40,7 +40,7 @@ use mcrs_minecraft_client_gui::menu_plugin::MenuPlugin;
 use mcrs_minecraft_client_gui::menu_screens_plugin::MenuScreensPlugin;
 use mcrs_minecraft_client_gui::{chat_input, death_screen_plugin, game_mode_switcher, health_hud};
 use mcrs_minecraft_client_world::asset_source::asset_source;
-use mcrs_minecraft_client_world::chat::ClientChatPlugin;
+use mcrs_minecraft_client_world::client_chat_plugin::ClientChatPlugin;
 use mcrs_minecraft_client_world::registries::ClientRegistriesPlugin;
 #[cfg(feature = "singleplayer")]
 use mcrs_minecraft_client_world::world_list::{WorldList, WorldStoreError};

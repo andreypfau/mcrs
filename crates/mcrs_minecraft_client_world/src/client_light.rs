@@ -9,18 +9,23 @@ use mcrs_minecraft_light_engine::level::LightBounds;
 use mcrs_minecraft_light_engine::world::{Edit, LightWorld};
 use mcrs_voxel::{BlockPos, BlockStateId, ColumnPos, LocalPos, SectionPos};
 
-use crate::columns::{
-    AIR, ColumnStore, Columns, Dimension, LightCheck, SectionLightChange, UnlitColumnLight,
-};
+use crate::column_store::ColumnStore;
+use crate::columns::Columns;
+use crate::extent::Extent;
+use crate::light_check::LightCheck;
+use crate::section::AIR;
+use crate::section_light_change::SectionLightChange;
+use crate::unlit_column_light::UnlitColumnLight;
 
 pub(crate) fn relight(
     store: &mut ColumnStore,
     registry: &Arc<LightRegistry>,
     checks: &[LightCheck],
 ) {
-    let Some(dimension) = store.dimension() else {
+    let Some(extent) = store.extent() else {
         return;
     };
+    let sky_light = store.has_sky_light();
     let checks: Vec<LightCheck> = checks
         .iter()
         .copied()
@@ -30,7 +35,7 @@ pub(crate) fn relight(
     if checks.is_empty() {
         return;
     }
-    let (mut world, section_ys) = engine_world(registry, dimension, true);
+    let (mut world, section_ys) = engine_world(registry, extent, sky_light);
 
     let mut first_old: HashMap<BlockPos, BlockStateId> = HashMap::new();
     for check in &checks {
@@ -73,20 +78,15 @@ const JOB_COLUMNS: usize = 256;
 
 fn engine_world(
     registry: &Arc<LightRegistry>,
-    dimension: &Dimension,
+    extent: Extent,
     sky: bool,
 ) -> (LightWorld, RangeInclusive<i32>) {
-    let extent = dimension.extent;
     let max_section_y = extent.min_section_y + extent.sections as i32 - 1;
     let world = LightWorld::new(
         Arc::clone(registry),
         LightBounds::new(extent.min_section_y, max_section_y),
     );
-    let world = if sky && dimension.sky_light {
-        world
-    } else {
-        world.without_sky()
-    };
+    let world = if sky { world } else { world.without_sky() };
     (world, extent.min_section_y..=max_section_y)
 }
 
@@ -101,10 +101,10 @@ pub(crate) fn light_arrived(
         UnlitColumnLight::Block => false,
         UnlitColumnLight::BlockAndSky => true,
     };
-    let Some(dimension) = store.dimension() else {
+    let Some(extent) = store.extent() else {
         return;
     };
-    let dimension = dimension.clone();
+    let sky = sky && store.has_sky_light();
 
     let mut tiles: BTreeMap<(i32, i32), Vec<ColumnPos>> = BTreeMap::new();
     for &column in arrived {
@@ -122,7 +122,7 @@ pub(crate) fn light_arrived(
             queued.remove(column);
         }
 
-        let (mut world, section_ys) = engine_world(registry, &dimension, sky);
+        let (mut world, section_ys) = engine_world(registry, extent, sky);
         let mut ring: HashSet<ColumnPos> = HashSet::new();
         for column in &group {
             for dz in -1..=1 {
@@ -154,7 +154,7 @@ pub(crate) fn light_arrived(
             store.set_section_light(
                 section.pos,
                 SectionLightChange {
-                    sky: if sky && dimension.sky_light {
+                    sky: if sky {
                         section.sky_light.as_ref()
                     } else {
                         None

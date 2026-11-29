@@ -204,7 +204,10 @@ mod tests {
     use super::*;
     use mcrs_minecraft_chunk::section::Biomes;
     use mcrs_minecraft_chunk::{PalettedContainer, SectionKind};
-    use mcrs_minecraft_client_world::columns::{Column, ColumnStore, Extent, Section};
+    use mcrs_minecraft_client_world::column::Column;
+    use mcrs_minecraft_client_world::column_store::ColumnStore;
+    use mcrs_minecraft_client_world::extent::Extent;
+    use mcrs_minecraft_client_world::section::Section;
     use mcrs_minecraft_game_registries::registry_load::test_registries;
     use mcrs_minecraft_mesh::SECTION_VOLUME;
     use mcrs_minecraft_resource::ResourceLocationBuf;
@@ -309,9 +312,9 @@ mod tests {
 
     fn section_holding(biomes: PalettedContainer<u8, { Biomes::SIZE }>) -> Section {
         Section {
-            blocks: Box::new([mcrs_minecraft_client_world::columns::AIR; SECTION_VOLUME]),
+            blocks: Box::new([mcrs_minecraft_client_world::section::AIR; SECTION_VOLUME]),
             biomes,
-            states: vec![mcrs_minecraft_client_world::columns::AIR],
+            states: vec![mcrs_minecraft_client_world::section::AIR],
         }
     }
 
