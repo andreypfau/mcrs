@@ -11,7 +11,7 @@ use crate::config::Knobs;
 use crate::offscreen;
 use crate::scene_record::{PlaceFrame, SceneRecord, place_recorded_entities};
 use crate::settle::Settle;
-use crate::stream::Streaming;
+use crate::streaming::Streaming;
 
 const REQUEST: &str = "request";
 

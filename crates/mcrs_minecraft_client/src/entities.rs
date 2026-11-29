@@ -6,7 +6,7 @@ use mcrs_minecraft_client_world::session::session_boundary;
 use mcrs_minecraft_entity_render::{EntityAssets, EntityRenderPlugin};
 use mcrs_minecraft_registries::CurrentRegistries;
 
-use crate::stream::BlockCatalog;
+use crate::block_catalog::BlockCatalog;
 
 pub struct ClientEntityRenderPlugin;
 

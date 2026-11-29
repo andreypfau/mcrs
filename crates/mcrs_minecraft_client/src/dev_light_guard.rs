@@ -14,7 +14,7 @@ use mcrs_minecraft_volume::{BlockVolume, LightVolume};
 use mcrs_voxel::ColumnPos;
 use mcrs_voxel::{BlockPos, BlockStateId};
 
-use super::knobs::Guard;
+use crate::dev_knobs::Guard;
 
 const PER_FRAME: usize = 6;
 const IN_FLIGHT: usize = 12;

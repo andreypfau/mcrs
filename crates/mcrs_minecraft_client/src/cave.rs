@@ -123,9 +123,9 @@ struct Laid {
 
 #[derive(Resource)]
 pub struct CaveCull {
-    pub enabled: bool,
-    pub bits: Box<[u32]>,
-    pub generation: u32,
+    enabled: bool,
+    bits: Box<[u32]>,
+    generation: u32,
     laid: HashMap<[i32; 3], Laid>,
     corner: [i32; 3],
     edits: Vec<Edit>,
@@ -183,6 +183,11 @@ impl CaveCull {
         sorted[..held].copy_from_slice(&self.took[..held]);
         sorted[..held].sort_unstable();
         Some(sorted[held / 2] as f32 / 1000.0)
+    }
+
+    #[must_use]
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
     }
 
     pub fn reached(&self) -> u32 {
@@ -258,8 +263,7 @@ impl CaveCull {
         self.took[slot] = walker.took_us;
         self.walks += 1;
         self.reached = walker.reached();
-        if self.bits[..] != walker.bits[..] {
-            self.bits.copy_from_slice(&walker.bits);
+        if walker.write_visibility(&mut self.bits) {
             self.generation = self.generation.wrapping_add(1);
         }
         for slot in std::mem::take(&mut self.laid_meanwhile) {
@@ -297,8 +301,34 @@ impl CaveCull {
 
     #[cfg(test)]
     pub(crate) fn walked_slot(&mut self, section: [i32; 3]) -> Option<u32> {
-        let walker = self.tables();
-        walker.cell(section).map(|cell| walker.slot[cell])
+        self.tables().slot_at(section)
+    }
+
+    fn toggle(&mut self) {
+        self.enabled = !self.enabled;
+    }
+
+    fn cull(&mut self, camera: Vec3) {
+        if !self.enabled {
+            if self.bits.iter().any(|&word| word != u32::MAX) {
+                self.bits.fill(u32::MAX);
+                self.generation = self.generation.wrapping_add(1);
+            }
+            return;
+        }
+        if let Some(task) = self.walking.as_mut()
+            && let Some(walker) = check_ready(task)
+        {
+            self.walking = None;
+            self.adopt(walker);
+        }
+        if self.walk_due(camera) {
+            let mut walker = self.take_walker(camera);
+            self.walking = Some(AsyncComputeTaskPool::get().spawn(async move {
+                walker.run(camera);
+                walker
+            }));
+        }
     }
 }
 
@@ -359,6 +389,19 @@ impl Walker {
 
     fn local(&self, section: [i32; 3]) -> Option<[usize; 3]> {
         local_in(self.min_section, section)
+    }
+
+    fn write_visibility(&self, bits: &mut [u32]) -> bool {
+        if bits[..] == self.bits[..] {
+            return false;
+        }
+        bits.copy_from_slice(&self.bits);
+        true
+    }
+
+    #[cfg(test)]
+    fn slot_at(&self, section: [i32; 3]) -> Option<u32> {
+        self.cell(section).map(|cell| self.slot[cell])
     }
 
     fn cell(&self, section: [i32; 3]) -> Option<usize> {
@@ -473,33 +516,12 @@ pub fn record_drawn_sections(
 }
 
 pub fn cave_cull(mut cave: ResMut<CaveCull>, camera: Single<&GlobalTransform, With<Camera3d>>) {
-    let cave = cave.bypass_change_detection();
-    if !cave.enabled {
-        if cave.bits.iter().any(|&word| word != u32::MAX) {
-            cave.bits.fill(u32::MAX);
-            cave.generation = cave.generation.wrapping_add(1);
-        }
-        return;
-    }
-    if let Some(task) = cave.walking.as_mut()
-        && let Some(walker) = check_ready(task)
-    {
-        cave.walking = None;
-        cave.adopt(walker);
-    }
-    let camera = camera.translation();
-    if cave.walk_due(camera) {
-        let mut walker = cave.take_walker(camera);
-        cave.walking = Some(AsyncComputeTaskPool::get().spawn(async move {
-            walker.run(camera);
-            walker
-        }));
-    }
+    cave.bypass_change_detection().cull(camera.translation());
 }
 
 pub fn toggle(keys: Res<ButtonInput<KeyCode>>, mut cave: ResMut<CaveCull>) {
     if keys.just_pressed(KeyCode::KeyC) {
-        cave.enabled = !cave.enabled;
+        cave.toggle();
     }
 }
 

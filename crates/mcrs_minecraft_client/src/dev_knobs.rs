@@ -7,14 +7,14 @@ use mcrs_minecraft_render::sky::SkyEffects;
 
 use crate::config::{Knobs, reject};
 #[cfg(all(feature = "singleplayer", not(target_family = "wasm")))]
-use crate::dev::join_menu;
+use crate::dev_join_menu;
 
 impl Knobs {
     #[cfg(all(feature = "singleplayer", not(target_family = "wasm")))]
     pub fn join_menu_server(&self) -> Option<fn(&mut bevy::app::App)> {
         let spec = self.knob("MENU")?;
         MenuType::read(spec.trim())
-            .and_then(join_menu::join_menu_server)
+            .and_then(dev_join_menu::join_menu_server)
             .or_else(|| {
                 reject(
                     "MENU",
@@ -49,11 +49,11 @@ impl Knobs {
         self.flag("TRACY_PREVIEW", false)
     }
 
-    pub fn chunk_guard(&self) -> Option<Guard> {
+    pub(crate) fn chunk_guard(&self) -> Option<Guard> {
         guard(self.knob("CHUNK_GUARD"))
     }
 
-    pub fn light_guard(&self) -> Option<Guard> {
+    pub(crate) fn light_guard(&self) -> Option<Guard> {
         guard(self.knob("LIGHT_GUARD"))
     }
 

@@ -227,7 +227,7 @@ pub fn run() -> AppExit {
     .init_resource::<mcrs_minecraft_gui_atlas::StitchRequests>()
     .add_systems(
         Update,
-        mcrs_minecraft_client::stream::load_gui_atlas.run_if(not(resource_exists::<
+        mcrs_minecraft_client::load_gui_atlas.run_if(not(resource_exists::<
             mcrs_minecraft_gui_atlas::GuiAtlasLayout,
         >)),
     )
@@ -349,16 +349,9 @@ pub fn run() -> AppExit {
     app.add_plugins(ClientTerrainPlugin(terrain_limits(MAX_VIEW_DISTANCE)));
     #[cfg(feature = "dev")]
     {
-        use mcrs_minecraft_client::dev::play_world::{self, PlayAtStart};
-        app.add_plugins(mcrs_minecraft_client::dev::DevPlugin);
-        if let Some(folder_id) = preselected.filter(|_| knobs.play_at_start()) {
-            app.insert_resource(PlayAtStart { folder_id })
-                .add_systems(Startup, play_world::read_world_list)
-                .add_systems(
-                    Update,
-                    play_world::play_at_start.run_if(resource_exists::<PlayAtStart>),
-                );
-        }
+        app.add_plugins(mcrs_minecraft_client::dev::DevPlugin {
+            preselected_world: preselected,
+        });
     }
 
     #[cfg(feature = "telemetry-tracy")]

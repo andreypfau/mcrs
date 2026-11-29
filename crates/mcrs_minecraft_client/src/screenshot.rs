@@ -153,7 +153,7 @@ struct Settling {
 fn capture_scene(
     mut commands: Commands,
     capture: Res<SceneCapture>,
-    streaming: crate::stream::Streaming,
+    streaming: crate::streaming::Streaming,
     time: Res<Time<Real>>,
     gpu: Res<GpuTimings>,
     cpu: Res<CpuTimings>,

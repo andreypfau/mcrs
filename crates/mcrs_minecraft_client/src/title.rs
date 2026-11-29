@@ -8,7 +8,7 @@ use bevy::tasks::{AsyncComputeTaskPool, Task, futures::check_ready};
 use mcrs_minecraft_model::resource_set::ResourceSet;
 use mcrs_minecraft_render::{CUBE_FACES, PanoramaImages, PanoramaPlugin};
 
-use crate::stream::BlockCatalog;
+use crate::block_catalog::BlockCatalog;
 
 const FACES: [&str; 6] = [
     "minecraft/textures/gui/title/background/panorama_0.png",
