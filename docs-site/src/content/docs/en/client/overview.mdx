@@ -54,8 +54,6 @@ sources:
   - crates/mcrs_minecraft_client_world/src/player_killed.rs
   - crates/mcrs_minecraft_client_world/src/request_respawn.rs
   - crates/mcrs_minecraft_client_world/src/respawn_screen.rs
-  - crates/mcrs_minecraft_client_entity/src/entity_damaged.rs
-  - crates/mcrs_minecraft_client_entity/src/receive.rs
   - crates/mcrs_minecraft_client_gui/src/health_hud.rs
   - crates/mcrs_minecraft_client_gui/src/death_screen_plugin.rs
   - crates/mcrs_minecraft_client_gui/src/death_screen.rs
@@ -86,9 +84,6 @@ sources:
   - issue:1021
   - issue:1022
   - issue:1023
-  - crates/mcrs_minecraft_client/src/headless.rs
-  - crates/mcrs_minecraft_client/src/client_core_plugins.rs
-  - crates/mcrs_minecraft_client/src/offscreen.rs
   - crates/mcrs_minecraft_client_world/src/block_breaking.rs
   - crates/mcrs_minecraft_client_entity/src/receive_movement.rs
   - crates/mcrs_minecraft_client_gui/src/creative_screen_state.rs
@@ -100,12 +95,9 @@ sources:
   - crates/mcrs_minecraft_chat_client/src/log.rs
   - crates/mcrs_minecraft_client/src/camera.rs
   - crates/mcrs_minecraft_server/tests/it/player_attack.rs
-  - tools/mcrs_minecraft_mcp/README.md
   - pr:1106
   - pr:1159
   - pr:1187
-  - pr:1184
-  - pr:1193
 verified:
   snapshot: 26.4-snapshot-7
   commit: 1cf84286c
@@ -163,19 +155,15 @@ If the player's creative ability changes while the inventory is open, the client
 
 The author checks the client on an Apple M4 Max with macOS and Metal. On Linux the client builds with both Wayland and X11, and a contributor ran it under Wayland when that support was added.[^826] Contributors also ran the native client on Windows while checking name tags and startup.[^1062][^1057] The hosted Ubuntu test job excludes crates that depend on wgpu, so a green result from that job does not confirm the renderer on Linux.
 
-## Health, death and headless clients
+## Health and death
 
 The native HUD draws normal or hardcore hearts, including half hearts, extra rows for higher maximum health and a shake at low health. It does not yet draw absorption, poisoned, withered or frozen hearts, damage blinking or the regeneration wave. The food bar has no hunger-effect appearance or shake, and it stays visible on a living vehicle. The death screen has no score line.[^1085]
 
 On death, Respawn asks the server to revive the player; Title Screen leaves the world. In hardcore mode the first button is labeled Spectate and sends the same request. The screen closes when the player is alive again. If the server asks for immediate respawn, the client sends the request without opening the screen. The mcrs server currently returns the player to the world spawn; beds and respawn anchors are treated as missing, and hardcore rules, the full reset and packet resend after death are unfinished.[^1082]
 
-A bot can use the same state without a GUI. `mcrs_minecraft_client_world` keeps `Vitals` and `FoodLevel` on the local `Player`, emits `PlayerKilled` with the death message and `RespawnScreen`, and accepts the `RequestRespawn` message. Each request sends `ServerboundClientCommand` with `ClientCommandAction::PerformRespawn` when a connection exists. `mcrs_minecraft_client_entity` also emits `EntityDamaged` for damage to the local player or a tracked entity. The native client adds the removable `HealthHudPlugin` and `DeathScreenPlugin` from `mcrs_minecraft_client_gui`; the browser entry point adds neither yet.[^1085]
+The native client adds the removable `HealthHudPlugin` and `DeathScreenPlugin` from `mcrs_minecraft_client_gui`; the browser entry point adds neither yet.[^1085]
 
-## Headless and off-screen control
-
-The native `--headless` mode connects to `MCRS_SERVER` without a window or renderer. It uses the same `ClientCorePlugins` as the rendered client. `MCRS_OFFSCREEN` keeps the renderer and draws the world and GUI into an image without an OS window, so it can produce screenshots. Its default frame interval is 50 ms, nominally 20 FPS; this is a scheduling setting, not a performance measurement.[^1184][^1193]
-
-The [MCP launcher](https://github.com/andreypfau/mcrs/blob/main/tools/mcrs_minecraft_mcp/README.md) starts an off-screen client by default and can query state, drive input and capture images. Basic movement and attack control also work headless; key chords, pointer input and screenshots need the rendered client. [Client variables](/docs/en/client/env-vars/#automation) lists the settings and feature requirements.
+For clients without a window, scripted input and bot APIs, see [Automate the client](/docs/en/client/automation/).
 
 ## A 96-column view
 
@@ -201,5 +189,3 @@ The server and its world rules are on [Worlds and saves](/docs/en/server/worlds/
 [^1085]: <Status pr={1085} state="works" /> Adds the health HUD, death screen and headless respawn messages, with the remaining display and combat limits.
 [^1106]: <Status pr={1106} state="works" /> Adds baseline entity attacks and records the remaining combat, client-knowledge and reach work.
 [^1187]: <Status pr={1187} state="works" /> Replaces the open inventory screen when the creative ability changes.
-[^1184]: <Status pr={1184} state="works" /> Adds off-screen rendering, capture and keyboard and pointer control over MCP.
-[^1193]: <Status pr={1193} state="works" /> Sets the off-screen frame interval to 50 ms.

@@ -37,7 +37,6 @@ sources:
   - tests/it/vanilla_server.rs
   - issue:82
   - crates/mcrs_minecraft_client/src/local_server.rs
-  - crates/mcrs_minecraft_client/src/offscreen.rs
   - crates/mcrs_minecraft_server/src/lib.rs
   - crates/mcrs_minecraft_datapack/src/root.rs
   - crates/mcrs_minecraft_engine_server/src/configuration.rs
@@ -45,7 +44,6 @@ sources:
   - tools/mcrs_minecraft_mcp/README.md
   - tools/mcrs_minecraft_mcp/src/main.rs
   - tools/mcrs_minecraft_mcp/src/handle.rs
-  - tools/mcrs_minecraft_mcp/src/tools.rs
 verified:
   snapshot: 26.4-snapshot-7
   commit: 1cf84286c
@@ -55,7 +53,7 @@ import Status from '~/components/Status.astro';
 
 import { Aside } from '@astrojs/starlight/components';
 
-This page lists the `MCRS_*` environment variables that the server, developer tools, tests, benchmarks and build read, with their defaults. The server reads 16 of them. The variables of the client are on [Client variables](/docs/en/client/env-vars/), including `MCRS_OFFSCREEN` for rendering without an OS window and the opt-in `dev` settings `MCRS_MENU` for a sample container and `MCRS_PLAY` to start the world given as the argument.
+This page lists the `MCRS_*` environment variables that the server, developer tools, tests, benchmarks and build read, with their defaults. The server reads 16 of them. The variables of the client are on [Client variables](/docs/en/client/env-vars/).
 
 Public client plugin fields, including `ClientRegistriesPlugin.defer_definitions`, are described under [Library configuration](/docs/en/client/env-vars/#library-configuration).
 
@@ -92,7 +90,7 @@ The server also reads `ops.json`, `whitelist.json` and ban files from the workin
 
 ## Developer tools
 
-The [MCP launcher](https://github.com/andreypfau/mcrs/blob/main/tools/mcrs_minecraft_mcp/README.md) starts and controls local servers and clients. Its `client_start` uses off-screen rendering by default; the display modes and input requirements are under [Automation](/docs/en/client/env-vars/#automation).
+The MCP launcher's client workflow is described in [Automate the client](/docs/en/client/automation/#use-the-mcp-launcher).
 
 | Variable | Default | What it does |
 |---|---|---|

@@ -16,14 +16,7 @@ sources:
   - examples/worldgen_preview/README.md
   - crates/mcrs_minecraft_server/tests/it/player_attack.rs
   - crates/mcrs_minecraft_command_vanilla/src/lib.rs
-  - tools/mcrs_minecraft_mcp/README.md
-  - crates/mcrs_minecraft_client/src/native.rs
-  - crates/mcrs_minecraft_client/src/offscreen.rs
-  - crates/mcrs_minecraft_client/src/lib.rs
-  - crates/mcrs_minecraft_client_control/src/lib.rs
   - pr:1106
-  - pr:1184
-  - pr:1193
   - examples/inventory_bot_click/README.md
   - src/main.rs
   - crates/mcrs_minecraft_network/src/server.rs
@@ -85,7 +78,7 @@ Crates are not on crates.io, but you can depend on a git commit.[^321] Small pro
 
 ## Can I drive a client without opening a window?
 
-The native client has a headless mode without a renderer and an off-screen mode that renders to an image. The [`mcrs_minecraft_mcp` developer launcher](https://github.com/andreypfau/mcrs/blob/main/tools/mcrs_minecraft_mcp/README.md) starts off screen by default at 1280x720, can capture that image, and sends scripted keys and pointer input. Off-screen frames are scheduled 50 ms apart, nominally 20 FPS. Headless mode cannot take screenshots. The control socket needs the opt-in `control` feature and Unix; see [client settings](/docs/en/client/env-vars/).
+Yes; [Automate the client](/docs/en/client/automation/) explains display modes, scripted input and bot APIs.
 
 ## How do I follow progress?
 

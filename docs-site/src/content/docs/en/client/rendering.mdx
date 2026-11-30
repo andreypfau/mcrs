@@ -53,23 +53,12 @@ sources:
   - issue:16
   - issue:37
   - issue:506
-  - crates/mcrs_minecraft_client/src/offscreen.rs
-  - crates/mcrs_minecraft_client/src/screenshot.rs
   - crates/mcrs_minecraft_client_gui/src/creative_screen_state.rs
   - crates/mcrs_minecraft_client_gui/src/creative_screen_plugin.rs
   - crates/mcrs_minecraft_client_gui/src/creative_screen_view_tests.rs
   - crates/mcrs_minecraft_gui_screen/src/shows_figure.rs
   - crates/mcrs_minecraft_gui_screen/src/screen_entry.rs
   - crates/mcrs_minecraft_gui_screen/src/screen_stack.rs
-  - crates/mcrs_minecraft_gui_render/src/gui_camera.rs
-  - crates/mcrs_minecraft_gui_render/src/gui_items.rs
-  - crates/mcrs_minecraft_gui_render/src/gui_views.rs
-  - crates/mcrs_minecraft_gui_render/src/gui_render_plugin.rs
-  - crates/mcrs_minecraft_gui_primitives/src/lib.rs
-  - crates/mcrs_minecraft_gui_scene/src/lib.rs
-  - crates/mcrs_minecraft_gui_atlas/src/lib.rs
-  - crates/mcrs_minecraft_resource_pack/src/lib.rs
-  - crates/mcrs_minecraft_font/src/lib.rs
   - crates/mcrs_minecraft_font/src/text.rs
   - crates/mcrs_minecraft_text_flatten/src/flatten.rs
   - crates/mcrs_minecraft_client_widget/src/edit_box.rs
@@ -81,7 +70,6 @@ sources:
   - pr:1177
   - pr:1179
   - pr:1187
-  - pr:1184
 verified:
   snapshot: 26.4-snapshot-7
   commit: 1cf84286c
@@ -145,11 +133,9 @@ The survival inventory screen and the survival tab of the creative inventory dra
 
 ## Reusable GUI crates
 
-The client uses separate crates for the GUI's assets and drawing. `mcrs_minecraft_resource_pack` reads pack files and images, and `mcrs_minecraft_font` loads fonts and lays out text. `mcrs_minecraft_gui_atlas` stitches requested sprites. `mcrs_minecraft_gui_scene` holds the retained quad layers and draw gates; `mcrs_minecraft_gui_primitives` builds text, sprites, tooltips and item icons. `mcrs_minecraft_gui_render` holds layer batching, GPU drawing, glyph uploads, item glint and the panorama. Its `GuiRenderPlugin` sets up the main-world GUI batch, and `GuiItemsPlugin` adds the rendering pipeline.
+The [crate map](/docs/en/crates/overview/) lists the reusable GUI crates and their responsibilities.
 
-`mcrs_minecraft_gui_screen` supplies `ScreenEntry`, `ScreenStack` and the Escape policy. Chat, container and creative screens and the game mode switcher use screen entities. The remaining client screens still use `Screen`; the [GUI split RFD](https://github.com/andreypfau/mcrs/blob/main/docs/rfd/0005-gui-crates.md) lists the later migration steps.
-
-Cameras targeting a window draw the GUI. A camera targeting an image also draws it when it has the extracted `GuiCamera` component. With `MCRS_OFFSCREEN`, the native entry point aims the player camera at an image and marks it `GuiCamera`, so world and GUI captures share one image. [Client variables](/docs/en/client/env-vars/#automation) explains off-screen rendering and control.
+Chat, container and creative screens and the game mode switcher use screen entities with an Escape policy. The remaining client screens still use `Screen`; the [GUI split RFD](https://github.com/andreypfau/mcrs/blob/main/docs/rfd/0005-gui-crates.md) lists the later migration steps. Changes between creative and survival inventories follow the [client screen rules](/docs/en/client/overview/#what-is-missing).
 
 Chat, screens and tooltips flatten text through `mcrs_minecraft_text_flatten`. Selector text stays literal; unresolved score and NBT content display nothing. A malformed translation template displays the whole template. Chat and creative search use the same edit-box drawing model, with a caret that blinks from the time the box gains focus.
 
@@ -163,7 +149,7 @@ Signs share the font and glyph atlas with name tags. Standing and wall signs dra
 
 ## Health and death use GUI plugins
 
-`HealthHudPlugin` draws the hearts and food bar from the local player's `Vitals`, `FoodLevel` and maximum-health attribute. `DeathScreenPlugin` follows `PlayerKilled` and sends `RequestRespawn` from its button. Both are removable GUI plugins, and the native entry point adds them. The browser entry point does not add them yet. [The client today](/docs/en/client/overview/#health-death-and-headless-clients) lists the display limits and the headless API; the HUD rules are in [`docs/spec/client-health-hud.md`](https://github.com/andreypfau/mcrs/blob/main/docs/spec/client-health-hud.md).[^1085]
+The health HUD draws hearts and food from the local player's `Vitals`, `FoodLevel` and maximum-health attribute, and the death screen's button requests respawn. [Health and death](/docs/en/client/overview/#health-and-death) lists the display limits; the [crate map](/docs/en/crates/overview/) lists the GUI crates, and the HUD rules are in [`docs/spec/client-health-hud.md`](https://github.com/andreypfau/mcrs/blob/main/docs/spec/client-health-hud.md).[^1085]
 
 ## Where the rules are
 

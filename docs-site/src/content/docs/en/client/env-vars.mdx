@@ -32,17 +32,7 @@ sources:
   - crates/mcrs_minecraft_client_gui/src/creative_tab_content.rs
   - issue:1033
   - crates/mcrs_minecraft_client/src/offscreen.rs
-  - crates/mcrs_minecraft_client/src/headless.rs
-  - crates/mcrs_minecraft_client/src/client_core_plugins.rs
-  - crates/mcrs_minecraft_client_control/src/request.rs
-  - crates/mcrs_minecraft_client_control/src/input_script.rs
   - crates/mcrs_minecraft_server_settings/src/server_settings.rs
-  - tools/mcrs_minecraft_mcp/README.md
-  - tools/mcrs_minecraft_mcp/src/launch.rs
-  - pr:1089
-  - pr:1106
-  - pr:1184
-  - pr:1193
 verified:
   snapshot: 26.4-snapshot-7
   commit: 1cf84286c
@@ -51,6 +41,8 @@ verified:
 import Status from '~/components/Status.astro';
 
 This page lists the client's `MCRS_*` variables and options, plus the knobs that only change measurements. The variables of the server and the tests are on [Environment variables](/docs/en/reference/env-vars/).
+
+For display modes, scripted input and bot APIs, see [Automate the client](/docs/en/client/automation/).
 
 ## Client
 
@@ -83,14 +75,6 @@ A native client built with `singleplayer` has an integrated server. It applies `
 | `MCRS_OFFSCREEN` | none | Native: draw the world and GUI into an image of `<width>x<height>` pixels without an OS window. Both dimensions must be positive. Takes precedence over `MCRS_RESOLUTION`; scene capture with `MCRS_SCENE_DIR` takes precedence over it. | `offscreen.rs`, `native.rs` |
 
 `operator_items_tab` defaults to `false`. Set it to `true` in the options file to allow the Operator Items tab when the player has operator permission. Controls has no button for this option yet.[^1033]
-
-## Automation
-
-The native `--headless` flag uses `ClientCorePlugins` without a renderer or window and requires `MCRS_SERVER`. It cannot capture images. `MCRS_OFFSCREEN` keeps rendering and a primary `Window` entity for GUI size and input, without opening an OS window. The off-screen loop schedules frames at 50 ms, nominally 20 FPS. This interval is not a measured frame rate and does not use the window's frame-limit option.
-
-On Unix, the optional `control` feature enables `--control <socket-path>`. Without that feature, the argument makes the client exit with an error. The socket accepts state queries and look, movement, hotbar slot, chat, command and attack requests in headless and rendered modes. Key chords, pointer movement, clicks, scrolling and typing need the primary `Window` entity, so they work off screen but not headless. Scripted keys count rendered frames; `hold` and `attack` count game ticks.
-
-The [MCP launcher](https://github.com/andreypfau/mcrs/blob/main/tools/mcrs_minecraft_mcp/README.md) builds with `control`. Its `client_start` defaults to off-screen rendering at 1280x720; `offscreen` chooses another size, `window: true` opens an OS window and `headless: true` omits the renderer. Its `screenshot` tool captures a window or off-screen image. The launcher's session variable is in the [environment reference](/docs/en/reference/env-vars/#developer-tools).
 
 ## Measurement knobs
 
@@ -126,6 +110,10 @@ The client reads these in `crates/mcrs_minecraft_client/src/config.rs`, `dev_kno
 ## Library configuration
 
 An application that hosts the client configures plugins through their public fields. `ClientRegistriesPlugin` from `mcrs_minecraft_client_world::registries` has `defer_definitions`, which defaults to `false` and loads block definitions synchronously. The native entry point sets it to `true` so its window can open while definitions load on a background task; the browser keeps the synchronous default. Packet delivery and terrain streaming wait for the definitions. This is a plugin field, with no environment variable or options-file key.[^1057]
+
+## Next
+
+[The client today](/docs/en/client/overview/) lists the current features and limits.
 
 [^1057]: <Status pr={1057} state="works" /> Adds deferred loading of block definitions for the native client.
 
