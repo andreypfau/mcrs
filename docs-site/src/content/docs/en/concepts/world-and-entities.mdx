@@ -18,6 +18,8 @@ sources:
   - crates/mcrs_minecraft_engine_world/src/world/storage/column.rs
   - crates/mcrs_minecraft_engine_world/src/world/lifecycle/ticket.rs
   - crates/mcrs_voxel/src/lib.rs
+  - crates/mcrs_voxel/src/vertical_window.rs
+  - crates/mcrs_voxel/tests/vertical_window.rs
   - crates/mcrs_minecraft_volume/src/access.rs
   - crates/mcrs_minecraft_engine_host/src/sub_app_builder.rs
   - crates/mcrs_minecraft_engine_physics/src/mob_spawn.rs
@@ -35,8 +37,8 @@ sources:
   - crates/mcrs_minecraft_volume/src/columns.rs
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import Status from '~/components/Status.astro';
 
@@ -53,6 +55,8 @@ This page shows how mcrs lays out a world in memory: blocks in sections and colu
 mcrs says "section" and "column" and avoids a bare "chunk", because "chunk" does not say which of the two it means. The [glossary](/docs/en/reference/glossary/) defines both terms.
 
 In the engine, each of the three levels is an ECS entity with a marker component that tags what the entity is. The markers are `Section`, `Column` and `Dimension` in `mcrs_minecraft_engine_world`. The position types `BlockPos`, `SectionPos` and `ColumnPos` are coordinate types in `mcrs_voxel`. Block data inside a section uses a palette.
+
+`mcrs_voxel` also provides `VerticalWindow` for checked translation between canonical and client-window Y coordinates, and `VerticalGridPolicy` for grid alignment and rebase hysteresis. These are value types with tests. The engine and network do not use them yet, so they do not currently let a client view a taller world.
 
 By default, each dimension has one cell with its own Bevy world and tick. With several static cells, each cell has its own world, and a local query sees only that cell's entities. [Cells and the road to many nodes](/docs/en/concepts/scaling/) builds on this, and so do the dimension plugins you write in [Dimensions are separate worlds](/docs/en/plugins/dimensions/).
 

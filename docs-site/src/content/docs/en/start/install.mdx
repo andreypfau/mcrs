@@ -24,8 +24,8 @@ sources:
   - issue:321
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import { fact } from '~/lib/facts.mjs';
 
@@ -48,7 +48,7 @@ For an IDE, use RustRover, or IntelliJ IDEA with the Rust plugin, and open the r
 
 mcrs needs the official client jar of the snapshot, but you do not download it by hand. It is taken from the launcher folder, or downloaded from Mojang into the same folder on the first run, and then checked by SHA-1. The client also needs the font files and the title screen panorama, which the game keeps outside the jar. It takes them from the `assets/objects` folder of the launcher or downloads them from Mojang into that folder, and checks each file by SHA-1.
 
-The native client loads block definitions in the background, so the window can open before they are ready. An automatic join through `--connect` waits for those definitions. The web client still loads them synchronously.[^1057]
+The native client loads block definitions in the background, so the window can open before they are ready. An automatic join through `MCRS_SERVER` waits for those definitions. The web client still loads them synchronously.[^1057]
 
 You do not need Java to run mcrs. The oracle and tools that launch vanilla need the Java version listed as `java_version` in [`version.json`](https://github.com/andreypfau/mcrs/blob/main/assets/minecraft/version.json).
 

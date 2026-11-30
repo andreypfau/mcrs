@@ -29,6 +29,13 @@ sources:
   - crates/mcrs_minecraft_damage/src/hurt.rs
   - crates/mcrs_minecraft_engine_entity_motion_replication/src/mob_news.rs
   - pr:1078
+  - pr:1106
+  - docs/lag-compensation.md
+  - docs/ecs-lint.md
+  - crates/mcrs_minecraft_network/src/play_pings.rs
+  - crates/mcrs_minecraft_server/tests/it/player_attack.rs
+  - crates/mcrs_minecraft_engine_shared/src/bus.rs
+  - crates/mcrs_minecraft_engine_edge/src/dim_inputs.rs
   - issue:367
   - issue:364
   - issue:181
@@ -37,10 +44,13 @@ sources:
   - issue:365
   - issue:320
   - issue:324
+  - crates/mcrs_minecraft_command_engine/src/plugin.rs
+  - crates/mcrs_minecraft_command_engine/src/executor.rs
+  - crates/mcrs_minecraft_command_vanilla/src/mob_hit.rs
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import Status from '~/components/Status.astro';
 import Example from '~/components/Example.astro';
@@ -60,23 +70,30 @@ One system can still have many entities to process. The motion pass splits its B
 
 1. Before the pass, one owner system updates `BodyGrid`, the spatial lookup of bodies grouped by tile. It applies the changes from the previous pass and edits made outside it.
 2. `MotionStep` uses `par_iter_mut` to step mobs, items and falling blocks. Each entity reads the grid and the blocks without changing them, and writes its own motion components.
-3. The pass collects movers, grid edits, crowd damage candidates and expiries. Later systems consume these results; damage applies after the motion pass.
+3. The pass collects movers, grid edits, crowd damage candidates and expiries. Later systems consume these results; damage produced by this pass applies after it.
 
 No entity reads another entity's new motion state during the pass. The design note calls this Jacobi: all entities read the same frozen grid while computing their own next state. Tiles group spatial data and replication interest; they do not hold authoritative mob rows.
 
 Players are Bevy entities too. The AI builds a player table from their components, and the player publisher queries those components to produce tile events. Such tables and body rows are projections for a consumer, not another player entity or another health model. Player movement uses a separate path from `MotionStep`.
 
-## Hits apply after motion in a fixed order
+## Hits have two apply points
 
-`DamagePlugin` chains `DamageSet::Collect`, `Filter`, `Apply` and `Report` in `TickSet::WorldWrite`, after the motion pass. Hit sources append `DamageRequest` values to `PendingHits`. A plugin can change or remove requests in `Filter`, before the engine sorts them by the target's `EntityUuid`, `WriterKey`, write tick and sequence and applies them in `Apply`.
+`DamagePlugin` has two chains in `FixedUpdate`. Both use `DamageRequest` values in `PendingHits`, with a filter before application and a report afterward:
 
-Players and mobs share the same `Vitals` component and damage kernel. Accepted hits produce `Damaged`, and a death also produces `Died`. The next tick advances the hurt and damage cooldown counters. [Read player data](/docs/en/plugins/players/#health-damage-and-death) describes the plugin hooks and the current limits.
+| Requests ready at this point | Sets in order | When and in what order hits apply |
+|---|---|---|
+| Client packet attacks and command hits queued in `FixedPreUpdate` | `PacketCollect`, `PacketFilter`, `PacketApply`, `PacketReport` | after `TickSet::ClientInput`, before `TickSet::Simulate`, in queue order; packet attacks preserve arrival order |
+| Hits queued after the early batch, including motion hits | `Collect`, `Filter`, `Apply`, `Report` | in `TickSet::WorldWrite`, after `MotionPass`, sorted by target `EntityUuid`, `WriterKey`, write tick and sequence |
+
+The names in the table are variants of `DamageSet`. A plugin can change or remove requests in `PacketFilter` for the early batch, including command hits, or `Filter` for the later batch. A packet attack's knockback takes effect before the target's motion in the same tick. All packets of the tick are handled before the packet damage batch applies.[^pr1106]
+
+Players and mobs share the same `Vitals` component and damage kernel. Accepted hits produce `Damaged`, and a death also produces `Died`. Hits applied before simulation have their hurt and damage cooldown counters advanced in the same tick; post-motion hits first advance on the next tick. [Read player data](/docs/en/plugins/players/#health-damage-and-death) describes the plugin hooks and the current limits.
 
 Mob defence includes armour, toughness and fire or fall immunities derived from attributes and entity data. A hit that lowers a resting mob's health is replicated even when the mob does not move. The kernel can calculate resistance, but no effect system fills it on the server yet.[^pr1078]
 
 ## The result is the same on any thread count
 
-Damage ordering uses the entity UUID, not a network id or the order in which worker threads finish. The checks below compare runs of the same scene with different thread counts; they do not prove that every subsystem is identical across architectures.
+The post-motion batch uses the entity UUID, not a network id or the order in which worker threads finish. Packet attacks preserve arrival order instead. The checks below compare runs of the same scene with different thread counts; they do not prove that every subsystem is identical across architectures.
 
 The project sorts determinism into three tiers:[^367]
 
@@ -125,6 +142,12 @@ The project's direction is work proportional to change.[^365] The motion query s
 
 Two costs are not measured yet: an idle server tick and the memory per section.[^320][^324]
 
+The repository's ECS lint driver checks run conditions, blocking calls and allocations in tick systems. It also follows calls into dependency crates and checks the allocation count attached to an exception. The [lint design note](https://github.com/andreypfau/mcrs/blob/main/docs/ecs-lint.md) lists its checks and limits; [Build and test](/docs/en/contributing/build-and-test/) explains how it runs.
+
+## Acknowledgements belong to each connection
+
+`PlayPings` in `mcrs_minecraft_network` owns the tick acknowledged by one client. Its counter advances at the connection's play flushes, so it is not the server tick and cannot be compared across connections. Each inbound packet carries the acknowledgement and arrival time captured when it arrived. This supplies movement validation with acknowledgement data; reach against the positions the client saw remains unfinished.[^pr1106]
+
 Next: [Cells and the road to many nodes](/docs/en/concepts/scaling/).
 
 [^364]: <Status issue={364} /> The decision that the tick runs in phases with few sync points.
@@ -134,3 +157,4 @@ Next: [Cells and the road to many nodes](/docs/en/concepts/scaling/).
 [^320]: <Status issue={320} /> Tracks the measurement of the idle server tick.
 [^324]: <Status issue={324} /> Tracks fixed component sizes and a count of section memory.
 [^pr1078]: <Status pr={1078} state="works" /> Adds the sorted damage step, mob defence and health replication for resting mobs.
+[^pr1106]: <Status pr={1106} state="works" /> Adds pre-motion packet damage, arrival-order tests and per-connection acknowledgements.

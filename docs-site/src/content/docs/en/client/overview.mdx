@@ -79,7 +79,6 @@ sources:
   - issue:131
   - issue:137
   - issue:1032
-  - issue:1043
   - issue:1041
   - issue:1031
   - issue:1033
@@ -87,10 +86,30 @@ sources:
   - issue:1021
   - issue:1022
   - issue:1023
+  - crates/mcrs_minecraft_client/src/headless.rs
+  - crates/mcrs_minecraft_client/src/client_core_plugins.rs
+  - crates/mcrs_minecraft_client/src/offscreen.rs
+  - crates/mcrs_minecraft_client_world/src/block_breaking.rs
+  - crates/mcrs_minecraft_client_entity/src/receive_movement.rs
+  - crates/mcrs_minecraft_client_gui/src/creative_screen_state.rs
+  - crates/mcrs_minecraft_client_gui/src/creative_screen_plugin.rs
+  - crates/mcrs_minecraft_client_gui/src/inventory_figure.rs
+  - crates/mcrs_minecraft_client_gui/src/creative_screen_view_tests.rs
+  - crates/mcrs_minecraft_client_gui/src/follow_open_menu.rs
+  - crates/mcrs_minecraft_client_gui/src/chat_input.rs
+  - crates/mcrs_minecraft_chat_client/src/log.rs
+  - crates/mcrs_minecraft_client/src/camera.rs
+  - crates/mcrs_minecraft_server/tests/it/player_attack.rs
+  - tools/mcrs_minecraft_mcp/README.md
+  - pr:1106
+  - pr:1159
+  - pr:1187
+  - pr:1184
+  - pr:1193
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -110,12 +129,13 @@ mcrs has its own client, written in Rust on Bevy and wgpu. You can explore world
 | Mobs | Works for pigs, frogs and players, the types that have a model in the entity pack of the repository. The client does not draw the other mob types of the server yet. The native client draws a player with the skin of its profile. The client draws far mobs as flat images, which [How the client renders](/docs/en/client/rendering/) explains |
 | Name tags | Players show their names, and named mobs show a tag when their name-visible flag is set. Tags face the camera and remain faintly visible through blocks, except when crouching. [Name tags and sign text](/docs/en/client/rendering/#name-tags-and-sign-text) gives the limits |
 | F3 overlay with frame and stage times | Works |
-| Chat with command suggestions | Works |
+| Chat with command suggestions | Works. New messages keep the scroll position when reading older chat |
 | Breaking blocks in creative mode, and showing the block you aim at | Works |
+| Entity attacks | A press attacks the entity under the crosshair and swings the hand; holding the button does not repeat the hit. The mcrs server applies baseline melee damage and knockback[^1106] |
 | Title screen and local worlds | Works in the native client. The client opens the title screen at start. Singleplayer lists the worlds in the `saves` folder of the game directory, creates a new world, deletes one and opens one, and Save and Quit to Title saves the world and returns to the title screen |
 | Inventory screen | <Status issue={129} />. E opens it in survival mode. Mouse and key clicks move stacks, a drag previews the split before release, and a double click gathers matching stacks. Shift+double click quick moves matching stacks. The client predicts each click before the server answers, and server packets overwrite the prediction. Outside a screen Q drops one item, Control+Q drops the whole selected stack, and F swaps the hands |
 | Container screens | <Status issue={130} />. The client draws the generic menus a server opens: `generic_9x1` through `generic_9x6`, `generic_3x3` and `hopper`, with resource-pack textures, the title, slots and item tooltips. The same clicks, drags and double clicks work in them |
-| Creative inventory | <Status issue={131} />. E opens the creative screen in creative mode. It has tabs, a scrollable item grid, text and tag search, the hotbar row, a survival inventory tab and a destroy slot. Clicks take, place, clone, destroy and drop stacks |
+| Creative inventory | <Status issue={131} />. E opens the creative screen in creative mode. It has tabs, a scrollable item grid, text and tag search, the hotbar row, a survival inventory tab with the player figure and a destroy slot. Clicks take, place, clone, destroy and drop stacks |
 | Game mode switcher | F3+F4 shows the four game modes with their item icons |
 | Hotbar | Works. The mouse wheel and the keys 1 to 9 select a slot, and spectator mode shows no hotbar |
 | Health and food HUD | The native client draws hearts and a food bar in survival and adventure modes. The hearts follow health and maximum health received from the server |
@@ -130,12 +150,14 @@ mcrs has its own client, written in Rust on Bevy and wgpu. You can explore world
 | Sound | <Status issue={136} />. The client is silent |
 | Particles | <Status issue={137} /> |
 | Weather (rain, snow, lightning) | <Status issue={341} />. Today rain only dims the sun and the moon |
-| Combat | Attacking the entity under the crosshair, knockback of the local player and camera tilt on a hit are missing. Health and the death screen cover only part of this work[^1085] |
-| Creative inventory details | Saved hotbars have no content (<Status issue={1032} />), and the survival inventory tab has no player figure (<Status issue={1043} />). A drag or a double click in the creative hotbar can gather from the whole inventory (<Status issue={1041} />) |
+| Combat | The client ignores velocity packets for its own player, so received knockback is missing, as is camera tilt on a hit. Sweep attacks, critical hits, attack sounds and attack exhaustion remain follow-up work on the server[^1106] |
+| Creative inventory details | Saved hotbars have no content (<Status issue={1032} />). A drag or a double click in the creative hotbar can gather from the whole inventory (<Status issue={1041} />) |
 | Creative session settings | The client assumes only the `minecraft:vanilla` feature flag (<Status issue={1031} />). The operator tab option has no button in Controls (<Status issue={1033} />); [Client variables](/docs/en/client/env-vars/) describes the file setting |
 | Item icons | Special models such as chests and shields draw no icon. Dynamic icons such as clocks and compasses do not refresh while their slot stays unchanged (<Status issue={1036} />) |
 | Item tooltips | Enchantment lines are missing (<Status issue={1021} />), renamed items and lore have no italics (<Status issue={1022} />), and the advanced component count can be low (<Status issue={1023} />). Disabled-item warnings and map summaries are not filled in yet, and creative stew tooltips do not list effects |
 | A web build | <Status issue={344} />. Chrome draws the world over WebGPU and over WebGL2. On WebGL2 the browser draws no mobs, and the CPU and GPU times of the web build are not measured yet |
+
+If the player's creative ability changes while the inventory is open, the client replaces the screen and clears its pending gestures and queued input.[^1187]
 
 ## Platforms that have been tried
 
@@ -148,6 +170,12 @@ The native HUD draws normal or hardcore hearts, including half hearts, extra row
 On death, Respawn asks the server to revive the player; Title Screen leaves the world. In hardcore mode the first button is labeled Spectate and sends the same request. The screen closes when the player is alive again. If the server asks for immediate respawn, the client sends the request without opening the screen. The mcrs server currently returns the player to the world spawn; beds and respawn anchors are treated as missing, and hardcore rules, the full reset and packet resend after death are unfinished.[^1082]
 
 A bot can use the same state without a GUI. `mcrs_minecraft_client_world` keeps `Vitals` and `FoodLevel` on the local `Player`, emits `PlayerKilled` with the death message and `RespawnScreen`, and accepts the `RequestRespawn` message. Each request sends `ServerboundClientCommand` with `ClientCommandAction::PerformRespawn` when a connection exists. `mcrs_minecraft_client_entity` also emits `EntityDamaged` for damage to the local player or a tracked entity. The native client adds the removable `HealthHudPlugin` and `DeathScreenPlugin` from `mcrs_minecraft_client_gui`; the browser entry point adds neither yet.[^1085]
+
+## Headless and off-screen control
+
+The native `--headless` mode connects to `MCRS_SERVER` without a window or renderer. It uses the same `ClientCorePlugins` as the rendered client. `MCRS_OFFSCREEN` keeps the renderer and draws the world and GUI into an image without an OS window, so it can produce screenshots. Its default frame interval is 50 ms, nominally 20 FPS; this is a scheduling setting, not a performance measurement.[^1184][^1193]
+
+The [MCP launcher](https://github.com/andreypfau/mcrs/blob/main/tools/mcrs_minecraft_mcp/README.md) starts an off-screen client by default and can query state, drive input and capture images. Basic movement and attack control also work headless; key chords, pointer input and screenshots need the rendered client. [Client variables](/docs/en/client/env-vars/#automation) lists the settings and feature requirements.
 
 ## A 96-column view
 
@@ -171,3 +199,7 @@ The server and its world rules are on [Worlds and saves](/docs/en/server/worlds/
 [^1062]: <Status pr={1062} state="works" /> Adds name tags and records native Windows and WebGL2 checks.
 [^1082]: <Status pr={1082} state="works" /> Adds player health, death and world-spawn respawn, with reset and spawn-point limits.
 [^1085]: <Status pr={1085} state="works" /> Adds the health HUD, death screen and headless respawn messages, with the remaining display and combat limits.
+[^1106]: <Status pr={1106} state="works" /> Adds baseline entity attacks and records the remaining combat, client-knowledge and reach work.
+[^1187]: <Status pr={1187} state="works" /> Replaces the open inventory screen when the creative ability changes.
+[^1184]: <Status pr={1184} state="works" /> Adds off-screen rendering, capture and keyboard and pointer control over MCP.
+[^1193]: <Status pr={1193} state="works" /> Sets the off-screen frame interval to 50 ms.

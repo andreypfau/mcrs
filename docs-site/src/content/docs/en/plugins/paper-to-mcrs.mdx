@@ -33,6 +33,9 @@ sources:
   - crates/mcrs_minecraft_menu_geometry/src/menu_geometry.rs
   - crates/mcrs_minecraft_engine_damage/src/damage_request.rs
   - crates/mcrs_minecraft_engine_damage/src/pending_hits.rs
+  - crates/mcrs_minecraft_engine_damage/src/damage_plugin.rs
+  - crates/mcrs_minecraft_server/tests/it/player_attack.rs
+  - pr:1106
   - crates/mcrs_minecraft_engine_player_vitals/src/player_vitals_plugin.rs
   - crates/mcrs_minecraft_engine_player_vitals/src/death_message.rs
   - crates/mcrs_minecraft_vanilla_death/src/drop_inventory.rs
@@ -71,10 +74,12 @@ sources:
   - issue:82
   - issue:537
   - issue:266
+  - crates/mcrs_minecraft_engine_host/src/sub_app_builder.rs
+  - crates/mcrs_minecraft_engine_world/src/server_loop.rs
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 
 import Status from '~/components/Status.astro';
@@ -110,7 +115,7 @@ No row is a drop-in replacement, because mcrs has no Bukkit-like API, as [This i
 | `PlayerJoinEvent`, `PlayerQuitEvent` | Internal bus messages `InboundPlayerSpawn` and `InboundPlayerDespawn` | <Status issue={283} /> | Not a public event yet. Public join and leave events are planned |
 | `BlockBreakEvent`, `BlockPlaceEvent` | The public message `UseItemOnRequest` for a placement, and the public set `BlockBreakSet` to order a system after the breaks | <Status issue={283} /> | No cancellable event yet. The break request is internal, and a placement can be refused only by replacing `VanillaBlockPlacePlugin`. See [Hook into block placing, breaking and drops](/docs/en/plugins/blocks/) |
 | `InventoryClickEvent`, `setCancelled(true)` | An observer of `RequestCheck` that calls `deny(Denial { source, code })`, or a `Gate` in the `SlotPolicy` of the holder | <Status pr={846} state="works" /> | A click arrives as an inventory request. The denial carries the request source of your plugin. A click on a menu button arrives as `EntryPressed`. See [Inventory](/docs/en/plugins/inventory/) |
-| `EntityDamageEvent` | A system in `DamageSet::Filter` edits or removes `DamageRequest` values in `PendingHits` | <Status pr={1078} state="works" /> | Applies to mobs and players. `Damaged` reports an accepted hit; see [Read player data](/docs/en/plugins/players/#health-damage-and-death) |
+| `EntityDamageEvent` | A system edits or removes `DamageRequest` values in `PendingHits`: `DamageSet::PacketFilter` for packet attacks, `DamageSet::Filter` for the post-motion batch | <Status pr={1106} state="works" /> | Applies to mobs and players. Packet attacks apply before simulation in arrival order; the later batch is sorted. Read `Damaged` in the matching report set; see [Read player data](/docs/en/plugins/players/#health-damage-and-death) |
 | `PlayerDeathEvent` | Read `Died`; replace `VanillaDeathDropsPlugin` or `VanillaDeathMessagesPlugin` | <Status pr={1084} state="works" /> | Write custom death text as `DeathMessage` in `PlayerDeathSet::Describe`. [Inventory](/docs/en/plugins/inventory/#inventory-on-death) covers drops and `keep_inventory` |
 | `PlayerRespawnEvent` | Write `RespawnRequest { player, dimension, transform }` in the player's world | <Status pr={1082} state="works" /> | Replace `VanillaRespawnPlugin` to choose the destination; this is a request, not a cancellable event |
 | `Bukkit.createInventory`, `openInventory` | A `MenuLayout`, obtained from `MenuLayout::of(MenuType::Generic9x3)` as `Some(layout)`, over a holder entity with `Slots`, opened with `open_titled_menu` of `MenuCommandsExt` | <Status pr={977} state="works" /> | Button entries in `MenuButtons` move no stack and write `EntryPressed`. `close_menu` replaces `closeInventory`. The mcrs client draws the eight generic container screens and takes clicks in them (<Status issue={130} />). See [Inventory](/docs/en/plugins/inventory/) |
@@ -122,7 +127,7 @@ No row is a drop-in replacement, because mcrs has no Bukkit-like API, as [This i
 | JVM | mcrs | State | Notes |
 |---|---|---|---|
 | `runTaskTimer` | A system in `FixedUpdate`, 20 ticks per second by default (`DEFAULT_TPS`) | <Status state="works" doc="crates/mcrs_minecraft_engine_server/src/runner.rs" /> | Keep state in a resource or `Local<T>`. Bevy does the scheduling, and mcrs has no scheduler of its own |
-| `runTaskLater` | A counter or timer in a resource or component, or `Res<Time<Fixed>>` | <Status state="works" /> | You write it by hand, there are no helpers |
+| `runTaskLater` | A tick counter or `GameTime` in a dimension; `Res<Time<Fixed>>` in the host app | <Status state="works" /> | You write it by hand, there are no helpers |
 | `runTask` to return to the main thread | Not needed. There is no main thread in the Bukkit sense | <Status issue={357} /> | See [From objects to data](/docs/en/plugins/mental-model/) |
 | `runTaskAsynchronously` | Bevy task pools exist, but there is no documented pattern for plugins | <Status state="partial" /> | There is no issue. Parallelism comes from the scheduler |
 
@@ -131,7 +136,7 @@ No row is a drop-in replacement, because mcrs has no Bukkit-like API, as [This i
 | JVM | mcrs | State | Notes |
 |---|---|---|---|
 | `Player`, `Entity` as objects | An `Entity` id plus components `Player`, `GameProfile`, `PlayerGameMode`, `Transform` and `Vitals`; mobs are entities too | <Status pr={1082} state="works" /> | `Entity` is local to one world, `PlayerSession` survives dimension travel, the profile UUID survives reconnects, and packets use a separate network id (<Status issue={158} />) |
-| `player.sendMessage(Component)` | An `OutboundPlayerPacket` message, built with `bus::to` and the `system_chat` helper | <Status state="partial" /> | This is low level, and there is no `player.send()` |
+| `player.sendMessage(Component)` | An `OutboundPlayerPacket` message, built with `mcrs_minecraft_engine_shared::to` and the `system_chat` helper | <Status state="partial" /> | This is low level, and there is no `player.send()` |
 | `Bukkit.getOnlinePlayers()` | `Query<&GameProfile, With<Player>>` inside a dimension | <Status state="partial" /> | Players live in dimension worlds, and there is no global collection (<Status issue={154} />) |
 | `world.getBlockAt(..).setType(..)` | The `BlockSetRequest` message and the `WorldView` volume API | <Status state="partial" /> | Works inside one dimension. One API for world access is <Status issue={486} /> |
 | `World` and `createWorld` for mini games | Dimension worlds are fixed at start | <Status issue={546} /> | Creating and removing a world at run time is planned |

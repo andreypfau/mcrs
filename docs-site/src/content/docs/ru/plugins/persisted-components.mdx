@@ -3,7 +3,7 @@ title: Компонент игрока между перезапусками и 
 description: Как зарегистрировать компонент плагина, чтобы сервер записывал его в файл игрока и переносил при смене измерения и переходе в другую ячейку.
 sidebar:
   order: 13
-translated_from: 9eac02a81
+translated_from: 1cf84286c
 ---
 
 import Status from '~/components/Status.astro';
@@ -17,7 +17,7 @@ import Example from '~/components/Example.astro';
 
 Сервер переносит игрока между мирами как снапшот. Когда игрок уходит из мира в другое измерение или другую ячейку, старый мир снимает зарегистрированные компоненты игрока и удаляет сущность, а новый мир применяет снапшот к новой сущности. Тот же реестр решает, что попадет в файл игрока.[^159]
 
-Компонент регистрируется в `build` плагина через `register_persisted`, а сам плагин добавляется через `add_persistence_plugin`. Оба метода есть в трейте `PersistedAppExt` из `mcrs_minecraft_engine`:[^pr744]
+Компонент регистрируется в `build` плагина через `register_persisted`, а сам плагин добавляется через `add_persistence_plugin`. Оба метода есть в трейте `PersistedAppExt` из `mcrs_minecraft_engine_shared`:[^pr744]
 
 <Example file="crates/mcrs_minecraft_engine_shared/src/persisted_registry.rs" from="pub trait PersistedAppExt" title="PersistedAppExt" />
 

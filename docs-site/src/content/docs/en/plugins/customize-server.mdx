@@ -33,10 +33,18 @@ sources:
   - pr:1064
   - pr:1082
   - pr:1084
+  - pr:1106
+  - pr:1089
+  - crates/mcrs_minecraft_engine_server/src/dimension_worlds_plugin.rs
+  - crates/mcrs_minecraft_engine_shared/src/spawn_override.rs
+  - crates/mcrs_minecraft_engine_player/src/consume_inbound_player_spawn.rs
+  - crates/mcrs_minecraft_datapack/src/root.rs
+  - crates/mcrs_minecraft_engine_server/src/configuration.rs
+  - crates/mcrs_minecraft_server/src/vanilla_blocks.rs
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 
 import Status from '~/components/Status.astro';
@@ -53,7 +61,7 @@ In Paper you start from a finished server and add plugins. In mcrs you start fro
 
 <Example file="crates/mcrs_minecraft_server/src/lib.rs" from="pub struct MinecraftServerPlugins {" title="The fields of the group" />
 
-`build()` adds the rest of the vanilla server. The members, in the order `build()` adds them, are the server core, world generation registries, the command engine, vanilla commands, world commands, dimension worlds, chat, entity physics, player pose, entity attributes and player vitals, respawn, death drops, death messages, the sprint attribute, creative reach, item entities, falling blocks, block drops and support, mob brains, item and inventory saving, block placement, arm swings, world generation, lighting and the network.[^279]
+`build()` adds the rest of the vanilla server. The members, in the order `build()` adds them, are the server core, world generation registries, the command engine, vanilla commands, world commands, dimension worlds, chat, entity physics, player pose, entity attributes and player vitals, respawn, death drops, death messages, the sprint attribute, creative reach, item entities, falling blocks, block drops and support, mob brains, item and inventory saving, block placement, arm swings, player attacks, world generation, lighting and the network.[^279]
 
 <Example file="crates/mcrs_minecraft_server/src/lib.rs" from="impl PluginGroup for MinecraftServerPlugins" title="The members of the group" />
 
@@ -87,8 +95,11 @@ The group exposes these members separately:
 | `VanillaDeathDropsPlugin` | vanilla inventory, cursor and crafting-grid drops on death | read `Died` and choose your own drop policy |
 | `VanillaDeathMessagesPlugin` | vanilla death text and its chat broadcast | write `DeathMessage` in `PlayerDeathSet::Describe`; broadcast your text separately if needed |
 | `VanillaSwingPlugin` | punch and piercing-weapon stab inputs | write `SwingPlayer`; accepted placements and hand drops have their own producers |
+| `VanillaPlayerAttackPlugin` | attack packets becoming damage and knockback | supply your own attack policy; filter built-in hits in `DamageSet::PacketFilter` if you keep the plugin |
 
 Player vitals remain in `VanillaEntityAttributesPlugin`, which installs `PlayerVitalsPlugin` alongside the attribute plugins. Replacing the respawn policy keeps health, death packets and the engine's restore mechanism.[^pr1082] Death drops and messages are independent members.[^pr1084] Swing requests use the engine cooldown and observer replication even when your own system writes them.[^pr1064]
+
+The attack filter runs before simulation. The later `DamageSet::Filter` handles the post-motion batch and does not intercept these packet attacks.[^pr1106]
 
 [Read player data](/docs/en/plugins/players/#health-damage-and-death) explains the damage filter and respawn limits. [Inventory](/docs/en/plugins/inventory/#inventory-on-death) lists what the drop policy does.
 
@@ -103,6 +114,10 @@ Only the binary does this. A library crate does not read an environment variable
 The environment variables of the binary are the fields of `ServerSettings`. Most variables carry the name of their field in upper case with the prefix `MCRS_`, such as `MCRS_MOB_AI` for `mob_ai`. [Environment variables](/docs/en/reference/env-vars/) has the list with the defaults.
 
 In your own program, skip `ServerSettings` and fill the plugin fields yourself. An embedded server in a test then starts with explicit settings, whatever the shell exported.
+
+`MinecraftServerPlugins::with_local_packs(extra)` adds local data pack names to the built-in `mcrs` and `beta` names. They name folders under `mcrs/datapacks`. Local packs are layered by folder name, so the order passed to the method does not decide precedence. `DimensionWorldsPlugin.spawn` takes an optional `[x, y, z]` join position. It overrides the saved position and level spawn, puts the player in the level's first dimension and keeps the saved or level rotation. The binary and the client's integrated server pass both settings through these APIs.[^pr1089]
+
+The neighbour-update chain limit is another plugin field, `VanillaBlocksPlugin.chain_limit`. [Block placing, breaking and drops](/docs/en/plugins/blocks/#drops-come-from-the-loot-tables-of-the-data-pack) describes its bounded and unlimited forms.
 
 ## You cannot supply your own chunks yet
 
@@ -127,3 +142,5 @@ Next: [Add a command](/docs/en/plugins/commands/), or [change how blocks are pla
 [^pr1082]: <Status pr={1082} state="works" /> Separates player vitals from the vanilla respawn policy.
 [^pr1084]: <Status pr={1084} state="works" /> Adds separate group members for death drops and death messages.
 [^pr1064]: <Status pr={1064} state="works" /> Adds the vanilla swing input plugin and the public engine request.
+[^pr1106]: <Status pr={1106} state="works" /> Adds a removable player attack plugin and the packet damage filter.
+[^pr1089]: <Status pr={1089} state="works" /> Adds local data packs and a join position through plugin settings.

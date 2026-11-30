@@ -13,10 +13,12 @@ sources:
   - crates/mcrs_minecraft_server/tests/it/schedule_ambiguity.rs
   - issue:266
   - issue:323
+  - crates/mcrs_minecraft_engine_host/src/dim_tick.rs
+  - crates/mcrs_engine_cell/src/sub_app_world.rs
 verified:
   snapshot: 26.4-snapshot-7
-  commit: b9bf112d8
-  date: 2026-11-18
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 
 import Status from '~/components/Status.astro';
@@ -74,10 +76,10 @@ One repository test builds the main app and a dimension world with the full serv
 
 The test builds `MinecraftServerPlugins::embedded()`. If your plugin is not part of that app, add it to the test, because otherwise the test does not see your systems. The repository resolves an ambiguity by ordering the systems or by splitting the data, and it does not use a blanket ignore.
 
-## A dimension needs a player to tick
+## Keep a test area active
 
 <Aside type="caution" title="WIP: a headless dimension">
-Today a dimension world needs a player to tick, because chunks are loaded and simulated only around players. The harness above is the only one now, and it is not a stable API.
+The harness above uses a player to hold its loaded and simulated area. A player is one reason for a dimension to tick; remote tickets, loaded columns or sections, pending messages and background work also keep it active. A supported harness for holding a test area without a player remains planned, and the current harness is not a stable API.
 
 A planned harness crate does not depend on the server crate.[^266] It would run one dimension with a fixed seed and the flat generator, and with no network, no session and no player. A ticket that belongs to no player would hold a box of sections at the entity-ticking level until it is released. A step would run exactly N ticks of the main app and the dimension in production order.
 

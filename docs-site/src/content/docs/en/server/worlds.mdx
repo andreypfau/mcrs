@@ -23,6 +23,18 @@ sources:
   - crates/mcrs_minecraft_engine_server/src/shutdown.rs
   - crates/mcrs_minecraft_datapack/src/root.rs
   - crates/mcrs_minecraft_game_registries/examples/check_pack.rs
+  - crates/mcrs_minecraft_assets/src/packs.rs
+  - crates/mcrs_minecraft_datapack/src/stack.rs
+  - crates/mcrs_minecraft_engine_server/src/configuration.rs
+  - crates/mcrs_minecraft_engine_host/src/join.rs
+  - crates/mcrs_minecraft_engine_player/src/consume_inbound_player_spawn.rs
+  - crates/mcrs_minecraft_vanilla_respawn/src/place_held_joins.rs
+  - crates/mcrs_minecraft_vanilla_respawn/src/spawn_site.rs
+  - crates/mcrs_minecraft_worldgen_generator/src/world_tables.rs
+  - crates/mcrs_minecraft_worldgen_generator/src/dimension_plan.rs
+  - crates/mcrs_minecraft_worldgen_generator/src/generate_area.rs
+  - examples/worldgen_preview/README.md
+  - examples/worldgen_preview/tests/it/main.rs
   - tests/it/shutdown.rs
   - assets/minecraft/version.json
   - crates/mcrs_minecraft_engine_server/src/dimension_worlds_plugin.rs
@@ -45,10 +57,14 @@ sources:
   - pr:862
   - pr:969
   - pr:1082
+  - pr:1089
+  - pr:1091
+  - pr:1097
+  - pr:1106
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import { fact } from '~/lib/facts.mjs';
 
@@ -95,6 +111,14 @@ When you start the server with no argument, it generates a world from a preset. 
 
 World generation matches vanilla in parity tests on the reference seeds. [Parity](/docs/en/concepts/parity/) says what those tests cover.
 
+The same generator can run without a server or Bevy. `WorldTables::build` resolves shared world-generation data, `DimensionPlan::build` assembles one dimension, and `generate_area` fills a rectangle of chunk columns. The [`worldgen_preview` example](https://github.com/andreypfau/mcrs/blob/main/examples/worldgen_preview/README.md) uses it to write top views and vertical slices as PNG images, including terrain from extra standard data packs.[^1097]
+
+## Where a player joins
+
+A player without a saved position is placed by the spawn rules. When the join needs a surface search in a generated world, it waits for heightmaps from every column in the search square before choosing the position.[^1106]
+
+`MCRS_SPAWN` sets a join position as `x,y,z` in blocks. It overrides both the saved player position and the level spawn, and the player joins the first dimension of the level, normally the overworld, even if the player file names another dimension. The rotation still comes from the player file, or from the level spawn when the file has none. The player starts flying when the saved game mode permits flight, falling back to the default mode when the file has no game mode. An embedded server sets the same override through `DimensionWorldsPlugin::spawn`.[^1089]
+
 ## The server saves the world
 
 | Data | State |
@@ -116,9 +140,11 @@ A short test checks the clean stop.
 
 ## Data packs load once, at start
 
-The server loads the vanilla data pack and the local packs selected by `ServerCorePlugin::local_packs` into the registries at start. The bundled server selects `mcrs` and `beta`. The vanilla pack comes from the game jar. Local packs live under `mcrs/datapacks/` in the assets root of the build, with namespace folders directly beneath each pack root and no `data/` wrapper. Other directories are not enabled automatically.
+The server loads the vanilla data pack and the local packs selected by `ServerCorePlugin::local_packs` into the registries at start. The bundled server selects `mcrs` and `beta`; `MCRS_LOCAL_PACKS` adds comma-separated folder names to that list. An embedded server adds them with `MinecraftServerPlugins::with_local_packs`. The vanilla pack comes from the game jar. Local packs live under `mcrs/datapacks/` in the assets root of the build, with namespace folders directly beneath each pack root and no `data/` wrapper. Other directories are not enabled automatically.
 
-The `check_pack` example of `mcrs_minecraft_game_registries` prints registry diagnostics without starting a server and exits with an error if any diagnostic is an error. Its input uses the standard pack layout with `pack.mcmeta` and `data/`. At this commit it only enables an input directory named `mcrs` or `beta`; other names are filtered out, so a successful exit does not validate an arbitrary data pack.
+Local packs are layered by folder name in ascending order, and a later name wins when files overlap. The order in `MCRS_LOCAL_PACKS` does not set precedence. Names containing `/` or `\`, and the names `.` and `..`, are rejected; the binary logs the bad setting and keeps the built-in selection.[^1089]
+
+The `check_pack` example of `mcrs_minecraft_game_registries` accepts an arbitrary standard pack directory with `pack.mcmeta` and `data/`. It layers that pack above the test base of vanilla plus the repository's `mcrs` and `beta` packs, prints registry diagnostics without starting a server, and exits with an error if loading fails or any diagnostic is an error. A standard pack cannot have the same folder name as an enabled local pack.[^1097]
 
 A block drops what its loot table yields, and the server looks the table up by name among the tables of all loaded packs, so a table under the same name in a local pack changes the drop. When each dimension world starts, the server checks the tables and writes every problem to the log as an error, such as an unknown item, a missing table or a table that refers back to itself. The example [`loot_validate`](https://github.com/andreypfau/mcrs/blob/main/examples/loot_validate/README.md) runs the same check without a server and prints each problem on its own line.
 
@@ -132,3 +158,6 @@ There is no source yet for how the server treats a `datapacks` folder inside a w
 [^744]: <Status pr={744} state="works" /> Gives the player file a complete codec and saves the components that plugins register.
 [^316]: <Status issue={316} /> Plans the reload of data packs while the server runs.
 [^1082]: <Status pr={1082} state="works" /> Gives players health, death and respawn, with persisted health.
+[^1089]: <Status pr={1089} state="works" /> Adds extra local packs and a join position through server settings.
+[^1097]: <Status pr={1097} state="works" /> Adds server-free area generation and previews, and stacks extra standard packs.
+[^1106]: <Status pr={1106} state="works" /> Places new joins on a surface after the search columns have heightmaps.

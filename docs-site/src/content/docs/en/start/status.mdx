@@ -42,10 +42,15 @@ sources:
   - issue:412
   - issue:388
   - issue:437
+  - issue:566
+  - crates/mcrs_minecraft_server/tests/it/player_attack.rs
+  - examples/worldgen_preview/tests/it/main.rs
+  - crates/mcrs_minecraft_client/src/offscreen.rs
+  - tools/mcrs_minecraft_mcp/README.md
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 
 import Status from '~/components/Status.astro';
@@ -86,7 +91,7 @@ You do not need to read code to follow the project.
 - To follow one issue, open it from the table and press Watch on the right. You need a GitHub account, and you get a mail when the issue changes.
 - The [latest code changes](https://github.com/andreypfau/mcrs/commits/main) and the [releases](https://github.com/andreypfau/mcrs/releases) are on GitHub too.
 - Questions and progress reports are on [Discord](https://discord.gg/ged3nMRzwG).
-- Three issues hold the direction: one for the library, one for many nodes and one for gameplay.[^180][^181][^182]
+- Four issues hold the direction: the library, many nodes, gameplay, and library code without shared ownership or locks.[^180][^181][^182][^566]
 - Decisions and their reasons are the issues with the label [`decision`](https://github.com/andreypfau/mcrs/issues?q=label%3Adecision).
 
 We check this page by hand once a month and on every new tag.
@@ -97,3 +102,4 @@ We check this page by hand once a month and on every new tag.
 [^180]: <Status issue={180} /> The direction for mcrs as a library, from a proxy to a full server.
 [^181]: <Status issue={181} /> The direction for one dimension on many nodes for thousands of players.
 [^182]: <Status issue={182} /> The direction for vanilla gameplay and behavior tests on the scaling architecture.
+[^566]: <Status issue={566} /> The direction for library code without shared ownership, locks, trait objects or hot-path allocation.

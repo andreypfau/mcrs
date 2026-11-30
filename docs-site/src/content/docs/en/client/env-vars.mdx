@@ -31,10 +31,22 @@ sources:
   - crates/mcrs_minecraft_client/src/dev_play_world.rs
   - crates/mcrs_minecraft_client_gui/src/creative_tab_content.rs
   - issue:1033
+  - crates/mcrs_minecraft_client/src/offscreen.rs
+  - crates/mcrs_minecraft_client/src/headless.rs
+  - crates/mcrs_minecraft_client/src/client_core_plugins.rs
+  - crates/mcrs_minecraft_client_control/src/request.rs
+  - crates/mcrs_minecraft_client_control/src/input_script.rs
+  - crates/mcrs_minecraft_server_settings/src/server_settings.rs
+  - tools/mcrs_minecraft_mcp/README.md
+  - tools/mcrs_minecraft_mcp/src/launch.rs
+  - pr:1089
+  - pr:1106
+  - pr:1184
+  - pr:1193
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import Status from '~/components/Status.astro';
 
@@ -46,7 +58,7 @@ The native binary collects `MCRS_*` variables and removes the prefix. If a name 
 
 Parsing depends on the setting. Invalid values for validated settings such as `VIEW`, `OPTIONS` or `RESOLUTION` stop the native client with a message on stderr. On/off settings accept lower-case `on`, `1`, `true`, `yes`, `off`, `0`, `false` and `no`; an invalid spelling logs a message and keeps the default. Numeric budgets such as `ASYNC`, `MESH`, `MESH_FLIGHT` and `UPLOAD` fall back to their defaults when parsing fails. A bad `STATS` or `CENSUS` interval becomes one second.
 
-A native client built with `singleplayer` has an integrated server. It applies `MCRS_WORLD_SEED`, `MCRS_WORLD_PRESET` and `MCRS_DEFAULT_GAMEMODE` from the [server settings](/docs/en/reference/env-vars/#server); the other server variables are not applied by this entry point. `MCRS_OPEN_TO_LAN` controls its bind address, and the operating system chooses its port.
+A native client built with `singleplayer` has an integrated server. It applies `MCRS_WORLD_SEED`, `MCRS_WORLD_PRESET`, `MCRS_DEFAULT_GAMEMODE`, `MCRS_LOCAL_PACKS` and `MCRS_SPAWN` from the [server settings](/docs/en/reference/env-vars/#server); the other server variables are not applied by this entry point. `MCRS_OPEN_TO_LAN` controls its bind address, and the operating system chooses its port. Use `MCRS_SPAWN` to set the server's join position; `MCRS_POS` only overrides the local client position, which the server can correct.
 
 | Variable | Default | What it does | File |
 |---|---|---|---|
@@ -68,8 +80,17 @@ A native client built with `singleplayer` has an integrated server. It applies `
 | `MCRS_UPLOAD` | `4` | Upload budget per frame, in MiB. | `config.rs` |
 | `MCRS_ARENA` | 192,640,512 (web: 32,208,80) | Base arena budgets in decimal MB for quads, models and faces, as `quads,models,faces`. The native entry point multiplies each budget by 4; the browser uses it as given. Buffers grow as needed. | `config.rs`, `native.rs`, `web.rs` |
 | `MCRS_CERT` | none | Certificate hash for a web client joining a server. Web build only. | `config.rs` |
+| `MCRS_OFFSCREEN` | none | Native: draw the world and GUI into an image of `<width>x<height>` pixels without an OS window. Both dimensions must be positive. Takes precedence over `MCRS_RESOLUTION`; scene capture with `MCRS_SCENE_DIR` takes precedence over it. | `offscreen.rs`, `native.rs` |
 
 `operator_items_tab` defaults to `false`. Set it to `true` in the options file to allow the Operator Items tab when the player has operator permission. Controls has no button for this option yet.[^1033]
+
+## Automation
+
+The native `--headless` flag uses `ClientCorePlugins` without a renderer or window and requires `MCRS_SERVER`. It cannot capture images. `MCRS_OFFSCREEN` keeps rendering and a primary `Window` entity for GUI size and input, without opening an OS window. The off-screen loop schedules frames at 50 ms, nominally 20 FPS. This interval is not a measured frame rate and does not use the window's frame-limit option.
+
+On Unix, the optional `control` feature enables `--control <socket-path>`. Without that feature, the argument makes the client exit with an error. The socket accepts state queries, movement and attack requests in headless and rendered modes. Key chords, pointer movement, clicks, scrolling and typing need the primary `Window` entity, so they work off screen but not headless. Scripted keys count rendered frames; `hold` and `attack` count game ticks.
+
+The [MCP launcher](https://github.com/andreypfau/mcrs/blob/main/tools/mcrs_minecraft_mcp/README.md) builds with `control`. Its `client_start` defaults to off-screen rendering at 1280x720; `offscreen` chooses another size, `window: true` opens an OS window and `headless: true` omits the renderer. Its `screenshot` tool captures a window or off-screen image. The launcher's session variable is in the [environment reference](/docs/en/reference/env-vars/#developer-tools).
 
 ## Measurement knobs
 
@@ -80,8 +101,8 @@ Do not set the variables in this section for normal play. They change on purpose
 | `MCRS_HOT` | off | Native, `dev` only. Keeps one CPU core spinning to prevent downclocking during measurements. |
 | `MCRS_GPU_HOT` | none | Burns that many GPU workgroups after the frame so the GPU stays at speed. |
 | `MCRS_STATS` | none | Seconds between F3 lines written to the log with the overlay hidden. |
-| `MCRS_PROBE` | auto | `0` disables GPU pass timestamps; `1` requests them every frame. Auto requests them for F3 or stats logging. Metal encoder timing disables pass timestamps. |
-| `MCRS_RESOLUTION` | none | Opens a window of exactly `<width>x<height>`. |
+| `MCRS_PROBE` | auto | `0` disables GPU pass timestamps; `1` requests them every frame. Auto requests them for F3, stats logging or capture. Metal encoder timing disables pass timestamps. |
+| `MCRS_RESOLUTION` | none | Sets the window or scene-capture size to exactly `<width>x<height>` pixels. `MCRS_OFFSCREEN` sets its own image size. |
 | `MCRS_LATENCY` | none | Native, `dev` only. Positive swapchain frame-latency hint. |
 | `MCRS_MONITOR` | fastest display with `dev`, primary otherwise | Native, `dev` only. `primary` keeps the window on the primary display; other values select the display with the highest refresh rate. |
 | `MCRS_CENSUS` | none | `dev` only. Seconds between lines that count traced columns by stage. |
@@ -93,14 +114,14 @@ Do not set the variables in this section for normal play. They change on purpose
 | `MCRS_SKY` | all | `dev` only. Comma list of sky passes to draw: `disc,twilight,celestial,stars,clouds`. |
 | `MCRS_FLY`, `MCRS_TURN` | none | Native, `dev` only. Scripted flight: the player flies forward at a sprint with this flying speed (the default ability is 0.05), and turns round once after `MCRS_TURN` seconds. |
 | `MCRS_TIME` | none | Pins every clock to a tick count. |
-| `MCRS_POS`, `MCRS_LOOK`, `MCRS_SCREEN`, `MCRS_CURSOR` | no override; `SCREEN=title` | Native capture settings: start position `x,y,z` in blocks, view `yaw,pitch` in degrees, a screen (`title`, `none`, `inventory`, `pause`, `options`, `video` or `accessibility`) and cursor `x,y` in GUI units. In the browser only `LOOK` is applied, and only to the sky-only view. |
+| `MCRS_POS`, `MCRS_LOOK`, `MCRS_SCREEN`, `MCRS_CURSOR` | no override; `SCREEN=title` | Native capture settings: local start position `x,y,z` in blocks, view `yaw,pitch` in degrees, a screen (`title`, `none`, `inventory`, `pause`, `options`, `video` or `accessibility`) and cursor `x,y` in GUI units. `inventory` opens the inventory after joining. In the browser only `LOOK` is applied, and only to the sky-only view. |
 | `MCRS_MENU` | none | Native singleplayer build with `dev` only. Opens a sample container after joining: `generic_9x1` through `generic_9x6`, `generic_3x3` or `hopper`. |
 | `MCRS_PLAY` | off | Native singleplayer build with `dev` only. `1` starts the world folder given as the argument when it belongs to the game directory's `saves` list. |
 | `MCRS_CAPTURE` | none | Native only. Write one screenshot to a `.png` path after the scene settles and exit. |
 | `MCRS_SCREENSHOT_DIR` | `screenshots` | Native screenshot directory, relative to the working directory unless the path is absolute. |
 | `MCRS_SCENE_DIR`, `MCRS_SCENE_RECORD` | none | Native, `scene` only. Windowless scene capture directory, and a record of the vanilla client to take entities from. |
 
-The client reads these in `crates/mcrs_minecraft_client/src/config.rs`, `dev_knobs.rs` and `scene_capture.rs`. The default native build enables `singleplayer`. Build with `--features dev` for the `dev` variables.
+The client reads these in `crates/mcrs_minecraft_client/src/config.rs`, `dev_knobs.rs` and `scene_capture.rs`. The default native build enables `singleplayer`; `dev` and `control` are opt-in features. Build with `--features dev` for the `dev` variables.
 
 ## Library configuration
 

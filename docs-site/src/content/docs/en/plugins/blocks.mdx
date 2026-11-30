@@ -42,10 +42,16 @@ sources:
   - crates/mcrs_minecraft_engine_player/src/swing.rs
   - crates/mcrs_minecraft_server/tests/it/swing.rs
   - pr:1064
+  - crates/mcrs_minecraft_engine_block/src/lib.rs
+  - crates/mcrs_minecraft_engine_player/src/lib.rs
+  - crates/mcrs_minecraft_simulation/src/shard.rs
+  - docs/spec/block-connections.md
+  - pr:1080
+  - pr:1081
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 
 import Status from '~/components/Status.astro';
@@ -73,7 +79,7 @@ To place by your own rules, leave it out of the group with `disable::<VanillaBlo
 
 ### Reach follows the pose of the player
 
-The reach check is public, so your placement can use the same one as the vanilla placement and the break. `mcrs_minecraft_engine` exports its parts:
+The reach check is public, so your placement can use the same one as the vanilla placement and the break. `PlayerBody` comes from `mcrs_minecraft_engine_player`; the three functions below come from `mcrs_minecraft_engine_block`:
 
 | Item | What it gives |
 |---|---|
@@ -104,6 +110,8 @@ The rules reach the dimension worlds through the resource `DimensionBlockRules`,
 
 That function adds `BlockSimulationPlugin` with one rules value, a type that implements `BlockBehaviour` and `BlockDrops`. To drop something else, disable `VanillaBlocksPlugin` and insert your own `DimensionBlockRules`. Your rules then replace the vanilla rules whole, support included, because a dimension world runs one set of block rules. Without any rules, a dimension world runs inert blocks, which drop nothing and keep a block that loses its support. The dropped stacks travel as the public message `ItemDropped`, which the item entity plugin turns into item entities and your system can read as well.
 
+`VanillaBlocksPlugin.chain_limit` sets the maximum number of requests in one neighbour-update chain. Its type is `mcrs_minecraft_simulation::ChainLimit`: `Limited(n)` sets a bound, and `Unlimited` removes it. The default is 1 000 000. Set the member through the plugin group builder with `.set(VanillaBlocksPlugin { chain_limit })`. A server regression checks a support cascade with a small bound and with no bound.[^pr1080]
+
 ## Falling blocks: a request and two review sets
 
 `VanillaFallingBlockPlugin` adds `FallingBlockPlugin` from `mcrs_minecraft_vanilla_falling_block` to every dimension world. A fall starts with the public message `FallRequest`, which names a block position and its state. The plugin turns each request into an entity with `PendingFall`, and a block that several requests name gives one falling block. Next it takes the block out of the world and makes the entity a falling block. When the falling block lands, it gets `Landed` before the plugin places the block.[^pr798]
@@ -125,6 +133,8 @@ A falling block is a moving entity. It has the components `MotionState` and `Mot
 
 ## Not there yet
 
+The connections of fences, panes, bars, walls and gates have a [specification](https://github.com/andreypfau/mcrs/blob/main/docs/spec/block-connections.md), but the vanilla connection rules are not implemented yet. Configuring the neighbour-update chain limit does not add those rules.[^pr1081]
+
 A plugin cannot refuse a break, and it can refuse a placement only by replacing the whole vanilla placement plugin. Public block break and block place events that a plugin can cancel are planned. After a cancel, the engine would send the client what it needs to undo its prediction, for example the block back. The plan sets a direction without a promise.[^283]
 
 A plugin cannot give one kind of block its own behaviour either. A dimension world runs one set of block rules, the one that `DimensionBlockRules` installs, so a second set replaces the vanilla rules instead of joining them. A rule can set blocks and schedule ticks, but it cannot start anything outside the blocks, such as a new entity. For that reason no code in the server sends `FallRequest`, and sand that a player places over air does not fall by itself. The plan is a way to combine the rules of several plugins and an effect that a rule can emit, which the falling block plugin would turn into its request.[^785]
@@ -141,3 +151,5 @@ Next: [Read player data](/docs/en/plugins/players/).
 [^283]: <Status issue={283} /> Public, cancellable events for join, leave, chat, commands, block break, block place and movement.
 [^785]: <Status issue={785} /> Block behaviours from plugins: compose them and let a rule emit an effect.
 [^pr1064]: <Status pr={1064} state="works" /> Sends placement swings to current observers before the block update.
+[^pr1080]: <Status pr={1080} state="works" /> Makes the neighbour-update chain limit a field of the vanilla blocks plugin.
+[^pr1081]: <Status pr={1081} state="works" /> Adds the block-connection specification and captured experiments; implementation remains separate.

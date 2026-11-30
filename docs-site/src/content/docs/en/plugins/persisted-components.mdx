@@ -27,8 +27,8 @@ sources:
   - pr:1082
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 
 import Status from '~/components/Status.astro';
@@ -42,7 +42,7 @@ A cell owns a box of a world, and a player who walks out of the box moves to the
 
 The server moves a player between worlds as a snapshot. When the player leaves a world for another dimension or another cell, the old world captures the registered components of the player and despawns the entity, and the new world applies the snapshot to a new entity. The same registry decides what goes into the player file.[^159]
 
-Register the component in the `build` of your plugin with `register_persisted`, and add the plugin with `add_persistence_plugin`. Both come from the trait `PersistedAppExt` of `mcrs_minecraft_engine`:[^pr744]
+Register the component in the `build` of your plugin with `register_persisted`, and add the plugin with `add_persistence_plugin`. Both come from the trait `PersistedAppExt` of `mcrs_minecraft_engine_shared`:[^pr744]
 
 <Example file="crates/mcrs_minecraft_engine_shared/src/persisted_registry.rs" from="pub trait PersistedAppExt" title="PersistedAppExt" />
 

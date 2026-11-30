@@ -22,6 +22,14 @@ sources:
   - crates/mcrs_minecraft_client_gui/src/health_hud.rs
   - crates/mcrs_minecraft_client_gui/src/death_screen_plugin.rs
   - docs/spec/player-attack.md
+  - crates/mcrs_minecraft_vanilla_player_attack/src/attack_packet.rs
+  - crates/mcrs_minecraft_client_world/src/block_breaking.rs
+  - docs/spec/reach.md
+  - docs/spec/client-knowledge.md
+  - crates/mcrs_minecraft_server/tests/it/player_attack.rs
+  - crates/mcrs_minecraft_vanilla_respawn/src/spawn_site.rs
+  - pr:1106
+  - docs/rfd/0002-mission-principles-values.md
   - issue:412
   - issue:182
   - pr:768
@@ -32,8 +40,8 @@ sources:
   - pr:1085
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import { fact } from '~/lib/facts.mjs';
 
@@ -44,7 +52,7 @@ Read this page first if you play, run servers or write plugins and want to know 
 
 ## A set of crates, with a server and a client built from them
 
-mcrs is a set of {fact('crates')} Rust crates for Minecraft Java Edition. A server and a client are built from them on Bevy ECS. ECS stands for entity component system. In an ECS the world is data in tables and the behaviour is functions called systems. The Bevy scheduler runs systems in parallel when they touch different data.
+mcrs is a set of {fact('crates')} Rust crates for Minecraft Java Edition. Its mission is to supply the crates that other projects build Minecraft software from; the server and client in this repository are two users of those crates. Both use Bevy ECS. ECS stands for entity component system. In an ECS the world is data in tables and the behaviour is functions called systems. The Bevy scheduler runs systems in parallel when they touch different data.
 
 The project follows one game snapshot at a time. Today that is {fact('snapshot')}, and the value is kept in `assets/minecraft/version.json`. mcrs does not keep compatibility with older versions.[^412]
 
@@ -54,8 +62,9 @@ The project is in early development.
 
 - World generation matches the real game on reference dumps, element by element. The check covers reference seeds and chunks, so it does not cover every seed.
 - The client draws terrain, sky, clouds, light and mobs. The native client shows health and food bars in survival and adventure modes, and a death screen.[^1085]
-- A vanilla client of the same snapshot can join the server in offline mode, chat, place and break blocks, and pick up the items that broken blocks drop. Changing the game mode and other commands need operator rights.
+- A vanilla client of the same snapshot can join the server in offline mode, chat, place and break blocks, and pick up the items that broken blocks drop. Changing the game mode and most other commands need operator rights.
 - Players have health, can die from `/damage` or `/kill`, and can respawn at the world spawn.[^1082] Death can drop inventory and send a chat message, controlled by the game rules.[^1084]
+- Players can hit living entities, with attack strength, baseline reach checks and server knockback. The native client can attack the entity under its crosshair.[^1106]
 
 The [Status](/docs/en/start/status/) page has the full table, with a link to the issue for every missing piece.
 
@@ -68,7 +77,7 @@ mcrs is not ready for production. The server has no online mode and listens on a
 mcrs is not a launcher and not a mod. The client is a separate Rust application. It reads textures and models from the official game jar, and the repository ships no Mojang art.
 
 <Aside type="caution" title="WIP">
-Crafting, player melee attacks, redstone and fluid simulation remain planned.[^182][^1085] "Planned" states a direction and is not a promise.
+Crafting, redstone and fluid simulation remain planned.[^182] Combat still lacks sweep and critical hits, attack sounds and exhaustion, and reach checks do not yet reconstruct what the client saw. The native client does not yet apply its own knockback velocity or damage camera tilt.[^1106] Respawn still has incomplete state resets and no bed or anchor spawn points.[^1082] "Planned" states a direction and is not a promise.
 </Aside>
 
 Next: [Install the tools](/docs/en/start/install/) and [Run a server](/docs/en/start/run-server/) if you want to try it, [Contributing](/docs/en/contributing/) if you want to help, and the [FAQ](/docs/en/start/faq/) for other questions.
@@ -79,4 +88,5 @@ Next: [Install the tools](/docs/en/start/install/) and [Run a server](/docs/en/s
 [^182]: <Status issue={182} /> The direction for vanilla gameplay and behavior tests on the scaling architecture.
 [^1082]: <Status pr={1082} state="works" /> Adds player health, death and respawn on the server.
 [^1084]: <Status pr={1084} state="works" /> Adds death drops and chat messages with game-rule controls.
-[^1085]: <Status pr={1085} state="works" /> Adds the health and food HUD and death screen; attacks on entities are still missing.
+[^1085]: <Status pr={1085} state="works" /> Adds the health and food HUD and death screen.
+[^1106]: <Status pr={1106} state="works" /> Adds baseline player attacks and knockback, with combat and client follow-ups.

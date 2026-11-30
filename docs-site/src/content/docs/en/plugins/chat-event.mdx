@@ -15,8 +15,8 @@ sources:
   - issue:283
 verified:
   snapshot: 26.4-snapshot-7
-  commit: b9bf112d8
-  date: 2026-11-18
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 
 import Status from '~/components/Status.astro';
@@ -73,7 +73,7 @@ Chat runs inside each dimension world, so the observer has to be in the dimensio
 
 [Your first plugin](/docs/en/plugins/first-plugin/) explains why `add_plugins` does not work here.
 
-<Aside type="caution" title="WIP: open questions from PR 636">
+<Aside type="caution" title="WIP: open questions about chat events">
 The pull request that added the event leaves three points open.[^pr636] The first is where the event should live, because it is in `mcrs_minecraft_chat_server` while the plan for player events says "raised by the engine".[^283] The second is observer order. Bevy has no priority for observers, so two plugins that rewrite one line give a result that depends on the order. The third is the length of replaced text, because the 256-character limit is on the packet and a plugin can set a longer text.
 </Aside>
 

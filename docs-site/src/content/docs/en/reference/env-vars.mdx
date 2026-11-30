@@ -1,6 +1,6 @@
 ---
 title: Environment variables
-description: The MCRS_* variables that the server, the tests, the benchmarks and the build read, with defaults.
+description: The MCRS_* variables that the server, developer tools, tests, benchmarks and build read, with defaults.
 sidebar:
   order: 1
 kind: reference
@@ -36,16 +36,26 @@ sources:
   - crates/mcrs_minecraft_network/src/identity.rs
   - tests/it/vanilla_server.rs
   - issue:82
+  - crates/mcrs_minecraft_client/src/local_server.rs
+  - crates/mcrs_minecraft_client/src/offscreen.rs
+  - crates/mcrs_minecraft_server/src/lib.rs
+  - crates/mcrs_minecraft_datapack/src/root.rs
+  - crates/mcrs_minecraft_engine_server/src/configuration.rs
+  - crates/mcrs_minecraft_engine_player/src/consume_inbound_player_spawn.rs
+  - tools/mcrs_minecraft_mcp/README.md
+  - tools/mcrs_minecraft_mcp/src/main.rs
+  - tools/mcrs_minecraft_mcp/src/handle.rs
+  - tools/mcrs_minecraft_mcp/src/tools.rs
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import Status from '~/components/Status.astro';
 
 import { Aside } from '@astrojs/starlight/components';
 
-This page lists the `MCRS_*` environment variables that the server, the tests, the benchmarks and the build read, with their defaults. The server reads 16 of them. The variables of the client are on [Client variables](/docs/en/client/env-vars/), including the `dev` settings `MCRS_MENU` for a sample container and `MCRS_PLAY` to start the world given as the argument.
+This page lists the `MCRS_*` environment variables that the server, developer tools, tests, benchmarks and build read, with their defaults. The server reads 16 of them. The variables of the client are on [Client variables](/docs/en/client/env-vars/), including `MCRS_OFFSCREEN` for rendering without an OS window and the opt-in `dev` settings `MCRS_MENU` for a sample container and `MCRS_PLAY` to start the world given as the argument.
 
 Public client plugin fields, including `ClientRegistriesPlugin.defer_definitions`, are described under [Library configuration](/docs/en/client/env-vars/#library-configuration).
 
@@ -71,7 +81,7 @@ A variable that is on or off accepts `on`, `1`, `true` or `yes` for on, and `off
 | `MCRS_FORWARDING` | off | Whether the server takes the player's UUID, name, profile properties and address from a Velocity proxy (modern forwarding). When it is on, every login must come through the proxy. |
 | `MCRS_FORWARDING_SECRET` | empty | The secret that the server shares with Velocity. The server uses the value exactly as it is and does not trim whitespace. |
 | `MCRS_PROXY_UPSTREAMS` | empty | Exact IP addresses of trusted proxies, separated by commas. A connection from one of them must start with a PROXY protocol header, version 1 or 2, and the server takes the client address from that header. Leave the variable unset to turn the feature off. An empty value stops the server. |
-| `MCRS_LOCAL_PACKS` | none | Folder names of extra data packs below `mcrs/datapacks`, separated by commas, for example a world generation pack to try. They join `mcrs` and `beta`, and all local packs are layered by folder name: where two packs ship the same file, the later name wins, whatever the order in the variable. A name with a path separator is refused. |
+| `MCRS_LOCAL_PACKS` | none | Folder names of extra data packs below `mcrs/datapacks`, separated by commas, for example a world generation pack to try. They join `mcrs` and `beta`, and all local packs are layered by folder name: where two packs ship the same file, the later name wins, whatever the order in the variable. A name with a path separator, `.` or `..` is refused. The integrated server also applies this variable. |
 | `MCRS_SPAWN` | none | Where a joining player stands, as `x,y,z` in blocks, over the saved position and the level spawn. The player starts in flight where the game mode allows it. A client reads it for its own integrated server. |
 
 <Aside type="caution" title="No authentication">
@@ -79,6 +89,14 @@ The server has no online mode yet.[^82] It listens on `0.0.0.0:25565`, and anyon
 </Aside>
 
 The server also reads `ops.json`, `whitelist.json` and ban files from the working directory. Those are files, so this table does not list them.
+
+## Developer tools
+
+The [MCP launcher](https://github.com/andreypfau/mcrs/blob/main/tools/mcrs_minecraft_mcp/README.md) starts and controls local servers and clients. Its `client_start` uses off-screen rendering by default; the display modes and input requirements are under [Automation](/docs/en/client/env-vars/#automation).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `MCRS_MCP_SESSION` | current directory | Session name for command-line calls to `mcrs_minecraft_mcp`. `--session` takes precedence. Handles belong to their session, and `stop` refuses another session's handle unless forced. Stdio MCP servers use their own session. |
 
 ## Tests, benchmarks and build
 
