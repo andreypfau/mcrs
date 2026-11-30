@@ -29,10 +29,13 @@ sources:
   - issue:293
   - issue:289
   - issue:507
+  - docs/rfd/0001-requests-for-discussion.md
+  - docs/rfd/0002-mission-principles-values.md
+  - docs/rfd/0003-using-llms.md
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import Status from '~/components/Status.astro';
 import { Aside } from '@astrojs/starlight/components';
@@ -101,6 +104,8 @@ These three commands come from the [README Development section](https://github.c
 
 The section "Working discipline" of [AGENTS.md](https://github.com/andreypfau/mcrs/blob/main/AGENTS.md) gives the general scope rules. One issue is one pull request, and a new subsystem needs a published RFD with crate names, layers and migration path before its first code PR. Its general split threshold is about 3k added lines, generated data excluded, or more than one crate group. Outside contributors use the stricter 1000-line and one-group limits above. A `refactor` PR changes no behavior.
 
+[RFD 1: Requests for Discussion](https://github.com/andreypfau/mcrs/blob/main/docs/rfd/0001-requests-for-discussion.md) defines the process and states. [RFD 2: Mission, principles and values](https://github.com/andreypfau/mcrs/blob/main/docs/rfd/0002-mission-principles-values.md) guides choices that an existing rule does not settle.
+
 <Aside type="caution" title="WIP">
 The detailed setup guide is not written yet. It will appear before the alpha for players. Until then use the [README Quick start](https://github.com/andreypfau/mcrs/blob/main/README.md#quick-start) and the technical notes linked from this section.
 </Aside>
@@ -117,6 +122,8 @@ The instructions for coding agents live in the repository. [AGENTS.md](https://g
 | [.claude/hooks/cargo-guard.sh](https://github.com/andreypfau/mcrs/blob/main/.claude/hooks/cargo-guard.sh) | A Claude Code hook that rejects `cargo test`. [Build and test](/docs/en/contributing/build-and-test/) says why. |
 
 Claude Code loads the skills, the rules and the roles by itself. With another tool you do the same by hand. Where `AGENTS.md` says "Load `<name>`", read `.agents/skills/<name>/SKILL.md`. Before you edit a crate, read the rule of its domain. To give an agent a role, copy the text of that role from `.claude/agents/` into the brief of the agent.
+
+[RFD 3: Using LLMs in mcrs](https://github.com/andreypfau/mcrs/blob/main/docs/rfd/0003-using-llms.md) states what agents handle and what remains a person's decision, including public APIs and permission to push, open a PR or merge. Read it when directing an agent.
 
 The agent roles keep the two clean-room roles apart. The `spec-author` writes behavior and no implementation code, and the `implementer` never reads decompiled, deobfuscated or mapped game code.
 

@@ -33,10 +33,16 @@ sources:
   - issue:623
   - issue:656
   - issue:507
+  - docs/spec/client-crosshair.md
+  - docs/spec/dialog.md
+  - docs/spec/block-connections.md
+  - docs/spec/text-component.md
+  - crates/mcrs_minecraft_network/src/play_pings.rs
+  - crates/mcrs_minecraft_vanilla_player_attack/src/in_attack_reach.rs
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import { fact } from '~/lib/facts.mjs';
 import Status from '~/components/Status.astro';
@@ -66,9 +72,11 @@ A rule has one of seven kinds: wire, client agreement, semantic, layout, deviati
 
 A spec is ready when its section "Unresolved" is empty and no rule has the label `source_suggested`. An implementer does not start on a spec that is not ready.
 
-On 2026-11-23, `docs/spec/` holds 126 Markdown files, the README included. The [specification index](/docs/en/reference/specs/) lists them by domain.
+On 2026-11-30, `docs/spec/` holds 133 Markdown files, the README included. The [specification index](/docs/en/reference/specs/) lists them by domain.
 
-The new client knowledge and reach specifications illustrate the readiness check. They describe how to determine what a client had applied and test reach against its view, but their experiments have not run. Rules marked `source_suggested` and experiments in "Unresolved" still block implementation under the spec rules. Their design note describes planned work, not a working lag compensation system.
+The client knowledge and reach specifications still have unrun experiments and rules marked `source_suggested`. Client tick acknowledgements and a baseline reach check now exist, but they do not implement the full lag compensation design. The readiness gate still applies to the unconfirmed rules.
+
+The crosshair, server dialog, block connection and text-component specifications also have unresolved cases. Crosshair sprite names and sizes are checked against assets, and dialog, connection and text fixtures confirm parts of their behavior. Read each file's provenance and unresolved section before planning an implementation; a merged specification alone does not make the feature ready.
 
 ### ASD-STE100 applies only inside docs/spec
 

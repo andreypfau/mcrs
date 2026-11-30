@@ -3,7 +3,7 @@ title: Как внести вклад
 description: Выберите роль, узнайте правило clean-room, соберите проект и отправьте первый pull request.
 sidebar:
   order: 1
-translated_from: 9eac02a81
+translated_from: 1cf84286c
 ---
 import Status from '~/components/Status.astro';
 import { Aside } from '@astrojs/starlight/components';
@@ -72,6 +72,8 @@ cargo nextest run --profile full    # плюс исчерпывающие про
 
 Общие границы задачи задает раздел "Рабочие правила" в [AGENTS.md](https://github.com/andreypfau/mcrs/blob/main/AGENTS.md). Одна issue - один pull request, а новой подсистеме до первого PR с кодом нужен опубликованный RFD с именами крейтов, слоями и путем миграции. Общий порог для разделения PR - около 3k добавленных строк без учета сгенерированных данных или больше одной группы крейтов. Для внешних контрибьюторов действуют более строгие ограничения выше: 1000 строк и одна группа. PR с типом `refactor` не меняет поведения.
 
+[RFD 1: обсуждение предложений](https://github.com/andreypfau/mcrs/blob/main/docs/rfd/0001-requests-for-discussion.md) определяет процесс и состояния RFD. [RFD 2: миссия, принципы и ценности](https://github.com/andreypfau/mcrs/blob/main/docs/rfd/0002-mission-principles-values.md) помогает принять решение, когда готового правила нет.
+
 <Aside type="caution" title="WIP">
 Подробного гайда по настройке пока нет. Он появится к альфе для игроков. До тех пор пользуйтесь [Быстрый старт в README](https://github.com/andreypfau/mcrs/blob/main/README.md#quick-start) и техническими заметками, на которые ссылается этот раздел.
 </Aside>
@@ -88,6 +90,8 @@ cargo nextest run --profile full    # плюс исчерпывающие про
 | [.claude/hooks/cargo-guard.sh](https://github.com/andreypfau/mcrs/blob/main/.claude/hooks/cargo-guard.sh) | Хук Claude Code, который отклоняет `cargo test`. Почему, объясняет страница [Сборка и тесты](/docs/ru/contributing/build-and-test/). |
 
 Claude Code сам подгружает скиллы, правила и роли. С другим инструментом то же самое делается вручную. Там, где `AGENTS.md` говорит "Load `<name>`", прочитайте `.agents/skills/<name>/SKILL.md`. Перед правкой крейта прочитайте правило его домена. Чтобы дать агенту роль, скопируйте ее текст из `.claude/agents/` в задание агента.
+
+[RFD 3: использование LLM в mcrs](https://github.com/andreypfau/mcrs/blob/main/docs/rfd/0003-using-llms.md) определяет работу агентов и решения человека, включая публичные API и разрешение на push, открытие PR и слияние. Прочитайте его перед управлением агентом.
 
 Роли агентов разводят две роли clean-room. `spec-author` описывает поведение и не пишет код реализации, а `implementer` никогда не читает декомпилированный, деобфусцированный или размеченный маппингами код игры.
 

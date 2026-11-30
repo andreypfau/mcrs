@@ -3,7 +3,7 @@ title: Индекс спецификаций
 description: Где в docs/spec описан каждый домен игрового поведения, какой префикс id правил он использует и как читать метки происхождения.
 sidebar:
   order: 4
-translated_from: 9eac02a81
+translated_from: 1cf84286c
 ---
 import { fact } from '~/lib/facts.mjs';
 
@@ -30,13 +30,15 @@ Id правила, например `CMD-TP-013`, состоит из префи
 | Протокол Bedrock | `bedrock-wire.md`, `bedrock-batch.md`, `bedrock-handshake.md`, `bedrock-game-packets.md` | `BEW-*`, `BEB-*`, `BEH-*`, `BEG-*` |
 | Whitelist, баны и операторы | `whitelist.md`, `bans.md`, `loopback-operators.md` | `WL`, `BAN`, `LOOP-*` |
 | Команды: парсер, дерево, права | `command-parser.md`, `commands-packet.md`, `command-permissions.md`, `argument-block.md`, `argument-coordinates.md`, `argument-entity.md`, `argument-keywords.md`, `argument-resource.md` | `CMD`, `CMDP`, `PERM`, `ARG-*` |
-| Команды: каждая команда | `command-execute.md`, `command-gamemode.md`, `command-teleport.md`, `command-locate.md`, `command-kill.md`, `command-damage.md`, `command-give.md`, `command-time.md`, `command-fill.md`, `command-forceload.md`, `command-gamerule.md`, `command-weather.md`, `command-tick.md`, `command-swing.md` | `CMD-*` |
+| Команды: каждая команда | `command-attribute.md`, `command-data.md`, `command-list.md`, `command-execute.md`, `command-gamemode.md`, `command-teleport.md`, `command-locate.md`, `command-kill.md`, `command-damage.md`, `command-give.md`, `command-time.md`, `command-fill.md`, `command-forceload.md`, `command-gamerule.md`, `command-weather.md`, `command-tick.md`, `command-swing.md` | `CMD-*` |
 | Реестры и датапаки | `registry.md`, `registry-fields.md`, `environment-attributes.md` | `REG-*`, `ENVA` |
 | Текстовые форматы и числа | `snbt.md`, `numeric.md` | `SNBT`, `NUM` |
 | Текстовый компонент | `text-component.md` | `TXT-*` |
 | Поддержка генерации мира | `heightmap.md` | `HM` |
 | Биомы секции | `section-biomes.md` | `BIO-SEC-*` |
 | Сохранения | `persistence.md` | `SAVE-*` |
+| Соединения блоков | `block-connections.md` | `CON-*` |
+| Синхронизация блочных сущностей | `block-entity-sync.md` | `BES-NET-*` |
 | Блоки: симуляция, ломание, установка, дроп | `block-simulation.md`, `block-breaking.md`, `client-block-breaking.md`, `block-placing.md`, `block-support.md`, `block-drops.md`, `falling-block.md`, `explosions.md` | `SIM`, `BRK-*`, `CBK-*`, `PLC-*`, `SUP-*`, `BDR-*`, `FBK-*`, `EXP-*` |
 | Лут и предикаты | `loot.md`, `loot-conditions.md`, `loot-functions.md`, `block-loot.md`, `container-loot.md`, `predicates.md` | `LOOT-*`, `CTL-*`, `PRED-*` |
 | Предметы и инвентарь | `item-stack.md`, `inventory.md`, `inventory-transactions.md`, `item-entity.md` | `STK-*`, `INV-*`, `ITX-*`, `IEN-*` |
@@ -49,11 +51,13 @@ Id правила, например `CMD-TP-013`, состоит из префи
 | Клиент: мир и сущности | `client-camera.md`, `client-fog.md`, `client-entities.md`, `client-entity-definition.md`, `client-entity-render.md`, `client-player-render.md` | `CCAM`, `CFOG-*`, `CENTS`, `CENT`, `CEREN`, `CPR` |
 | Клиент: виджеты GUI и текст | `client-widget.md`, `client-list.md`, `client-edit-box.md`, `client-font.md`, `client-gui-sprite.md`, `client-tooltip.md` | `WID-*`, `LIST-*`, `SCRL-*`, `TAB-*`, `EDIT-*`, `FONT`, `GSPR`, `TIP` |
 | Клиент: экраны, хотбар, чат, команды | `client-title-screen.md`, `client-world-screens.md`, `client-menu.md`, `client-controls.md`, `client-hotbar.md`, `client-chat.md`, `client-commands.md`, `client-game-mode-switcher.md` | `TITLE-*`, `WORLD-*`, `MENU-*`, `CTRL-*`, `CHB-*`, `CHAT`, `CCMD`, `CGMS-*` |
+| Клиент: прицел | `client-crosshair.md` | `CHR-*` |
+| Серверные диалоги | `dialog.md` | `DLG-*` |
 | Клиент: индикаторы здоровья и еды | `client-health-hud.md` | `CHH-*` |
 | Клиент: инвентарь, экраны контейнеров, творческий инвентарь | `client-inventory.md`, `client-container-screen.md`, `client-creative-inventory.md` | `CINV-*`, `CCS-*`, `CCI-*` |
 | Модели блоков и свет | `block-model-resolution.md`, `block-face-bake.md`, `block-entity-models.md`, `block-smooth-light.md`, `client-sign-text.md` | `BMR`, `BFB`, `BEM`, `BSL`, `SIGN` |
 
-Запись в индексе означает, что спецификация есть. Она не подтверждает готовность к реализации или наличие работающего поведения. В `client-knowledge.md` и `reach.md` еще есть непроведенные эксперименты и правила с меткой `source_suggested`; описанные в них компенсация задержки и проверка дальности действия пока не работают.
+Запись в индексе означает, что спецификация есть. Она не подтверждает готовность к реализации или наличие работающего поведения. В `client-knowledge.md` и `reach.md` еще есть непроведенные эксперименты и правила с меткой `source_suggested`; базовая проверка дальности и подтверждения клиентских тиков не завершают описанную компенсацию задержки. В `client-crosshair.md`, `dialog.md`, `block-connections.md` и `text-component.md` тоже остались нерешенные случаи. Имена и размеры спрайтов прицела подтверждены ассетами, часть правил диалогов и соединений блоков - фикстурами, у вывода текста тоже есть подтвержденные фикстурами правила. Этого недостаточно для готовности каждой спецификации целиком.
 
 Большинство спецификаций перечисляют свои префиксы id в таблице ближе к началу. Если та таблица расходится с этой страницей, полным списком считайте таблицу в файле.
 

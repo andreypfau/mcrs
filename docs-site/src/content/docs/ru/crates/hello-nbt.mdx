@@ -3,7 +3,7 @@ title: Разбор SNBT в своем проекте
 description: Git-зависимость на mcrs_minecraft_snbt и около пятнадцати строк, которые разбирают строку stringified NBT и пишут ее обратно.
 sidebar:
   order: 2
-translated_from: 79dd5940a
+translated_from: 1cf84286c
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -62,7 +62,7 @@ fn main() {
 | `parse_compound` | Читает текст, в котором один compound и больше ничего |
 | `parse_tag` | Читает текст, в котором один любой тег и больше ничего |
 | `read_tag`, `read_compound` | Начинают с позиции в более длинном тексте и сообщают, где остановились. Это нужно парсеру команд |
-| `NbtCompound` | Дает методы `get_*` и `put_*` для каждого типа, например `get_string`, `get_int` и `get_compound` |
+| `NbtCompound` | Дает типизированные методы `get_*` и `put_*`, например `get_string`, `get_int` и `get_compound` |
 | `SnbtError` | Содержит `kind` и байтовую `position` |
 | `write` | Печатает тег так же, как игра, поэтому `1.` превращается в `1.0d`, а список печатается в компактной форме |
 

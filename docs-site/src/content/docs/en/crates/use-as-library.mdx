@@ -24,10 +24,36 @@ sources:
   - issue:287
   - issue:288
   - issue:437
+  - examples/worldgen_preview/README.md
+  - crates/mcrs_minecraft_worldgen_generator/src/world_tables.rs
+  - crates/mcrs_minecraft_worldgen_generator/src/dimension_plan.rs
+  - crates/mcrs_minecraft_worldgen_generator/src/generate_area.rs
+  - crates/mcrs_minecraft_datapack/src/root.rs
+  - crates/mcrs_minecraft_item_component/src/lib.rs
+  - crates/mcrs_minecraft_item_component/src/count.rs
+  - crates/mcrs_minecraft_item_stack/src/item_stack.rs
+  - crates/mcrs_minecraft_item_stack/src/stack_view.rs
+  - crates/mcrs_minecraft_item_stack/src/wire_stack.rs
+  - crates/mcrs_minecraft_item_stack/src/wire_stack_with_length.rs
+  - crates/mcrs_minecraft_item_stack/src/hashed_stack.rs
+  - crates/mcrs_minecraft_item/src/lib.rs
+  - docs/rfd/0008-item-stack-model.md
+  - crates/mcrs_minecraft_text_flatten/src/lib.rs
+  - crates/mcrs_minecraft_text_flatten/src/flatten.rs
+  - crates/mcrs_minecraft_text_flatten/src/projection.rs
+  - crates/mcrs_minecraft_text_flatten/src/text_host.rs
+  - crates/mcrs_minecraft_lang/src/template.rs
+  - crates/mcrs_raknet/src/lib.rs
+  - crates/mcrs_minecraft_game_rule/src/preset.rs
+  - crates/mcrs_minecraft_game_rule/src/mcrs_game_rule.rs
+  - crates/mcrs_voxel/src/vertical_window.rs
+  - crates/mcrs_minecraft_pathfind/src/lib.rs
+  - crates/mcrs_minecraft_client_world/src/column.rs
+  - crates/mcrs_minecraft_client_world/src/column_decode_error.rs
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import { fact } from '~/lib/facts.mjs';
 
@@ -37,7 +63,7 @@ import Status from '~/components/Status.astro';
 You can use an mcrs crate in your own Rust project today through a git dependency with a pinned commit and a nightly compiler. The crates are not on crates.io. This docs check did not test the route in a clean external project, so the setup below remains WIP with known limits.
 
 <Aside type="caution" title="WIP">
-Publishing the protocol, network and game data crates waits for a decision.[^321] The question is whether publishing and stable Rust are goals at all while the project follows one game snapshot at a time. Six library examples under `examples/` each have a test of their dependency tree.[^288] Minimal server, lobby and arena examples are planned.[^287]
+Publishing the protocol, network and game data crates waits for a decision.[^321] The question is whether publishing and stable Rust are goals at all while the project follows one game snapshot at a time. Seven library examples under `examples/` each have a test of their dependency tree.[^288] Minimal server, lobby and arena examples are planned.[^287]
 </Aside>
 
 ## 1. Add a git dependency with a pinned rev
@@ -64,6 +90,18 @@ The crates are grouped into layers, from the wire protocol at layer 1 up to the 
 CI checks {fact('crates_no_bevy')} package names with `cargo check --no-default-features`. The list is `NO_BEVY_PACKAGES` in [`xtask/src/checks.rs`](https://github.com/andreypfau/mcrs/blob/main/xtask/src/checks.rs), and the [crate map](/docs/en/crates/overview/) marks each of them.
 
 Layer 4 uses Bevy to schedule the rules. The higher layers contain both pure behavior crates and Bevy plugins, so check the crate's manifest. Below the engine, `mcrs_minecraft_assets` still requires Bevy even with default features off.
+
+## Library entry points
+
+For a terrain tool, build `WorldTables` from parsed registries, blocks and templates, then a `DimensionPlan` for a seed and dimension. Its `fill_context` feeds `generate_area`, which returns the filled columns of a rectangle. The library reads no files; [worldgen_preview](https://github.com/andreypfau/mcrs/blob/main/examples/worldgen_preview/README.md) loads packs and writes PNG views. `DirectoryPacks::with_pack` stacks extra standard packs in caller order.
+
+For items, `mcrs_minecraft_item_component` owns `Count` (1 through 99), `Kind`, component values, component type ids and `ItemTemplate`. `mcrs_minecraft_item_stack` owns saved, wire and hashed codecs, plus `ItemStack` in normal form against the prototypes. `ItemStack::normalize` removes patch entries that have no effect against the prototype, and `StackView` reads effective components. A `WireStack` or `WireStackWithLength` bounds one frame without registries; its name-aware `read` returns an `ItemTemplate` and can refuse its values. `HashedStack` also has a registry-free codec. The old `ProtoStack` model still exists in `mcrs_minecraft_item`; [RFD 8](https://github.com/andreypfau/mcrs/blob/main/docs/rfd/0008-item-stack-model.md) records the remaining migration.
+
+For client column ingestion, `Column::decode` in `mcrs_minecraft_client_world` returns a typed `ColumnDecodeError`, so a host can match section, light and unknown-biome failures.
+
+For text, `mcrs_minecraft_text_flatten::flatten` takes `Projection::Drawn` or `Projection::Plain` and a `TextHost`; `NoHost` supplies the empty host. `mcrs_minecraft_lang::template_pieces` returns a `Result` for translation templates.
+
+Several lower-layer APIs are usable before their engine integration: `mcrs_raknet` has a sans-I/O transport and an optional `tokio` UDP driver; `GameRulePreset` and `McrsGameRule` provide game-rule values; `VerticalWindow` and `VerticalGridPolicy` translate coordinates and select a window; `mcrs_minecraft_pathfind` provides path-type tables and queries. The server does not yet use these for Bedrock transport, rule presets, vertical rebasing or path search.
 
 ## 4. Check what you pulled in
 
