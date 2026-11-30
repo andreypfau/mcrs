@@ -57,7 +57,7 @@ test('the oldest news range starts at its initial tag commit', (t) => {
   assert.equal(git('rev-parse', `${load().at(-1).from}^{commit}`), tagCommit);
 });
 
-test('every news id appears once under a TOC heading in news or archive in both languages', () => {
+test('every news id appears once under a news heading or archive summary in both languages', () => {
   const ids = load().map((entry) => entry.id).sort();
   for (const locale of ['en', 'ru']) {
     const rendered = [];
@@ -65,7 +65,7 @@ test('every news id appears once under a TOC heading in news or archive in both 
       const text = body(readFileSync(new URL(`../content/docs/${locale}/project/${page}.mdx`, import.meta.url), 'utf8')).replace(/```[\s\S]*?```/g, '');
       for (const match of text.matchAll(/<News\s+id\s*=\s*["']([^"']+)["']\s*\/>/g)) {
         const previous = text.slice(0, match.index).trimEnd().split('\n').at(-1);
-        assert.match(previous, /^###\s+\S/, `${locale}/${page}: ${match[1]} needs a Markdown h3 for the TOC`);
+        assert.match(previous, page === 'news' ? /^###\s+\S/ : /^<summary>[^<]+<\/summary>$/, `${locale}/${page}: ${match[1]} needs a date heading or collapsible summary`);
         rendered.push(match[1]);
       }
     }

@@ -1,6 +1,6 @@
 ---
 title: News archive
-description: Frozen news entries older than the newest eight updates.
+description: Earlier documentation updates, grouped in collapsible date ranges.
 sidebar:
   order: 5
 kind: reference
@@ -9,10 +9,31 @@ stability: stable
 tracking: []
 sources:
   - docs-site/src/data/news.yml
+  - Cargo.toml
+  - .github/workflows/checks.yml
+  - issue:321
 verified:
   snapshot: 26.4-snapshot-7
   commit: 1cf84286c
   date: 2026-11-30
 ---
+import News from '~/components/News.astro';
+import Status from '~/components/Status.astro';
 
-There are no archived entries yet; the newest entries are on [News](/docs/en/project/news/).
+The latest update is on [News](/docs/en/project/news/). Open a date range to read an earlier update.
+
+<details>
+<summary>2026-10-14 to 2026-11-23</summary>
+
+<News id="2026-11-23" />
+
+</details>
+
+<details>
+<summary>v0.5.8, 2026-10-14</summary>
+
+Commit `bf147fb2c`.
+
+The workspace version is now 0.5.8, and CI runs mutation testing only on demand. Nothing breaks for plugin authors. The crates are still not published (<Status issue={321} />).
+
+</details>

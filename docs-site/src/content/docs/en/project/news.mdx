@@ -1,6 +1,6 @@
 ---
 title: News
-description: Frozen updates from main, with highlights, breaking changes and every merged pull request.
+description: Changes covered by the latest documentation update, with highlights and every merged pull request.
 sidebar:
   order: 4
 kind: reference
@@ -9,46 +9,18 @@ stability: stable
 tracking: []
 sources:
   - docs-site/src/data/news.yml
-  - Cargo.toml
-  - .github/workflows/checks.yml
-  - issue:321
 verified:
   snapshot: 26.4-snapshot-7
   commit: 1cf84286c
   date: 2026-11-30
 ---
-import { getCollection } from 'astro:content';
-import { breakingSince } from '~/lib/news';
 import News from '~/components/News.astro';
-import Status from '~/components/Status.astro';
-import { REPO } from '~/config.mjs';
 
-export const entries = breakingSince((await getCollection('news')).map((entry) => entry.data), 'v0.5.8');
-export const total = (key) => entries.reduce((sum, entry) => sum + entry[key], 0);
-
-Each entry covers one commit range of main and says what was true at its last commit. Entries are not edited later; a later change is a line in a newer entry.
-
-## Unreleased, since v0.5.8
-
-Commits: {total('commits')}; PRs: {total('prs')}. [Breaking changes](/docs/en/project/breaking/) collects the migration steps. <a href={`${REPO}/compare/${entries.at(-1).from}...${entries[0].to}`}>Compare the whole range</a>.
+The latest documentation update is below. Earlier updates are in the [news archive](/docs/en/project/news-archive/). Each entry describes the changes in its commit range.
 
 ### 2026-11-23 to 2026-11-29
 
 <News id="2026-11-29" />
-
-### 2026-10-14 to 2026-11-23
-
-<News id="2026-11-23" />
-
-## v0.5.8, 2026-10-14
-
-Commit `bf147fb2c`.
-
-The workspace version is now 0.5.8, and CI runs mutation testing only on demand. Nothing breaks for plugin authors. The crates are still not published (<Status issue={321} />).
-
-## Older entries
-
-See the [news archive](/docs/en/project/news-archive/).
 
 ## How to follow
 

@@ -1,42 +1,17 @@
 ---
 title: Новости
-description: Записи об изменениях в main с главными новостями, несовместимыми изменениями и списком всех влитых PR.
+description: Изменения из последнего обновления документации, главные новости и список всех влитых PR.
 sidebar:
   order: 4
 translated_from: 1cf84286c
 ---
-import { getCollection } from 'astro:content';
-import { breakingSince } from '~/lib/news';
 import News from '~/components/News.astro';
-import Status from '~/components/Status.astro';
-import { REPO } from '~/config.mjs';
 
-export const entries = breakingSince((await getCollection('news')).map((entry) => entry.data), 'v0.5.8');
-export const total = (key) => entries.reduce((sum, entry) => sum + entry[key], 0);
-
-Каждая запись охватывает один диапазон коммитов main и описывает состояние на последнем коммите. Позже записи не редактируют; последующие изменения описывают строкой в новой записи.
-
-## Без релиза, после v0.5.8
-
-Коммиты: {total('commits')}; PR: {total('prs')}. Шаги перехода собраны на странице [несовместимых изменений](/docs/ru/project/breaking/). <a href={`${REPO}/compare/${entries.at(-1).from}...${entries[0].to}`}>Сравнить весь диапазон</a>.
+Здесь изменения из последнего обновления документации. Прежние обновления находятся в [архиве новостей](/docs/ru/project/news-archive/). Каждая запись описывает изменения за свой диапазон коммитов.
 
 ### С 23.11.2026 по 29.11.2026
 
 <News id="2026-11-29" />
-
-### С 14.10.2026 по 23.11.2026
-
-<News id="2026-11-23" />
-
-## v0.5.8, 14.10.2026
-
-Коммит `bf147fb2c`.
-
-Версия workspace теперь 0.5.8, а CI запускает мутационное тестирование только по запросу. Для авторов плагинов ничего не ломается. Крейты по-прежнему не опубликованы (<Status issue={321} />).
-
-## Старые записи
-
-См. [архив новостей](/docs/ru/project/news-archive/).
 
 ## Как следить
 

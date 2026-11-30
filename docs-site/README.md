@@ -30,7 +30,7 @@ Open http://localhost:4321/docs/. `npm run build` writes the static site to `doc
 
 The sidebar is built from the directories. `sidebar.order` in the frontmatter sets the order inside a group.
 
-`project/news` shows the newest eight entries, `project/news-archive` keeps older entries, and `project/breaking` collects breaking changes since a tag. `<News id="..." />` renders an entry; `<News kind="breaking" since="v0.5.8" />` renders that collected list. Its compact references hide the state word for `works`; other states use the existing Status badge.
+`project/news` shows only the latest documentation update, `project/news-archive` keeps every earlier update in a collapsible date range, and `project/breaking` collects breaking changes since a tag. `<News id="..." />` renders an entry; `<News kind="breaking" since="v0.5.8" />` renders that collected list. Its compact references hide the state word for `works`; other states use the existing Status badge.
 
 ## Writing rules
 
