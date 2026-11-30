@@ -1,4 +1,5 @@
-use bevy_ecs::prelude::{Component, DetectChangesMut, Entity, On, Query, With};
+use crate::loaded_client::UnloadedClient;
+use bevy_ecs::prelude::{Component, DetectChangesMut, Entity, On, Query, With, Without};
 use mcrs_minecraft_engine_world::session::Owner;
 use mcrs_minecraft_network::event::Received;
 use mcrs_minecraft_protocol_game::serverbound::{ServerboundInteract, ServerboundPlayerInput};
@@ -9,7 +10,7 @@ pub struct ShiftKey(pub bool);
 
 pub(crate) fn handle_player_input(
     event: On<Received<ServerboundPlayerInput>>,
-    mut players: Query<&mut ShiftKey, With<Owner>>,
+    mut players: Query<&mut ShiftKey, (With<Owner>, Without<UnloadedClient>)>,
 ) {
     let Some(packet) = event.packet() else {
         return;
@@ -19,7 +20,7 @@ pub(crate) fn handle_player_input(
 
 pub(crate) fn handle_interact(
     event: On<Received<ServerboundInteract>>,
-    mut players: Query<&mut ShiftKey, With<Owner>>,
+    mut players: Query<&mut ShiftKey, (With<Owner>, Without<UnloadedClient>)>,
 ) {
     let Some(packet) = event.packet() else {
         return;
@@ -31,7 +32,11 @@ pub(crate) fn handle_interact(
     );
 }
 
-fn set_shift(mut players: Query<'_, '_, &mut ShiftKey, With<Owner>>, entity: Entity, shift: bool) {
+fn set_shift(
+    mut players: Query<'_, '_, &mut ShiftKey, (With<Owner>, Without<UnloadedClient>)>,
+    entity: Entity,
+    shift: bool,
+) {
     if let Ok(mut state) = players.get_mut(entity) {
         state.set_if_neq(ShiftKey(shift));
     }

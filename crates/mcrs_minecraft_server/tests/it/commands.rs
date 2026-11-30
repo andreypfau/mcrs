@@ -2164,6 +2164,7 @@ fn a_client_move_after_it_accepts_each_teleport_moves_the_player() {
         Limits::default(),
     );
     let (op, joined) = server.join(OPERATOR, "Op");
+    server.load(op);
     let overworld = server.dim;
     accept_teleports(&mut server, overworld, op, &teleport_ids(&joined));
     let end = host_app::label_of(&server.app, "minecraft:the_end");
@@ -2179,6 +2180,7 @@ fn a_client_move_after_it_accepts_each_teleport_moves_the_player() {
         let ids = teleport_ids(&command(&mut server, op, line));
         assert_eq!(ids.len(), 1, "{line}: one position per move");
         accept_teleports(&mut server, dim, op, &ids);
+        server.load(op);
         let packets = server.send(
             op,
             &ServerboundMovePlayerPos {
@@ -2203,6 +2205,7 @@ fn a_client_move_is_ignored_until_the_client_accepts_the_teleport() {
     use mcrs_minecraft_protocol_game::serverbound::ServerboundMovePlayerPos;
     let mut server = start();
     let (op, joined) = server.join(OPERATOR, "Op");
+    server.load(op);
     let ids = teleport_ids(&command(&mut server, op, "tp @s 2 64 2"));
     let pending = [teleport_ids(&joined), ids].concat();
     let step = DVec3::new(3.0, 64.0, 2.0);

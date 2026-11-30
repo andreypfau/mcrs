@@ -1,4 +1,5 @@
-use bevy_ecs::prelude::{Component, DetectChangesMut, On, Query, With};
+use crate::loaded_client::UnloadedClient;
+use bevy_ecs::prelude::{Component, DetectChangesMut, On, Query, With, Without};
 use mcrs_minecraft_engine_world::session::Owner;
 use mcrs_minecraft_network::event::Received;
 use mcrs_minecraft_protocol_game::serverbound::{PlayerCommandAction, ServerboundPlayerCommand};
@@ -9,7 +10,7 @@ pub struct PlayerSprinting(pub bool);
 
 pub(crate) fn handle_player_command(
     event: On<Received<ServerboundPlayerCommand>>,
-    mut players: Query<&mut PlayerSprinting, With<Owner>>,
+    mut players: Query<&mut PlayerSprinting, (With<Owner>, Without<UnloadedClient>)>,
 ) {
     let Some(packet) = event.packet() else {
         return;
