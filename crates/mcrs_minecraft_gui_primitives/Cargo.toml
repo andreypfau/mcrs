@@ -27,6 +27,7 @@ mcrs_minecraft_font = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_gui_atlas.workspace = true
 mcrs_minecraft_gui_scene.workspace = true
 mcrs_minecraft_item_component = { workspace = true, features = ["bevy"] }
+mcrs_minecraft_item_stack.workspace = true
 mcrs_minecraft_item_icon = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_item_table = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_model.workspace = true

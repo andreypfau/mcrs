@@ -2,6 +2,7 @@ use bevy_ecs::change_detection::Mut;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::message::Messages;
 use bevy_ecs::query::With;
+use bevy_ecs::resource::Resource;
 use bevy_ecs::system::In;
 use bevy_ecs::system::InMut;
 use bevy_ecs::system::Query;
@@ -33,9 +34,11 @@ use mcrs_minecraft_inventory_menu::MenuLayout;
 use mcrs_minecraft_inventory_player::PlayerMode;
 use mcrs_minecraft_inventory_transaction::Op;
 use mcrs_minecraft_item_component::Count;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::MaxStackSize;
 use mcrs_minecraft_item_component::PatchEntry;
+use mcrs_minecraft_item_stack::ItemStack;
+use mcrs_minecraft_item_stack::StackView;
+use mcrs_minecraft_item_stack::StackWithTable;
 use mcrs_minecraft_item_stack::WireStackWithLength;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_player_holders::PlayerHolders;
@@ -50,7 +53,6 @@ use crate::local_inventory::StackNames;
 use crate::local_inventory::shows_inventory_menu;
 use crate::outbox::Outbox;
 use crate::outgoing::Outgoing;
-use crate::predict_click::ClickScratch;
 
 const ENTRIES: u16 = 46;
 const HOTBAR: core::ops::Range<u16> = 36..45;
@@ -62,7 +64,7 @@ const DROP_SLOT: i16 = -1;
 const SLOT_LOCK_NAMESPACE: &str = "minecraft";
 const SLOT_LOCK_PATH: &str = "creative_slot_lock";
 
-#[derive(Default)]
+#[derive(Resource, Default)]
 pub(crate) struct CreativeScratch {
     entries: Vec<EntryBefore>,
     writes: Vec<SlotWrite>,
@@ -99,8 +101,8 @@ enum Committed {
 }
 
 pub(crate) fn predict_creative(world: &mut World, viewer: Entity, creative: CreativeClick) {
-    world.try_resource_scope(|world, mut scratch: Mut<ClickScratch>| {
-        let scratch = &mut scratch.creative;
+    world.try_resource_scope(|world, mut scratch: Mut<CreativeScratch>| {
+        let scratch = &mut *scratch;
         let plan = world.run_system_cached_with(plan_creative, (viewer, creative, &mut *scratch));
         match plan {
             Ok(CreativePlan::Writes) => write_slots(world, scratch),
@@ -323,7 +325,7 @@ fn note_request(
                 let Some(held) = held_at(holders, stacks, from) else {
                     continue;
                 };
-                (scratch.drops).extend(with_count(&held, count.min(held.count.get())));
+                (scratch.drops).extend(with_count(&held, count.min(held.count().get())));
                 moved.push(held);
             }
             Op::Set { slot, stack, .. } => {
@@ -410,7 +412,8 @@ fn plan_grid(
         }
         ClickKind::PickUp | ClickKind::QuickMove => {
             let next = grid_cursor(shown, cursor.as_ref(), click, table);
-            if next != cursor {
+            let unchanged = ItemStack::exact_option(next.as_ref(), cursor.as_ref());
+            if !unchanged {
                 scratch.writes.push(SlotWrite {
                     slot: cursor_slot,
                     stack: next,
@@ -430,8 +433,8 @@ fn grid_cursor(
     let quick_move = click.kind == ClickKind::QuickMove;
     let left = click.button == LEFT_BUTTON;
     match (cursor, shown) {
-        (Some(cursor), Some(shown)) if cursor.mergeable(shown) => {
-            let count = cursor.count.get();
+        (Some(cursor), Some(shown)) if cursor.same_components(shown) => {
+            let count = cursor.count().get();
             let max = capacity(table, cursor);
             if left && quick_move {
                 with_count(cursor, max)
@@ -452,7 +455,7 @@ fn grid_cursor(
             with_count(shown, count)
         }
         (Some(_), _) if left => None,
-        (Some(cursor), _) => with_count(cursor, cursor.count.get().saturating_sub(1)),
+        (Some(cursor), _) => with_count(cursor, cursor.count().get().saturating_sub(1)),
         (None, None) => None,
     }
 }
@@ -474,12 +477,12 @@ fn slot_locked(stack: &ItemStack) -> bool {
 }
 
 fn capacity(table: &ItemTable, stack: &ItemStack) -> u8 {
-    Count::capacity(table.effective::<MaxStackSize>(stack))
+    Count::capacity(StackWithTable::new(stack, table).get::<MaxStackSize>())
 }
 
 fn with_count(stack: &ItemStack, count: u8) -> Option<ItemStack> {
     let mut stack = stack.clone();
-    stack.count = Count::new(count)?;
+    stack.set_count(Count::new(count)?);
     Some(stack)
 }
 
@@ -536,7 +539,7 @@ fn with_length(
     stack: Option<&ItemStack>,
     names: &RegistryNames<'_>,
 ) -> Option<WireStackWithLength> {
-    WireStackWithLength::write(stack, names)
+    WireStackWithLength::write(stack.map(ItemStack::as_template), names)
         .inspect_err(|error| tracing::warn!("a creative stack has no wire form: {error:?}"))
         .ok()
 }

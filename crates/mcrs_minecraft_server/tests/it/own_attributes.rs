@@ -7,12 +7,12 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::message::Messages;
 use bevy_ecs::world::World;
 use bevy_math::DVec3;
-use mcrs_minecraft_engine::bus::{InboundPlayerDespawn, PacketPayload};
-use mcrs_minecraft_engine::channel_types::ToDim;
-use mcrs_minecraft_engine::coordinator::default_game_mode::DefaultGameMode;
-use mcrs_minecraft_engine::network_id::player_network_id;
-use mcrs_minecraft_engine::persisted_registry::{PersistedRegistry, PersistedSnapshot};
-use mcrs_minecraft_engine::player_sprinting::PlayerSprinting;
+use mcrs_minecraft_engine_host::ToDim;
+use mcrs_minecraft_engine_player::PlayerSprinting;
+use mcrs_minecraft_engine_player::player_network_id;
+use mcrs_minecraft_engine_shared::{
+    DefaultGameMode, InboundPlayerDespawn, PacketPayload, PersistedRegistry, PersistedSnapshot,
+};
 use mcrs_minecraft_engine_world::entity::physics::Transform;
 use mcrs_minecraft_engine_world::entity::player::ChangeDimensionRequest;
 use mcrs_minecraft_engine_world::session::PlayerSession;

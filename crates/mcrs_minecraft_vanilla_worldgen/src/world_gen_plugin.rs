@@ -2,7 +2,7 @@ use bevy_app::{App, Plugin};
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_state::prelude::OnEnter;
 use mcrs_minecraft_assets::AppState;
-use mcrs_minecraft_engine::dim_tick::{TickDimensions, TickDimensionsSet};
+use mcrs_minecraft_engine_host::{TickDimensions, TickDimensionsSet};
 use mcrs_minecraft_engine_world::world::dimension_builders::DimensionBuilders;
 use mcrs_minecraft_engine_world::world::sub_app::DimSpawnEnqueue;
 

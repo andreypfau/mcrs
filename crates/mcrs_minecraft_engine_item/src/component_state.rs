@@ -1,5 +1,5 @@
 use mcrs_minecraft_item_component::ItemComponent;
-use mcrs_minecraft_item_table::Prototype;
+use mcrs_minecraft_item_stack::Prototype;
 
 use crate::Removed;
 

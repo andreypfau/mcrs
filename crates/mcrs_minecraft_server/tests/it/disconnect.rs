@@ -1,12 +1,12 @@
 use bevy_app::App;
 use bevy_ecs::entity::Entity;
-use mcrs_minecraft_engine::bus::{
+use mcrs_minecraft_engine_edge::{
+    DimInputs, DisconnectProtocolPlugin, HostAnchorRef, SessionBundle,
+};
+use mcrs_minecraft_engine_host::ToDim;
+use mcrs_minecraft_engine_shared::{
     InboundPlayerDespawn, InboundPlayerSpawn, OutboundPlayerAttached,
 };
-use mcrs_minecraft_engine::channel_types::ToDim;
-use mcrs_minecraft_engine::muxer::dim_inputs::DimInputs;
-use mcrs_minecraft_engine::muxer::disconnect::DisconnectProtocolPlugin;
-use mcrs_minecraft_engine::muxer::session::{HostAnchorRef, SessionBundle};
 use mcrs_minecraft_engine_world::session::{
     Place, PlayerSessionCounter, Session, SessionPlacement,
 };

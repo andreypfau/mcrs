@@ -29,6 +29,7 @@ use mcrs_minecraft_gui_primitives::gui_test_assets::{GUI, corpus_font, gui_atlas
 use mcrs_minecraft_gui_scene::GuiConfig;
 use mcrs_minecraft_gui_scene::GuiPointer;
 use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_screen::GuiScreenPlugin;
 
 pub(crate) static ATLAS: LazyLock<GuiAtlasParts> = LazyLock::new(|| gui_atlas(&stitch_requests()));
 
@@ -49,6 +50,7 @@ pub(crate) fn game_app() -> App {
     let mut app = App::new();
     app.add_plugins((
         InputPlugin,
+        GuiScreenPlugin,
         MenuPlugin,
         MenuScreensPlugin {
             preselected_world: None,

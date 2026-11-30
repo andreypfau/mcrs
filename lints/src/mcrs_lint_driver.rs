@@ -20,6 +20,7 @@ mod body_scan;
 mod callbacks;
 mod collect;
 mod config_node;
+mod dep_reach;
 mod ecs_lint;
 mod event_conditions;
 mod facts;

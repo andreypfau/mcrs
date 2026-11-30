@@ -10,8 +10,6 @@ use mcrs_minecraft_protocol_game::clientbound::ClientboundGameEvent;
 use mcrs_minecraft_protocol_game::game_event::GameEventKind;
 use mcrs_minecraft_save::SaveLock;
 
-use crate::registries::entered_configuration;
-
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 #[relationship(relationship_target = SessionEntities)]
 pub struct InSession(pub Entity);
@@ -30,6 +28,14 @@ pub fn session_boundary(
     let session_ended = !ended.is_empty();
     ended.clear();
     session_ended || entered_configuration(connections)
+}
+
+pub fn entered_configuration(
+    connections: Query<&ConnectionState, Changed<ConnectionState>>,
+) -> bool {
+    connections
+        .iter()
+        .any(|state| *state == ConnectionState::Configuration)
 }
 
 pub(crate) fn add_observers(app: &mut App) {

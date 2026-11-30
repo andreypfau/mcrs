@@ -1,6 +1,6 @@
 use bevy_ecs::entity::Entity;
 use bevy_ecs::message::Message;
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_voxel::{BlockPos, BlockStateId};
 
 pub trait BlockDrops {
@@ -13,7 +13,7 @@ pub trait BlockDrops {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct DroppingBlock {
     pub at: BlockPos,
     pub state: BlockStateId,
@@ -23,7 +23,7 @@ pub struct DroppingBlock {
     pub world_seed: u64,
 }
 
-#[derive(Message, Clone, Debug, PartialEq)]
+#[derive(Message, Clone, Debug)]
 pub struct ItemDropped {
     pub at: BlockPos,
     pub stack: ItemStack,

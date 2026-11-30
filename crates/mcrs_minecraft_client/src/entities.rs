@@ -6,7 +6,7 @@ use mcrs_minecraft_client_world::session::session_boundary;
 use mcrs_minecraft_entity_render::{EntityAssets, EntityRenderPlugin};
 use mcrs_minecraft_registries::CurrentRegistries;
 
-use crate::stream::BlockCatalog;
+use crate::block_catalog::BlockCatalog;
 
 pub struct ClientEntityRenderPlugin;
 
@@ -38,6 +38,14 @@ struct Built {
     generation: u32,
 }
 
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::alloc_in_tick,
+        reason = "builds the entity assets once for each change of the registries and returns early on every other run"
+    )
+)]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(122))]
 fn build_entity_assets(
     mut commands: Commands,
     catalog: Option<Res<BlockCatalog>>,

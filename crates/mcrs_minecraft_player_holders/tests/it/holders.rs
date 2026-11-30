@@ -16,9 +16,9 @@ use mcrs_minecraft_item_component::Builtin;
 use mcrs_minecraft_item_component::Count;
 use mcrs_minecraft_item_component::Equippable;
 use mcrs_minecraft_item_component::EquippableSlot;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::MaxStackSize;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_player_holders::PlayerHolders;
 use mcrs_minecraft_player_holders::PlayerHoldersPlugin;
@@ -43,7 +43,7 @@ fn place_answer(world: &mut World, row: &PlaceRow, player: Entity) -> Filter {
     let holder = row.holder;
     let mut stack = ItemStack::new(STONE, Count::new(1).expect("a count above 0"));
     if let Some(slot) = row.wear {
-        stack = stack.set(Equippable::new(slot));
+        stack = stack.set(Equippable::new(slot), &*TABLE);
     }
     let stack = world.commands().spawn_stack(stack).id();
     world.flush();

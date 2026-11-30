@@ -29,10 +29,10 @@ use mcrs_minecraft_inventory_click::ClickPlayer;
 use mcrs_minecraft_inventory_menu::MenuLayout;
 use mcrs_minecraft_inventory_player::PlayerMode;
 use mcrs_minecraft_inventory_transaction::Op;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_stack::HashScratch;
 use mcrs_minecraft_item_stack::HashedStack;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
 use mcrs_minecraft_item_stack::hash_stack;
@@ -49,14 +49,12 @@ use crate::click_source::ClickSource;
 use crate::local_inventory::StackNames;
 use crate::outbox::Outbox;
 use crate::outgoing::Outgoing;
-use crate::predict_creative::CreativeScratch;
 
 #[derive(Resource, Default)]
 pub(crate) struct ClickScratch {
     touched: Vec<SlotRef>,
     before: Vec<EntryBefore>,
     hash: HashScratch,
-    pub(crate) creative: CreativeScratch,
 }
 
 struct EntryBefore {
@@ -246,7 +244,7 @@ fn claim(
     names: &RegistryNames<'_>,
     scratch: &mut HashScratch,
 ) -> Option<HashedStack> {
-    if let Ok(hashed) = hash_stack(stack, names, scratch)
+    if let Ok(hashed) = hash_stack(stack.map(ItemStack::as_template), names, scratch)
         && hashed.encode(io::sink()).is_ok()
     {
         return hashed;

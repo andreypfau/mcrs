@@ -38,6 +38,14 @@ fn motion_row() -> MotionRow {
     }
 }
 
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::alloc_in_tick,
+        reason = "writes the wire form of the stack of each new item entity into a buffer, only for entities that lack a motion state"
+    )
+)]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(17))]
 pub(crate) fn spawn_motions(
     mut commands: Commands,
     pending: Populated<

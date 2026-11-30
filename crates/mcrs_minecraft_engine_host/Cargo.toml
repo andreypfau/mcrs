@@ -1,0 +1,62 @@
+[package]
+name = "mcrs_minecraft_engine_host"
+description = "The host of the dimension worlds: dimension cells, the sub-app builder, the roster, join placement, world state, autosave and the host plugins of the shared lists"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+mcrs_minecraft_entity_key = { workspace = true, features = ["bevy"] }
+time.workspace = true
+mcrs_minecraft_protocol_game.workspace = true
+mcrs_minecraft_pose = { workspace = true, features = ["bevy"] }
+mcrs_minecraft_command.workspace = true
+mcrs_minecraft_save.workspace = true
+mcrs_minecraft_engine_registries.workspace = true
+mcrs_minecraft_resource.workspace = true
+mcrs_voxel.workspace = true
+mcrs_minecraft_assets.workspace = true
+mcrs_minecraft_dimension_environment = { workspace = true, features = ["bevy"] }
+mcrs_minecraft_game_registries.workspace = true
+bevy_asset.workspace = true
+bevy_state.workspace = true
+bevy_tasks.workspace = true
+bevy_platform.workspace = true
+mcrs_engine_cell = { workspace = true, features = ["bevy"] }
+mcrs_engine_store.workspace = true
+mcrs_minecraft_region_disk.workspace = true
+mcrs_engine_muxer.workspace = true
+mcrs_minecraft_replication.workspace = true
+mcrs_minecraft_game_mode = { workspace = true, features = ["bevy"] }
+mcrs_minecraft_block = { workspace = true, features = ["bevy"] }
+mcrs_minecraft_core = { workspace = true, features = ["bevy"] }
+mcrs_minecraft_dimension.workspace = true
+mcrs_minecraft_environment = { workspace = true, features = ["bevy"] }
+mcrs_minecraft_game_rule.workspace = true
+mcrs_minecraft_engine_world.workspace = true
+mcrs_minecraft_engine_shared.workspace = true
+mcrs_minecraft_engine_columns.workspace = true
+mcrs_minecraft_engine_block.workspace = true
+mcrs_minecraft_engine_player.workspace = true
+mcrs_minecraft_protocol.workspace = true
+mcrs_minecraft_registries = { workspace = true, features = ["bevy"] }
+bevy_app.workspace = true
+bevy_ecs.workspace = true
+bevy_math.workspace = true
+bytes.workspace = true
+rustc-hash.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+mcrs_minecraft_engine_shared = { workspace = true, features = ["test-support"] }
+mcrs_minecraft_engine_player = { workspace = true, features = ["test-support"] }
+mcrs_minecraft_game_registries = { workspace = true, features = ["test-support"] }
+
+[features]
+world-access = ["mcrs_minecraft_engine_columns/world-access", "mcrs_minecraft_engine_block/world-access"]

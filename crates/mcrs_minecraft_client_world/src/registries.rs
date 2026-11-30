@@ -23,7 +23,6 @@ use mcrs_minecraft_game_registries::registry_load::{RegistryLoadError, load_rece
 use mcrs_minecraft_inventory_client::InventoryClientPlugin;
 use mcrs_minecraft_item::Items;
 use mcrs_minecraft_item_table::ItemTable;
-use mcrs_minecraft_network::ConnectionState;
 use mcrs_minecraft_network::client::{
     ClientNetworkSystems, ConnectionEnd, ConnectionEnded, RegistriesReceived,
     close_connection_later, finish_configuration,
@@ -33,9 +32,11 @@ use mcrs_minecraft_player_holders::PlayerHoldersPlugin;
 use mcrs_minecraft_protocol_game::clientbound::ClientboundUpdateTags;
 use mcrs_minecraft_registries::{CurrentRegistries, Diagnostics, Received, Registries};
 
+use crate::clock_sync;
 use crate::collision_tables::{ClientPhysicsTables, build_collision_tables};
 use crate::item_table_cache::{BakedItemTable, ItemTableCache};
-use crate::joined_game::{self, CurrentDimension};
+use crate::joined_game::CurrentDimension;
+use crate::joined_game_packets;
 use crate::received::{received, received_tags};
 use crate::session::session_boundary;
 
@@ -114,9 +115,15 @@ impl Plugin for ClientRegistriesPlugin {
                 Update,
                 ClientNetworkSystems::Deliver.run_if(resource_exists::<Blocks>),
             );
-        joined_game::add_observers(app);
+        joined_game_packets::add_observers(app);
         crate::session::add_observers(app);
         crate::clock_sync::add_systems(app);
+        app.add_systems(
+            Update,
+            clock_sync::reset_game_time
+                .in_set(SessionSet::Clear)
+                .run_if(session_boundary),
+        );
         crate::pong::add_observers(app);
     }
 
@@ -308,14 +315,6 @@ fn check_corpus_version(assets: &AssetServer) -> Result<(), String> {
         .map_err(|error| format!("{}: {error}", path.display()))
 }
 
-pub fn entered_configuration(
-    connections: Query<&ConnectionState, Changed<ConnectionState>>,
-) -> bool {
-    connections
-        .iter()
-        .any(|state| *state == ConnectionState::Configuration)
-}
-
 fn clear_derived_tables(
     mut clocks: ResMut<WorldClocks>,
     dimensions: Query<Entity, With<CurrentDimension>>,
@@ -362,7 +361,9 @@ mod tests {
     use mcrs_minecraft_block::definition::Blocks;
     use mcrs_minecraft_game_registries::registry_load::{load_received, sent_by, test_registries};
     use mcrs_minecraft_item_component::Kind;
-    use mcrs_minecraft_item_table::{ItemTable, Prototype};
+    use mcrs_minecraft_item_stack::Prototype;
+    use mcrs_minecraft_item_stack::Prototypes;
+    use mcrs_minecraft_item_table::ItemTable;
     use mcrs_minecraft_registries::{Diagnostics, Registries};
 
     use super::{ClientRegistriesPlugin, DATAPACK_REPORT, install};
@@ -412,7 +413,7 @@ mod tests {
         app.world_mut().increment_change_tick();
         let table = app.world().resource_ref::<ItemTable>();
         Installed {
-            prototype: table.prototype(Kind(1)).unwrap(),
+            prototype: table.prototypes().prototype(Kind(1)).unwrap(),
             changed: table.last_changed(),
         }
     }

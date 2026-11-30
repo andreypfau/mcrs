@@ -3,7 +3,6 @@ use bevy::time::Real;
 use mcrs_minecraft_client_widget::{
     GuiExtent, GuiPoint, GuiRect, TOOLTIP_WRAP_WIDTH, TooltipAnchor, TooltipRequest, WidgetId,
 };
-use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_container_click::Clicked;
 use mcrs_minecraft_engine_inventory_menu::{MenuParts, Menus};
 use mcrs_minecraft_engine_item::{SlotRef, Slots, Stacks};
@@ -14,8 +13,10 @@ use mcrs_minecraft_entity_attribute::AttributeInstances;
 use mcrs_minecraft_entity_attribute::attribute_keys::Attribute;
 use mcrs_minecraft_inventory_menu::MenuLayout;
 use mcrs_minecraft_item::ItemHoverMap;
-use mcrs_minecraft_item_component::ItemStack;
-use mcrs_minecraft_item_table::{ItemTable, Prototype};
+use mcrs_minecraft_item_stack::ItemStack;
+use mcrs_minecraft_item_stack::Prototype;
+use mcrs_minecraft_item_stack::Prototypes;
+use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_item_tooltip::{
     AttackBases, TooltipDetail, TooltipInputs, TooltipView, append_tooltip_parts,
 };
@@ -25,6 +26,7 @@ use mcrs_minecraft_registries::CurrentRegistries;
 use mcrs_minecraft_text::Text;
 
 use crate::container_draw::ContainerLayer;
+use crate::menu_screen_kind::MenuScreens;
 use mcrs_minecraft_font::{ClientLanguage, Font, Span, Wrap, text_spans, wrap};
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_primitives::{LineGap, Tooltip};
@@ -52,13 +54,13 @@ impl TooltipSlot {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum HoveredStack<'a> {
     Entity(Entity),
     Value(&'a ItemStack),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct HoveredItem<'a> {
     pub(crate) menu: Entity,
     pub(crate) slot: TooltipSlot,
@@ -73,7 +75,7 @@ pub(crate) struct TooltipStyle {
     pub(crate) attack: AttackBases,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 struct ShownStack {
     menu: Entity,
     slot: TooltipSlot,
@@ -131,7 +133,7 @@ impl MenuItemTooltip {
                     HoveredStack::Entity(stack) => {
                         shown.stack == Some(stack) && stacks.equals_value(stack, &shown.value)
                     }
-                    HoveredStack::Value(value) => shown.stack.is_none() && shown.value == *value,
+                    HoveredStack::Value(value) => shown.stack.is_none() && shown.value.exact(value),
                 }
         });
         if current {
@@ -239,7 +241,7 @@ impl MenuItemTooltip {
 
 pub(crate) fn prototype_components(items: &ItemTable, stack: &ItemStack) -> usize {
     items
-        .prototype(stack.kind)
+        .prototype(stack.kind())
         .map_or(0, |prototype| Prototype::components(prototype).len())
 }
 
@@ -308,15 +310,16 @@ pub(crate) fn request_menu_item_tooltip(
     atlas: Option<Res<GuiAtlasLayout>>,
     font: Option<Res<Font>>,
     config: Res<GuiConfig>,
-    screen: Res<Screen>,
+    screens: MenuScreens,
     time: Res<Time<Real>>,
     size: Res<GuiSize>,
     pointer: Res<GuiPointer>,
     mut container: Single<(&mut Tooltip, &mut GuiLayer), With<ContainerLayer>>,
     mut tooltip: Local<MenuItemTooltip>,
 ) {
-    let (Some(language), Some(atlas), Some(font), Some(registries), Screen::Menu) =
-        (language, atlas, font, registries, *screen)
+    let shown = (player.single().ok()).and_then(|(_, menus, _)| screens.on_top(menus));
+    let (Some(language), Some(atlas), Some(font), Some(registries), Some(_)) =
+        (language, atlas, font, registries, shown)
     else {
         tooltip.leave();
         return;
@@ -387,8 +390,10 @@ mod tests {
     use mcrs_test_alloc::CountingAllocator;
 
     use super::*;
+    use crate::container_screen::ContainerScreen;
     use crate::menu_test_app::insert_gui_assets;
     use mcrs_minecraft_gui_primitives::gui_test_assets::GUI;
+    use mcrs_minecraft_gui_screen::GuiScreenPlugin;
 
     fn stack(items: &ItemTable, item: &str) -> ItemStack {
         let name = ResourceLocation::read(item).unwrap();
@@ -398,7 +403,7 @@ mod tests {
 
     fn chest_app() -> (App, Entity) {
         let items = test_item_table();
-        let renamed = stack(&items, "minecraft:stone").set(CustomName(Text::text("Rock")));
+        let renamed = stack(&items, "minecraft:stone").set(CustomName(Text::text("Rock")), &items);
         let plain = stack(&items, "minecraft:stone");
         let mut app = App::new();
         insert_gui_assets(app.world_mut());
@@ -417,9 +422,9 @@ mod tests {
                 scale: 1,
             })
             .insert_resource(GuiPointer::default())
-            .insert_resource(Screen::Menu)
             .init_resource::<Time<Real>>()
-            .add_plugins((ItemPlugin::default(), PlayerHoldersPlugin))
+            .add_plugins((GuiScreenPlugin, ItemPlugin::default(), PlayerHoldersPlugin))
+            .init_resource::<ButtonInput<KeyCode>>()
             .add_systems(
                 Update,
                 (
@@ -450,7 +455,13 @@ mod tests {
         commands.spawn_stack(renamed).put_at(chest, 0);
         commands.spawn_stack(plain).put_at(chest, 1);
         world.flush();
+        let menu = open_menu(&mut app, player);
+        app.world_mut().entity_mut(menu).insert(ContainerScreen);
         (app, player)
+    }
+
+    fn open_menu(app: &mut App, player: Entity) -> Entity {
+        app.world().get::<Menus>(player).unwrap().open().unwrap()
     }
 
     #[global_allocator]
@@ -508,15 +519,12 @@ mod tests {
 
     #[test]
     fn the_hover_delay_starts_again_after_a_frame_without_the_menu_screen() {
-        let (mut app, _) = chest_app();
+        let (mut app, player) = chest_app();
         assert_eq!(hover(&mut app, 1).as_deref(), Some("Stone"));
-        app.world_mut()
-            .resource_mut::<Screen>()
-            .set_if_neq(Screen::None);
+        let menu = open_menu(&mut app, player);
+        app.world_mut().entity_mut(menu).remove::<ContainerScreen>();
         frame(&mut app);
-        app.world_mut()
-            .resource_mut::<Screen>()
-            .set_if_neq(Screen::Menu);
+        app.world_mut().entity_mut(menu).insert(ContainerScreen);
         frame(&mut app);
         assert_eq!(shown_lines(&app), Vec::<String>::new());
         frame(&mut app);

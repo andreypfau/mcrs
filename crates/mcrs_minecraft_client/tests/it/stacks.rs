@@ -10,9 +10,9 @@ use mcrs_minecraft_item_component::Count;
 use mcrs_minecraft_item_component::EnchantmentId;
 use mcrs_minecraft_item_component::EnchantmentLevel;
 use mcrs_minecraft_item_component::Enchantments;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::StoredEnchantments;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
 use mcrs_minecraft_item_table::ItemTable;
@@ -95,7 +95,7 @@ pub(crate) fn value(world: &World, stack: Option<Stack>) -> Option<ItemStack> {
     let stack = stack?;
     let value = ItemStack::new(kind(world, stack.item), Count::new(stack.count).unwrap());
     Some(match stack.item {
-        Item::EnchantedBook => value.set(stored_sharpness(world)),
+        Item::EnchantedBook => value.set(stored_sharpness(world), world.resource::<ItemTable>()),
         Item::Stone | Item::Dirt => value,
     })
 }

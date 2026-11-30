@@ -8,10 +8,12 @@ use bevy::window::{CursorGrabMode, CursorMoved, CursorOptions, PrimaryWindow};
 use mcrs_minecraft_client::hand_keys_plugin::HandKeysPlugin;
 use mcrs_minecraft_client::test_support::{self, ServerAnswers};
 use mcrs_minecraft_client_gui::inventory_clicks::InventoryClicksPlugin;
+use mcrs_minecraft_client_gui::menu_screen_kind::MenuScreenKind;
 use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_container_click::{Click, ClickKind, Clicked};
 use mcrs_minecraft_game_mode::GameMode;
 use mcrs_minecraft_gui_scene::{GuiConfig, GuiPointerPlugin};
+use mcrs_minecraft_gui_screen::{GuiScreenPlugin, ScreenStack};
 use mcrs_minecraft_inventory_client::{HandInput, MenuAction, MenuInput};
 use mcrs_minecraft_menu_geometry::MenuGeometry;
 use mcrs_minecraft_menu_key::menu_keys::MenuType;
@@ -21,7 +23,7 @@ use mcrs_minecraft_protocol::{Encode, VarInt};
 use mcrs_minecraft_protocol_game::clientbound::ClientboundContainerClose;
 
 use crate::container_menus;
-use crate::local_world::{self, LocalWorld};
+use crate::local_world::{self, InventoryScreen, LocalWorld};
 use crate::stacks::{self, AGREED, Entry, Item, Stack};
 
 const GUI_SCALE: u32 = 2;
@@ -61,7 +63,7 @@ struct SentInputs(Vec<Sent>);
 struct Row {
     name: &'static str,
     game_mode: GameMode,
-    screen: Screen,
+    screen: InventoryScreen,
     grab: CursorGrabMode,
     given: &'static [Entry],
     given_cursor: Option<Stack>,
@@ -94,7 +96,7 @@ const fn row(name: &'static str) -> Row {
     Row {
         name,
         game_mode: GameMode::Creative,
-        screen: Screen::Menu,
+        screen: InventoryScreen::Open,
         grab: CursorGrabMode::Locked,
         given: &[],
         given_cursor: None,
@@ -577,7 +579,7 @@ const ROWS: &[Row] = &[
         ..row("a Shift double click moves each stack of the remembered item")
     },
     Row {
-        screen: Screen::None,
+        screen: InventoryScreen::Closed,
         given: &[stacks::at(36, Item::Dirt, 5)],
         frames: &[&[Event::Key(KeyCode::KeyQ)]],
         sent: &[Sent::Hand(HandAction::DropOne)],
@@ -586,7 +588,7 @@ const ROWS: &[Row] = &[
         ..row("the drop key outside a screen drops one item")
     },
     Row {
-        screen: Screen::None,
+        screen: InventoryScreen::Closed,
         grab: CursorGrabMode::None,
         given: &[stacks::at(36, Item::Dirt, 4)],
         entries: &[stacks::at(36, Item::Dirt, 4)],
@@ -595,7 +597,7 @@ const ROWS: &[Row] = &[
         ..row("the hand keys with a released cursor do nothing")
     },
     Row {
-        screen: Screen::None,
+        screen: InventoryScreen::Closed,
         given: &[stacks::at(36, Item::Dirt, 4)],
         frames: &[&[Event::Key(CONTROL), Event::Key(KeyCode::KeyQ)]],
         sent: &[Sent::Hand(HandAction::DropStack)],
@@ -604,7 +606,7 @@ const ROWS: &[Row] = &[
         ..row("Control and the drop key outside a screen drop the stack")
     },
     Row {
-        screen: Screen::None,
+        screen: InventoryScreen::Closed,
         given: &[
             stacks::at(36, Item::Dirt, 2),
             stacks::at(45, Item::Stone, 5),
@@ -652,7 +654,7 @@ fn set_up(world: &mut LocalWorld, row: &Row) {
     world.give(&cleared);
     pick_up(world, SCRATCH_ENTRY);
     world.give(&[stacks::empty(SCRATCH_ENTRY)]);
-    world.app.insert_resource(row.screen);
+    world.show_inventory(row.screen);
     if row.given_cursor.is_some() {
         world.give(&[stacks::holding(SCRATCH_ENTRY, row.given_cursor)]);
         pick_up(world, SCRATCH_ENTRY);
@@ -684,6 +686,8 @@ fn add_input(app: &mut App) {
         app.add_plugins(InputPlugin);
     }
     app.add_plugins((InventoryClicksPlugin, HandKeysPlugin, GuiPointerPlugin))
+        .add_plugins(GuiScreenPlugin)
+        .init_resource::<Screen>()
         .insert_resource(GuiConfig {
             scale: GUI_SCALE,
             cursor: None,
@@ -798,7 +802,6 @@ fn a_menu_that_the_server_opens_between_a_press_and_its_release_takes_no_click()
         given_cursor: stacks::held(Item::Stone, 10),
         ..row("a menu that the server opens between a press and its release")
     };
-    world.app.insert_resource(Screen::Menu);
     set_up(&mut world, &case);
     world.clear_answers();
     world.app.world_mut().resource_mut::<SentInputs>().0.clear();
@@ -826,11 +829,10 @@ fn a_server_chest_opens_its_screen_takes_a_click_and_closes_it() {
         add_input,
     );
     let viewer = world.viewer;
-    world.app.insert_resource(Screen::None);
     let menu = container_menus::open_chest(&mut world.app, viewer, 1);
     assert_eq!(
-        *world.app.world().resource::<Screen>(),
-        Screen::Menu,
+        world.menu_screen(),
+        Some(MenuScreenKind::Container),
         "the screen after the open"
     );
 
@@ -859,7 +861,7 @@ fn a_server_chest_opens_its_screen_takes_a_click_and_closes_it() {
 
     container_menus::close_on_server(&mut world.app);
     test_support::update_until(&mut world.app, |app| {
-        *app.world().resource::<Screen>() == Screen::None
+        app.world().resource::<ScreenStack>().is_empty()
     });
     world.leave();
 }
@@ -867,11 +869,10 @@ fn a_server_chest_opens_its_screen_takes_a_click_and_closes_it() {
 #[test]
 fn a_server_close_of_the_inventory_menu_closes_its_screen() {
     let mut world = LocalWorld::join("inventory-server-close", |_| {}, add_input);
-    world.app.insert_resource(Screen::None);
     play(&mut world.app, &[Event::Key(KeyCode::KeyE)]);
-    assert_eq!(
-        *world.app.world().resource::<Screen>(),
-        Screen::Menu,
+    assert_ne!(
+        world.menu_screen(),
+        None,
         "the screen after the inventory key"
     );
     let mut body = Vec::new();
@@ -888,9 +889,10 @@ fn a_server_close_of_the_inventory_menu_closes_its_screen() {
             viewer,
             body.into(),
         ));
+    world.app.world_mut().flush();
     assert_eq!(
-        *world.app.world().resource::<Screen>(),
-        Screen::None,
+        world.menu_screen(),
+        None,
         "the screen after the close of the inventory menu by the server"
     );
     world.leave();

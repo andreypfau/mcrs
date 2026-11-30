@@ -1,5 +1,6 @@
 use crate::GuiTick;
 use bevy::prelude::*;
+use mcrs_minecraft_chat_client::ChatScreen;
 use mcrs_minecraft_chat_client::Tag;
 use mcrs_minecraft_command::Source;
 use mcrs_minecraft_game_registries::chat_type::{ChatParameter, ChatType};
@@ -17,8 +18,7 @@ use mcrs_minecraft_registries::{CurrentRegistries, Registries};
 use mcrs_minecraft_resource::ResourceLocation;
 
 use crate::chat::{
-    self, Chat, ChatInput, ChatMessage, CommandTree, CommandWorld, MessageOrigin, OnlinePlayer,
-    OnlinePlayers,
+    Chat, ChatMessage, CommandTree, CommandWorld, MessageOrigin, OnlinePlayer, OnlinePlayers,
 };
 
 const STATIC_REGISTRIES: [ResourceLocation<'static>; 5] = [
@@ -54,27 +54,29 @@ pub(crate) fn on_commands(
 pub(crate) fn on_suggestions(
     event: On<Received<ClientboundCommandSuggestions<'static>>>,
     world: CommandWorld,
-    chat: Res<Chat>,
-    mut input: ResMut<ChatInput>,
+    mut chat: ResMut<Chat>,
+    mut screens: Query<&mut ChatScreen>,
 ) {
     let Some(reply) = event.packet() else {
         return;
     };
+    let Ok(mut screen) = screens.single_mut() else {
+        return;
+    };
+    let chat = &mut *chat;
     let lookup = world.lookup();
     let source = Source::new(world.level(), &lookup);
-    let cx = chat::context(
-        &world,
-        &source,
-        chat.abilities,
-        chat.options,
-        &chat.completions,
-    );
+    let cx = world.context(&source, chat.abilities, chat.options, &chat.completions);
     let start = usize::try_from(reply.start.0).unwrap_or_default();
     let length = usize::try_from(reply.length.0).unwrap_or_default();
-    input
-        .0
-        .commands
-        .reply(reply.id.0, start, length, &reply.suggestions, &cx);
+    screen.reply_suggestions(
+        reply.id.0,
+        start,
+        length,
+        &reply.suggestions,
+        &cx,
+        &mut chat.request_ids,
+    );
 }
 
 pub(crate) fn server_text(raw: &RawText<'_>) -> Option<Text> {

@@ -2,6 +2,7 @@ use bevy::prelude::*;
 use mcrs_minecraft_client_control::Meshed;
 
 use crate::stream;
+use crate::streaming::Streaming;
 
 pub struct MeshedPlugin;
 
@@ -11,11 +12,11 @@ impl Plugin for MeshedPlugin {
             Update,
             meshed
                 .after(stream::flush_streams)
-                .run_if(resource_exists::<stream::Loader>),
+                .run_if(resource_exists::<crate::loader::Loader>),
         );
     }
 }
 
-fn meshed(streaming: stream::Streaming, mut meshed: ResMut<Meshed>) {
+fn meshed(streaming: Streaming, mut meshed: ResMut<Meshed>) {
     meshed.set_if_neq(Meshed(streaming.done() && streaming.status().columns > 0));
 }

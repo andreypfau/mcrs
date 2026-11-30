@@ -21,6 +21,8 @@ use crate::body_scan;
 use crate::collect::collect;
 use crate::collect::helper_crate;
 use crate::collect::key;
+use crate::dep_reach;
+use crate::dep_reach::DepReach;
 use crate::event_conditions;
 use crate::facts::Facts;
 use crate::facts::SystemWrites;
@@ -64,6 +66,7 @@ impl<'tcx> LateLintPass<'tcx> for EcsLint {
             .flat_map(|facts| &facts.writes)
             .map(|writes| (writes.system.clone(), writes.components.clone()))
             .collect();
+        let dep_reach = DepReach::new(&deps);
         let marked = event_conditions::scan(tcx);
         let event_conditions: FxHashSet<String> = deps
             .iter()
@@ -84,6 +87,7 @@ impl<'tcx> LateLintPass<'tcx> for EcsLint {
             bodies: &bodies,
             tick_schedules: &tick_schedules,
             dep_writes: &dep_writes,
+            dep_reach: &dep_reach,
         };
         let local_always = if test {
             Vec::new()
@@ -120,6 +124,7 @@ impl<'tcx> LateLintPass<'tcx> for EcsLint {
                 .map(|def| key(tcx, def.to_def_id()))
                 .chain(event_helpers)
                 .collect(),
+            reaches: dep_reach::export(tcx, &bodies, &dep_reach),
         };
         if let Some(path) = facts_path(tcx, LOCAL_CRATE)
             && let Err(error) = facts.store(&path)

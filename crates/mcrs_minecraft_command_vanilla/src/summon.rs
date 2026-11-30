@@ -11,15 +11,15 @@ use mcrs_minecraft_command_engine::{
     Call, CommandFailure, CommandOutput, CommandRegistrar, CommandResult, EffectQueue, Feedback,
     Worlds,
 };
-use mcrs_minecraft_engine::teleport::{MAX_XZ, MAX_Y};
 use mcrs_minecraft_engine_physics::{MobExtras, MobSpawnRequest, SpawnSetup};
+use mcrs_minecraft_engine_player::{MAX_XZ, MAX_Y};
 use mcrs_minecraft_engine_world::entity_births::EntityBirths;
 use mcrs_minecraft_entity::EntityTypeData;
 use mcrs_minecraft_entity::entity_type_keys::EntityType;
 use mcrs_minecraft_entity::registry_keys::ENTITY_TYPE;
 use mcrs_minecraft_entity_key::{BirthSequences, BirthSource, EntityUuid};
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_entity::ItemEntity;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::read_saved;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_nbt::compound::NbtCompound;
@@ -303,7 +303,9 @@ fn read_item_keys(compound: NbtCompound, table: &ItemTable) -> Option<SummonedIt
     let (mut owner, mut thrower, mut uuid) = (None, None, None);
     for (key, tag) in compound {
         match (key.as_str(), tag) {
-            ("Item", NbtTag::Compound(saved)) => stack = Some(read_saved(&saved, table).ok()?),
+            ("Item", NbtTag::Compound(saved)) => {
+                stack = Some(ItemStack::normalize(read_saved(&saved, table).ok()?, table))
+            }
             ("Age", NbtTag::Short(age)) => values.age = age,
             ("PickupDelay", NbtTag::Short(delay)) => values.pickup_delay = delay,
             ("Health", NbtTag::Short(health)) => values.health = health,

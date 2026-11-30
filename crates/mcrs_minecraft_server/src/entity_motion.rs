@@ -2,7 +2,7 @@ use bevy_app::FixedUpdate;
 use bevy_app::SubApp;
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::world::World;
-use mcrs_minecraft_engine::block_simulation::BlockSimulationSet;
+use mcrs_minecraft_engine_block::BlockSimulationSet;
 use mcrs_minecraft_engine_brain::MobBrainSet;
 use mcrs_minecraft_engine_damage::DamageSet;
 use mcrs_minecraft_engine_entity_motion::MotionSteps;

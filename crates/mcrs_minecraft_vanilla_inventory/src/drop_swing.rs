@@ -1,7 +1,7 @@
 use bevy_ecs::message::{MessageReader, MessageWriter};
 use bevy_ecs::system::Res;
-use mcrs_minecraft_engine::swing::SwingPlayer;
 use mcrs_minecraft_engine_item::RequestDrop;
+use mcrs_minecraft_engine_player::SwingPlayer;
 
 use crate::RequestPurpose;
 use crate::VanillaInventoryRequests;

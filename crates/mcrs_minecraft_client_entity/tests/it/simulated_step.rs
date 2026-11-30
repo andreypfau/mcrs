@@ -1,6 +1,9 @@
 use glam::DVec3;
 use mcrs_minecraft_client_entity::NetworkEntities;
-use mcrs_minecraft_client_world::columns::{Column, ColumnChange, ColumnStore, Extent};
+use mcrs_minecraft_client_world::column::Column;
+use mcrs_minecraft_client_world::column_change::ColumnChange;
+use mcrs_minecraft_client_world::column_store::ColumnStore;
+use mcrs_minecraft_client_world::extent::Extent;
 use mcrs_minecraft_core::Look;
 use mcrs_minecraft_engine_entity_motion::MotionState;
 use mcrs_minecraft_engine_registries::test_corpus;

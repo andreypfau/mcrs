@@ -13,11 +13,14 @@ use crate::handle::Handle;
 use crate::handle::Kind;
 use crate::handle::Supervisor;
 use crate::launch;
+use crate::launch::ClientDisplay;
 use crate::launch::ClientOptions;
 use crate::launch::ServerOptions;
 use crate::log_file;
 use crate::log_file::Waited;
 use crate::screenshot;
+
+const DEFAULT_OFFSCREEN: &str = "1280x720";
 
 pub enum Output {
     Text(String),
@@ -58,8 +61,10 @@ pub fn list() -> Value {
         ),
         tool(
             "client_start",
-            "start the client against a server handle, windowed or headless; then wait for world_ready",
+            "start the client against a server handle; by default it draws off screen with no window, so it takes no keyboard or mouse; then wait for world_ready",
             json!({ "workdir": workdir, "server": id, "username": { "type": "string" },
+                    "offscreen": { "type": "string", "description": "size of the off-screen image as WIDTHxHEIGHT; default 1280x720" },
+                    "window": { "type": "boolean", "description": "open an OS window instead of the off-screen image; default false" },
                     "headless": { "type": "boolean", "description": "no window and no renderer; default false" }, "env": env }),
             &["server"]
         ),
@@ -71,7 +76,7 @@ pub fn list() -> Value {
         ),
         tool(
             "client_input",
-            "run input actions on the client in order, each returns when done: look YAW PITCH, look_at X Y Z, look_entity ID, hold KEYS TICKS (keys: forward,back,left,right,jump,sneak,sprint), attack [TICKS], slot N, chat TEXT, command TEXT",
+            "run input actions on the client in order, each returns when done: look YAW PITCH, look_at X Y Z, look_entity ID, hold KEYS TICKS (keys: forward,back,left,right,jump,sneak,sprint), attack [TICKS], slot N, chat TEXT, command TEXT, key KEYS [FRAMES] (KEYS are key names joined with +, such as E, F3+F4, Escape; pressed in order, held FRAMES frames (1), released in reverse), press KEYS, release KEYS (held across calls until released), pointer X Y and click X Y [left|right|middle] [shift] (pixels of the GUI surface, origin top left), scroll N (wheel notches, positive is up), type TEXT",
             json!({ "id": id, "actions": { "type": "array", "items": { "type": "string" } } }),
             &["id", "actions"]
         ),
@@ -110,7 +115,7 @@ pub fn list() -> Value {
         ),
         tool(
             "screenshot",
-            "capture the client window after world_ready; returns the image and the file path",
+            "capture the client window or off-screen image after world_ready; returns the image and the file path",
             json!({ "id": id, "max_px": { "type": "integer", "description": "default 1024" },
                     "wait": { "type": "boolean", "description": "wait for world_ready first; default true" } }),
             &["id"]
@@ -121,6 +126,16 @@ pub fn list() -> Value {
 fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
     json!({ "name": name, "description": description,
             "inputSchema": { "type": "object", "properties": properties, "required": required } })
+}
+
+fn client_display(args: &Value) -> ClientDisplay<'_> {
+    if args["headless"] == true {
+        ClientDisplay::Headless
+    } else if args["window"] == true {
+        ClientDisplay::Window
+    } else {
+        ClientDisplay::Offscreen(args["offscreen"].as_str().unwrap_or(DEFAULT_OFFSCREEN))
+    }
 }
 
 pub fn call(supervisor: &mut Supervisor, name: &str, args: &Value) -> Result<Output, String> {
@@ -158,7 +173,7 @@ pub fn call(supervisor: &mut Supervisor, name: &str, args: &Value) -> Result<Out
             let server = Handle::load(text("server").unwrap_or_default())?;
             let options = ClientOptions {
                 username: text("username"),
-                headless: args["headless"] == true,
+                display: client_display(args),
                 env: launch::env_of(&args["env"]),
             };
             let started = launch::client(supervisor, &workdir, &server, options)?;

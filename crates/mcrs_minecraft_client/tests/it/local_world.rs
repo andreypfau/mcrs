@@ -5,14 +5,18 @@ use bevy::prelude::*;
 use mcrs_minecraft_client::local_server::LocalServerPlugin;
 use mcrs_minecraft_client::test_support::{self, ServerAnswers};
 use mcrs_minecraft_client_entity::ClientEntityPlugin;
+use mcrs_minecraft_client_gui::container_screen::ContainerScreen;
+use mcrs_minecraft_client_gui::menu_screen_kind::MenuScreenKind;
 use mcrs_minecraft_client_world::GuiTickPlugin;
-use mcrs_minecraft_client_world::chat::ClientChatPlugin;
-use mcrs_minecraft_client_world::columns::ColumnCachePlugin;
+use mcrs_minecraft_client_world::client_chat_plugin::ClientChatPlugin;
+use mcrs_minecraft_client_world::column_cache_plugin::ColumnCachePlugin;
 use mcrs_minecraft_client_world::game_mode::GameModePlugin;
 use mcrs_minecraft_client_world::game_packets::GAME_CLIENTBOUND;
 use mcrs_minecraft_client_world::player_view::RequestedViewDistance;
+use mcrs_minecraft_engine_inventory_menu::Menus;
 use mcrs_minecraft_engine_world::world::dimension_builders::{DimensionBuild, DimensionBuilders};
 use mcrs_minecraft_game_mode::{Abilities, GameMode, PlayerGameMode};
+use mcrs_minecraft_inventory_client::CreativeScreen;
 use mcrs_minecraft_item_entity::ItemEntity;
 use mcrs_minecraft_network::client::ClientNetworkPlugin;
 use mcrs_minecraft_protocol::{Bounded, WritePacket};
@@ -73,7 +77,34 @@ pub(crate) struct LocalWorld {
     expected: Vec<Option<Stack>>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InventoryScreen {
+    Open,
+    Closed,
+}
+
 impl LocalWorld {
+    pub(crate) fn show_inventory(&mut self, screen: InventoryScreen) {
+        let viewer = self.viewer;
+        self.app
+            .world_mut()
+            .run_system_cached_with(set_inventory_screen, (viewer, screen))
+            .unwrap();
+    }
+
+    pub(crate) fn menu_screen(&self) -> Option<MenuScreenKind> {
+        let world = self.app.world();
+        let menu = world.get::<Menus>(self.viewer)?.open()?;
+        let screen = world.entity(menu);
+        if screen.contains::<CreativeScreen>() {
+            Some(MenuScreenKind::Creative)
+        } else if screen.contains::<ContainerScreen>() {
+            Some(MenuScreenKind::Container)
+        } else {
+            None
+        }
+    }
+
     pub(crate) fn join(
         name: &str,
         extend_server: fn(&mut App),
@@ -204,5 +235,22 @@ fn add_item_discard(_: &World, _: &DimensionBuild<'_>, dimension: &mut SubApp) {
 fn discard_items(items: Query<Entity, With<ItemEntity>>, mut commands: Commands) {
     for item in &items {
         commands.entity(item).despawn();
+    }
+}
+
+fn set_inventory_screen(
+    In((viewer, screen)): In<(Entity, InventoryScreen)>,
+    players: Query<(&Menus, Option<&Abilities>)>,
+    mut commands: Commands,
+) {
+    let Ok((menus, abilities)) = players.get(viewer) else {
+        return;
+    };
+    let Some(menu) = menus.open() else {
+        return;
+    };
+    match screen {
+        InventoryScreen::Open => MenuScreenKind::of(menus, abilities).open(commands.entity(menu)),
+        InventoryScreen::Closed => MenuScreenKind::close(commands.entity(menu)),
     }
 }

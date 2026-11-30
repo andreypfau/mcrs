@@ -9,7 +9,6 @@ use mcrs_minecraft_client_options::ClientOptions;
 use mcrs_minecraft_client_widget::{EditBoxFrame, EditBoxPart, KeyModifiers};
 use mcrs_minecraft_client_world::game_mode::PermissionLevel;
 use mcrs_minecraft_client_world::player::Player;
-use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_creative_content::OperatorCondition;
 use mcrs_minecraft_creative_content::SearchQuery;
 use mcrs_minecraft_creative_report::CreativeReport;
@@ -17,10 +16,11 @@ use mcrs_minecraft_engine_inventory_menu::MenuOf;
 use mcrs_minecraft_game_mode::Abilities;
 use mcrs_minecraft_game_mode::GameMode;
 use mcrs_minecraft_game_registries::registry_load::test_registries;
+use mcrs_minecraft_inventory_client::CreativeScreen;
 use mcrs_minecraft_item_component::Count;
-use mcrs_minecraft_item_component::ItemStack;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_component::Profile;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
 use mcrs_minecraft_item_table::ItemTable;
@@ -33,7 +33,6 @@ use mcrs_minecraft_registries::CurrentRegistries;
 use mcrs_minecraft_resource::rl;
 
 use crate::corpus_language::corpus_language;
-use crate::creative_screen_plugin::CreativeContentSystems;
 use crate::creative_screen_plugin::CreativeScreenPlugin;
 use crate::creative_screen_state::CreativeScreenState;
 use crate::creative_search_edit;
@@ -41,10 +40,12 @@ use crate::creative_search_index::CreativeSearchIndex;
 use crate::creative_tab_content::CreativeInputs;
 use crate::creative_tab_content::CreativeTabContent;
 use crate::loaded_creative_report::LoadedCreativeReport;
-use crate::mark_creative_screen::mark_creative_screen;
 use crate::search_input::SearchInput;
 use mcrs_minecraft_font::ClientLanguage;
 use mcrs_minecraft_gui_primitives::gui_test_assets::TABLE;
+use mcrs_minecraft_gui_scene::GuiConfig;
+use mcrs_minecraft_gui_scene::GuiPointer;
+use mcrs_minecraft_gui_scene::GuiSize;
 
 const BUILDING_BLOCKS: CreativeTabIndex = tab(0);
 const COLORED_BLOCKS: CreativeTabIndex = tab(1);
@@ -134,7 +135,7 @@ fn opened(content: &CreativeTabContent) -> CreativeScreenState {
 
 fn item_of(stack: &ItemStack) -> String {
     TABLE
-        .name(NameTable::Item, stack.kind.0)
+        .name(NameTable::Item, stack.kind().0)
         .map(|name| name.to_string())
         .unwrap_or_default()
 }
@@ -198,10 +199,11 @@ fn the_wheel_scrolls_by_rows_only_when_the_content_exceeds_the_grid() {
         let list = content.tab_list(BUILDING_BLOCKS);
         for (slot, index) in row.slots {
             let expected = index.and_then(|index| list.get(index));
-            assert_eq!(
-                state.grid_stack(*slot, &content),
-                expected,
-                "{case}: grid slot {slot}"
+            let shown = state.grid_stack(*slot, &content);
+            let same = ItemStack::exact_option(shown, expected);
+            assert!(
+                same,
+                "{case}: grid slot {slot}: {shown:?}, expected {expected:?}"
             );
         }
     }
@@ -600,9 +602,10 @@ fn the_search_finds_a_player_head_by_the_name_of_its_player() {
         .id(NameTable::Item, rl!("minecraft:player_head"))
         .expect("the player head is an item");
     let head = ItemStack::new(Kind(id), Count::new(1).expect("a count above 0"));
-    let named = head
-        .clone()
-        .set(Profile::named("Steve").expect("a valid player name"));
+    let named = head.clone().set(
+        Profile::named("Steve").expect("a valid player name"),
+        &*TABLE,
+    );
     let index = CreativeSearchIndex::build(
         &[named, head],
         &TABLE,
@@ -637,9 +640,16 @@ fn the_plugin_shows_the_operator_tab_only_with_the_permission_and_the_option() {
         .insert_resource(CurrentRegistries::new(test_registries().clone()))
         .insert_resource::<ItemTable>(*TABLE)
         .insert_resource(ClientLanguage::load(ResourceSet::corpus().files()).unwrap())
-        .insert_resource(Screen::Menu)
-        .init_resource::<ClientOptions>()
-        .add_systems(Update, mark_creative_screen.after(CreativeContentSystems));
+        .insert_resource(GuiConfig {
+            scale: 1,
+            cursor: None,
+            frozen_ticks: None,
+            advanced_tooltips: false,
+        })
+        .init_resource::<GuiSize>()
+        .init_resource::<GuiPointer>()
+        .init_resource::<Time<Real>>()
+        .init_resource::<ClientOptions>();
     let player = app
         .world_mut()
         .spawn((
@@ -648,7 +658,8 @@ fn the_plugin_shows_the_operator_tab_only_with_the_permission_and_the_option() {
             PermissionLevel::GAMEMASTERS,
         ))
         .id();
-    app.world_mut().spawn(MenuOf(player));
+    let menu = app.world_mut().spawn(MenuOf(player)).id();
+    app.world_mut().entity_mut(menu).insert(CreativeScreen);
     app.update();
     let content = app.world().resource::<CreativeTabContent>();
     assert!(
@@ -698,17 +709,13 @@ fn the_plugin_shows_the_operator_tab_only_with_the_permission_and_the_option() {
         .insert(PermissionLevel::GAMEMASTERS);
     app.update();
     select(&mut app, OP_BLOCKS);
-    app.world_mut()
-        .resource_mut::<Screen>()
-        .set_if_neq(Screen::None);
+    app.world_mut().entity_mut(menu).remove::<CreativeScreen>();
     app.update();
     for level in [PermissionLevel(0), PermissionLevel::GAMEMASTERS] {
         app.world_mut().entity_mut(player).insert(level);
         app.update();
     }
-    app.world_mut()
-        .resource_mut::<Screen>()
-        .set_if_neq(Screen::Menu);
+    app.world_mut().entity_mut(menu).insert(CreativeScreen);
     app.update();
     assert_eq!(
         app.world().resource::<CreativeScreenState>().selected(),

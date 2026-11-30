@@ -72,8 +72,8 @@ impl BakedComponentPredicate {
     pub(crate) fn matches(&self, holder: ComponentHolder<'_>) -> bool {
         match self {
             Self::Present(kind) => holder.has(*kind),
-            Self::Damage(predicate) => holder.effective::<Damage>().is_some_and(|damage| {
-                let max = holder.effective::<MaxDamage>().map_or(0, |max| max.0);
+            Self::Damage(predicate) => holder.get::<Damage>().is_some_and(|damage| {
+                let max = holder.get::<MaxDamage>().map_or(0, |max| max.0);
                 let durability = i64::from(max) - i64::from(damage.0);
                 let bounds = MinMaxBounds {
                     min: predicate.durability.min.map(i64::from),
@@ -82,15 +82,15 @@ impl BakedComponentPredicate {
                 bounds.matches(durability) && predicate.damage.matches(damage.0)
             }),
             Self::Enchantments(elements) => holder
-                .effective::<Enchantments>()
+                .get::<Enchantments>()
                 .is_some_and(|component| elements.iter().all(|element| element.matches(component))),
-            Self::AttributeModifiers(modifiers) => holder
-                .effective::<AttributeModifiers>()
-                .is_some_and(|component| {
+            Self::AttributeModifiers(modifiers) => {
+                holder.get::<AttributeModifiers>().is_some_and(|component| {
                     modifiers.as_ref().is_none_or(|collection| {
                         collection.matches(&component.modifiers, BakedModifierPredicate::matches)
                     })
-                }),
+                })
+            }
             Self::Always => true,
             Self::Never => false,
         }

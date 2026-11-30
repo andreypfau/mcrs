@@ -16,6 +16,8 @@ const POLL: Duration = Duration::from_millis(200);
 
 const SECONDS_PER_TICK: f64 = 0.05;
 
+const SLOWEST_FRAME_SECONDS: f64 = 1.0 / 10.0;
+
 pub struct Session {
     stream: BufReader<UnixStream>,
 }
@@ -64,11 +66,15 @@ impl Session {
 }
 
 pub fn timeout_of(line: &str) -> Duration {
-    let ticks = match Request::parse(line) {
-        Ok(Request::Hold { ticks, .. } | Request::Attack { ticks }) => f64::from(ticks),
-        _ => 1.0,
+    let seconds = match Request::parse(line) {
+        Ok(Request::Hold { ticks, .. } | Request::Attack { ticks }) => {
+            f64::from(ticks) * SECONDS_PER_TICK
+        }
+        Ok(Request::Key { frames, .. }) => f64::from(frames) * SLOWEST_FRAME_SECONDS,
+        Ok(Request::Type(text)) => text.chars().count() as f64 * 2.0 * SLOWEST_FRAME_SECONDS,
+        _ => SECONDS_PER_TICK,
     };
-    Duration::from_secs_f64(10.0 + ticks * SECONDS_PER_TICK * 4.0)
+    Duration::from_secs_f64(10.0 + seconds * 4.0)
 }
 
 pub fn wait_until(

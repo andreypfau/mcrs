@@ -5,9 +5,12 @@ use bevy::prelude::*;
 use bytes::Bytes;
 use mcrs_minecraft_client::camera::PlayerCamera;
 use mcrs_minecraft_client::sky::{SkyEnvironment, SkyPlugin};
-use mcrs_minecraft_client_world::columns::{
-    Column, ColumnCachePlugin, ColumnStore, Columns, Dimension, Extent,
-};
+use mcrs_minecraft_client_world::column::Column;
+use mcrs_minecraft_client_world::column_cache_plugin::ColumnCachePlugin;
+use mcrs_minecraft_client_world::column_store::ColumnStore;
+use mcrs_minecraft_client_world::columns::Columns;
+use mcrs_minecraft_client_world::dimension::Dimension;
+use mcrs_minecraft_client_world::extent::Extent;
 use mcrs_minecraft_client_world::joined_game::CurrentDimension;
 use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_dimension::DimensionType;

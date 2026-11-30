@@ -4,12 +4,13 @@ use bevy::prelude::*;
 use mcrs_minecraft_container_click::{ButtonBinding, Gesture, StackPresence};
 use mcrs_minecraft_container_gesture::{
     DragPreview, GestureButton, GestureClick, GestureFrame, MenuView, Modifiers, PointerMotion,
+    Viewer,
 };
 use mcrs_minecraft_engine_inventory_click::MenuTargetView;
 use mcrs_minecraft_engine_item::Stacks;
 use mcrs_minecraft_inventory_click::{DragEntry, DragKind, DragSplit};
 use mcrs_minecraft_inventory_client::{CreativeClick, MenuAction, MenuInput};
-use mcrs_minecraft_item_component::ItemStack;
+use mcrs_minecraft_item_stack::ItemStack;
 
 use crate::creative_clicks;
 use crate::creative_grid::CreativeGrid;
@@ -42,6 +43,15 @@ pub(crate) struct MenuStacksView<'a, 'w, 's> {
     pub(crate) stacks: &'a MenuStacks,
     pub(crate) targets: Option<&'a MenuTargetView<'a>>,
     pub(crate) items: Option<&'a mut Stacks<'w, 's>>,
+}
+
+impl MenuStacksView<'_, '_, '_> {
+    pub(crate) fn viewer(self, instant_build: bool) -> Viewer<Self> {
+        Viewer {
+            menu: self,
+            creative: instant_build,
+        }
+    }
 }
 
 impl MenuView for MenuStacksView<'_, '_, '_> {
@@ -97,7 +107,7 @@ impl MenuView for MenuStacksView<'_, '_, '_> {
             let Some(count) = items.count(stack) else {
                 return false;
             };
-            remembered.count = count;
+            remembered.set_count(count);
             items.equals_value(stack, remembered)
         })
     }

@@ -1,0 +1,17 @@
+[package]
+name = "mcrs_minecraft_gui_screen"
+description = "The screen stack of the client GUI: each open screen is an entity, with its order, the top marker, its Escape rule and the one Escape system"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+bevy_app.workspace = true
+bevy_ecs.workspace = true
+bevy_math.workspace = true
+bevy_input = { workspace = true, features = ["keyboard"] }

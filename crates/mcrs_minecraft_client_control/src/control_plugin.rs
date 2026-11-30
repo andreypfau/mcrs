@@ -1,5 +1,6 @@
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
+use bevy_input::InputSystems;
 use mcrs_minecraft_client_world::hotbar_sync::SendSelectedSlot;
 use mcrs_minecraft_client_world::local_player::LocalPlayerTick;
 
@@ -16,6 +17,12 @@ impl Plugin for ControlPlugin {
                 .before(SendSelectedSlot)
                 .before(LocalPlayerTick)
                 .run_if(resource_exists::<Control>),
+        )
+        .add_systems(
+            PreUpdate,
+            control::inject
+                .before(InputSystems)
+                .run_if(control::has_input),
         );
     }
 }

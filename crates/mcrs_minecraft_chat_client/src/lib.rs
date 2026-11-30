@@ -22,7 +22,9 @@ pub use abilities::{ChatAbilities, ChatAccess};
 pub use chat_screen::ChatScreen;
 pub use click_mode::ClickMode;
 pub use closed::Closed;
-pub use command_input::{ARGUMENT_COLOURS, CommandInput, Context, Highlight, Hint, Request};
+pub use command_input::{
+    ARGUMENT_COLOURS, CommandInput, Context, Highlight, Hint, Request, RequestIds,
+};
 pub use entries::{Entries, Tooltip};
 pub use history::History;
 pub use history_change::HistoryChange;
@@ -34,6 +36,6 @@ pub use outgoing::Outgoing;
 pub use overlay::Overlay;
 pub use signing::Signing;
 pub use style_click::StyleClick;
-pub use suggestion_menu::{LIST_ROWS, SuggestionMenu};
+pub use suggestion_menu::LIST_ROWS;
 pub use tab_direction::TabDirection;
 pub use unsent_draft::{UnsentDraft, keeps_draft};

@@ -91,6 +91,10 @@ impl Smoothed {
         self.current += (target - self.current) * 0.5;
     }
 
+    fn clamp(&mut self, min: f32, max: f32) {
+        self.current = self.current.clamp(min, max);
+    }
+
     #[must_use]
     fn at(self, partial_tick: f32) -> f32 {
         self.previous + (self.current - self.previous) * partial_tick
@@ -107,7 +111,7 @@ impl ViewFilters {
     fn tick(&mut self, eye_height: f32, target_zoom: f32) {
         self.eye.approach(eye_height);
         self.zoom.approach(target_zoom);
-        self.zoom.current = self.zoom.current.clamp(MIN_ZOOM, MAX_ZOOM);
+        self.zoom.clamp(MIN_ZOOM, MAX_ZOOM);
     }
 }
 
