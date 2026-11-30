@@ -58,7 +58,7 @@ pub fn list() -> Value {
         ),
         tool(
             "server_start",
-            "start a server on a free port in its own run directory; then wait for server_ready. kind=vanilla starts the pinned vanilla server (EULA accepted)",
+            "build the mcrs server, then start it on a free port in its own run directory; then wait for server_ready. kind=vanilla starts the pinned vanilla server (EULA accepted)",
             json!({ "workdir": workdir, "kind": { "enum": ["mcrs", "vanilla"] }, "world": { "type": "string", "description": "world folder (mcrs only)" },
                     "seed": { "type": "string" }, "gamemode": { "type": "string" }, "env": env,
                     "ops": { "type": "array", "items": { "type": "string" }, "description": "player names made operators (vanilla only)" } }),
@@ -170,7 +170,10 @@ pub fn call(supervisor: &mut Supervisor, name: &str, args: &Value) -> Result<Out
             };
             let started = match text("kind") {
                 Some("vanilla") => launch::vanilla(supervisor, &workdir, &options)?,
-                _ => launch::server(supervisor, &workdir, options)?,
+                _ => {
+                    launch::build(&workdir, &["server"])?;
+                    launch::server(supervisor, &workdir, options)?
+                }
             };
             Ok(started_text(&started))
         }
