@@ -64,7 +64,7 @@ import Example from '~/components/Example.astro';
 
 ## Предел цепочки обновлений соседей
 
-`VanillaBlocksPlugin.chain_limit` ограничивает число запросов в одной цепочке обновлений соседей. Тип настройки - `mcrs_minecraft_simulation::ChainLimit`: `Limited(n)` задает предел, а `Unlimited` убирает его. По умолчанию предел равен 1 000 000. Настройка задается через builder группы плагинов вызовом `.set(VanillaBlocksPlugin { chain_limit })`. Регрессионный тест сервера проверяет каскад потери опоры с малым пределом и без предела.[^pr1080]
+`VanillaBlocksPlugin.chain_limit` ограничивает число запросов в одной цепочке обновлений соседей. Тип настройки - `mcrs_minecraft_simulation::ChainLimit`: `Limited(n)` задает предел, а `Unlimited` убирает его. По умолчанию предел равен 1 000 000. Задайте поле через builder группы плагинов: `.set(VanillaBlocksPlugin { chain_limit })`. Регрессионный тест сервера проверяет каскад потери опоры с малым пределом и без предела.[^pr1080]
 
 ## Падающие блоки: запрос и два набора проверки
 

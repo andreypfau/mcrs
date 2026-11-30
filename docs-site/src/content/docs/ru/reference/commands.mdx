@@ -10,7 +10,7 @@ import Status from '~/components/Status.astro';
 
 import { Aside } from '@astrojs/starlight/components';
 
-Здесь перечислены команды, которые сервер регистрирует сегодня, их уровни прав и спецификации. С feature-флагом `locate`, включенным по умолчанию, сервер регистрирует {fact('root_commands')} корневых команд, а вместе с алиасом `tp` получается 23 имени. Большую часть регистрирует `VanillaCommandsPlugin` из `crates/mcrs_minecraft_command_vanilla`, остальные - `WorldCommandsPlugin` из `crates/mcrs_minecraft_command_world`. Список проверен по файлам регистрации и проверкам прав каждой команды на коммите `1cf84286c`. Команды, которых нет в списке, например `setblock`, `give`, `say` и `stop`, не зарегистрированы.
+Здесь перечислены команды, которые сервер регистрирует сегодня, их уровни прав и спецификации. С feature-флагом `locate`, включенным по умолчанию, число корневых команд сервера - {fact('root_commands')}, а вместе с алиасом `tp` имен - 23. Большую часть регистрирует `VanillaCommandsPlugin` из `crates/mcrs_minecraft_command_vanilla`, остальные - `WorldCommandsPlugin` из `crates/mcrs_minecraft_command_world`. Список проверен по файлам регистрации и проверкам прав каждой команды на коммите `1cf84286c`. Команды, которых нет в списке, например `setblock`, `give`, `say` и `stop`, не зарегистрированы.
 
 <Aside type="caution" title="WIP">
 Таблицу поддерживают вручную. Клиент Java уже получает дерево команд с учетом своего уровня прав, а при изменении уровня оператора сервер отправляет новое дерево.[^285] Диалект команд Bedrock запланирован.[^667]
@@ -60,7 +60,7 @@ import { Aside } from '@astrojs/starlight/components';
 
 Команда `attribute` читает эффективное или базовое значение атрибута игрока или моба, задает и сбрасывает базовое значение; изменение модификаторов не зарегистрировано. `data` читает NBT сущности или блочной сущности с необязательными путем и числовым масштабом. Веток storage, merge, modify и remove нет. `list` показывает игроков во всех измерениях, их количество и лимит игроков; `uuids` добавляет UUID.
 
-`tick rate` принимает от 1 до 10000 тиков в секунду. `tick freeze` замораживает сервер и сообщает об этом клиентам, в том числе вошедшим после заморозки. `step` продвигает замороженный сервер на указанное число игровых тиков, а `sprint` выполняет указанное число тиков без обычной задержки. Это игровые тики; у [MCP-инструмента запуска и управления клиентом](https://github.com/andreypfau/mcrs/blob/main/tools/mcrs_minecraft_mcp/README.md) отдельные запросы ввода и ожидания кадров.
+`tick rate` принимает от 1 до 10000 тиков в секунду. `tick freeze` замораживает сервер и сообщает об этом клиентам, в том числе вошедшим после заморозки. `step` продвигает замороженный сервер на указанное число игровых тиков, а `sprint` выполняет указанное число тиков без обычной задержки. Это игровые тики; у [лаунчера MCP и инструментов управления клиентом](https://github.com/andreypfau/mcrs/blob/main/tools/mcrs_minecraft_mcp/README.md) отдельные запросы ввода и ожидания кадров.
 
 Общее для всех команд описано еще в трех группах спецификаций. Разбор описан в [command-parser.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/command-parser.md), типы аргументов - в файлах `argument-*.md`, а дерево команд, которое сервер отправляет клиенту, - в [commands-packet.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/commands-packet.md). Как команда находит игроков во всех измерениях, объясняет заметка [docs/command-dimensions.md](https://github.com/andreypfau/mcrs/blob/main/docs/command-dimensions.md).
 
