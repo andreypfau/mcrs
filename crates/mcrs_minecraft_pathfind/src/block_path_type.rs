@@ -19,6 +19,9 @@ impl<W: CollisionWorld> PathQueries<'_, '_, W> {
         if let Some(kind) = PathType::over(self.state(at.below()).kind) {
             return kind;
         }
+        if self.columns_around_are_safe(at) {
+            return PathType::Walkable;
+        }
         for dx in -1..=1 {
             for dy in -1..=1 {
                 for dz in -1..=1 {
@@ -31,5 +34,28 @@ impl<W: CollisionWorld> PathQueries<'_, '_, W> {
             }
         }
         PathType::Walkable
+    }
+    fn columns_around_are_safe(&mut self, at: BlockPos) -> bool {
+        for dx in -1..=1 {
+            for dz in -1..=1 {
+                if (dx != 0 || dz != 0) && !self.column_is_safe(at.offset(dx, 0, dz)) {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+    fn column_is_safe(&mut self, at: BlockPos) -> bool {
+        if let Some(&safe) = self.scratch.safe_columns.get(&at) {
+            return safe;
+        }
+        let safe = (-1..=1).all(|dy| {
+            self.state(at.offset(0, dy, 0))
+                .kind
+                .as_neighbour()
+                .is_none()
+        });
+        self.scratch.safe_columns.insert(at, safe);
+        safe
     }
 }
