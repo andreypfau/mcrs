@@ -26,3 +26,7 @@ mcrs_minecraft_random.workspace = true
 [[bench]]
 name = "search"
 harness = false
+
+[[bench]]
+name = "search_matrix"
+harness = false
