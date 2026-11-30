@@ -152,6 +152,64 @@ state:
 Thus a dead player that joins again cannot move, use, attack or interact, as PLD-DTH-003 states.
 Reason: a player expects that a dead player cannot act, also after a join. See PLD-DEV-002.
 
+**PLD-DTH-006** (`source_suggested`, semantic, confidence: medium). A dead player has no
+interaction with the world. The dead state starts at the death, or at the join of a dead player
+(PLD-SCR-005). It ends when the server accepts the respawn request. In the dead state, these two
+statements are true:
+
+- No entity, no block and no other part of the world acts on the dead player.
+- The dead player acts on no entity and on no block.
+
+This rule does not change these parts of the dead state:
+
+- the steps of the death (PLD-DTH-001, PLD-DTH-004) and the drops (section 4);
+- the death time and the removal of the entity from the world (PLD-DTH-002);
+- what the viewers see of the dead player (PLD-NET-005, PLD-EQP-007);
+- the death screen, the respawn request (PLD-RSP-001) and the respawn;
+- the chat;
+- the requests that change nothing in the world: `accept_teleportation`, `player_loaded`,
+  `keep_alive`, `pong`, `ping_request`, `client_information`, `client_tick_end`,
+  `chunk_batch_received`, `configuration_acknowledged`, `custom_payload`, `custom_click_action`,
+  `cookie_response`, `resource_pack`, `command_suggestion`, `debug_subscription_request`,
+  `container_close`, `seen_advancements`, `recipe_book_change_settings` and
+  `recipe_book_seen_recipe`;
+- the commands and the requests of an operator (section 12, U10).
+
+The table states the result of each interaction. The provenance "parity" means
+`source_suggested`: the reference gives the same result. The provenance `design` marks a
+deviation. For a dead player, the rows of this rule replace these statements: the block effects
+step and the push step of DMG-DTH-004, EFX-TCK-001 and HNG-TICK-001.
+
+| Interaction | The result for a dead player | Provenance |
+|-------------|------------------------------|------------|
+| A hit of each source: the attack of a player or of a mob, a projectile, an explosion, fire, lava, the void, a wall, the world border, `freeze` and starvation | The server rejects the hit (DMG-HIT-001, step 6). The health, the velocity and the combat record of the dead player do not change. | parity |
+| The attack of another player (`attack`) | The attack makes no hit on the dead player, as the row above states. The results of the attack for the attacker do not change (`player-attack.md`). | parity |
+| The interaction of another player (`interact`), with an item or with an empty hand | The interaction has no result on the dead player. For example, a name tag does not give it a name. | parity |
+| A mob that selects an attack target or a look target | The mob does not select the dead player. A mob that has the dead player as its target stops the goal (CGOAL-NEAR-002, CGOAL-MELEE-003, CGOAL-RANGED-001, GOAL-LKP-001). | parity |
+| A projectile | The projectile does not hit the dead player (PRJ-TST-003). | parity |
+| A push of another entity | The dead player is not pushable (DMG-DTH-004). | parity |
+| Each other velocity from the world, for example the knockback of an explosion or of a wind charge | The server does not change the velocity or the position of the dead player. The server sends no motion of the dead player to its client. | `design` (PLD-DEV-003) |
+| The block effects of the blocks in the box of the dead player, for example `fire`, `lava`, `wither_rose`, `powder_snow`, `sweet_berry_bush` and `cobweb` | No block acts on the dead player. The fire ticks and the frozen ticks stay at 0 from the death (PLD-DTH-001, step 4). | `design` (PLD-DEV-004) |
+| A portal block | The portal does not move the dead player to another dimension. | parity |
+| An effect that the world gives, for example from a block, a beacon, a mob or a potion | The server adds no effect to the dead player. | `design` (PLD-DEV-005) |
+| The tick of the active effects | The effects do not tick. Their durations do not change, and no effect acts. | `design` (PLD-DEV-005) |
+| The hunger tick and the regeneration of a peaceful world | The food level, the saturation, the exhaustion and the hunger timer do not change. | `design` (PLD-DEV-005) |
+| The air supply | The air supply does not change (ENV-AIR-002). | parity |
+| A menu that is open at the death, other than the inventory menu | The server closes the menu at the death. The stacks that the close gives back to the player drop at the death position, also when `keep_inventory` is true. These are the stack on the cursor and the stacks of the input slots, for example of a crafting table. When the server sends `container_close` for this close, it sends it before `player_combat_kill`. | `design` (PLD-DEV-007) |
+| A menu that the server opens | The server opens no menu for a dead player. | `design` (PLD-DEV-007) |
+| A vehicle | At the death, the dead player leaves its vehicle, as a live player leaves it. Its passengers leave it. The dead player does not start to ride. | `design` (PLD-DEV-006) |
+| An item entity and an experience orb | The dead player picks up no item entity and no orb (IEN-PCK-001, XP-PCK-001). No orb moves to the dead player (XP-ATT-001). | parity |
+| A spectator that spectates the dead player | In the next tick of the spectator, the camera of the spectator goes back to the spectator. | parity |
+| The viewers of the dead player | The viewers see the dead player until its removal from the world (PLD-DTH-002, PLD-NET-005). | parity |
+| A command that targets the dead player | The selectors `@a`, `@p` and `@r` and a player name select a dead player. `@e` and `@n` do not select it (ARG-ENT-002). The command then has the result of the reference. | open (U10) |
+| The requests of PLD-DTH-003: a move, a move of the vehicle, the input, an action, a use, a player command, an attack, an interaction and a spectator action | The server ignores the request (PLD-DTH-003, PLD-DTH-005). | parity; `design` after a join (PLD-DEV-002) |
+| A click in a menu (`container_click`) | The click changes nothing (PLD-DTH-003). | parity |
+| The push of other entities by the dead player | The dead player pushes no entity. | `design` (PLD-DEV-004) |
+| A block that detects an entity in its box, for example a pressure plate or a tripwire | The block does not count the dead player. | `design` (PLD-DEV-004) |
+| The other requests that change the world, the inventory, the held slot or what the viewers see: `punch`, `set_carried_item`, `set_creative_mode_slot`, `pick_item_from_block`, `pick_item_from_entity`, `bundle_item_selected`, `sign_update`, `paddle_boat`, `container_button_click`, `container_slot_state_changed`, `place_recipe`, `rename_item`, `select_trade`, `set_beacon`, `edit_book`, `player_abilities` and `teleport_to_entity` | The server ignores the request. It sends no packet back. | `design` (PLD-DEV-008) |
+| The chat: `chat`, `chat_ack` and `chat_session_update` | The server accepts the request, as for a live player. | parity |
+| The commands that the dead player runs, and the requests of an operator: `chat_command`, `chat_command_signed`, `change_game_mode`, `change_difficulty`, `lock_difficulty`, `set_game_rule`, `set_command_block`, `set_command_minecart`, `set_structure_block`, `set_jigsaw_block`, `jigsaw_generate`, `set_test_block`, `test_instance_block_action`, `entity_tag_query` and `block_entity_tag_query` | The server handles the request as for a live player. | open (U10) |
+
 ## 2. The death screen
 
 **PLD-SCR-001** (`source_suggested`, wire, confidence: high). The server sends `player_combat_kill`
@@ -233,8 +291,8 @@ from PLD-SCR-002 and PLD-SCR-006:
 
 - The kill packet replaces each open screen at once, a death screen with no message included.
   The new death screen shows the message of the packet.
-- Another screen can replace the death screen, for example the screen of a container that the
-  server opens. When that screen closes, a death screen with no message opens again.
+- Another screen can replace the death screen. When that screen closes, a death screen with no message opens again. The server opens no menu for a dead
+  player (PLD-DTH-006).
 - The new death screen starts its 20 ticks of PLD-SCR-004 again.
 - With `immediate_respawn` true, the client sends at least one respawn request. It can send one
   in each client tick until it receives `respawn`. The server ignores the extra requests
@@ -396,10 +454,11 @@ rule `mob_drops`. An enchantment of the weapon of the causing entity can change 
 is out of scope.
 
 **PLD-DRP-005** (`source_suggested`, semantic, confidence: medium). The stack on the cursor of
-the player and the stacks of the 2 × 2 crafting grid are not part of the inventory. The server
+the inventory menu and the stacks of the 2 × 2 crafting grid are not part of the inventory. The server
 does not drop them at the death. It drops them when the entity of the dead player is removed
 from the world. This is at the end of PLD-DTH-002, or at the respawn, whichever comes first. The drop uses the values of the row "the cursor stack and the craft grid when the player leaves" of IEN-SPN-001. It occurs at the position of the removal. The server drops them also when `keep_inventory` is
-true, and also in spectator mode. The respawned player does not keep them.
+true, and also in spectator mode. The respawned player does not keep them. A menu other than the inventory menu closes at the death
+(PLD-DTH-006), and the stacks of that close drop at the death.
 
 **PLD-DRP-006** (`source_suggested`, semantic, confidence: medium). A dying player that is in
 spectator mode drops no loot and no experience. The player keeps its inventory and experience at
@@ -843,6 +902,84 @@ empty. A player that keeps its inventory (PLD-DRP-001) sends no such packet.
 - **Bug reference:** `none`.
 - **Test:** a differential test does not compare the requests of a dead player that joins again.
 
+### PLD-DEV-003: The world gives a dead player no velocity
+
+- **Rule:** PLD-DTH-006.
+- **Reference:** until the removal of PLD-DTH-002, an explosion pushes a dead player. The server
+  sends the knockback to the client of the dead player.
+- **Reason:** a player expects that the world does not act on a dead player.
+- **Visible to the client:** yes. After an explosion, the client of the dead player receives no
+  motion.
+- **Bug reference:** `none`.
+- **Test:** a differential test does not compare the motion packets that a dead player receives.
+
+### PLD-DEV-004: The body of a dead player touches nothing
+
+- **Rule:** PLD-DTH-006.
+- **Reference:** until the removal of PLD-DTH-002, the dead player does the block effects step
+  and the push step (DMG-DTH-004). Fire and lava ignite the dead player again, and a wither rose
+  gives it the effect `wither`. Powder snow adds frozen ticks. The dead player pushes other
+  entities, and a pressure plate or a tripwire counts it.
+- **Reason:** a player expects that a dead body does not burn again, press a plate or push a mob.
+- **Visible to the client:** yes. The viewers see no flames on a dead player in fire or in lava.
+  A pressure plate under a dead player turns off at its next check. A mob next to the dead player
+  is not pushed.
+- **Bug reference:** `none`.
+- **Test:** a differential test does not compare the flags of a dead player, the pushes near it or
+  the signals of the blocks under it.
+
+### PLD-DEV-005: The state of a dead player does not tick
+
+- **Rule:** PLD-DTH-006.
+- **Reference:** the active effects tick also in the dying state (EFX-TCK-001). An effect that
+  ends sends `remove_mob_effect`. The game adds an effect from the world to a dead player, for
+  example the effect of a wither rose. The hunger tick runs (HNG-TICK-001). In a peaceful world,
+  the food level and the saturation increase until the removal of PLD-DTH-002.
+- **Reason:** a player expects that a dead player does not get or lose effects, food or saturation.
+  The respawn sets each of these values again (PLD-RST-002).
+- **Visible to the client:** yes, a little. The client of the dead player gets no `set_health`
+  with a new food level, and no `update_mob_effect` or `remove_mob_effect`. The respawned player
+  has the same values as in the reference.
+- **Bug reference:** `none`.
+- **Test:** a differential test does not compare the effects and the food of a dead player.
+
+### PLD-DEV-006: A dead player rides nothing
+
+- **Rule:** PLD-DTH-006.
+- **Reference:** a dead player stays a passenger of its vehicle until the removal of PLD-DTH-002.
+  Its passengers also stay until then.
+- **Reason:** a player expects that a vehicle is free at once when its rider dies.
+- **Visible to the client:** yes. At the death, the viewers receive `set_passengers` for the
+  vehicle. The death animation plays beside the vehicle, not on it.
+- **Bug reference:** `none`.
+- **Test:** a differential test does not compare the passengers of a vehicle after the death of a
+  passenger.
+
+### PLD-DEV-007: The death closes the open menu
+
+- **Rule:** PLD-DTH-006.
+- **Reference:** the menu stays open until the removal of PLD-DTH-002. In each tick, the server
+  sends the changes of its slots to the client of the dead player. The removal closes the menu
+  with no packet. The stack on the cursor and the stacks of the input slots then drop at the
+  position of the removal. The game can also open a menu for a dead player.
+- **Reason:** a player expects that a dead player keeps no container open. The client of a dead
+  player cannot use the menu.
+- **Visible to the client:** yes. A chest that the dead player opened closes at the death. The
+  stacks of the close drop in the tick of the death.
+- **Bug reference:** `none`.
+- **Test:** a differential test does not compare the tick of the close and of its drops.
+
+### PLD-DEV-008: The other requests of a dead player have no result
+
+- **Rule:** PLD-DTH-006.
+- **Reference:** the game handles the requests that PLD-DTH-006 lists for this deviation as the
+  requests of a live player. For example, `set_carried_item` changes the held slot. `punch` swings the arm of the dead player.
+- **Reason:** the vanilla client of a dead player sends none of these requests. A modified client
+  must not act on the world through them.
+- **Visible to the client:** no, for the vanilla client.
+- **Bug reference:** `none`.
+- **Test:** a differential test does not send these requests for a dead player.
+
 ## 12. Unresolved
 
 
@@ -865,11 +1002,19 @@ empty. A player that keeps its inventory (PLD-DRP-001) sends no such packet.
   damage types that have it is unknown. The owner must supply the tag file.
 - **U7.** The order of the stand-up offsets of a bunk bed (a bed with a bed block below it). It
   has a third search, below the bed and above the bed. A later bed specification states it.
-- **U8.** What the server does with an open container menu of a dying player. PLD-DRP-005 states
-  the stacks of the inventory menu only. A stack on the cursor of an open chest menu is not
-  covered.
 - **U9.** The exact floor-height test of PLD-RSP-003 for a block with a partial collision shape,
-  for example a slab or a carpet. 
+  for example a slab or a carpet.
+- **U10.** Do the commands and the requests of an operator obey PLD-DTH-006? The reference
+  handles them for a dead player as for a live player:
+  - Until the removal of PLD-DTH-002, `/tp` moves the dead player and sends the position to its
+    client. In that time, a `/tp` into another dimension sends `respawn` (DIM-CHG-004), and the
+    vanilla client closes the death screen.
+  - `/give` puts the stacks into the inventory (CMD-GIVE-003, CMD-GIVE-008).
+  - `/effect` adds the effect, and `/ride` puts the dead player on a vehicle.
+  - `/kill` and `/damage` make a hit that the server rejects (DMG-HIT-001, step 6).
+  - A dead operator can run each command, change the game mode and edit a command block.
+
+  With PLD-DTH-006, `/tp`, `/give`, `/effect` and `/ride` change. The owner must decide.
 
 ## 13. Experiments
 
