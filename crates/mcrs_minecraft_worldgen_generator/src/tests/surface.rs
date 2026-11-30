@@ -692,6 +692,70 @@ mod exhaustive {
     fn a_settled_badlands_run_writes_the_bands_the_descent_would() {
         super::settled_badlands_runs_write_the_bands_the_descent_would(&[(-22, 38)]);
     }
+
+    #[test]
+    fn the_shortcuts_write_the_blocks_of_the_full_descent_across_seeds() {
+        super::shortcuts_write_the_blocks_of_the_full_descent(&[2, 845, 1_234_567], 128);
+    }
+}
+
+#[cfg(test)]
+fn shortcuts_write_the_blocks_of_the_full_descent(seeds: &[u64], columns: i32) {
+    let ids = biome_ids();
+    let y_sections: Vec<i32> = (-4..20).collect();
+    let mut seen = std::collections::BTreeSet::new();
+    for &seed in seeds {
+        let (router, material) = overworld_material_router(seed, &ids);
+        for index in 0..columns {
+            let section_x = (index * 7_919).rem_euclid(4_001) - 2_000;
+            let section_z = (index * 6_271).rem_euclid(4_001) - 2_000;
+            let memoised = surfaced_column(
+                &router,
+                &material,
+                &ids,
+                section_x,
+                section_z,
+                &y_sections,
+                false,
+            );
+            let bypassed = surfaced_column(
+                &router,
+                &material,
+                &ids,
+                section_x,
+                section_z,
+                &y_sections,
+                true,
+            );
+            for (section, &section_y) in y_sections.iter().enumerate() {
+                let cells = memoised.section_cells(section).iter();
+                for (at, (left, right)) in cells.zip(bypassed.section_cells(section)).enumerate() {
+                    let (left, right) = (left.get(), right.get());
+                    assert_eq!(
+                        left, right,
+                        "seed {seed}: section {section_y} block {at} of {section_x},{section_z} \
+                         differs with the shortcuts bypassed"
+                    );
+                    seen.insert(left);
+                }
+            }
+        }
+    }
+    for name in [
+        "minecraft:sulfur",
+        "minecraft:calcite",
+        "minecraft:packed_ice",
+        "minecraft:snow_block",
+        "minecraft:orange_terracotta",
+        "minecraft:raw_iron_block",
+        "minecraft:copper_ore",
+    ] {
+        let state = VoxelId::from(corpus().default_state(name).unwrap().number());
+        assert!(
+            seen.contains(&state),
+            "no column wrote {name}, so the rules that place it went untested"
+        );
+    }
 }
 
 #[cfg(test)]

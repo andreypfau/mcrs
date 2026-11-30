@@ -7,7 +7,7 @@ use mcrs_minecraft_block_predicate::block_state::BlockState;
 use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_noise::proto::{HashableF64, NoiseHolder, NoiseParam};
 use mcrs_minecraft_noise::stack::{NoiseStack, Octave};
-use mcrs_minecraft_random::{Random, RandomSource};
+use mcrs_minecraft_random::{PositionalRandom, Random, RandomSource};
 use mcrs_minecraft_registries::KeySet;
 use mcrs_minecraft_resource::{ResourceKey, ResourceLocationBuf, rl};
 use mcrs_minecraft_value_provider::HeightContext;
@@ -167,8 +167,8 @@ pub struct MaterialProgram {
     noises: Box<[Arc<NoiseStack<Octave>>]>,
     biome_sets: Box<[BiomeMask]>,
     veins: Box<[OreVein]>,
-    randoms: Box<[RandomSource]>,
-    noise_random: RandomSource,
+    randoms: Box<[PositionalRandom]>,
+    noise_random: PositionalRandom,
     clay_bands: [VoxelId; CLAY_BAND_COUNT],
     surface_noises: [(NoiseId, Arc<NoiseStack<Octave>>); 9],
     vein_bounds: Box<[CellBounds]>,
@@ -276,11 +276,11 @@ impl MaterialProgram {
     pub fn random_at(&self, random: RandomId, pos: IVec3) -> Option<RandomSource> {
         self.randoms
             .get(random as usize)
-            .map(|random| random.clone().fork_at(pos))
+            .map(|random| random.at(pos))
     }
 
     pub fn noise_random_at(&self, pos: IVec3) -> RandomSource {
-        self.noise_random.clone().fork_at(pos)
+        self.noise_random.at(pos)
     }
 }
 
@@ -400,7 +400,7 @@ fn compile_material<'a>(
         biome_sets: builder.biome_sets.into_boxed_slice(),
         veins: builder.veins.into_boxed_slice(),
         randoms: builder.randoms.into_boxed_slice(),
-        noise_random: builder.compiler.positional_random(),
+        noise_random: PositionalRandom::of(&builder.compiler.positional_random()),
         clay_bands,
         surface_noises,
         vein_bounds: Box::default(),
@@ -424,7 +424,7 @@ struct Builder<'a, 'c, 'r> {
     noise_ids: HashMap<(ResourceLocationBuf, bool), NoiseId>,
     biome_sets: Vec<BiomeMask>,
     biome_set_ids: HashMap<BiomeMask, BiomeMaskId>,
-    randoms: Vec<RandomSource>,
+    randoms: Vec<PositionalRandom>,
     random_ids: HashMap<ResourceLocationBuf, RandomId>,
     veins: Vec<OreVein>,
     rule_stack: Vec<ResourceLocationBuf>,
@@ -680,8 +680,9 @@ impl<'r> Builder<'_, '_, 'r> {
             return id;
         }
         let id = self.randoms.len() as RandomId;
-        self.randoms
-            .push(self.compiler.hashed_random(name.as_str()));
+        self.randoms.push(PositionalRandom::of(
+            &self.compiler.hashed_random(name.as_str()),
+        ));
         self.random_ids.insert(name.clone(), id);
         id
     }
