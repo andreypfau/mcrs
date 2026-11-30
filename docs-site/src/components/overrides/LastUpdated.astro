@@ -1,9 +1,11 @@
 ---
 import Default from "@astrojs/starlight/components/LastUpdated.astro";
 import { formatDate } from "~/lib/date";
+import { pageMeta } from "~/lib/meta";
 const { lastUpdated } = Astro.locals.starlightRoute;
+const meta = await pageMeta(Astro.locals.starlightRoute.entry);
 ---
-{Astro.currentLocale === "ru" ? lastUpdated && <p>
+{meta?.showMetadata !== false && (Astro.currentLocale === "ru" ? lastUpdated && <p>
   {Astro.locals.t("page.lastUpdated")}{" "}
   <time datetime={lastUpdated.toISOString()}>{formatDate(lastUpdated, "ru")}</time>
-</p> : <Default />}
+</p> : <Default />)}

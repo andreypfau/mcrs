@@ -190,6 +190,7 @@ A closed issue without a test gets `partial`, not `works`, and goes into the rep
 - `docs_commit` and `docs_commit_date` in `docs-site/src/data/facts.yml` (the banner on the home page): the short hash of `origin/main` that the whole run checked against, and its date from `git show -s --format=%cs <hash>`. Move them in every run, even if no page changed. `npm test` fails if the date does not match the commit.
 - `sources`: add the files the new text relies on. Replace a renamed file with its new path. Take paths from `git ls-files`, not from the text of an issue.
 - `stability` and `tracking`: when the tracked issue is closed and the text no longer changes, the page becomes `stable` and `tracking` becomes empty. A page that is not `stable` always has `tracking`.
+- Preserve `show_metadata: false` on the introduction and status summary. Their metadata remains available to checks but is hidden from readers. On other pages, sources, verification and related issues share one collapsed footer block.
 - The RU page is edited in the same commit as the EN page: the same structure, the same order, no content that EN does not have. `translated_from` gets the same hash as `verified.commit`.
 - A RU file carries `title`, `description`, `sidebar` and `translated_from`, plus `draft: true` when its English pair is a draft. The metadata is inherited from EN.
 - Display Russian dates as `dd.MM.yyyy`, including news ranges and verification dates. Keep ISO dates in frontmatter, YAML data and identifiers.

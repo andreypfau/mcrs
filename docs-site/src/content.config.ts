@@ -32,6 +32,7 @@ export const collections = {
         audience: z.array(z.enum(["jvm", "contributor", "rust", "admin", "player", "observer"])).optional(),
         stability: z.enum(["stable", "changing", "wip"]).optional(),
         tracking: z.array(z.number()).optional(),
+        show_metadata: z.boolean().optional(),
         sources: z.array(z.string()).optional(),
         verified: z.object({
           snapshot: z.string(),

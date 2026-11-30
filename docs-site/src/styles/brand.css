@@ -26,7 +26,7 @@
 .mcrs-banner { margin-top: 1rem; padding: 0.6rem 0.9rem; border-inline-start: 4px solid var(--mcrs-warn); background: var(--sl-color-bg-nav); font-size: var(--sl-text-sm); }
 .mcrs-banner.wip { border-color: var(--sl-color-gray-3); }
 .mcrs-verify { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--sl-color-hairline); font-size: var(--sl-text-sm); color: var(--sl-color-gray-2); }
-.mcrs-verify h2 { font-size: var(--sl-text-base); margin: 0 0 0.5rem; }
+.mcrs-verify summary { cursor: pointer; font-weight: 600; }
 .mcrs-verify ul { margin: 0.25rem 0 0; padding-inline-start: 1.2rem; }
 @media (min-width: 72rem) {
   .mcrs-toc-toggle { position: fixed; top: calc(var(--sl-nav-height) + 0.6rem); inset-inline-end: 0.6rem; z-index: 1; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 1px solid var(--sl-color-hairline); border-radius: 0.4rem; background: var(--sl-color-bg); color: var(--sl-color-gray-2); cursor: pointer; }

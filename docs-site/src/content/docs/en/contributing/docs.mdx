@@ -94,10 +94,11 @@ translated_from: 51d45c26a   # only in ru files
 | `tracking` | The open issues whose resolution would change the text of the page: a missing feature it names, a limit it states, an API it documents. Every number needs an entry with a `title` in `docs-site/src/data/issues.yml`. The footer lists them under "Related open issues" with their state. Remove an issue when it closes. |
 | `sources` | Every repository file the page relies on. A page without sources does not pass review. Take the paths from the files themselves and not from old issue text, because crates get renamed. |
 | `verified` | The snapshot, the commit and the date when you last checked the page against the code. Do not copy it from another page. |
+| `show_metadata` | Defaults to `true`. Set it to `false` on a general introduction or status summary to hide the stability banner, sources, verification, related issues and last-updated date. Keep their data for checks. |
 
-The site draws the stability banner at the top of a page and the "Sources and verification" block at the bottom from the frontmatter, so do not write them by hand.
+The site draws the stability banner at the top of a page and a collapsed "Sources and verification" block at the bottom from the frontmatter. The collapsed block also contains related open issues. Do not write these blocks by hand.
 
-A Russian file carries `title`, `description`, `sidebar` and `translated_from`, plus `draft: true` when its English pair is a draft. The fields `kind`, `audience`, `stability`, `tracking`, `sources` and `verified` come from the English page, and a Russian file that sets one of them fails the build.
+A Russian file carries `title`, `description`, `sidebar` and `translated_from`, plus `draft: true` when its English pair is a draft. The fields `kind`, `audience`, `stability`, `tracking`, `show_metadata`, `sources` and `verified` come from the English page, and a Russian file that sets one of them fails the build.
 
 ### Components
 

@@ -14,11 +14,11 @@ const src = (s: string) => {
 };
 const sources = (d?.sources ?? []).map(src);
 const tracking = await Promise.all((d?.tracking ?? []).map(async (n) => ({ n, title: (await getEntry("issues", String(n)))?.data.title })));
-const show = d?.verified || sources.length || tracking.length;
+const show = d?.showMetadata && (d.verified || sources.length || tracking.length);
 ---
 {show && (
-  <section class="mcrs-verify">
-    <h2>{t("mcrs.verify.heading")}</h2>
+  <details class="mcrs-verify">
+    <summary>{t("mcrs.verify.heading")}</summary>
     {d?.verified && (
       <p>
         {t("mcrs.verify.verified")}: {d.verified.snapshot}, <code>{d.verified.commit}</code>, {formatDate(d.verified.date, Astro.currentLocale)}
@@ -32,7 +32,7 @@ const show = d?.verified || sources.length || tracking.length;
         <ul>{tracking.map(({ n, title }) => <li><Status issue={n} compact /> {title}</li>)}</ul>
       </>
     )}
-  </section>
+  </details>
 )}
 <Default><slot /></Default>
 <script>
