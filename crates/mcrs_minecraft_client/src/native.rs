@@ -387,7 +387,7 @@ pub fn run() -> AppExit {
     }
     #[cfg(all(feature = "control", unix))]
     if control.is_some() {
-        app.add_plugins(mcrs_minecraft_client::control::MeshedPlugin);
+        app.add_plugins(mcrs_minecraft_client::control::ControlStatePlugin);
     }
 
     app.run()

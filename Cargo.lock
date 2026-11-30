@@ -4488,6 +4488,7 @@ dependencies = [
  "mcrs_minecraft_entity_attribute",
  "mcrs_minecraft_entity_visual",
  "mcrs_minecraft_game_mode",
+ "mcrs_minecraft_gui_screen",
  "mcrs_minecraft_item",
  "mcrs_minecraft_network",
  "mcrs_minecraft_volume",

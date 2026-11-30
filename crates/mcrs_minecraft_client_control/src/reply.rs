@@ -6,6 +6,7 @@ use serde::Serialize;
 #[non_exhaustive]
 pub enum Reply {
     Ready(Ready),
+    Screen(ScreenState),
     Player(PlayerState),
     Target(Target),
     Entities(Vec<EntityState>),
@@ -80,4 +81,29 @@ pub enum Target {
         block: BlockState,
         face: String,
     },
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ScreenState {
+    pub screens: Vec<OpenScreen>,
+    pub cursor: CursorGrab,
+    pub width: u32,
+    pub height: u32,
+    pub gui_scale: Option<u32>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct OpenScreen {
+    pub entity: u64,
+    pub components: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CursorGrab {
+    Free,
+    Confined,
+    Locked,
 }
