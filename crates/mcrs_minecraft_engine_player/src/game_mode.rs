@@ -29,14 +29,17 @@ impl Plugin for GameModePlugin {
 
 fn handle_change_game_mode(
     event: On<Received<ServerboundChangeGameMode>>,
-    mut players: Query<(&PlayerOpLevel, &mut PlayerGameMode), With<Owner>>,
+    mut players: Query<(&PlayerOpLevel, &mut PlayerGameMode, Option<&Vitals>), With<Owner>>,
 ) {
     let Some(pkt) = event.packet() else {
         return;
     };
-    let Ok((op_level, mut current_mode)) = players.get_mut(event.entity) else {
+    let Ok((op_level, mut current_mode, vitals)) = players.get_mut(event.entity) else {
         return;
     };
+    if vitals.is_some_and(|vitals| !vitals.has_health()) {
+        return;
+    }
     if op_level.clamped() < PlayerOpLevel::GAMEMASTERS {
         tracing::warn!(
             "player {:?} tried to change game mode to {:?} without permission",
@@ -118,6 +121,35 @@ pub(crate) fn send_game_mode(
 mod tests {
     use super::*;
     use mcrs_minecraft_engine_world::session::PlayerSession;
+
+    #[test]
+    fn pld_dev_009_the_game_mode_request_of_a_dead_operator_changes_nothing() {
+        for (health, mode) in [(20.0, GameMode::Creative), (0.0, GameMode::Survival)] {
+            let mut app = App::new();
+            app.add_plugins(GameModePlugin);
+            let world = app.world_mut();
+            let player = world
+                .spawn((
+                    Owner(PlayerSession(1)),
+                    PlayerOpLevel(PlayerOpLevel::MAX),
+                    PlayerGameMode(GameMode::Survival),
+                    Vitals::new(health),
+                ))
+                .id();
+
+            world.trigger(Received::<ServerboundChangeGameMode>::new(
+                player,
+                vec![1].into(),
+            ));
+            world.flush();
+
+            assert_eq!(
+                world.get::<PlayerGameMode>(player),
+                Some(&PlayerGameMode(mode)),
+                "health {health}"
+            );
+        }
+    }
 
     #[test]
     fn pld_dev_008_a_dead_player_does_not_start_to_fly() {
