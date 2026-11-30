@@ -2,6 +2,7 @@ use bevy_app::FixedUpdate;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::message::Messages;
 use bevy_ecs::world::World;
+use mcrs_minecraft_damage::Vitals;
 use mcrs_minecraft_engine_inventory_menu::EntryPressed;
 use mcrs_minecraft_engine_inventory_menu::MenuButtons;
 use mcrs_minecraft_engine_inventory_menu::MenuCommandsExt;
@@ -9,7 +10,9 @@ use mcrs_minecraft_engine_inventory_menu::MenuParts;
 use mcrs_minecraft_engine_inventory_menu::MenuTitle;
 use mcrs_minecraft_engine_inventory_menu::Menus;
 use mcrs_minecraft_engine_item::Slots;
-use mcrs_minecraft_engine_shared::{OutboundPlayerPacket, PacketPayload};
+use mcrs_minecraft_engine_shared::{OutboundPlayerPacket, PacketPayload, PersistedSnapshot};
+use mcrs_minecraft_engine_world::entity::player::Player;
+use mcrs_minecraft_engine_world::session::Owner;
 use mcrs_minecraft_inventory_menu::MenuLayout;
 use mcrs_minecraft_menu_key::menu_keys::MenuType;
 use mcrs_minecraft_text::Text;
@@ -17,6 +20,7 @@ use mcrs_minecraft_wire::Encode;
 
 use crate::click::HOTBAR_0;
 use crate::click::Packet;
+use crate::click::SESSION;
 use crate::click::claim;
 use crate::click::click;
 use crate::click::joined;
@@ -26,6 +30,7 @@ use crate::close::close;
 use crate::fixture::DIRT;
 use crate::fixture::STONE;
 use crate::fixture::app;
+use crate::fixture::apply;
 use crate::fixture::holders;
 use crate::fixture::put;
 use crate::fixture::stacks;
@@ -303,4 +308,33 @@ fn itx_jav_014_a_drag_open_under_a_closed_menu_does_not_reach_the_menu_below() {
         stacks(world, holders(world, player).cursor),
         [(0, STONE, 5)]
     );
+}
+
+#[test]
+fn pld_dev_007_a_dead_player_gets_its_inventory_menu_and_no_other_menu() {
+    let mut app = app();
+    let world = app.world_mut();
+    let player = world.spawn((Player, Owner(SESSION), Vitals::new(0.0))).id();
+    apply(world, player, &PersistedSnapshot::new());
+    world.run_schedule(FixedUpdate);
+    assert_eq!(
+        screens(world),
+        ["content 0 state 1 cursor empty"],
+        "the inventory menu of a dead player is synced"
+    );
+    let cursor = holders(world, player).cursor;
+    put(world, cursor, 0, STONE, 2);
+    world.run_schedule(FixedUpdate);
+    sent(world);
+    let chest = world.spawn(Slots::new(27)).id();
+
+    open_chest(world, player, chest, MenuButtons::default());
+    world.run_schedule(FixedUpdate);
+
+    assert_eq!(screens(world), Vec::<String>::new());
+    let menus = world.get::<Menus>(player).expect("the player has menus");
+    assert_eq!(menus.iter().count(), 1);
+    assert_eq!(menus.open(), menus.iter().next());
+    assert_eq!(stacks(world, cursor), [(0, STONE, 2)]);
+    assert_eq!(stacks(world, player), []);
 }

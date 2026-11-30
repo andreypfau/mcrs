@@ -4,6 +4,7 @@ use bevy_ecs::system::Commands;
 use bevy_ecs::system::Local;
 use bevy_ecs::system::Query;
 use bevy_ecs::system::ResMut;
+use mcrs_minecraft_damage::Vitals;
 use mcrs_minecraft_engine_inventory_menu::MenuOpened;
 use mcrs_minecraft_engine_inventory_menu::MenuParts;
 use mcrs_minecraft_engine_inventory_menu::MenuTitle;
@@ -31,7 +32,12 @@ const INVENTORY_CONTAINER_ID: u8 = 0;
 
 pub(crate) fn open_menu_sync(
     opened: On<MenuOpened>,
-    viewers: Query<(&Menus, Option<&Owner>, Option<&PlayerHolders>)>,
+    viewers: Query<(
+        &Menus,
+        Option<&Owner>,
+        Option<&PlayerHolders>,
+        Option<&Vitals>,
+    )>,
     mut counters: Query<&mut LastContainerId>,
     menus: Query<(&MenuLayout, &MenuParts, Option<&MenuTitle>)>,
     holders: Query<&Slots>,
@@ -43,7 +49,7 @@ pub(crate) fn open_menu_sync(
     mut commands: Commands,
 ) {
     let MenuOpened { viewer, menu } = *opened;
-    let Ok((viewer_menus, owner, player_holders)) = viewers.get(viewer) else {
+    let Ok((viewer_menus, owner, player_holders, vitals)) = viewers.get(viewer) else {
         return;
     };
     let Ok((layout, parts, title)) = menus.get(menu) else {
@@ -62,6 +68,10 @@ pub(crate) fn open_menu_sync(
         }
         return;
     };
+    if vitals.is_some_and(|vitals| vitals.health <= 0.0) {
+        commands.entity(menu).despawn();
+        return;
+    }
     let Ok(mut last) = counters.get_mut(viewer) else {
         return;
     };

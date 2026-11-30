@@ -54,7 +54,7 @@ use crate::fixture::holders;
 use crate::fixture::saved;
 use crate::fixture::stacks;
 
-const SESSION: PlayerSession = PlayerSession(3);
+pub(crate) const SESSION: PlayerSession = PlayerSession(3);
 pub(crate) const HOTBAR_0: u16 = 36;
 const HOTBAR_1: u16 = 37;
 
