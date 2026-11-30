@@ -62,8 +62,8 @@ import { Aside } from '@astrojs/starlight/components';
 | `MCRS_VANILLA_SERVER_JAR`, `MCRS_SCENE_CLIENT`, `MCRS_SCENE_ENTITIES` | тест `scene_frames` клиента | Серверный JAR, другой бинарник клиента и источник сущностей сцены: `summon`, `record` или `skip` (по умолчанию). |
 | `MCRS_MOLANG_CORPUS`, `MCRS_GPU_FUZZ_PROGRAMS` | тесты Molang | Путь к файлу корпуса и число fuzz-программ (по умолчанию 10000). |
 | `MCRS_BENCH_WORLD`, `MCRS_BENCH_AREA` | бенч `random_ticks_save` | Каталог сохраненного мира и `<dimension> <x> <z> <radius>`, чтобы загрузить только эту область. Координаты центра задаются в блоках, радиус в колонках. Без каталога мира бенч пропускает запуск. |
-| `MCRS_BIN` | [`mob-bench/run.sh`](https://github.com/andreypfau/mcrs/blob/main/tools/mob-bench/run.sh) | Путь к бинарнику `mcrs`. Серверные переменные бенч задает сам. |
-| `MCRS_VANILLA_SERVER` | [`vanilla-server/run.sh`](https://github.com/andreypfau/mcrs/blob/main/tools/vanilla-server/run.sh) | Адрес vanilla-сервера, который скрипт передает тесту подключения `mcrs`. |
+| `MCRS_BIN` | [`mob-bench/run.sh`](https://github.com/PfauLabs/mcrs/blob/main/tools/mob-bench/run.sh) | Путь к бинарнику `mcrs`. Серверные переменные бенч задает сам. |
+| `MCRS_VANILLA_SERVER` | [`vanilla-server/run.sh`](https://github.com/PfauLabs/mcrs/blob/main/tools/vanilla-server/run.sh) | Адрес vanilla-сервера, который скрипт передает тесту подключения `mcrs`. |
 | `MCRS_DRAW_ONLY`, `MCRS_GPU_HOT`, `MCRS_SPLIT_DRAW` | пример `stress_field` отрисовки сущностей | Рисовать только `full_rigs` или `impostors`, число рабочих групп для удержания GPU (по умолчанию 16384) и разделение отрисовки на два прохода. |
 | `MCRS_COMMIT_HASH` | время сборки сетевого крейта | Хеш коммита, который сообщает сервер. Крейт читает его через `option_env!` во время сборки, поэтому значение во время работы ни на что не влияет. |
 

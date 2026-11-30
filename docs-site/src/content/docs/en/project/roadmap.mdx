@@ -40,9 +40,9 @@ The project has no tracking epics in the usual sense. Four open issues with the 
 
 ### mcrs as a library, from a proxy to a full server
 
-A proxy, a bot, a lobby, a minigame, a world map and a full server need different prefixes of the same layers, and none of them should pay for a layer it does not use.[^180] The [published mission](https://github.com/andreypfau/mcrs/blob/main/docs/rfd/0002-mission-principles-values.md) puts developers who depend on those crates first. The issue defines seven layers, and each layer depends only on the layers below it. From the bottom they are data and wire, network, game data, engine, vanilla, rendering and applications. Every `pub` item in layers 1 to 4 is a commitment to users.
+A proxy, a bot, a lobby, a minigame, a world map and a full server need different prefixes of the same layers, and none of them should pay for a layer it does not use.[^180] The [published mission](https://github.com/PfauLabs/mcrs/blob/main/docs/rfd/0002-mission-principles-values.md) puts developers who depend on those crates first. The issue defines seven layers, and each layer depends only on the layers below it. From the bottom they are data and wire, network, game data, engine, vanilla, rendering and applications. Every `pub` item in layers 1 to 4 is a commitment to users.
 
-Today the repository has {fact('crates')} crates. CI checks {fact('crates_no_bevy')} packages without Bevy, including tools outside `crates/`, {fact('crates_no_std')} without `std` and {fact('crates_wasm32')} for `wasm32`. The lists are in `xtask/src/checks.rs`. The crates are not published yet.[^321] The [`examples/` packages](https://github.com/andreypfau/mcrs/tree/main/examples) already show standalone library uses, including world-generation previews; minimal server, lobby and arena examples remain planned under `topic:library-examples`.
+Today the repository has {fact('crates')} crates. CI checks {fact('crates_no_bevy')} packages without Bevy, including tools outside `crates/`, {fact('crates_no_std')} without `std` and {fact('crates_wasm32')} for `wasm32`. The lists are in `xtask/src/checks.rs`. The crates are not published yet.[^321] The [`examples/` packages](https://github.com/PfauLabs/mcrs/tree/main/examples) already show standalone library uses, including world-generation previews; minimal server, lobby and arena examples remain planned under `topic:library-examples`.
 
 There is no facade or API crate and none is planned. The public surface is the vocabulary crates, the plugins with their system sets, and the components, resources and messages that those plugins own.[^437] A loader for plugins that are not compiled into the server, such as a jar, wasm or scripts, has no decision yet.
 
@@ -76,7 +76,7 @@ Each open milestone is one step of the timeline. Like the rest of this page, the
 
 After these milestones, the next milestones follow the releases of the game in their order. An open issue without a milestone is in the backlog. The topic of an issue is a label `topic:*`, for example `topic:redstone`. Use it as a filter.
 
-The [GitHub milestones page](https://github.com/andreypfau/mcrs/milestones) shows live counts of open and closed issues. The closed topic milestones keep the issues that were closed before the timeline. A closed issue is not always "done", and an open issue is not always "no code", so read the counts as a rough map.
+The [GitHub milestones page](https://github.com/PfauLabs/mcrs/milestones) shows live counts of open and closed issues. The closed topic milestones keep the issues that were closed before the timeline. A closed issue is not always "done", and an open issue is not always "no code", so read the counts as a rough map.
 
 ## How to follow the work
 
@@ -94,6 +94,6 @@ This page is refreshed by hand when a tag is cut.
 [^pr646]: <Status pr={646} state="works" /> Worlds tick as parallel cells behind a muxer and a shared data layer.
 [^182]: <Status issue={182} /> The direction for vanilla gameplay and behavior tests on the scaling architecture.
 [^566]: <Status issue={566} /> The direction for library code without shared ownership, locks, trait objects or hot-path allocation.
-[^m55]: The milestone [Alpha core](https://github.com/andreypfau/mcrs/milestone/55).
-[^m56]: The milestone [Beta 1.7.3 content](https://github.com/andreypfau/mcrs/milestone/56).
-[^m57]: The milestone [Multi-node](https://github.com/andreypfau/mcrs/milestone/57).
+[^m55]: The milestone [Alpha core](https://github.com/PfauLabs/mcrs/milestone/55).
+[^m56]: The milestone [Beta 1.7.3 content](https://github.com/PfauLabs/mcrs/milestone/56).
+[^m57]: The milestone [Multi-node](https://github.com/PfauLabs/mcrs/milestone/57).

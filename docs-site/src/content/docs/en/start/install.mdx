@@ -35,12 +35,12 @@ import { Aside } from '@astrojs/starlight/components';
 This page lists what you need on your machine to build mcrs. If you come from Java, the second half maps the parts of Gradle you know to Cargo, the build tool of Rust.
 
 <Aside type="caution" title="WIP">
-A detailed install guide will come before the alpha. Today only developers use the project, so this page is short and we have not run its steps again for the docs. When in doubt, follow the [README Quick start](https://github.com/andreypfau/mcrs/blob/main/README.md#quick-start). Publishing the crates is a different piece of work.[^321]
+A detailed install guide will come before the alpha. Today only developers use the project, so this page is short and we have not run its steps again for the docs. When in doubt, follow the [README Quick start](https://github.com/PfauLabs/mcrs/blob/main/README.md#quick-start). Publishing the crates is a different piece of work.[^321]
 </Aside>
 
 ## What you need
 
-Install Rust through [rustup](https://rustup.rs). You do not pick a version, because [`rust-toolchain.toml`](https://github.com/andreypfau/mcrs/blob/main/rust-toolchain.toml) pins `nightly-2026-09-02` and rustup downloads it on the first `cargo` call. It also adds rustfmt, clippy, the wasm32 targets and the Cranelift code generator, which a debug build uses for most workspace crates.
+Install Rust through [rustup](https://rustup.rs). You do not pick a version, because [`rust-toolchain.toml`](https://github.com/PfauLabs/mcrs/blob/main/rust-toolchain.toml) pins `nightly-2026-09-02` and rustup downloads it on the first `cargo` call. It also adds rustfmt, clippy, the wasm32 targets and the Cranelift code generator, which a debug build uses for most workspace crates.
 
 On Linux the client supports both Wayland and X11.
 
@@ -50,7 +50,7 @@ mcrs needs the official client jar of the snapshot, but you do not download it b
 
 The native client loads block definitions in the background, so the window can open before they are ready. An automatic join through `MCRS_SERVER` waits for those definitions. The web client still loads them synchronously.[^1057]
 
-You do not need Java to run mcrs. The oracle and tools that launch vanilla need the Java version listed as `java_version` in [`version.json`](https://github.com/andreypfau/mcrs/blob/main/assets/minecraft/version.json).
+You do not need Java to run mcrs. The oracle and tools that launch vanilla need the Java version listed as `java_version` in [`version.json`](https://github.com/PfauLabs/mcrs/blob/main/assets/minecraft/version.json).
 
 The native client has been checked on Windows in a release build with a GTX 1080, including startup and joins to a local server.[^1057] CI runs checks on Ubuntu 24.04, and its default test profile skips GPU tests.
 

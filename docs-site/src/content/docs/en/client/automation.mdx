@@ -59,11 +59,11 @@ Cameras targeting a window draw the GUI. A camera targeting an image also draws 
 
 On Unix, build the native client with the opt-in `control` feature and pass `--control <socket-path>`. Without that feature, the argument makes the client exit with an error. The socket accepts state queries and look, movement, hotbar slot, chat, command and attack requests in headless and rendered modes.
 
-Key chords, pointer movement, clicks, scrolling and typing need the primary `Window` entity, so they work off screen but not headless. Scripted keys count rendered frames; `hold` and `attack` count game ticks. The [launcher README](https://github.com/andreypfau/mcrs/blob/main/tools/mcrs_minecraft_mcp/README.md#client-control) lists the requests and replies.
+Key chords, pointer movement, clicks, scrolling and typing need the primary `Window` entity, so they work off screen but not headless. Scripted keys count rendered frames; `hold` and `attack` count game ticks. The [launcher README](https://github.com/PfauLabs/mcrs/blob/main/tools/mcrs_minecraft_mcp/README.md#client-control) lists the requests and replies.
 
 ## Use the MCP launcher
 
-The [MCP launcher](https://github.com/andreypfau/mcrs/blob/main/tools/mcrs_minecraft_mcp/README.md) builds, starts and stops local servers and clients, waits for log output and drives client input. Its `build` tool enables `control`. Use `client_start` to start a client: it defaults to off-screen rendering at 1280x720; `offscreen` chooses another size, `window: true` opens an OS window and `headless: true` omits the renderer. The `screenshot` tool captures a window or off-screen image. The launcher's session variable is in the [environment reference](/docs/en/reference/env-vars/#developer-tools).
+The [MCP launcher](https://github.com/PfauLabs/mcrs/blob/main/tools/mcrs_minecraft_mcp/README.md) builds, starts and stops local servers and clients, waits for log output and drives client input. Its `build` tool enables `control`. Use `client_start` to start a client: it defaults to off-screen rendering at 1280x720; `offscreen` chooses another size, `window: true` opens an OS window and `headless: true` omits the renderer. The `screenshot` tool captures a window or off-screen image. The launcher's session variable is in the [environment reference](/docs/en/reference/env-vars/#developer-tools).
 
 For development scenes, a native singleplayer build with the opt-in `dev` feature also reads `MCRS_MENU` to open a sample container after joining. Set `MCRS_PLAY=1` to start the world given as the argument when it belongs to the game directory's `saves` list. [Client variables](/docs/en/client/env-vars/#measurement-knobs) lists the settings.
 

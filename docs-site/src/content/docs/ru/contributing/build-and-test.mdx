@@ -12,7 +12,7 @@ import { Aside } from '@astrojs/starlight/components';
 Эта страница помогает добиться зеленых тестов на своей машине и объясняет, что CI запускает на вашем pull request. Как поставить Rust и драйвер GPU, здесь не описано.
 
 <Aside type="caution" title="WIP">
-Подробного гайда по сборке пока нет. Он появится к альфе для игроков. Пока пользуйтесь [Quick start в README](https://github.com/andreypfau/mcrs/blob/main/README.md#quick-start). Автор этой страницы ничего из нее не запускал: команды взяты из файлов репозитория, названных в источниках.
+Подробного гайда по сборке пока нет. Он появится к альфе для игроков. Пока пользуйтесь [Quick start в README](https://github.com/PfauLabs/mcrs/blob/main/README.md#quick-start). Автор этой страницы ничего из нее не запускал: команды взяты из файлов репозитория, названных в источниках.
 </Aside>
 
 ## Что где лежит в репозитории
@@ -23,7 +23,7 @@ import { Aside } from '@astrojs/starlight/components';
 | `tools/` | Инструмент обновления снапшота, фикстуры, ванильный оракул и бенчмарки. |
 | `xtask/` | Запускалка проверок, которой пользуются CI и локальные хуки. |
 | `assets/` | Файл версии, отчеты из игры и локальные датапаки. |
-| `docs/` | Спецификации и заметки по дизайну. Их перечисляет [индекс docs](https://github.com/andreypfau/mcrs/blob/main/docs/README.md). |
+| `docs/` | Спецификации и заметки по дизайну. Их перечисляет [индекс docs](https://github.com/PfauLabs/mcrs/blob/main/docs/README.md). |
 | `docs-site/` | Этот сайт. |
 
 ## Запустите тесты
@@ -47,7 +47,7 @@ cargo nextest run --profile full    # плюс исчерпывающие про
 | `ci-hosted` | Фильтр как у `ci`, для job `test` на машине GitHub. Один тест может идти 5 минут, весь прогон 30 минут. |
 | `full` | Уровень default плюс `exhaustive::` и `online::`. Им пользуются job CI по расписанию и job `worldgen-full`. |
 | `gpu` | Только тесты `gpu::`. Им нужна машина с Metal GPU. |
-| `vanilla-server` | Только тесты `vanilla_server::`. Они запускаются через [`vanilla-server/run.sh`](https://github.com/andreypfau/mcrs/blob/main/tools/vanilla-server/run.sh). |
+| `vanilla-server` | Только тесты `vanilla_server::`. Они запускаются через [`vanilla-server/run.sh`](https://github.com/PfauLabs/mcrs/blob/main/tools/vanilla-server/run.sh). |
 
 У профиля default весь прогон ограничен пятью минутами, а отдельный тест останавливается после четырех периодов по 15 секунд. Профили `full`, `gpu` и `vanilla-server` допускают пять периодов по 60 секунд на тест; `ci-hosted` также допускает 30 минут на весь прогон. Дорогие переборы помещают в `exhaustive::`, чтобы обычный прогон их пропускал.
 

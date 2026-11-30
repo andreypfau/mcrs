@@ -135,7 +135,7 @@ The survival inventory screen and the survival tab of the creative inventory dra
 
 The [crate map](/docs/en/crates/overview/) lists the reusable GUI crates and their responsibilities.
 
-Chat, container and creative screens and the game mode switcher use screen entities with an Escape policy. The remaining client screens still use `Screen`; the [GUI split RFD](https://github.com/andreypfau/mcrs/blob/main/docs/rfd/0005-gui-crates.md) lists the later migration steps. Changes between creative and survival inventories follow the [client screen rules](/docs/en/client/overview/#what-is-missing).
+Chat, container and creative screens and the game mode switcher use screen entities with an Escape policy. The remaining client screens still use `Screen`; the [GUI split RFD](https://github.com/PfauLabs/mcrs/blob/main/docs/rfd/0005-gui-crates.md) lists the later migration steps. Changes between creative and survival inventories follow the [client screen rules](/docs/en/client/overview/#what-is-missing).
 
 Chat, screens and tooltips flatten text through `mcrs_minecraft_text_flatten`. Selector text stays literal; unresolved score and NBT content display nothing. A malformed translation template displays the whole template. Chat and creative search use the same edit-box drawing model, with a caret that blinks from the time the box gains focus.
 
@@ -149,14 +149,14 @@ Signs share the font and glyph atlas with name tags. Standing and wall signs dra
 
 ## Health and death use GUI plugins
 
-The health HUD draws hearts and food from the local player's `Vitals`, `FoodLevel` and maximum-health attribute, and the death screen's button requests respawn. [Health and death](/docs/en/client/overview/#health-and-death) lists the display limits; the [crate map](/docs/en/crates/overview/) lists the GUI crates, and the HUD rules are in [`docs/spec/client-health-hud.md`](https://github.com/andreypfau/mcrs/blob/main/docs/spec/client-health-hud.md).[^1085]
+The health HUD draws hearts and food from the local player's `Vitals`, `FoodLevel` and maximum-health attribute, and the death screen's button requests respawn. [Health and death](/docs/en/client/overview/#health-and-death) lists the display limits; the [crate map](/docs/en/crates/overview/) lists the GUI crates, and the HUD rules are in [`docs/spec/client-health-hud.md`](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/client-health-hud.md).[^1085]
 
 ## Where the rules are
 
 | Topic | File |
 |---|---|
-| Entity rendering design | [`docs/entity-render.md`](https://github.com/andreypfau/mcrs/blob/main/docs/entity-render.md) |
-| Workload model and budget of entities | [`docs/entity-render-budget.md`](https://github.com/andreypfau/mcrs/blob/main/docs/entity-render-budget.md) |
+| Entity rendering design | [`docs/entity-render.md`](https://github.com/PfauLabs/mcrs/blob/main/docs/entity-render.md) |
+| Workload model and budget of entities | [`docs/entity-render-budget.md`](https://github.com/PfauLabs/mcrs/blob/main/docs/entity-render-budget.md) |
 | What the client can do today | [The client today](/docs/en/client/overview/) |
 
 Two more pieces of work are planned: a bound on memory at 96 columns, and rendering inside a host application that owns the window and the camera.[^337][^506]

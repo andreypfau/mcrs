@@ -66,7 +66,7 @@ One version, {fact('snapshot')}, which is set in `assets/minecraft/version.json`
 
 ## Is it legal?
 
-Specifications are written by someone who may look at the game. Code is written from the specifications and has no game class names in it. The exception is world generation code, which was written without this rule. Textures and models come from the official client jar on your machine, and the repository contains no Mojang art. See [Clean-room](/docs/en/contributing/clean-room/), [`docs/clean-room.md`](https://github.com/andreypfau/mcrs/blob/main/docs/clean-room.md) and [Licensing](/docs/en/project/license/).
+Specifications are written by someone who may look at the game. Code is written from the specifications and has no game class names in it. The exception is world generation code, which was written without this rule. Textures and models come from the official client jar on your machine, and the repository contains no Mojang art. See [Clean-room](/docs/en/contributing/clean-room/), [`docs/clean-room.md`](https://github.com/PfauLabs/mcrs/blob/main/docs/clean-room.md) and [Licensing](/docs/en/project/license/).
 
 ## Is it safe to run?
 
@@ -74,7 +74,7 @@ Only on your own machine or on a trusted local network. The server has no authen
 
 ## Can I publish my own plugin as a crate, or use mcrs crates?
 
-Crates are not on crates.io, but you can depend on a git commit.[^321] Small programs use the crates as a library, among them a status ping without Bevy, a checker for data-pack loot tables, a bot that clicks in its inventory without a window, and a world generator that writes PNG previews without a server. They are in [`examples/`](https://github.com/andreypfau/mcrs/tree/main/examples). The minimal server, lobby and arena examples are not written yet.[^287] See [Crates overview](/docs/en/crates/overview/).
+Crates are not on crates.io, but you can depend on a git commit.[^321] Small programs use the crates as a library, among them a status ping without Bevy, a checker for data-pack loot tables, a bot that clicks in its inventory without a window, and a world generator that writes PNG previews without a server. They are in [`examples/`](https://github.com/PfauLabs/mcrs/tree/main/examples). The minimal server, lobby and arena examples are not written yet.[^287] See [Crates overview](/docs/en/crates/overview/).
 
 ## Can I drive a client without opening a window?
 

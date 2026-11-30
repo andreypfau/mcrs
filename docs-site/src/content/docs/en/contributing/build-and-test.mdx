@@ -40,7 +40,7 @@ import { Aside } from '@astrojs/starlight/components';
 This page gets you to green tests on your machine and explains what CI runs on your pull request. It does not cover how to install Rust or a GPU driver.
 
 <Aside type="caution" title="WIP">
-The detailed build guide is not written yet. It will appear before the alpha for players. Use the [README Quick start](https://github.com/andreypfau/mcrs/blob/main/README.md#quick-start) for now. Nothing on this page was run by the author of this page: the commands come from the repository files named in the sources.
+The detailed build guide is not written yet. It will appear before the alpha for players. Use the [README Quick start](https://github.com/PfauLabs/mcrs/blob/main/README.md#quick-start) for now. Nothing on this page was run by the author of this page: the commands come from the repository files named in the sources.
 </Aside>
 
 ## Where things are in the repository
@@ -51,7 +51,7 @@ The detailed build guide is not written yet. It will appear before the alpha for
 | `tools/` | The snapshot update tool, fixtures, the vanilla oracle and benchmarks. |
 | `xtask/` | The check runner that CI and the local hooks use. |
 | `assets/` | The version file, reports from the game and local data packs. |
-| `docs/` | Specifications and design notes. The [docs index](https://github.com/andreypfau/mcrs/blob/main/docs/README.md) lists them. |
+| `docs/` | Specifications and design notes. The [docs index](https://github.com/PfauLabs/mcrs/blob/main/docs/README.md) lists them. |
 | `docs-site/` | This site. |
 
 ## Run the tests
@@ -75,7 +75,7 @@ A test name carries a tier prefix such as `exhaustive::` or `gpu::`, and each pr
 | `ci-hosted` | The filter of `ci`, for the `test` job on a GitHub-hosted machine. A test may run 5 minutes, and the whole run 30 minutes. |
 | `full` | The default tier plus `exhaustive::` and `online::`. The scheduled CI job and the `worldgen-full` job use it. |
 | `gpu` | Only `gpu::` tests. They need a machine with a Metal GPU. |
-| `vanilla-server` | Only `vanilla_server::` tests. They run through [`vanilla-server/run.sh`](https://github.com/andreypfau/mcrs/blob/main/tools/vanilla-server/run.sh). |
+| `vanilla-server` | Only `vanilla_server::` tests. They run through [`vanilla-server/run.sh`](https://github.com/PfauLabs/mcrs/blob/main/tools/vanilla-server/run.sh). |
 
 The default profile has a five-minute limit for the whole run and stops a test after four 15-second timeout periods. The `full`, `gpu` and `vanilla-server` profiles allow five 60-second periods per test; `ci-hosted` also allows 30 minutes for the whole run. Put expensive sweeps in `exhaustive::` so ordinary runs skip them.
 

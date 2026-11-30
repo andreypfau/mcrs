@@ -62,7 +62,7 @@ This page is for an admin who wants to point the mcrs server at a world. The ser
 
 ## Pass a world folder to open a Java world
 
-Give the server a folder as the first argument. The [README Quick start](https://github.com/andreypfau/mcrs#quick-start) shows how to build and start the server.
+Give the server a folder as the first argument. The [README Quick start](https://github.com/PfauLabs/mcrs#quick-start) shows how to build and start the server.
 
 The server has no authentication and listens on all network interfaces. Keep it on your machine or a trusted local network; do not open its port to the internet.
 
@@ -76,7 +76,7 @@ A folder with neither `level.dat` nor saved world generation settings, such as a
 
 While the server runs, it holds a lock on `session.lock` in the world folder, as the game does. When another process holds that lock, the server writes nothing to the folder and does not start.[^969]
 
-`level.dat`, every chunk and every player file carry a `DataVersion`, the number of the game version that wrote them. The server accepts a file only when that number matches the game version of this build, which is <code dir="auto">{fact('snapshot')}</code> with world version 5127, as [`version.json`](https://github.com/andreypfau/mcrs/blob/main/assets/minecraft/version.json) states. The server refuses a file from any other version with an error that names the version it found and the version it expected. It also refuses a `level.dat` or a chunk that has no `DataVersion`.
+`level.dat`, every chunk and every player file carry a `DataVersion`, the number of the game version that wrote them. The server accepts a file only when that number matches the game version of this build, which is <code dir="auto">{fact('snapshot')}</code> with world version 5127, as [`version.json`](https://github.com/PfauLabs/mcrs/blob/main/assets/minecraft/version.json) states. The server refuses a file from any other version with an error that names the version it found and the version it expected. It also refuses a `level.dat` or a chunk that has no `DataVersion`.
 
 ## Older worlds are not converted
 
@@ -84,7 +84,7 @@ mcrs has no converter for saves of older versions and will not get one, because 
 
 ## Without a folder, the server generates a world
 
-When you start the server with no argument, it generates a world from a preset. Nothing of that world reaches the disk, and there is no autosave. It has no player files either, because the server builds the path of a player file from the world folder. Three settings shape the world, and the server reads them once at start. The full list of settings is in [`server_settings.rs`](https://github.com/andreypfau/mcrs/blob/main/crates/mcrs_minecraft_server_settings/src/server_settings.rs).
+When you start the server with no argument, it generates a world from a preset. Nothing of that world reaches the disk, and there is no autosave. It has no player files either, because the server builds the path of a player file from the world folder. Three settings shape the world, and the server reads them once at start. The full list of settings is in [`server_settings.rs`](https://github.com/PfauLabs/mcrs/blob/main/crates/mcrs_minecraft_server_settings/src/server_settings.rs).
 
 | Variable | Meaning | Default |
 |---|---|---|

@@ -34,7 +34,7 @@ The file `assets/minecraft/version.json` is the only place that states the versi
 cargo run -p mcrs_minecraft_update -- <version id>
 ```
 
-The command replaces the version file, the client jar descriptor, the generated reports and the block and item definitions, and it regenerates the captured fixtures that [Parity with vanilla](/docs/en/concepts/parity/) describes. It ports no code. Whatever the new snapshot changes in the Rust crates shows up as broken tests and printed diffs, and people fix those. So a move is mostly a data update, plus the port of the behaviour that really changed. The details are in [Move to a new snapshot](/docs/en/contributing/new-snapshot/) and in the [tool README](https://github.com/andreypfau/mcrs/blob/main/tools/mcrs_minecraft_update/README.md).
+The command replaces the version file, the client jar descriptor, the generated reports and the block and item definitions, and it regenerates the captured fixtures that [Parity with vanilla](/docs/en/concepts/parity/) describes. It ports no code. Whatever the new snapshot changes in the Rust crates shows up as broken tests and printed diffs, and people fix those. So a move is mostly a data update, plus the port of the behaviour that really changed. The details are in [Move to a new snapshot](/docs/en/contributing/new-snapshot/) and in the [tool README](https://github.com/PfauLabs/mcrs/blob/main/tools/mcrs_minecraft_update/README.md).
 
 ## What you give up
 

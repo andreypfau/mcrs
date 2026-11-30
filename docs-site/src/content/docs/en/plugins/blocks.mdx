@@ -131,11 +131,11 @@ A test of the plugin cancels both:
 
 The maximum age is a field of the plugin. `FallingBlockPlugin` takes `Settings` from `mcrs_minecraft_falling_block` in its field `settings`, and `Settings::new(max_age)` takes the age in ticks. A falling block older than that stops and can drop its block as an item. The default is 600 ticks, and `None` turns the limit off. The server's `VanillaFallingBlockPlugin` has no field and uses the default, so a host that needs another age adds `FallingBlockPlugin` itself in place of it and fills its field `concrete_pairs` as well.
 
-A falling block is a moving entity. It has the components `MotionState` and `MotionKind`, and one motion pass moves it together with the other entities that are not living, such as items.[^pr797] The falling block plugin adds this kind with the steps that any plugin follows for its own kind of moving entity, and section 6.9 of [docs/physics-architecture.md](https://github.com/andreypfau/mcrs/blob/main/docs/physics-architecture.md) lists those steps.
+A falling block is a moving entity. It has the components `MotionState` and `MotionKind`, and one motion pass moves it together with the other entities that are not living, such as items.[^pr797] The falling block plugin adds this kind with the steps that any plugin follows for its own kind of moving entity, and section 6.9 of [docs/physics-architecture.md](https://github.com/PfauLabs/mcrs/blob/main/docs/physics-architecture.md) lists those steps.
 
 ## Not there yet
 
-The connections of fences, panes, bars, walls and gates have a [specification](https://github.com/andreypfau/mcrs/blob/main/docs/spec/block-connections.md), but the vanilla connection rules are not implemented yet. Configuring the neighbour-update chain limit does not add those rules.[^pr1081]
+The connections of fences, panes, bars, walls and gates have a [specification](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/block-connections.md), but the vanilla connection rules are not implemented yet. Configuring the neighbour-update chain limit does not add those rules.[^pr1081]
 
 A plugin cannot refuse a break, and it can refuse a placement only by replacing the whole vanilla placement plugin. Public block break and block place events that a plugin can cancel are planned. After a cancel, the engine would send the client what it needs to undo its prediction, for example the block back. The plan sets a direction without a promise.[^283]
 

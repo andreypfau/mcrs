@@ -70,7 +70,7 @@ Publishing the protocol, network and game data crates waits for a decision.[^321
 
 ```toml
 [dependencies]
-mcrs_minecraft_protocol = { git = "https://github.com/andreypfau/mcrs", rev = "51d45c26ae772bd71fb1e02caae8cab2e5ad4495", default-features = false }
+mcrs_minecraft_protocol = { git = "https://github.com/PfauLabs/mcrs", rev = "51d45c26ae772bd71fb1e02caae8cab2e5ad4495", default-features = false }
 ```
 
 Cargo finds the crate by its name inside the repository, so the same `git` URL works for every mcrs crate. Use one `rev` for all of them in your dependency tree.
@@ -79,7 +79,7 @@ Do not write `branch = "main"`. The `main` branch moves to the next game snapsho
 
 ## 2. Install a nightly compiler
 
-The repository pins `nightly-2026-09-02` in [`rust-toolchain.toml`](https://github.com/andreypfau/mcrs/blob/main/rust-toolchain.toml). This pin does not follow a git dependency. Install a nightly yourself and pin it in your project, ideally the same date.
+The repository pins `nightly-2026-09-02` in [`rust-toolchain.toml`](https://github.com/PfauLabs/mcrs/blob/main/rust-toolchain.toml). This pin does not follow a git dependency. Install a nightly yourself and pin it in your project, ideally the same date.
 
 Stable compiler support for the lower layers has not been verified here. It is part of the publishing question, so use the pinned nightly for this route.[^321]
 
@@ -87,7 +87,7 @@ Stable compiler support for the lower layers has not been verified here. It is p
 
 The crates are grouped into layers, from the wire protocol at layer 1 up to the applications at layer 7. The wire, data and rules crates are intended to work without Bevy. For `mcrs_minecraft_protocol`, `default-features = false` in the dependency line above leaves its optional Bevy integration off.
 
-CI checks {fact('crates_no_bevy')} package names with `cargo check --no-default-features`. The list is `NO_BEVY_PACKAGES` in [`xtask/src/checks.rs`](https://github.com/andreypfau/mcrs/blob/main/xtask/src/checks.rs), and the [crate map](/docs/en/crates/overview/) marks each of them.
+CI checks {fact('crates_no_bevy')} package names with `cargo check --no-default-features`. The list is `NO_BEVY_PACKAGES` in [`xtask/src/checks.rs`](https://github.com/PfauLabs/mcrs/blob/main/xtask/src/checks.rs), and the [crate map](/docs/en/crates/overview/) marks each of them.
 
 Layer 4 uses Bevy to schedule the rules. The higher layers contain both pure behavior crates and Bevy plugins, so check the crate's manifest. Below the engine, `mcrs_minecraft_assets` still requires Bevy even with default features off.
 
@@ -103,9 +103,9 @@ If Bevy shows up for a crate from the no-Bevy list, that is a bug in mcrs, so pl
 
 ## Library entry points
 
-For a terrain tool, call `WorldTables::build` with parsed registries, blocks and templates, then `DimensionPlan::build` for a seed and dimension. Both builders return typed errors. Its `fill_context` feeds `generate_area`, which returns the filled columns of a rectangle. The library reads no files; [worldgen_preview](https://github.com/andreypfau/mcrs/blob/main/examples/worldgen_preview/README.md) loads packs and writes PNG views. `DirectoryPacks::with_pack` stacks extra standard packs in caller order.
+For a terrain tool, call `WorldTables::build` with parsed registries, blocks and templates, then `DimensionPlan::build` for a seed and dimension. Both builders return typed errors. Its `fill_context` feeds `generate_area`, which returns the filled columns of a rectangle. The library reads no files; [worldgen_preview](https://github.com/PfauLabs/mcrs/blob/main/examples/worldgen_preview/README.md) loads packs and writes PNG views. `DirectoryPacks::with_pack` stacks extra standard packs in caller order.
 
-For the item stack model and its codecs, see [Inventory](/docs/en/plugins/inventory/#stacks-at-the-packet-boundary) and the remaining migration in [RFD 8](https://github.com/andreypfau/mcrs/blob/main/docs/rfd/0008-item-stack-model.md).
+For the item stack model and its codecs, see [Inventory](/docs/en/plugins/inventory/#stacks-at-the-packet-boundary) and the remaining migration in [RFD 8](https://github.com/PfauLabs/mcrs/blob/main/docs/rfd/0008-item-stack-model.md).
 
 For client column ingestion, `Column::decode` in `mcrs_minecraft_client_world` returns a typed `ColumnDecodeError`, so a host can match section, light and unknown-biome failures.
 
@@ -119,7 +119,7 @@ The crates are not all ready to publish or package. A crate that reads files out
 
 Several public protocol and network APIs still return `anyhow` errors. Framing already has a typed `FrameError` with `is_incomplete()`, and `PacketDecoder::try_next_packet()` returns `Ok(None)` when it needs more bytes. A caller can distinguish an incomplete frame from a malformed one without matching error text.
 
-The programs under [`examples/`](https://github.com/andreypfau/mcrs/tree/main/examples) are workspace members and take their dependencies with `workspace = true`, so they need the repository's workspace. The smallest tutorial is [Parse SNBT in your own project](/docs/en/crates/hello-nbt/). Its external-project setup was not retested in this docs check either.
+The programs under [`examples/`](https://github.com/PfauLabs/mcrs/tree/main/examples) are workspace members and take their dependencies with `workspace = true`, so they need the repository's workspace. The smallest tutorial is [Parse SNBT in your own project](/docs/en/crates/hello-nbt/). Its external-project setup was not retested in this docs check either.
 
 The API is not stable. Types change with every game snapshot, so pin a rev and read the changes before you move it.
 

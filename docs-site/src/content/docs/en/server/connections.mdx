@@ -65,7 +65,7 @@ When forwarding is on, every login must come through the proxy. After the server
 
 When the check passes, the player gets the UUID, the name and the profile properties that the proxy sends, the skin textures among them, and the server ignores the name and the UUID that the client sent itself. The ban list, the whitelist, `ops.json` and the check for a second login under the same UUID use the forwarded UUID. The address from the proxy replaces the address of the socket, and the port stays the port of the socket. The legacy BungeeCord mode, which puts the data into the handshake, is not supported.[^pr855]
 
-An app that embeds the server sets the `forwarding` field of `ServerNetworkPlugin` to a `ForwardingSecret`, and `ForwardingSecret::new` returns an error for an empty secret. The end-to-end test does this and then logs in through a fake proxy, not through a real Velocity. The [proxy-forwarding spec](https://github.com/andreypfau/mcrs/blob/main/docs/spec/proxy-forwarding.md) states every check and its order.
+An app that embeds the server sets the `forwarding` field of `ServerNetworkPlugin` to a `ForwardingSecret`, and `ForwardingSecret::new` returns an error for an empty secret. The end-to-end test does this and then logs in through a fake proxy, not through a real Velocity. The [proxy-forwarding spec](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/proxy-forwarding.md) states every check and its order.
 
 <Example file="crates/mcrs_minecraft_server/tests/it/proxy_forwarding.rs" from="let mut plugins = MinecraftServerPlugins::embedded();" to="plugins.network.forwarding = Some(" title="A server that expects Velocity forwarding" />
 
@@ -77,7 +77,7 @@ A connection from a listed address must start with a header of version 1, which 
 
 The limit on new connections from the next section charges the address from the header and not the proxy. A version 2 header with the LOCAL command and a version 1 header with `UNKNOWN` keep the address of the proxy and get no charge, so the server never refuses a health check of the proxy for coming too often. When forwarding is on as well, the forwarded address replaces the address from the header after the check.
 
-Nobody has run this feature against a real HAProxy or nginx yet. The tests write the headers by hand, so this page shows no proxy configuration. The [proxy-protocol spec](https://github.com/andreypfau/mcrs/blob/main/docs/spec/proxy-protocol.md) states the format rules.
+Nobody has run this feature against a real HAProxy or nginx yet. The tests write the headers by hand, so this page shows no proxy configuration. The [proxy-protocol spec](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/proxy-protocol.md) states the format rules.
 
 ## Limit players and logins
 
@@ -97,7 +97,7 @@ Before the login starts, the network layer limits new TCP connections from one a
 
 Behind a proxy with neither forwarding nor a PROXY header, every player has the address of the proxy, and the server does not detect that setup. With the defaults, the binary then lets in at most 5 players through the proxy, 3 logins in a row and then one every 4 seconds. The proxy can open only 5 connections at once and then one every 2 seconds, server list pings included. A proxy that connects from a loopback address on the same machine escapes these limits. The binary cannot turn them off, so turn on forwarding or the PROXY header. An app that embeds the server can set `per_ip` and `join_rate` to `None`, which turns off only the login checks. The limit on connections stays on while forwarding is off, unless the proxy sends a PROXY header.
 
-The `nbt_budget` field, an `NbtBudget`, caps the total NBT that one serverbound packet may carry, by default 33554432 bytes and 262144 tags. A packet past the budget ends the connection, and the [nbt-quota spec](https://github.com/andreypfau/mcrs/blob/main/docs/spec/nbt-quota.md) states how the server counts bytes and tags.[^pr1006]
+The `nbt_budget` field, an `NbtBudget`, caps the total NBT that one serverbound packet may carry, by default 33554432 bytes and 262144 tags. A packet past the budget ends the connection, and the [nbt-quota spec](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/nbt-quota.md) states how the server counts bytes and tags.[^pr1006]
 
 ## Who becomes an operator
 
@@ -105,7 +105,7 @@ The server binary uses the public profile. A player becomes an operator only thr
 
 A host app that embeds the server can set `profile: ServerProfile::Local` on `ServerNetworkPlugin`. Then a player who joins from a loopback address and is missing from `ops.json` becomes an operator at level `owners` until the process ends or a `deop`, and the server does not write that player to `ops.json`. The grant comes only after the login passes the ban list, the whitelist and the limits, so it never lets a player past the whitelist.
 
-The loopback check reads the client address after a PROXY header and after forwarding, not the address of the socket. A Velocity on the same machine therefore does not make its players loopback joins, because a forwarded login counts as one only when the forwarded address is a loopback address. A proxy on the same machine with neither forwarding nor a PROXY header gives every player a loopback address, and the local profile would make each of them an operator. That is why the binary uses the public profile. The [loopback-operators spec](https://github.com/andreypfau/mcrs/blob/main/docs/spec/loopback-operators.md) states the rules.[^pr933]
+The loopback check reads the client address after a PROXY header and after forwarding, not the address of the socket. A Velocity on the same machine therefore does not make its players loopback joins, because a forwarded login counts as one only when the forwarded address is a loopback address. A proxy on the same machine with neither forwarding nor a PROXY header gives every player a loopback address, and the local profile would make each of them an operator. That is why the binary uses the public profile. The [loopback-operators spec](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/loopback-operators.md) states the rules.[^pr933]
 
 [Environment variables](/docs/en/reference/env-vars/#server) lists the values that the variables of the binary accept, and [Server commands](/docs/en/reference/commands/) lists the commands that need operator rights.
 

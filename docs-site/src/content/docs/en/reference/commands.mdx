@@ -80,11 +80,11 @@ This page lists the commands that the server registers today, their permission l
 This table is maintained by hand. The Java client already receives a command tree filtered by its permission level, and a change of operator level sends a new tree.[^285] A Bedrock command dialect is planned.[^667]
 </Aside>
 
-The [`/swing` specification](https://github.com/andreypfau/mcrs/blob/main/docs/spec/command-swing.md) exists, but neither plugin registers that command. The specification index includes behavior that has not been implemented.
+The [`/swing` specification](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/command-swing.md) exists, but neither plugin registers that command. The specification index includes behavior that has not been implemented.
 
 ## Permission levels
 
-Every command needs a permission level. There are five levels and they are ordered, the same as in vanilla. Rule PERM-LEVEL-001 of the [command-permissions spec](https://github.com/andreypfau/mcrs/blob/main/docs/spec/command-permissions.md) defines them.
+Every command needs a permission level. There are five levels and they are ordered, the same as in vanilla. Rule PERM-LEVEL-001 of the [command-permissions spec](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/command-permissions.md) defines them.
 
 | Id | Name |
 |---|---|
@@ -102,31 +102,31 @@ In the "Plugin" column, `vanilla` stands for `VanillaCommandsPlugin` and `world`
 
 | Command | Level | Plugin | Specification |
 |---|---|---|---|
-| `execute` | gamemasters (2) | vanilla | [command-execute.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/command-execute.md) |
-| `gamemode` | gamemasters (2) | vanilla | [command-gamemode.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/command-gamemode.md) |
-| `teleport`, alias `tp` | gamemasters (2) | vanilla | [command-teleport.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/command-teleport.md) |
-| `locate` | gamemasters (2) | vanilla, cargo feature `locate`, on by default | [command-locate.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/command-locate.md) |
+| `execute` | gamemasters (2) | vanilla | [command-execute.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/command-execute.md) |
+| `gamemode` | gamemasters (2) | vanilla | [command-gamemode.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/command-gamemode.md) |
+| `teleport`, alias `tp` | gamemasters (2) | vanilla | [command-teleport.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/command-teleport.md) |
+| `locate` | gamemasters (2) | vanilla, cargo feature `locate`, on by default | [command-locate.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/command-locate.md) |
 | `summon` | gamemasters (2) | vanilla | none |
-| `kill` | gamemasters (2) | vanilla | [command-kill.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/command-kill.md) |
-| `damage` | gamemasters (2) | vanilla | [command-damage.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/command-damage.md) |
-| `attribute` (`get`, `base get/set/reset`) | gamemasters (2) | vanilla | [command-attribute.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/command-attribute.md) |
-| `data get entity/block` (optional NBT path and numeric scale) | gamemasters (2) | vanilla | [command-data.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/command-data.md) |
-| `list`, `list uuids` | all (0) | vanilla | [command-list.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/command-list.md) |
-| `time` | gamemasters (2) | vanilla | [command-time.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/command-time.md) |
-| `ban`, `pardon`, `banlist` | admins (3) | vanilla | [bans.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/bans.md) |
+| `kill` | gamemasters (2) | vanilla | [command-kill.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/command-kill.md) |
+| `damage` | gamemasters (2) | vanilla | [command-damage.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/command-damage.md) |
+| `attribute` (`get`, `base get/set/reset`) | gamemasters (2) | vanilla | [command-attribute.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/command-attribute.md) |
+| `data get entity/block` (optional NBT path and numeric scale) | gamemasters (2) | vanilla | [command-data.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/command-data.md) |
+| `list`, `list uuids` | all (0) | vanilla | [command-list.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/command-list.md) |
+| `time` | gamemasters (2) | vanilla | [command-time.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/command-time.md) |
+| `ban`, `pardon`, `banlist` | admins (3) | vanilla | [bans.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/bans.md) |
 | `op`, `deop` | admins (3) | vanilla | none (see PERM-LEVEL-002 in command-permissions.md) |
-| `whitelist` (`list`, `on`, `off`, `reload`, `add`, `remove`) | admins (3) | vanilla | [whitelist.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/whitelist.md) |
-| `fill` | gamemasters (2) | world | [command-fill.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/command-fill.md) |
-| `forceload` | gamemasters (2) | world | [command-forceload.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/command-forceload.md) |
-| `gamerule` | gamemasters (2) | world | [command-gamerule.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/command-gamerule.md) |
-| `weather` (clear only) | gamemasters (2) | world | [command-weather.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/command-weather.md) |
-| `tick` (`query`, `rate`, `freeze`, `unfreeze`, `step [stop]`, `sprint [stop]`) | admins (3) | world | [command-tick.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/command-tick.md) |
+| `whitelist` (`list`, `on`, `off`, `reload`, `add`, `remove`) | admins (3) | vanilla | [whitelist.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/whitelist.md) |
+| `fill` | gamemasters (2) | world | [command-fill.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/command-fill.md) |
+| `forceload` | gamemasters (2) | world | [command-forceload.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/command-forceload.md) |
+| `gamerule` | gamemasters (2) | world | [command-gamerule.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/command-gamerule.md) |
+| `weather` (clear only) | gamemasters (2) | world | [command-weather.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/command-weather.md) |
+| `tick` (`query`, `rate`, `freeze`, `unfreeze`, `step [stop]`, `sprint [stop]`) | admins (3) | world | [command-tick.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/command-tick.md) |
 
 The `attribute` command reads the effective or base value and sets or resets the base value of a player or mob attribute; modifier edits are not registered. `data` implements reads of entity or block-entity NBT, with an optional path and numeric scale. It has no storage, merge, modify or remove branch. `list` reports the online players across dimensions, the count and the player limit; `uuids` adds UUIDs.
 
-`tick rate` accepts 1 through 10000 ticks per second. `tick freeze` freezes the server and informs clients, including players who join while frozen. `step` advances a frozen server by the requested game ticks, and `sprint` runs a requested number of ticks without the normal delay. These are game ticks; the [MCP launcher and client-control tools](https://github.com/andreypfau/mcrs/blob/main/tools/mcrs_minecraft_mcp/README.md) have separate input and frame-wait requests.
+`tick rate` accepts 1 through 10000 ticks per second. `tick freeze` freezes the server and informs clients, including players who join while frozen. `step` advances a frozen server by the requested game ticks, and `sprint` runs a requested number of ticks without the normal delay. These are game ticks; the [MCP launcher and client-control tools](https://github.com/PfauLabs/mcrs/blob/main/tools/mcrs_minecraft_mcp/README.md) have separate input and frame-wait requests.
 
-Three more groups of specs cover what all commands share. Parsing is in [command-parser.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/command-parser.md), argument types are in the `argument-*.md` files, and the command tree that the server sends to the client is in [commands-packet.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/commands-packet.md). The note [docs/command-dimensions.md](https://github.com/andreypfau/mcrs/blob/main/docs/command-dimensions.md) explains how a command finds players in every dimension.
+Three more groups of specs cover what all commands share. Parsing is in [command-parser.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/command-parser.md), argument types are in the `argument-*.md` files, and the command tree that the server sends to the client is in [commands-packet.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/commands-packet.md). The note [docs/command-dimensions.md](https://github.com/PfauLabs/mcrs/blob/main/docs/command-dimensions.md) explains how a command finds players in every dimension.
 
 ## Typing commands
 

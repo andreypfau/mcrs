@@ -67,15 +67,15 @@ Local packs are layered by folder name in ascending order, and a later name wins
 
 ## Validate a pack
 
-The [`check_pack` example](https://github.com/andreypfau/mcrs/blob/main/crates/mcrs_minecraft_game_registries/examples/check_pack.rs) of `mcrs_minecraft_game_registries` accepts an arbitrary standard pack directory with `pack.mcmeta` and `data/`. It layers that pack above the test base of vanilla plus the repository's `mcrs` and `beta` packs, prints registry diagnostics without starting a server, and exits with an error if loading fails or any diagnostic is an error. A standard pack cannot have the same folder name as an enabled local pack.[^1097]
+The [`check_pack` example](https://github.com/PfauLabs/mcrs/blob/main/crates/mcrs_minecraft_game_registries/examples/check_pack.rs) of `mcrs_minecraft_game_registries` accepts an arbitrary standard pack directory with `pack.mcmeta` and `data/`. It layers that pack above the test base of vanilla plus the repository's `mcrs` and `beta` packs, prints registry diagnostics without starting a server, and exits with an error if loading fails or any diagnostic is an error. A standard pack cannot have the same folder name as an enabled local pack.[^1097]
 
-A block drops what its loot table yields, and the server looks the table up by name among the tables of all loaded packs, so a table under the same name in a local pack changes the drop. When each dimension world starts, the server checks the tables and writes every problem to the log as an error, such as an unknown item, a missing table or a table that refers back to itself. The [`loot_validate` example](https://github.com/andreypfau/mcrs/blob/main/examples/loot_validate/README.md) runs the same loot-table check without a server and prints each problem on its own line; it loads the supplied standard pack over vanilla, without the repository's local packs.
+A block drops what its loot table yields, and the server looks the table up by name among the tables of all loaded packs, so a table under the same name in a local pack changes the drop. When each dimension world starts, the server checks the tables and writes every problem to the log as an error, such as an unknown item, a missing table or a table that refers back to itself. The [`loot_validate` example](https://github.com/PfauLabs/mcrs/blob/main/examples/loot_validate/README.md) runs the same loot-table check without a server and prints each problem on its own line; it loads the supplied standard pack over vanilla, without the repository's local packs.
 
 Invalid world-generation data can stop startup. If the server cannot build the shared generation data, or rejects a dimension's pack data as invalid, it logs the error and exits before accepting players. Some missing or unsupported generation data instead leaves a dimension without generation and logs the reason.[^pr1091]
 
 ## Preview terrain
 
-The same generator can run without a server or Bevy. The [`worldgen_preview` example](https://github.com/andreypfau/mcrs/blob/main/examples/worldgen_preview/README.md) writes top views and vertical slices as PNG images, including terrain from extra standard data packs. [Use mcrs as a library](/docs/en/crates/use-as-library/#library-entry-points) describes the generator API.[^1097]
+The same generator can run without a server or Bevy. The [`worldgen_preview` example](https://github.com/PfauLabs/mcrs/blob/main/examples/worldgen_preview/README.md) writes top views and vertical slices as PNG images, including terrain from extra standard data packs. [Use mcrs as a library](/docs/en/crates/use-as-library/#library-entry-points) describes the generator API.[^1097]
 
 ## Restart after a change
 

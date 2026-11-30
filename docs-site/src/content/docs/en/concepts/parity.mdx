@@ -44,7 +44,7 @@ A bare "matches vanilla" is too vague to test, so mcrs makes every subsystem dec
 | semantic | the gameplay result matches, the order of work inside a tick may not | lighting, fluids, redstone, neighbour updates, random behaviour (distributions, not vanilla's random sequence) |
 | intentional deviation | vanilla is accidental or pathological, so mcrs differs on purpose and writes it down | each one has an entry in the spec, with the rule, the reference behaviour, the reason, what the client sees, the bug report of the game if there is one, and what a differential test does |
 
-The project has three tiers of determinism because neither extreme works.[^367] Matching the reference everywhere would mean copying the order in which Java iterates hash maps, while matching it nowhere would make parity untestable. The full table per subsystem is in section 2 of [the sharding design note](https://github.com/andreypfau/mcrs/blob/main/docs/minecraft-bevy-sharding-architecture.md).
+The project has three tiers of determinism because neither extreme works.[^367] Matching the reference everywhere would mean copying the order in which Java iterates hash maps, while matching it nowhere would make parity untestable. The full table per subsystem is in section 2 of [the sharding design note](https://github.com/PfauLabs/mcrs/blob/main/docs/minecraft-bevy-sharding-architecture.md).
 
 <Aside type="note" title="Semantic now, exact later">
 Redstone, fluids and block updates are semantic for now. Their queues keep the fields vanilla orders by, which are the due tick, the priority and the insertion sequence, and the order is one replaceable policy per domain. Moving to vanilla's tick-for-tick order is a change of that policy, tested against recorded fixtures.[^272] Redstone itself does not exist yet.[^190]
@@ -52,7 +52,7 @@ Redstone, fluids and block updates are semantic for now. Their queues keep the f
 
 ## Each rule in a specification has a kind
 
-A specification in `docs/spec/` states behaviour as rules. Each rule has a kind, and the kinds are defined in [`docs/spec/README.md`](https://github.com/andreypfau/mcrs/blob/main/docs/spec/README.md).
+A specification in `docs/spec/` states behaviour as rules. Each rule has a kind, and the kinds are defined in [`docs/spec/README.md`](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/README.md).
 
 | Kind | What the rule states |
 |---|---|
@@ -80,7 +80,7 @@ Specification authors may read the game's code and implementers may not, and one
 
 The owner also allows GrimAC as a source for authors of the client knowledge and reach specifications, under the same clean-room split. Rules from that source carry the provenance label `design`: they are mcrs choices and do not establish vanilla parity.[^1086]
 
-[Connection acknowledgement](/docs/en/reference/glossary/) tracking and the baseline melee reach check are implemented. The reach specification also records black-box confirmations of some vanilla distance bounds. Reach against what a client saw and tracking applied changes beyond movement prediction remain unfinished. [The specification index](/docs/en/reference/specs/) lists readiness limits. The [lag-compensation note](https://github.com/andreypfau/mcrs/blob/main/docs/lag-compensation.md) lists the implemented pieces and the open work.[^pr1106]
+[Connection acknowledgement](/docs/en/reference/glossary/) tracking and the baseline melee reach check are implemented. The reach specification also records black-box confirmations of some vanilla distance bounds. Reach against what a client saw and tracking applied changes beyond movement prediction remain unfinished. [The specification index](/docs/en/reference/specs/) lists readiness limits. The [lag-compensation note](https://github.com/PfauLabs/mcrs/blob/main/docs/lag-compensation.md) lists the implemented pieces and the open work.[^pr1106]
 
 Next: [One game version at a time](/docs/en/concepts/one-version/).
 

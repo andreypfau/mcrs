@@ -48,11 +48,11 @@ import { fact } from '~/lib/facts.mjs';
 import Status from '~/components/Status.astro';
 import { Aside } from '@astrojs/starlight/components';
 
-A specification says what the game does, and a parity test checks that our output equals output the game produced. This page shows how each is built and how the two meet in a pair of issues. The exact rules for writing a spec are in [docs/spec/README.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/README.md), and this page only helps you find your way around them.
+A specification says what the game does, and a parity test checks that our output equals output the game produced. This page shows how each is built and how the two meet in a pair of issues. The exact rules for writing a spec are in [docs/spec/README.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/README.md), and this page only helps you find your way around them.
 
 ## What a spec contains
 
-Take [docs/spec/whitelist.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/whitelist.md) as the model. Its section 0 holds the conventions of the document, and it takes the provenance labels from section 0.3 of [docs/spec/registry.md](https://github.com/andreypfau/mcrs/blob/main/docs/spec/registry.md).
+Take [docs/spec/whitelist.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/whitelist.md) as the model. Its section 0 holds the conventions of the document, and it takes the provenance labels from section 0.3 of [docs/spec/registry.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/registry.md).
 
 | Part | What it holds |
 |---|---|
@@ -82,7 +82,7 @@ Specifications use Simplified Technical English (ASD-STE100): one word for one c
 
 ## A new behavior takes a pair of issues
 
-A new behavior takes two issues, as the section "A new behaviour" of [docs/clean-room.md](https://github.com/andreypfau/mcrs/blob/main/docs/clean-room.md#a-new-behaviour) describes. Block breaking is an example. Its task asks for the specification and the implementation as two steps, with a second agent that implements from `docs/spec/` only.[^474] The task for teleport confirmation asks for a specification first, and then for engine tests per rule.[^623] [How to contribute](/docs/en/contributing/#work-with-a-coding-agent) describes the agent roles for such a pair.
+A new behavior takes two issues, as the section "A new behaviour" of [docs/clean-room.md](https://github.com/PfauLabs/mcrs/blob/main/docs/clean-room.md#a-new-behaviour) describes. Block breaking is an example. Its task asks for the specification and the implementation as two steps, with a second agent that implements from `docs/spec/` only.[^474] The task for teleport confirmation asks for a specification first, and then for engine tests per rule.[^623] [How to contribute](/docs/en/contributing/#work-with-a-coding-agent) describes the agent roles for such a pair.
 
 A good pair looks like this:
 
@@ -109,7 +109,7 @@ cargo run -p mcrs_minecraft_update -- recapture <fixture name>
 
 The section "Experiments" of `docs/spec/README.md` names two more tools for a run against the game. `tools/mcrs_minecraft_client_recorder` records a vanilla client that the input agent of `tools/vanilla-client` plays, and `tools/vanilla-server` starts the vanilla server for a script.
 
-`tools/mcrs_minecraft_probe` plays an experiment of a spec as a scenario file, which is a list of steps of scripted clients such as a join, a command or a container click, and writes a trace of what each client observed at each step. Its binary records the trace against the vanilla dedicated server on a new flat world, as [its README](https://github.com/andreypfau/mcrs/blob/main/tools/mcrs_minecraft_probe/README.md) describes. A test of the mcrs server plays the ban scenario on an embedded server and compares each step with the vanilla trace. For a step that `traces/bans.mcrs.json` lists as a known difference with a reason, the test compares with the result written in that file instead, so a listed step that changes again still fails.
+`tools/mcrs_minecraft_probe` plays an experiment of a spec as a scenario file, which is a list of steps of scripted clients such as a join, a command or a container click, and writes a trace of what each client observed at each step. Its binary records the trace against the vanilla dedicated server on a new flat world, as [its README](https://github.com/PfauLabs/mcrs/blob/main/tools/mcrs_minecraft_probe/README.md) describes. A test of the mcrs server plays the ban scenario on an embedded server and compares each step with the vanilla trace. For a step that `traces/bans.mcrs.json` lists as a known difference with a reason, the test compares with the result written in that file instead, so a listed step that changes again still fails.
 
 <Aside type="danger" title="The oracle knows the game's code">
 The sources of `tools/vanilla-oracle` call the game's code directly. An implementer must not read them. Read the fixture and the capture procedure next to it (`*_capture_procedure.md`), which describe what is captured and not how the game computes it. A specification author may read the oracle.

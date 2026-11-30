@@ -81,7 +81,7 @@ Each trigger runs a fixed set of checks. Run `scripts/hooks/run-checks` with no 
 
 The Cargo workspace wrapper in `.cargo/config.toml` uses the built ECS lint driver for workspace crates during `cargo check`, builds and tests. If the driver is absent, or its toolchain differs, it falls back to rustc. Clippy uses its own wrapper, so `ecs-lint` runs a separate check.
 
-The driver checks system access, run conditions, blocking calls and allocation paths. It follows calls into dependencies with lint facts, but does not yet follow calls into crates without Bevy, where the kernels live.[^1183] An `alloc_in_tick` expectation must state its site count with `mcrs::alloc_sites(N)`; a changed count fails. Tracked local collections that grow and macro allocation sites count too. Project run conditions that fire on events or pending work use `mcrs::event_condition`. Setup, rule definitions and limits are in [the ECS lint guide](https://github.com/andreypfau/mcrs/blob/main/docs/ecs-lint.md).
+The driver checks system access, run conditions, blocking calls and allocation paths. It follows calls into dependencies with lint facts, but does not yet follow calls into crates without Bevy, where the kernels live.[^1183] An `alloc_in_tick` expectation must state its site count with `mcrs::alloc_sites(N)`; a changed count fails. Tracked local collections that grow and macro allocation sites count too. Project run conditions that fire on events or pending work use `mcrs::event_condition`. Setup, rule definitions and limits are in [the ECS lint guide](https://github.com/PfauLabs/mcrs/blob/main/docs/ecs-lint.md).
 
 Next: [Clean-room in practice](/docs/en/contributing/clean-room/).
 

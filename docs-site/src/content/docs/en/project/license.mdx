@@ -25,9 +25,9 @@ This page tells you under which licenses you can use mcrs, how the project relat
 
 ## You choose between Apache 2.0 and MIT
 
-mcrs is licensed under either of the [Apache License 2.0](https://github.com/andreypfau/mcrs/blob/main/LICENSE-APACHE) or the [MIT license](https://github.com/andreypfau/mcrs/blob/main/LICENSE-MIT), at your option. The workspace `Cargo.toml` says `license = "MIT OR Apache-2.0"`.
+mcrs is licensed under either of the [Apache License 2.0](https://github.com/PfauLabs/mcrs/blob/main/LICENSE-APACHE) or the [MIT license](https://github.com/PfauLabs/mcrs/blob/main/LICENSE-MIT), at your option. The workspace `Cargo.toml` says `license = "MIT OR Apache-2.0"`.
 
-Code adapted from [valence](https://github.com/valence-rs/valence) keeps its own notice, the [MIT license of The Valence Authors](https://github.com/andreypfau/mcrs/blob/main/LICENSE-VALENCE-MIT).
+Code adapted from [valence](https://github.com/valence-rs/valence) keeps its own notice, the [MIT license of The Valence Authors](https://github.com/PfauLabs/mcrs/blob/main/LICENSE-VALENCE-MIT).
 
 ## No affiliation with Mojang or Microsoft
 
@@ -47,8 +47,8 @@ New contributions take the behavior of the game from written specifications unde
 
 Names from the game's code stay out of the repository. The rule file lists eight community terms as exceptions: `ResourceKey`, `TagKey`, `BlockPos`, `SectionPos`, `ColumnPos`, `PalettedContainer`, `LootContext` and `NumberProvider`. It also lets a tool that runs inside the game and drives the vanilla client, such as `tools/vanilla-client`, name the client classes it calls.
 
-Existing world-generation code and its design notes have a [documented exception](https://github.com/andreypfau/mcrs/blob/main/docs/clean-room.md#exception-world-generation). New work there follows the current rule, and a change that touches a name from the game's code removes that name.
+Existing world-generation code and its design notes have a [documented exception](https://github.com/PfauLabs/mcrs/blob/main/docs/clean-room.md#exception-world-generation). New work there follows the current rule, and a change that touches a name from the game's code removes that name.
 
-If you have read the code of the game for some behavior, you cannot write the implementation of that behavior yourself. You can still deliver it through an AI agent that takes the implementer role, when you check that the specification is correct and the agent has no access to the game's code, in its files, its prompt or its tools. The full rule is [docs/clean-room.md](https://github.com/andreypfau/mcrs/blob/main/docs/clean-room.md), and [How to contribute](/docs/en/contributing/) describes the roles.
+If you have read the code of the game for some behavior, you cannot write the implementation of that behavior yourself. You can still deliver it through an AI agent that takes the implementer role, when you check that the specification is correct and the agent has no access to the game's code, in its files, its prompt or its tools. The full rule is [docs/clean-room.md](https://github.com/PfauLabs/mcrs/blob/main/docs/clean-room.md), and [How to contribute](/docs/en/contributing/) describes the roles.
 
 The owner can also allow a named third-party open source implementation as a source for specification authors. GrimAC is allowed for lag compensation and reach. The same separation applies: implementers do not read that code, and its names, paths and quotations stay out of the repository. Rules from that source carry the label `design`, because they are choices of mcrs.
