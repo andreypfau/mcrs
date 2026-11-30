@@ -26,6 +26,7 @@ use mcrs_minecraft_engine_world::world::storage::section::SectionIndex;
 use mcrs_minecraft_engine_world::world::storage::section_stage::SectionStage;
 use mcrs_minecraft_resource::ResourceKeyBuf;
 use mcrs_minecraft_server::MinecraftServerPlugins;
+use mcrs_minecraft_vanilla_light::LightLink;
 use mcrs_minecraft_worldgen_generator::stages::FillContext;
 use mcrs_voxel::{ColumnPos, SectionPos};
 
@@ -35,6 +36,7 @@ const MAX_SIDE: i32 = 128;
 const MARGIN_COLUMNS: i32 = 8;
 const BORDER_COLUMNS: i64 = 30_000_000 / 16;
 const PATIENCE: Duration = Duration::from_secs(600);
+const SETTLED_TICKS: u32 = 8;
 
 struct Args {
     side: i32,
@@ -258,6 +260,17 @@ fn main() {
             columns.len()
         );
     }
+    let loaded = started.elapsed();
+    let mut settled = 0;
+    while settled < SETTLED_TICKS {
+        tick(&mut app);
+        ticks += 1;
+        let idle = cell(&mut app, label)
+            .get_resource::<LightLink>()
+            .is_none_or(LightLink::is_idle);
+        settled = if idle { settled + 1 } else { 0 };
+        assert!(started.elapsed() < PATIENCE, "the light never settled");
+    }
     let wall = started.elapsed();
     let cpu = process_cpu().saturating_sub(cpu_started);
 
@@ -273,7 +286,8 @@ fn main() {
         boot.as_secs_f64()
     );
     println!(
-        "wall={:.0} ms  ticks={ticks}  {:.1} columns/s  {:.2} ms/column  {:.2} {PROCESS_CLOCK}-ms/column",
+        "loaded={:.0} ms  lit={:.0} ms  ticks={ticks}  {:.1} columns/s  {:.2} ms/column  {:.2} {PROCESS_CLOCK}-ms/column",
+        loaded.as_secs_f64() * 1e3,
         wall.as_secs_f64() * 1e3,
         count / wall.as_secs_f64(),
         wall.as_secs_f64() * 1e3 / count,

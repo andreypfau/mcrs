@@ -5,6 +5,7 @@ use bevy_tasks::{AsyncComputeTaskPool, available_parallelism};
 pub struct LightBudget {
     pub cells_per_epoch: u64,
     pub epochs_in_flight: usize,
+    pub threads: usize,
 }
 
 impl Default for LightBudget {
@@ -14,6 +15,7 @@ impl Default for LightBudget {
             epochs_in_flight: AsyncComputeTaskPool::try_get()
                 .map(|pool| pool.thread_num())
                 .unwrap_or_else(available_parallelism),
+            threads: (available_parallelism() / 4).max(1),
         }
     }
 }

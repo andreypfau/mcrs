@@ -1,5 +1,7 @@
 use rustc_hash::FxHashMap;
 
+use std::sync::OnceLock;
+
 use bevy_tasks::{AsyncComputeTaskPool, Task, TaskPool};
 use mcrs_engine_link::{InFlight, Stage, Step, TaskOutcome};
 use mcrs_minecraft_core::BoundingBox;
@@ -220,8 +222,12 @@ impl LightStage {
                 seq: self.dispatched,
             };
             self.dispatched = self.dispatched.wrapping_add(1);
+            let light_pool = light_pool(self.budget.threads);
             let task = pool.spawn(async move {
-                end.finish(job.run());
+                match light_pool {
+                    Some(light_pool) => light_pool.install(|| end.finish(job.run())),
+                    None => end.finish(job.run()),
+                }
             });
             self.epochs.push(id, epoch, task);
         }
@@ -350,6 +356,21 @@ impl Owed<'_> {
             ),
         }
     }
+}
+
+static LIGHT_POOL: OnceLock<Option<rayon::ThreadPool>> = OnceLock::new();
+
+fn light_pool(threads: usize) -> Option<&'static rayon::ThreadPool> {
+    LIGHT_POOL
+        .get_or_init(|| {
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .thread_name(|index| format!("Light ({index})"))
+                .build()
+                .map_err(|error| tracing::warn!(%error, "the light runs on the global rayon pool"))
+                .ok()
+        })
+        .as_ref()
 }
 
 #[cfg(test)]

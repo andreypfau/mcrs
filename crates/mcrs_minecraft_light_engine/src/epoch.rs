@@ -215,6 +215,94 @@ impl LightJob {
 
             let uniform_emission = source.uniform_block().map(|block| registry.emission(block));
 
+            let boxed = match (&erase_plan, erase) {
+                (_, SectionErase::All) => Some(None),
+                (ErasePlan::Everything(bounds), SectionErase::Partial) => Some(Some(*bounds)),
+                _ => None,
+            };
+            if let Some(bounds) = boxed {
+                let fresh = published.get(section_index).is_none_or(Option::is_none);
+                let base_x = section_pos.x << SectionPos::BITS;
+                let base_y = section_pos.y << SectionPos::BITS;
+                let base_z = section_pos.z << SectionPos::BITS;
+                let mut erased_xz = [true; SectionPos::AREA];
+                let (mut erased_lo, mut erased_hi) = (i32::MIN, i32::MAX);
+                if let Some(bounds) = bounds {
+                    for (column, erased) in erased_xz.iter_mut().enumerate() {
+                        let x = base_x + (column & SectionPos::MASK) as i32;
+                        let z = base_z + (column >> SectionPos::BITS) as i32;
+                        *erased = (bounds.min.x..=bounds.max.x).contains(&x)
+                            && (bounds.min.z..=bounds.max.z).contains(&z);
+                    }
+                    (erased_lo, erased_hi) = (bounds.min.y, bounds.max.y);
+                }
+                let partial = bounds.is_some();
+                let emits = !dark && (partial || source.emits_light(&registry));
+                let mut floor = [i32::MAX; SectionPos::AREA];
+                if let Some(floors) = floors {
+                    for (column, floor) in floor.iter_mut().enumerate() {
+                        *floor = floors.get(BlockColumn {
+                            x: base_x + (column & SectionPos::MASK) as i32,
+                            z: base_z + (column >> SectionPos::BITS) as i32,
+                        });
+                    }
+                }
+                if !partial && !dark && !emits && !fresh {
+                    for local in LocalPos::all() {
+                        block_field.set(section_base | local.index() as u32, LightLevel::ZERO);
+                    }
+                }
+                let lowest = floor.iter().copied().min().unwrap_or(i32::MAX);
+                if !partial && !emits && fresh && lowest > base_y + SectionPos::MASK as i32 {
+                    return (block_seeds, sky_seeds);
+                }
+                for ly in 0..SectionPos::SIZE {
+                    let y = base_y + ly as i32;
+                    let erased_y = (erased_lo..=erased_hi).contains(&y);
+                    for (column, (&floor, &erased_column)) in
+                        floor.iter().zip(&erased_xz).enumerate()
+                    {
+                        let local_index = (ly << (2 * SectionPos::BITS)) | column;
+                        let index = section_base | local_index as u32;
+                        let holds = || {
+                            sky_frontier
+                                .is_none_or(|f| f.holds(LocalPos::from_index(local_index), y))
+                        };
+                        if erased_y && erased_column {
+                            if emits {
+                                let emission = uniform_emission.unwrap_or_else(|| {
+                                    registry.emission(
+                                        source.block_at(LocalPos::from_index(local_index)),
+                                    )
+                                });
+                                block_field.set(index, emission);
+                                if !emission.is_zero() {
+                                    block_seeds.push(index);
+                                }
+                            }
+                            if y >= floor {
+                                sky_field.set(index, LightLevel::MAX);
+                                if holds() {
+                                    sky_seeds.push(index);
+                                }
+                            } else if !fresh {
+                                sky_field.set(index, LightLevel::ZERO);
+                            }
+                        } else {
+                            if !dark && block_field.get(index).is_some_and(|level| !level.is_zero())
+                            {
+                                block_seeds.push(index);
+                            }
+                            if sky_field.get(index).is_some_and(|level| !level.is_zero()) && holds()
+                            {
+                                sky_seeds.push(index);
+                            }
+                        }
+                    }
+                }
+                return (block_seeds, sky_seeds);
+            }
+
             let capacity = match erase {
                 SectionErase::None => 0,
                 _ => SectionPos::VOLUME / 8,
