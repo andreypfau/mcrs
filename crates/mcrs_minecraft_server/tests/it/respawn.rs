@@ -12,6 +12,7 @@ use mcrs_minecraft_core::{Direction, Look};
 use mcrs_minecraft_damage::Vitals;
 use mcrs_minecraft_engine_columns::ColumnStoreLink;
 use mcrs_minecraft_engine_player::TeleportState;
+use mcrs_minecraft_engine_player::{PlayerSprinting, ShiftKey, player_network_id};
 use mcrs_minecraft_engine_shared::{
     BlockActionAck, PacketPayload, PersistedRegistry, PersistedSnapshot, SavedSpawn,
 };
@@ -21,8 +22,9 @@ use mcrs_minecraft_game_rule::GameRule;
 use mcrs_minecraft_protocol::uuid::Uuid;
 use mcrs_minecraft_protocol::{Bounded, VarInt};
 use mcrs_minecraft_protocol_game::serverbound::{
-    ClientCommandAction, ServerboundAcceptTeleportation, ServerboundChatCommand,
-    ServerboundClientCommand, ServerboundMovePlayerPos, ServerboundUseItemOn,
+    ClientCommandAction, PlayerCommandAction, PlayerInputFlags, ServerboundAcceptTeleportation,
+    ServerboundChatCommand, ServerboundClientCommand, ServerboundMovePlayerPos,
+    ServerboundPlayerCommand, ServerboundPlayerInput, ServerboundUseItemOn,
 };
 use mcrs_minecraft_protocol_game::{Hand, MoveFlags};
 use mcrs_minecraft_save::{PlayerDat, RespawnData};
@@ -456,5 +458,85 @@ fn a_dead_player_cannot_act_until_its_respawn_and_the_load_window_after_it() {
         seen,
         rows.map(|dying| (dying, [IGNORED, IGNORED, APPLIED])),
         "dead after player_loaded and 60 ticks, then the load window after the respawn, then player_loaded"
+    );
+}
+
+#[test]
+fn the_respawn_ends_a_sprint_and_a_sneak_whose_release_came_while_dead() {
+    let mut app = host_app::make_host_app();
+    app.add_plugins(CommandPlugin::<VanillaCommands>::new());
+    app.add_plugins(VanillaCommandsPlugin);
+    app.add_plugins((
+        VanillaEntityPhysicsPlugin,
+        VanillaEntityAttributesPlugin,
+        VanillaRespawnPlugin,
+    ));
+    let mut server = PlayServer::start(app, &[(PLAYER, 2)], 0);
+    load_stone_column(&mut server);
+    let (anchor, _) = server.join(PLAYER, "player");
+    server.load(anchor);
+    let _ = server.ticks_all(2);
+    let entity_id = player_network_id(server.session_of(anchor).unwrap());
+    server.queue(
+        anchor,
+        &ServerboundPlayerCommand {
+            entity_id: VarInt(entity_id),
+            action: PlayerCommandAction::StartSprinting,
+            data: VarInt(0),
+        },
+    );
+    server.queue(
+        anchor,
+        &ServerboundPlayerInput {
+            input: PlayerInputFlags::new().with_shift(true),
+        },
+    );
+    let _ = server.ticks_all(2);
+    let player = server.player(anchor);
+    let held = (
+        *server.world().get::<PlayerSprinting>(player).unwrap(),
+        *server.world().get::<ShiftKey>(player).unwrap(),
+    );
+    server.queue(
+        anchor,
+        &ServerboundChatCommand {
+            command: Bounded("kill @s"),
+        },
+    );
+    let _ = server.ticks_all(2);
+    server.queue(
+        anchor,
+        &ServerboundPlayerCommand {
+            entity_id: VarInt(entity_id),
+            action: PlayerCommandAction::StopSprinting,
+            data: VarInt(0),
+        },
+    );
+    server.queue(
+        anchor,
+        &ServerboundPlayerInput {
+            input: PlayerInputFlags::new(),
+        },
+    );
+    server.queue(
+        anchor,
+        &ServerboundClientCommand {
+            action: ClientCommandAction::PerformRespawn,
+        },
+    );
+    let _ = server.ticks_all(2);
+    let player = server.player(anchor);
+    let respawned = (
+        *server.world().get::<PlayerSprinting>(player).unwrap(),
+        *server.world().get::<ShiftKey>(player).unwrap(),
+    );
+
+    assert_eq!(
+        [held, respawned],
+        [
+            (PlayerSprinting(true), ShiftKey(true)),
+            (PlayerSprinting(false), ShiftKey(false))
+        ],
+        "PLD-DTH-003 drops the releases of a dead player, so the accepted respawn ends the sprint and the sneak"
     );
 }

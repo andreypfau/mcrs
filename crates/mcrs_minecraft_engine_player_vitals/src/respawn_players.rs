@@ -9,6 +9,8 @@ use mcrs_minecraft_engine_damage::RespawnRequest;
 use mcrs_minecraft_engine_player::Arrival;
 use mcrs_minecraft_engine_player::HiddenPlayer;
 use mcrs_minecraft_engine_player::PlayerFileState;
+use mcrs_minecraft_engine_player::PlayerSprinting;
+use mcrs_minecraft_engine_player::ShiftKey;
 use mcrs_minecraft_engine_player::TeleportState;
 use mcrs_minecraft_engine_player::UnloadedClient;
 use mcrs_minecraft_engine_player::{KeptPlayerData, max_health, respawn_packet};
@@ -40,6 +42,8 @@ type RespawnedPlayer<'a> = (
     &'a Owner,
     Option<&'a AttributeInstances>,
     Option<&'a mut UnloadedClient>,
+    Option<&'a mut PlayerSprinting>,
+    Option<&'a mut ShiftKey>,
     Has<HiddenPlayer>,
 );
 
@@ -71,6 +75,8 @@ pub(crate) fn respawn_players(
             &Owner(session),
             attributes,
             unloaded,
+            sprinting,
+            shift,
             hidden,
         )) = players.get_mut(request.player)
         else {
@@ -94,6 +100,12 @@ pub(crate) fn respawn_players(
         vitals.set_if_neq(Vitals::new(max_health(attributes)));
         hits.set_if_neq(HitRecord::default());
         reset_file_state(&mut file_state);
+        if let Some(mut sprinting) = sprinting {
+            sprinting.set_if_neq(PlayerSprinting(false));
+        }
+        if let Some(mut shift) = shift {
+            shift.set_if_neq(ShiftKey(false));
+        }
         match unloaded {
             Some(mut unloaded) => {
                 unloaded.set_if_neq(UnloadedClient::default());
