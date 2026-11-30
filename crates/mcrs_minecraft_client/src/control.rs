@@ -1,8 +1,13 @@
 use bevy::prelude::*;
 use mcrs_minecraft_client_control::Meshed;
+use mcrs_minecraft_client_world::column_store::ColumnStore;
+use mcrs_voxel::ColumnPos;
 
+use crate::loader::Loader;
 use crate::stream;
-use crate::streaming::Streaming;
+use crate::stream_focus::StreamFocus;
+
+const MESHED_RADIUS: i32 = 2;
 
 pub struct MeshedPlugin;
 
@@ -12,11 +17,18 @@ impl Plugin for MeshedPlugin {
             Update,
             meshed
                 .after(stream::flush_streams)
-                .run_if(resource_exists::<crate::loader::Loader>),
+                .run_if(resource_exists::<Loader>),
         );
     }
 }
 
-fn meshed(streaming: Streaming, mut meshed: ResMut<Meshed>) {
-    meshed.set_if_neq(Meshed(streaming.done() && streaming.status().columns > 0));
+fn meshed(
+    loader: Res<Loader>,
+    store: Res<ColumnStore>,
+    focus: Res<StreamFocus>,
+    mut meshed: ResMut<Meshed>,
+) {
+    let [x, _, z] = focus.section();
+    let center = ColumnPos::new(x, z);
+    meshed.set_if_neq(Meshed(loader.meshed_around(&store, center, MESHED_RADIUS)));
 }

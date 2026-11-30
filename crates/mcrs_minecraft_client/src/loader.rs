@@ -196,6 +196,31 @@ impl Loader {
             && self.surrounded(ColumnPos::new(at[0], at[2]), store)
     }
 
+    #[cfg(any(test, all(feature = "control", unix)))]
+    pub(crate) fn meshed_around(
+        &self,
+        store: &ColumnStore,
+        center: ColumnPos,
+        radius: i32,
+    ) -> bool {
+        let Some(extent) = store.extent() else {
+            return false;
+        };
+        let sections = i32::try_from(extent.sections).unwrap_or(i32::MAX);
+        let heights = extent.min_section_y..extent.min_section_y.saturating_add(sections);
+        center.square(radius).all(|column| {
+            store.holds(column)
+                && heights.clone().all(|y| {
+                    let at = [column.x, y, column.z];
+                    self.sections.work(at) == Work::Idle
+                        && (self.sections.resident(at).is_some()
+                            || store
+                                .stored_section(SectionPos::new(at[0], at[1], at[2]))
+                                .is_none())
+                })
+        })
+    }
+
     pub(crate) fn camera_section_drawable(&self, store: &ColumnStore, focus: &StreamFocus) -> bool {
         let at = focus.section();
         let Some(extent) = store.extent() else {
