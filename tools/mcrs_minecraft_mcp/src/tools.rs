@@ -25,17 +25,21 @@ const DEFAULT_OFFSCREEN: &str = "1280x720";
 
 pub enum Output {
     Text(String),
-    Image { path: PathBuf, png: Vec<u8> },
+    Image {
+        path: PathBuf,
+        png: Vec<u8>,
+        caption: String,
+    },
 }
 
 pub fn to_mcp(result: Result<Output, String>) -> Value {
     let is_error = result.is_err();
     let content = match result {
         Ok(Output::Text(text)) | Err(text) => json!([{ "type": "text", "text": text }]),
-        Ok(Output::Image { path, png }) => json!([
+        Ok(Output::Image { path, png, caption }) => json!([
             { "type": "image", "mimeType": "image/png",
               "data": base64::engine::general_purpose::STANDARD.encode(png) },
-            { "type": "text", "text": path.display().to_string() },
+            { "type": "text", "text": format!("{}\n{caption}", path.display()) },
         ]),
     };
     json!({ "content": content, "isError": is_error })
@@ -71,13 +75,13 @@ pub fn list() -> Value {
         ),
         tool(
             "client_state",
-            "read the client state as JSON: ready, player, target (the entity or block under the crosshair), entities [radius], block X Y Z",
-            json!({ "id": id, "query": { "type": "string", "description": "for example player, entities 16, block 0 64 0" } }),
+            "read the client state as JSON: ready, player, target (the entity or block under the crosshair), entities [radius], block X Y Z, screen (the open screens top first with the component names of each, the cursor grab, the image width and height in pixels and the GUI scale)",
+            json!({ "id": id, "query": { "type": "string", "description": "for example player, screen, entities 16, block 0 64 0" } }),
             &["id", "query"]
         ),
         tool(
             "client_input",
-            "run input actions on the client in order, each returns when done; for example [\"key Escape\"] opens the pause screen and [\"click 640 269\"] clicks the pixel 640,269 of the full-size off-screen image (origin top left, not the max_px copy of screenshot); actions: look YAW PITCH, look_at X Y Z, look_entity ID, hold KEYS TICKS (keys: forward,back,left,right,jump,sneak,sprint), attack [TICKS], slot N, chat TEXT, command TEXT, key KEYS [FRAMES] (case-sensitive key names joined with +, such as E, 1, F3, Escape, Enter, Tab, F3+F4; held FRAMES frames, default 1), press KEYS and release KEYS (held across calls), pointer X Y, click X Y [left|right|middle] [shift], scroll N (wheel notches, positive is up), type TEXT",
+            "run input actions on the client in order, each returns when done; for example [\"key Escape\"] opens the pause screen and [\"click 640 269\"] clicks the pixel 640,269 of the full-size off-screen image (origin top left, not the max_px copy of screenshot); actions: look YAW PITCH, look_at X Y Z, look_entity ID, hold KEYS TICKS (keys: forward,back,left,right,jump,sneak,sprint), attack [TICKS], slot N, chat TEXT, command TEXT, key KEYS [FRAMES] (key names in any case joined with +, such as e, 1, f3, escape, enter, tab, f3+f4; held FRAMES frames, default 1), press KEYS and release KEYS (held across calls), pointer X Y, click X Y [left|right|middle] [shift], scroll N (wheel notches, positive is up), type TEXT",
             json!({ "id": id, "actions": { "type": "array", "items": { "type": "string" } } }),
             &["id", "actions"]
         ),
@@ -116,7 +120,7 @@ pub fn list() -> Value {
         ),
         tool(
             "screenshot",
-            "capture the off-screen image (the default) or the window of the client after world_ready; a headless client has no image; returns the image and the file path",
+            "capture the off-screen image (the default) or the window of the client after world_ready; a headless client has no image; returns the image, its file path and the factor that maps a point of a scaled image to click pixels",
             json!({ "id": id, "max_px": { "type": "integer", "description": "default 1024" },
                     "wait": { "type": "boolean", "description": "wait for world_ready first; default true" } }),
             &["id"]
