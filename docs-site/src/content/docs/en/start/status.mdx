@@ -1,6 +1,6 @@
 ---
 title: "Status: what works today"
-description: The one full table of what mcrs does and does not do, with a link to the issue for every gap.
+description: Working features at a glance, with a detailed table of each area and its remaining limits.
 sidebar:
   order: 3
 kind: reference
@@ -10,6 +10,7 @@ show_metadata: false
 tracking: [180, 181, 182, 183, 190, 196, 200, 203, 208, 213, 224, 228, 238, 242, 249]
 sources:
   - docs-site/src/data/status.yml
+  - docs-site/src/components/StatusRows.astro
   - docs-site/src/data/issues.yml
   - docs-site/src/data/facts.yml
   - tools/fixtures.json
@@ -58,9 +59,16 @@ import Status from '~/components/Status.astro';
 import StatusRows from '~/components/StatusRows.astro';
 import { Aside } from '@astrojs/starlight/components';
 
-This page is the only full status table in the docs, and other pages show a part of it. Each row has a date and a check you can run.
+The summary lists implemented features. Open the detailed table for the limits of each area and the issues that track unfinished work.
 
-## What the states mean
+## Status by area
+
+<StatusRows areas="worldgen,client,network,persistence,gameplay,physics,datapacks" summary />
+
+<details>
+<summary>Full status by area and remaining limits</summary>
+
+### What the states mean
 
 | State | Meaning |
 |---|---|
@@ -74,9 +82,11 @@ This page is the only full status table in the docs, and other pages show a part
 An issue that says "planned" states a direction. It has no date and it is not a promise. The state of an issue also does not tell you the state of the code. A closed issue does not always mean done, and some features are partly in the code while their issue is still open.
 </Aside>
 
-## Status by area
+### Detailed status
 
 <StatusRows areas="worldgen,lighting,client,protocol,network,persistence,gameplay,commands,entities,physics,datapacks,molang,tools,library" />
+
+</details>
 
 ## What is not planned
 

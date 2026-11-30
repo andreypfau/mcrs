@@ -90,7 +90,7 @@ import { Aside, Tabs, TabItem, Card, CardGrid, LinkCard } from '@astrojs/starlig
 | Компонент | Для чего |
 |---|---|
 | `<Status issue={78} />` | Бейдж состояния со ссылкой на issue, pull request или документ. |
-| `<StatusRows areas="network,persistence" />` | Строки из `docs-site/src/data/status.yml` для перечисленных id. |
+| `<StatusRows areas="network,persistence" />` | Подробные строки из `docs-site/src/data/status.yml`: сначала работает, затем частично и в работе. С `summary` показывает таблицу из двух колонок с краткими описаниями реализованных возможностей; области без краткого описания пропускаются. |
 | `<News id="2026-11-29" />` | Запись из `docs-site/src/data/news.yml`. Написанную запись больше не редактируют; последующие изменения описывают в новой записи. Исправить можно только утверждение, ошибочное уже при написании, указав дату исправления в `corrected`. |
 | `<Example file="path" from="fn run" to="..." title="..." />` | Фрагмент файла репозитория, который вырезается при сборке по текстовым якорям. |
 | `<Demo src="/docs/demos/cows.html" title="..." />` | Интерактивная страница в iframe. |

@@ -53,6 +53,7 @@ export const collections = {
     loader: file("src/data/status.yml"),
     schema: z.object({
       title: loc,
+      summary: loc.optional(),
       works: loc,
       missing: loc,
       state: z.enum(["works", "partial", "wip"]),

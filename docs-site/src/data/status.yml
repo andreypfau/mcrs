@@ -1,5 +1,8 @@
 - id: worldgen
   title: { en: World generation, ru: Генерация мира }
+  summary:
+    en: "World generation matches game reference dumps on the checked seeds and chunks."
+    ru: "Генерация мира совпадает с эталонными дампами игры на проверенных сидах и чанках."
   works:
     en: "Noise, surface, aquifers, carvers, features and structures. The output is compared element by element with dumps of the game; 13 of the {fixtures} entries in tools/fixtures.json write fixtures into world generation crates. Presets normal and flat. The worldgen_preview example uses the standalone generator to write PNG previews without Bevy or a server. A server benchmark measures generation from load tickets to loaded sections."
     ru: "Шум, поверхность, аквиферы, карверы, фичи и структуры. Результат сравнивается поэлементно с дампами игры; 13 записей tools/fixtures.json (всего их {fixtures}) записывают фикстуры в крейты генерации мира. Пресеты normal и flat. Пример worldgen_preview использует самостоятельный генератор и пишет предпросмотр в PNG без Bevy и сервера. Серверный бенчмарк измеряет генерацию от тикетов загрузки до загруженных секций."
@@ -26,6 +29,9 @@
 
 - id: client
   title: { en: Client and rendering, ru: Клиент и рендер }
+  summary:
+    en: "The native client draws terrain and mobs and shows inventories, health, food and a death screen."
+    ru: "Нативный клиент рисует мир и мобов, показывает инвентарь, здоровье, еду и экран смерти."
   works:
     en: "Terrain, sky, clouds, fog, light, mobs, players with skins and poses, name tags, sign text, F3, chat, local worlds, pause and options screens. The inventory and eight generic container screens handle mouse and key clicks, drag previews, double clicks and tooltips. Creative tabs have scrolling, search and a player figure in the survival inventory tab. The native client has a hotbar, creative breaking, entity attacks, health and food bars and a death screen with respawn. It can render off screen for capture and accept scripted keys and pointer input through the optional control feature. Render distance is 96 columns by default and changes in video settings."
     ru: "Рельеф, небо, облака, туман, свет, мобы, игроки со скинами и позами, подписи, текст табличек, F3, чат, локальные миры, меню паузы и настройки. Инвентарь и восемь типовых экранов контейнеров обрабатывают клики мышью и клавишами, предпросмотр перетаскивания, двойные клики и подсказки. У творческих вкладок есть прокрутка, поиск и фигурка игрока во вкладке инвентаря выживания. В нативном клиенте есть хотбар, ломание в креативе, атаки сущностей, полосы здоровья и еды и экран смерти с возрождением. Клиент умеет рисовать без окна для захвата кадров и принимать клавиши и движения указателя через необязательный feature-флаг control. Дальность по умолчанию 96 колонок, ее меняют настройки графики."
@@ -52,6 +58,9 @@
 
 - id: network
   title: { en: Network, ru: Сеть }
+  summary:
+    en: "A vanilla Java client of the target snapshot can join in offline mode, without authentication."
+    ru: "Ванильный Java-клиент целевого снапшота подключается в offline mode, без аутентификации."
   works:
     en: "TCP with compression, status with MOTD and icon, transfer, LAN announce, whitelist and bans. Velocity modern forwarding, the PROXY protocol from trusted upstreams, a player cap, per-IP and join-rate limits, a packet rate limit and a budget for the NBT in one serverbound packet. A separate RakNet library supplies a sans-IO transport and an optional Tokio UDP driver."
     ru: "TCP со сжатием, status с MOTD и значком, transfer, LAN-анонс, whitelist и баны. Modern forwarding от Velocity, PROXY protocol от доверенных апстримов, лимит игроков, лимиты на IP и на частоту входов, лимит частоты пакетов и бюджет NBT в одном пакете от клиента. Отдельная библиотека RakNet дает транспорт без ввода-вывода и необязательный UDP-драйвер на Tokio."
@@ -65,6 +74,9 @@
 
 - id: persistence
   title: { en: Saving and Anvil, ru: Сохранения и Anvil }
+  summary:
+    en: "Changed chunks and player data survive restarts, with autosave and saving on clean shutdown."
+    ru: "Измененные чанки и данные игроков сохраняются между запусками; работают автосохранение и сохранение при штатной остановке."
   works:
     en: "Reads an existing Java Edition world and writes changed chunks back to its region files. Autosave runs every 6000 ticks, and a clean shutdown saves the world and the players. A damaged region is copied aside before anything is written over it."
     ru: "Читает существующий мир Java Edition и записывает измененные чанки обратно в его файлы регионов. Автосохранение идет каждые 6000 тиков, а чистое выключение сохраняет мир и игроков. Поврежденный регион копируется в сторону до того, как поверх него что-то запишется."
@@ -78,6 +90,9 @@
 
 - id: gameplay
   title: { en: Gameplay, ru: Геймплей }
+  summary:
+    en: "Chat, block placement and breaking, basic attacks, death and respawn at world spawn work."
+    ru: "Работают чат, установка и ломание блоков, базовые атаки, смерть и возрождение на спавне мира."
   works:
     en: "Join, cancellable chat, game modes, block placement, creative and bare-hand survival breaking, loot-table drops, item entities and pickup, the player inventory with armour slots, menus opened as data, creative clicks, player poses, falling blocks, loss of block support, random ticks and block events. Players attack living entities with attack strength, baseline reach and server knockback. Packet hits and command hits already queued apply before motion, with packet hits in arrival order; later hits apply after motion in sorted order. Health, command damage, death, world-spawn respawn, inventory drops and death messages work. The swing APIs cover observer-only actions, self-included command requests and mob replication. The vanilla blocks plugin exposes its neighbour-chain limit."
     ru: "Вход, отменяемый чат, режимы игры, установка блоков, ломание в креативе и рукой в выживании, дроп по таблицам лута, предметы на земле и подбор, инвентарь игрока со слотами брони, меню как данные, творческие клики, позы игроков, падающие блоки, потеря опоры блоками, случайные тики и блочные события. Игроки атакуют живых сущностей с учетом силы атаки, базовой досягаемости и серверного отбрасывания. Удары из пакетов и уже поставленные в очередь удары команд применяются до движения, причем удары из пакетов сохраняют порядок прихода; более поздние удары применяются после движения в отсортированном порядке. Работают здоровье, урон от команд, смерть, возрождение в точке спавна мира, дроп инвентаря и сообщения о смерти. API взмахов поддерживает действия только для наблюдателей, запросы команд со взмахом для самого игрока и репликацию взмахов мобов. Плагин ванильных блоков дает настроить предел цепочки обновлений соседей."
@@ -117,6 +132,9 @@
 
 - id: physics
   title: { en: Physics and movement, ru: Физика и движение }
+  summary:
+    en: "Entity physics handles collisions, and the server and client share the player movement kernel."
+    ru: "Физика сущностей учитывает коллизии; сервер и клиент используют общее ядро движения игрока."
   works:
     en: "Physics kernel with collisions and impulses, a movement check for players, comparison with recordings of the vanilla client. Results do not depend on the thread count. The client moves the local player with the same movement kernel, and a public kernel selects the pose of a player. Teleport confirmation follows its specification, and scripted-client tests check it."
     ru: "Ядро физики с коллизиями и импульсами, проверка движения игрока, сверка с записями ванильного клиента. Результат не зависит от числа потоков. Клиент двигает локального игрока тем же ядром движения, а позу игрока выбирает публичное ядро. Подтверждение телепорта работает по спецификации, его проверяют тесты со скриптовым клиентом."
@@ -130,6 +148,9 @@
 
 - id: datapacks
   title: { en: Data packs and registries, ru: Датапаки и реестры }
+  summary:
+    en: "Data packs supply biomes and dimensions and load when the server starts."
+    ru: "Датапаки задают биомы и измерения и загружаются при старте сервера."
   works:
     en: "Registries load from a data pack at start. Biomes and dimensions come from the pack without a rebuild. Extra local packs are selected through plugin settings, and DirectoryPacks::with_pack stacks extra standard packs in caller order."
     ru: "Реестры загружаются из датапака при старте. Биомы и измерения берутся из пака без пересборки. Дополнительные локальные паки выбираются в настройках плагина, а DirectoryPacks::with_pack накладывает стандартные паки в порядке, который задал вызывающий код."

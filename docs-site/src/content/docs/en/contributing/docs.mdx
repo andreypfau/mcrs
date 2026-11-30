@@ -116,7 +116,7 @@ import { Aside, Tabs, TabItem, Card, CardGrid, LinkCard } from '@astrojs/starlig
 | Component | Use |
 |---|---|
 | `<Status issue={78} />` | A state badge with a link to an issue, a pull request or a document. |
-| `<StatusRows areas="network,persistence" />` | Rows from `docs-site/src/data/status.yml` for the listed IDs. |
+| `<StatusRows areas="network,persistence" />` | Detailed rows from `docs-site/src/data/status.yml`, ordered as works, partial, WIP. Add `summary` for a two-column table of the short implemented-feature summaries; areas without a summary are omitted. |
 | `<News id="2026-11-29" />` | An entry from `docs-site/src/data/news.yml`. An entry is not edited after it is written; a later change is an item in a newer entry. Only a statement that was wrong when written may be fixed, with `corrected` set to the correction date. |
 | `<Example file="path" from="fn run" to="..." title="..." />` | A fragment of a repository file, cut at build time by text anchors. |
 | `<Demo src="/docs/demos/cows.html" title="..." />` | An interactive page in an iframe. |

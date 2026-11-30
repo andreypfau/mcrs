@@ -162,6 +162,8 @@ Answer options: create as proposed, create without moving the old text, do not c
 
 Write each thing the way the sections "Components" and "Style" of `docs-site/src/content/docs/en/contributing/docs.mdx` say. Write a state of an area as a row in `docs-site/src/data/status.yml` by the `status` schema of `docs-site/src/content.config.ts`. Run only commands for the reader that you ran in this run.
 
+The status page starts with short `summary` text from selected status rows, naming only implemented features. Keep each summary consistent with its row's evidence and `works` text; it does not claim that the whole area is complete. The detailed table and its limits stay in a closed disclosure, with works before partial and WIP.
+
 ### Status for an issue
 
 The state lives in `issues.yml`. In the text you write `<Status issue={N} />`, and the component takes the badge from the registry. A new issue first gets a line in the registry. A change of state is one line in the registry.
