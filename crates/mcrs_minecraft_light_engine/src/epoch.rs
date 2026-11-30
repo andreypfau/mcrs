@@ -252,6 +252,24 @@ impl LightJob {
                         block_field.set(section_base | local.index() as u32, LightLevel::ZERO);
                     }
                 }
+                if !partial
+                    && floors.is_some()
+                    && sky_frontier.is_some_and(|frontier| frontier.clears(base_y))
+                {
+                    for local in LocalPos::all() {
+                        let index = section_base | local.index() as u32;
+                        if emits {
+                            let emission = uniform_emission
+                                .unwrap_or_else(|| registry.emission(source.block_at(local)));
+                            block_field.set(index, emission);
+                            if !emission.is_zero() {
+                                block_seeds.push(index);
+                            }
+                        }
+                        sky_field.set(index, LightLevel::MAX);
+                    }
+                    return (block_seeds, sky_seeds);
+                }
                 let lowest = floor.iter().copied().min().unwrap_or(i32::MAX);
                 if !partial && !emits && fresh && lowest > base_y + SectionPos::MASK as i32 {
                     return (block_seeds, sky_seeds);
