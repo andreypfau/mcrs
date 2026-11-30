@@ -86,16 +86,19 @@ pub fn cell_worlds(app: &mut App, label: Entity) -> Vec<&mut World> {
 
 pub fn wait_for_generation(app: &mut App, label: Entity) {
     let deadline = Instant::now() + PATIENCE;
-    while !cell_worlds(app, label)
-        .into_iter()
-        .next()
-        .is_some_and(|world| world.contains_resource::<FillContext>())
-    {
+    loop {
+        app.insert_resource(AutosaveCadence::default());
+        if cell_worlds(app, label)
+            .into_iter()
+            .next()
+            .is_some_and(|world| world.contains_resource::<FillContext>())
+        {
+            return;
+        }
         assert!(
             Instant::now() < deadline,
             "the generation context never loaded"
         );
-        app.insert_resource(AutosaveCadence::default());
         crate::host_app::tick(app);
     }
 }
