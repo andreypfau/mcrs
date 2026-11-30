@@ -17,6 +17,7 @@ mcrs_minecraft_nbt.workspace = true
 bevy_app.workspace = true
 bevy_ecs.workspace = true
 mcrs_minecraft_container_click.workspace = true
+mcrs_minecraft_damage = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_engine.workspace = true
 mcrs_minecraft_engine_shared.workspace = true
 mcrs_minecraft_engine_inventory_click.workspace = true

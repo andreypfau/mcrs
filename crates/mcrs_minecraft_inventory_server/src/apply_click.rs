@@ -7,6 +7,7 @@ use bevy_ecs::system::Res;
 use bevy_ecs::world::World;
 use mcrs_minecraft_container_click::ClickKind;
 use mcrs_minecraft_container_click::Clicked;
+use mcrs_minecraft_damage::Vitals;
 use mcrs_minecraft_engine_inventory_click::MenuClickError;
 use mcrs_minecraft_engine_inventory_click::MenuClicker;
 use mcrs_minecraft_engine_inventory_click::MenuClicks;
@@ -95,7 +96,16 @@ pub(crate) fn apply_click(
 
 fn plan_click(
     InRef(input): InRef<InventoryInput>,
-    players: Query<(&PlayerHolders, &Selected, Option<&PlayerGameMode>, &Menus), With<Slots>>,
+    players: Query<
+        (
+            &PlayerHolders,
+            &Selected,
+            Option<&PlayerGameMode>,
+            Option<&Vitals>,
+            &Menus,
+        ),
+        With<Slots>,
+    >,
     menus: Query<(&MenuLayout, &MenuButtons, &MenuSync)>,
     requests: Option<Res<VanillaInventoryRequests>>,
     mut clicks: MenuClicks,
@@ -109,15 +119,18 @@ fn plan_click(
     else {
         return None;
     };
-    let (player_holders, selected, game_mode, player_menus) = players.get(player).ok()?;
+    let (player_holders, selected, game_mode, vitals, player_menus) = players.get(player).ok()?;
     let menu = player_menus.open()?;
     let (layout, buttons, sync) = menus.get(menu).ok()?;
     if container_id != i32::from(sync.container_id) {
         return None;
     }
     let game_mode = game_mode.map_or(GameMode::Survival, |game_mode| game_mode.0);
+    let alive = vitals.is_none_or(|vitals| vitals.health > 0.0);
     let mode = match game_mode {
-        GameMode::Spectator => {
+        GameMode::Creative if alive => PlayerMode::Creative,
+        GameMode::Survival | GameMode::Adventure if alive => PlayerMode::NotCreative,
+        _ => {
             return Some(ClickPlan {
                 menu,
                 request: None,
@@ -125,8 +138,6 @@ fn plan_click(
                 view: ViewChange::FullContent,
             });
         }
-        GameMode::Creative => PlayerMode::Creative,
-        GameMode::Survival | GameMode::Adventure => PlayerMode::NotCreative,
     };
     if let Clicked::Entry(entry) = click.clicked
         && entry < layout.len()
