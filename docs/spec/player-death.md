@@ -174,6 +174,53 @@ vanilla client shows these items:
 The buttons are not active in the first 20 ticks of the screen. The server does not check the
 time between the death and the respawn request (PLD-RSP-001). Layout is out of scope.
 
+**PLD-SCR-005** (`source_suggested`, semantic, confidence: medium). A dead player can leave the
+server and join again before a respawn. The player file then holds the health 0 (DMG-DTH-004).
+At the join, the server loads the player as a dead player. It does not run the death again. The
+connection of the player receives these packets:
+
+- `login` with "enable respawn screen" as PLD-SCR-003 states it;
+- `set_health` (DMG-NET-005) with the health 0, in the first tick of the player;
+- no `player_combat_kill`.
+
+The server sends no death message to the chat at the join. The rules of the dead state apply
+(PLD-DTH-002, PLD-RSP-001). This rule applies also to the host of a singleplayer world that
+opens the world again. Experiment PLD-E8 (section 13) confirms the health 0 after the join and
+the absence of a second death message. The packets have no experiment.
+
+**PLD-SCR-006** (`source_suggested`, client agreement, confidence: medium). The client opens the
+death screen from the health of its own player, not only from `player_combat_kill`. The client
+does these steps when the health of its own player is 0 and no screen is open:
+
+1. When the client shows the death screen (PLD-SCR-003), it opens the death screen with no line
+   for the death message.
+2. Otherwise it sends the respawn request, and it opens no screen.
+
+The client checks this condition in each client tick. It also checks it each time a screen closes
+and no other screen replaces it. Thus the health 0 of `set_health` or of the entity data opens
+the death screen, also with no kill packet. This is the case of PLD-SCR-005. A loading screen
+at the join delays the check until it closes.
+
+**PLD-SCR-007** (`source_suggested`, client agreement, confidence: medium). These results follow
+from PLD-SCR-002 and PLD-SCR-006:
+
+- The kill packet replaces each open screen at once, a death screen with no message included.
+  The new death screen shows the message of the packet.
+- Another screen can replace the death screen, for example the screen of a container that the
+  server opens. When that screen closes, a death screen with no message opens again.
+- The new death screen starts its 20 ticks of PLD-SCR-004 again.
+- With `immediate_respawn` true, the client sends at least one respawn request. It can send one
+  in each client tick until it receives `respawn`. The server ignores the extra requests
+  (PLD-RSP-001, PLD-RSP-007).
+
+The Escape key does not close the death screen. The client closes the death screen when it
+receives `respawn`.
+
+**PLD-SCR-008** (`source_suggested`, client agreement, confidence: medium). While the health of
+its own player is 0, the client applies DMG-DTH-004 to that player. The player has no movement
+input and no jump input. This does not depend on the death screen. Gravity and the travel step
+still move the player.
+
 ## 3. The death message
 
 **PLD-MSG-001** (`source_suggested`, semantic, confidence: medium). The death message is a
@@ -782,6 +829,11 @@ empty. A player that keeps its inventory (PLD-DRP-001) sends no such packet.
   covered.
 - **U9.** The exact floor-height test of PLD-RSP-003 for a block with a partial collision shape,
   for example a slab or a carpet. 
+- **U10.** The "not loaded" state of PLD-DTH-003 for a dead player that joins again
+  (PLD-SCR-005). In the reference, the death sets this state on the connection. A new connection
+  has only the load window of a join. The server then accepts the move and the use requests of a
+  dead player after that window. A player expects that a dead player cannot act. The owner must
+  decide whether PLD-DTH-003 applies from the join of a dead player.
 
 ## 13. Experiments
 
@@ -799,3 +851,4 @@ maximum height of the overworld is 319.
 | PLD-E5 | Run `defaultgamemode survival`, with `respawn_radius` 0. Place `barrier` at `12 119 12` and at the four sides of `12 120 12`. Place `water` at `12 120 12`. Run `setworldspawn 12 130 12`. Join a player. | The player joins at `(12.5, 121.0, 12.5)`, on the water. The column has a fluid surface, and the height fix stops above the water. | PLD-RSP-005, PLD-RSP-006 |
 | PLD-E6 | In survival, with `respawn_radius` 0 and `immediate_respawn` true, run `execute in minecraft:the_end run setworldspawn 20 0 20`. Join a player. Teleport it to `-10 80 -10`, then kill it. After the respawn, run `data get entity <name> Pos`. | The player joins at `(20.5, 64.0, 20.5)` in the End. After the respawn, `Pos` is `[20.5d, 64.0d, 20.5d]`. | PLD-RSP-004, PLD-RSP-005 |
 | PLD-E7 | In the End, run `worldborder set 50`, with its centre at `0 0`. Run `setworldspawn 100 70 100` in the End, and join a player. Then run `setworldspawn 30 70 30` in the End, and join another player. | The first player joins at `(100.5, 1.0, 100.5)`. The column is void, and the minimum height of the End is 0. The second player joins at `(31.5, 63.0, 29.5)`, a column of the square of radius 1 around `30 30`. | PLD-RSP-005, PLD-RSP-006; `persistence.md` SAVE-DEV-006 |
+| PLD-E8 | In survival, join a player. Run `kill <name>`. Run `kick <name>` before a respawn. Join the same player name again. Run `data get entity <name> Health`. | `Health` is `0.0f` before the kick and after the second join. The log has one death message, at the kill, and none at the second join. | PLD-SCR-005 |
