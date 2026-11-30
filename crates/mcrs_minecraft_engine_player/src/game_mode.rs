@@ -1,5 +1,6 @@
 use bevy_app::{App, Plugin};
 use bevy_ecs::prelude::*;
+use mcrs_minecraft_damage::Vitals;
 use mcrs_minecraft_engine_shared::{
     OutboundPlayerPacket, PacketPayload, PlayerFlying, PlayerOpLevel, to,
 };
@@ -49,12 +50,14 @@ fn handle_change_game_mode(
 
 fn handle_player_abilities(
     event: On<Received<ServerboundPlayerAbilities>>,
-    mut players: Query<(&PlayerGameMode, &mut PlayerFlying), With<Owner>>,
+    mut players: Query<(&PlayerGameMode, &mut PlayerFlying, Option<&Vitals>), With<Owner>>,
 ) {
     let Some(pkt) = event.packet() else {
         return;
     };
-    if let Ok((mode, mut flying)) = players.get_mut(event.entity) {
+    if let Ok((mode, mut flying, vitals)) = players.get_mut(event.entity)
+        && vitals.is_none_or(|vitals| vitals.health > 0.0)
+    {
         flying.set_if_neq(PlayerFlying(
             pkt.flying && abilities(mode.0, PlayerFlying(true)).may_fly,
         ));
@@ -108,5 +111,40 @@ pub(crate) fn send_game_mode(
             }),
         ));
         writer.write(to(session, PacketPayload::PlayerAbilities(abilities)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mcrs_minecraft_engine_world::session::PlayerSession;
+
+    #[test]
+    fn pld_dev_008_a_dead_player_does_not_start_to_fly() {
+        for (health, flying) in [(20.0, true), (0.0, false)] {
+            let mut app = App::new();
+            app.add_plugins(GameModePlugin);
+            let world = app.world_mut();
+            let player = world
+                .spawn((
+                    Owner(PlayerSession(1)),
+                    PlayerGameMode(GameMode::Creative),
+                    PlayerFlying(false),
+                    Vitals::new(health),
+                ))
+                .id();
+
+            world.trigger(Received::<ServerboundPlayerAbilities>::new(
+                player,
+                vec![2].into(),
+            ));
+            world.flush();
+
+            assert_eq!(
+                world.get::<PlayerFlying>(player),
+                Some(&PlayerFlying(flying)),
+                "health {health}"
+            );
+        }
     }
 }
