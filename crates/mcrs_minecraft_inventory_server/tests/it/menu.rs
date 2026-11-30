@@ -6,6 +6,7 @@ use mcrs_minecraft_damage::Vitals;
 use mcrs_minecraft_engine_inventory_menu::EntryPressed;
 use mcrs_minecraft_engine_inventory_menu::MenuButtons;
 use mcrs_minecraft_engine_inventory_menu::MenuCommandsExt;
+use mcrs_minecraft_engine_inventory_menu::MenuOpened;
 use mcrs_minecraft_engine_inventory_menu::MenuParts;
 use mcrs_minecraft_engine_inventory_menu::MenuTitle;
 use mcrs_minecraft_engine_inventory_menu::Menus;
@@ -335,6 +336,16 @@ fn pld_dev_007_a_dead_player_gets_its_inventory_menu_and_no_other_menu() {
     let menus = world.get::<Menus>(player).expect("the player has menus");
     assert_eq!(menus.iter().count(), 1);
     assert_eq!(menus.open(), menus.iter().next());
+    let first = menus.iter().next();
+    let opened: Vec<Entity> = world
+        .resource::<Messages<MenuOpened>>()
+        .iter_current_update_messages()
+        .map(|opened| opened.menu)
+        .collect();
+    assert!(
+        opened.iter().all(|menu| Some(*menu) == first),
+        "no menu other than the inventory menu opens for a dead player"
+    );
     assert_eq!(stacks(world, cursor), [(0, STONE, 2)]);
     assert_eq!(stacks(world, player), []);
 }
