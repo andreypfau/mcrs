@@ -90,7 +90,7 @@ A test can drive the registry directly. It applies a `PersistedSnapshot` that ho
 
 After the move, the part of the snapshot that goes to the file in the End holds the same items. For your own component, add your plugin with `add_persistence_plugin`, put your key into the snapshot and compare what comes back. Use `capture_file` for a `Persisted` component and `capture` for a `TravelOnly` one, because only `capture` includes the travel-only keys. The harness `PlayServer` lives in the integration tests of the server crate, as [Test a plugin without a client](/docs/en/plugins/testing/) explains.
 
-Next: [Dimensions are separate worlds](/docs/en/plugins/dimensions/) explains why a player changes dimension through a message.
+Next: [Test a plugin without a client](/docs/en/plugins/testing/).
 
 [^159]: <Status issue={159} /> One registry of persisted components for saving, handover and dimension travel.
 [^pr744]: <Status pr={744} state="works" /> Saves worlds and players, and adds the registry of persisted player components.

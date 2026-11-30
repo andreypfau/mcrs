@@ -2,7 +2,7 @@
 title: "World data: sections, columns, entities"
 description: How a world is laid out in memory, how code reads it through volumes, and why mobs are ECS entities.
 sidebar:
-  order: 5
+  order: 2
 kind: explanation
 audience: [rust, contributor, jvm]
 stability: wip
@@ -78,7 +78,7 @@ A player is also a Bevy entity, tagged `Player`, with components such as `Transf
 
 Your systems can query mob components in the dimension world. Players and mobs share `Vitals`; the damage queue applies hits to both, as [Handle damage, death and respawn](/docs/en/plugins/damage-and-death/) describes. The library API can still change. A complete accounting of memory per section and entity remains unfinished.[^324]
 
-Next: [Cells and the road to many nodes](/docs/en/concepts/scaling/).
+Next: [How a tick runs in parallel](/docs/en/concepts/parallel-tick/).
 
 [^486]: <Status issue={486} /> One world-access API for every consumer, built on volumes.
 [^324]: <Status issue={324} /> Tracks fixed component sizes and a count of section memory.

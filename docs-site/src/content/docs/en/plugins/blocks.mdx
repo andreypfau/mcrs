@@ -141,7 +141,7 @@ A plugin cannot refuse a break, and it can refuse a placement only by replacing 
 
 A plugin cannot give one kind of block its own behaviour either. A dimension world runs one set of block rules, the one that `DimensionBlockRules` installs, so a second set replaces the vanilla rules instead of joining them. A rule can set blocks and schedule ticks, but it cannot start anything outside the blocks, such as a new entity. For that reason no code in the server sends `FallRequest`, and sand that a player places over air does not fall by itself. The plan is a way to combine the rules of several plugins and an effect that a rule can emit, which the falling block plugin would turn into its request.[^785]
 
-Next: [Read player data](/docs/en/plugins/players/).
+Next: [Add a command](/docs/en/plugins/commands/).
 
 [^pr770]: <Status pr={770} state="works" /> Adds block placing, the public message `UseItemOnRequest`, the public reach functions and the set `BlockBreakSet`.
 [^pr970]: <Status pr={970} state="works" /> Tracks the pose of each player on the server, and the box and the eye height follow it.
