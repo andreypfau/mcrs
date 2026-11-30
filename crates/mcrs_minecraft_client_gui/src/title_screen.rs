@@ -1,12 +1,19 @@
+use bevy::prelude::*;
 use mcrs_minecraft_client_widget::{
     BUTTON_HEIGHT, GuiExtent, GuiRect, IconForm, TooltipDelay, Widget, WidgetId, WidgetKind,
 };
 use mcrs_minecraft_core::VERSION;
 
 use crate::menu::{WidgetIcon, WidgetTooltip};
+use crate::menu_draw::MenuLayer;
+use crate::title_screen_state::TitleScreenState;
 use mcrs_minecraft_font::{ClientLanguage, Font, Span};
 use mcrs_minecraft_gui_atlas::GuiSpriteId;
 use mcrs_minecraft_gui_scene::WHITE;
+use mcrs_minecraft_gui_screen::Backdrop;
+use mcrs_minecraft_gui_screen::EscapeRule;
+use mcrs_minecraft_gui_screen::ScreenEntry;
+use mcrs_minecraft_gui_screen::WorldPause;
 
 pub(crate) const SINGLEPLAYER: WidgetId = WidgetId(0);
 pub(crate) const ACCESSIBILITY: WidgetId = WidgetId(1);
@@ -43,6 +50,48 @@ const NOTICE: [&[&str]; 2] = [
         "Microsoft.",
     ],
 ];
+
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[require(
+    ScreenEntry,
+    MenuLayer,
+    Backdrop = Backdrop::Panorama,
+    WorldPause = WorldPause::Pause,
+    EscapeRule = EscapeRule::Refuse
+)]
+pub(crate) struct TitleScreen {
+    state: TitleScreenState,
+    focus: Option<WidgetId>,
+}
+
+impl TitleScreen {
+    pub(crate) const FIRST: Self = Self {
+        state: TitleScreenState::Waiting,
+        focus: None,
+    };
+
+    pub(crate) const AGAIN: Self = Self {
+        state: TitleScreenState::Shown,
+        focus: None,
+    };
+
+    #[must_use]
+    pub(crate) const fn focused(focus: WidgetId) -> Self {
+        Self {
+            focus: Some(focus),
+            ..Self::AGAIN
+        }
+    }
+
+    #[must_use]
+    pub(crate) const fn initial_focus(&self) -> Option<WidgetId> {
+        self.focus
+    }
+
+    pub(crate) fn state_mut(&mut self) -> &mut TitleScreenState {
+        &mut self.state
+    }
+}
 
 pub(crate) fn title_screen(screen: GuiExtent, language: &ClientLanguage) -> [Widget; 4] {
     let top = screen.height / 4 + 48;

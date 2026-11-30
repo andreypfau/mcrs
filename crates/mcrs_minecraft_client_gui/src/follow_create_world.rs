@@ -90,8 +90,8 @@ mod tests {
         use super::super::*;
         use crate::disconnected_screen;
         use crate::menu_test_app::{
-            caption, click, drained, read_like_the_store, screen, tap_escape, title_app, type_text,
-            world, world_types,
+            Stacked, caption, click, drained, read_like_the_store, screen, stacked, tap_escape,
+            title_app, type_text, world, world_types,
         };
 
         #[test]
@@ -119,7 +119,7 @@ mod tests {
             app.update();
             assert_eq!(screen(&app), Screen::CreateWorld(CreateWorldParent::Title));
             tap_escape(&mut app);
-            assert_eq!(screen(&app), Screen::Title);
+            assert_eq!(stacked(&app), [Stacked::Title]);
 
             click(&mut app, 213, 118);
             app.insert_resource(WorldList::Ready(Vec::new()));

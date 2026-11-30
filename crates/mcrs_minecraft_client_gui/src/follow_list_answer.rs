@@ -30,7 +30,8 @@ mod tests {
 
         use super::super::*;
         use crate::menu_test_app::{
-            click, read_like_the_store, screen, shown_menu, tap_escape, title_app, world,
+            Stacked, click, read_like_the_store, screen, shown_menu, stacked, tap_escape,
+            title_app, world,
         };
         use crate::screen_bridge::ScreenBridge;
         use crate::select_world_screen;
@@ -101,7 +102,7 @@ mod tests {
                 )
             );
             click(&mut app, 213, 150);
-            assert_eq!(screen(&app), Screen::Title);
+            assert_eq!(stacked(&app), [Stacked::Title]);
         }
     }
 }

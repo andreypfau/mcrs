@@ -6,17 +6,16 @@ use crate::delete_world_screen;
 use crate::disconnected_screen;
 use crate::menu_event_kind::MenuEventKind;
 use crate::select_world_screen;
-use crate::title_screen;
 use crate::world_list_error_screen;
 
 fn parent(screen: Screen) -> Screen {
     match screen {
-        Screen::SelectWorld | Screen::CreateWorld(CreateWorldParent::Title) => Screen::Title,
         Screen::DeleteWorldConfirmation | Screen::CreateWorld(CreateWorldParent::SelectWorld) => {
             Screen::SelectWorld
         }
         Screen::None
-        | Screen::Title
+        | Screen::SelectWorld
+        | Screen::CreateWorld(CreateWorldParent::Title)
         | Screen::Death
         | Screen::Message(_)
         | Screen::LevelLoading
@@ -29,8 +28,7 @@ fn target(shown: Screen, widget: WidgetId) -> Option<Screen> {
     match (shown, widget) {
         (Screen::Disconnected, disconnected_screen::BACK)
         | (Screen::WorldListError, world_list_error_screen::CANCEL)
-        | (Screen::SelectWorld, select_world_screen::BACK) => Some(Screen::Title),
-        (Screen::Title, title_screen::SINGLEPLAYER) => Some(Screen::SelectWorld),
+        | (Screen::SelectWorld, select_world_screen::BACK) => Some(Screen::None),
         (Screen::SelectWorld, select_world_screen::DELETE) => Some(Screen::DeleteWorldConfirmation),
         (Screen::SelectWorld, select_world_screen::CREATE) => {
             Some(Screen::CreateWorld(CreateWorldParent::SelectWorld))
@@ -49,8 +47,7 @@ pub(crate) fn next_screen(shown: Screen, event: MenuEventKind) -> Option<Screen>
         MenuEventKind::CloseRequested
             if matches!(
                 shown,
-                Screen::Title
-                    | Screen::Death
+                Screen::Death
                     | Screen::Message(_)
                     | Screen::LevelLoading
                     | Screen::Disconnected

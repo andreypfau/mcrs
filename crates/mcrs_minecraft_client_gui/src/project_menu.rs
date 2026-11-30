@@ -19,8 +19,6 @@ use crate::message_screen::MessageLayer;
 use crate::screen_bridge::ScreenBridge;
 use crate::select_world_screen::{self, select_world_screen};
 use crate::session_screens::{DisconnectReason, Reason};
-use crate::title_draw::TitleLayer;
-use crate::title_screen::{self, accessibility_tooltip, title_screen};
 use crate::widgets_of::widgets_of;
 use crate::world_list_error_screen::world_list_error_screen;
 use mcrs_minecraft_font::{ClientLanguage, Font, Span};
@@ -39,11 +37,10 @@ fn keeps_widgets(screen: Screen) -> bool {
     matches!(screen, Screen::SelectWorld | Screen::CreateWorld(_))
 }
 
-fn kept_focus(left: Screen, screen: Screen) -> Option<WidgetId> {
-    match (left, screen) {
-        (Screen::SelectWorld, Screen::Title) => Some(title_screen::SINGLEPLAYER),
-        (_, Screen::SelectWorld) => Some(select_world_screen::SEARCH),
-        (_, Screen::CreateWorld(_)) => Some(create_world_screen::NAME),
+fn kept_focus(screen: Screen) -> Option<WidgetId> {
+    match screen {
+        Screen::SelectWorld => Some(select_world_screen::SEARCH),
+        Screen::CreateWorld(_) => Some(create_world_screen::NAME),
         _ => None,
     }
 }
@@ -56,7 +53,6 @@ pub(crate) struct MenuSource<'w, 's> {
     options: Res<'w, ClientOptions>,
     language: Res<'w, ClientLanguage>,
     font: Res<'w, Font>,
-    singleplayer: Res<'w, SingleplayerActive>,
     reason: Res<'w, DisconnectReason>,
     worlds: Res<'w, WorldList>,
     types: Res<'w, WorldTypes>,
@@ -77,18 +73,6 @@ fn screen_menu(
     let language = &*source.language;
     let font = &source.font;
     let (widgets, tooltips) = match screen {
-        Screen::Title => {
-            let mut widgets = title_screen(extent, language);
-            for widget in &mut widgets {
-                if widget.id() == title_screen::SINGLEPLAYER {
-                    widget.active = source.singleplayer.0;
-                }
-            }
-            let mut menu = Menu::new(widgets_of(extent, input, widgets)?);
-            menu.tooltips = vec![accessibility_tooltip(language)];
-            menu.icons = vec![title_screen::ACCESSIBILITY_ICON];
-            return Some(menu);
-        }
         Screen::SelectWorld => return select_world_menu(extent, input, source),
         Screen::CreateWorld(_) => return create_world_screen_menu(extent, input, source),
         Screen::DeleteWorldConfirmation => (
@@ -220,7 +204,7 @@ fn opened_menu(
     let mut built = screen_menu(screen, extent, input, source)?;
     built
         .widgets
-        .focus_initial(None, gui_clock(&source.time), events);
+        .focus_initial(kept_focus(screen), gui_clock(&source.time), events);
     events.clear();
     Some(built)
 }
@@ -240,7 +224,7 @@ pub(crate) fn project_menu(
         if screen == Screen::None {
             return;
         }
-        let layers = children![TitleLayer, MessageLayer];
+        let layers = children![MessageLayer];
         match opened_menu(screen, extent, &source, &mut events) {
             Some(built) => commands.spawn((ScreenBridge, built, layers)),
             None => commands.spawn((ScreenBridge, layers)),
@@ -285,11 +269,7 @@ pub(crate) fn project_menu(
         return;
     };
     if reopened || !keeps_widgets(screen) {
-        let focus = if reopened {
-            kept_focus(left, screen)
-        } else {
-            returned_focus(screen, returned, &menu)
-        };
+        let focus = if reopened { kept_focus(screen) } else { None };
         built
             .widgets
             .focus_initial(focus, gui_clock(&source.time), &mut events);
@@ -298,13 +278,6 @@ pub(crate) fn project_menu(
         return;
     }
     menu.rearrange(built);
-}
-
-fn returned_focus(screen: Screen, returned: bool, menu: &Menu) -> Option<WidgetId> {
-    match (screen, returned) {
-        (Screen::Title, true) => menu.widgets.focused(),
-        _ => None,
-    }
 }
 
 fn close_above(stack: &ScreenStack, bridge: Entity, mut commands: Commands) {

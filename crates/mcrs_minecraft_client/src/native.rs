@@ -99,6 +99,7 @@ pub fn run() -> AppExit {
     let world = arguments.world;
     let game_directory = game_directory();
     let knobs = knobs(game_directory.as_ref());
+    knobs.validate_screen();
     let frozen_at = knobs.frozen_time();
     let resolution = knobs.resolution();
     let scene = scene_dir(&knobs);
@@ -223,7 +224,6 @@ pub fn run() -> AppExit {
         }
         .add(screenshot::ScreenshotPlugin)
     })
-    .insert_resource(knobs.start_screen())
     .init_resource::<mcrs_minecraft_gui_atlas::StitchRequests>()
     .add_systems(
         First,

@@ -30,7 +30,6 @@ pub(crate) fn close_screen_bridge(
 
 fn bridge_backdrop(screen: Screen) -> Backdrop {
     match screen {
-        Screen::Title => Backdrop::Panorama,
         Screen::Message(_) | Screen::LevelLoading => Backdrop::PanoramaOverWorld,
         Screen::WorldListError => Backdrop::Gradient {
             top: ERROR_GRADIENT_TOP,
@@ -97,7 +96,10 @@ mod tests {
             let mut app = title_app();
             app.insert_resource(WorldTypes::Ready(world_types()));
             let mut seen = Vec::new();
-            for screen in [Screen::CreateWorld(CreateWorldParent::Title), Screen::Title] {
+            for screen in [
+                Screen::CreateWorld(CreateWorldParent::Title),
+                Screen::SelectWorld,
+            ] {
                 *app.world_mut().resource_mut::<Screen>() = screen;
                 advance(&mut app, 0);
                 seen.push(bridge_backdrop_of(&mut app));
@@ -106,7 +108,7 @@ mod tests {
                 seen,
                 [
                     (Backdrop::Default, Some(BackdropInset(24))),
-                    (Backdrop::Panorama, None),
+                    (Backdrop::Default, None),
                 ]
             );
         }

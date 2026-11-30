@@ -2,11 +2,7 @@ use bevy::input::InputSystems;
 use bevy::input::common_conditions::input_just_pressed;
 use bevy::prelude::*;
 use mcrs_minecraft_client_world::player::Player;
-use mcrs_minecraft_font::ClientLanguage;
-use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
-use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::{DebugModifier, DebugOverlayToggle};
-use mcrs_minecraft_gui_screen::TopScreen;
 use mcrs_minecraft_gui_screen::close_top_screen;
 use mcrs_minecraft_gui_screen::despawn_without_entry;
 
@@ -15,7 +11,7 @@ use crate::follow_pause_overlay::follow_pause_overlay;
 use crate::follow_pause_screen::follow_pause_screen;
 use crate::lay_out_pause_overlay::lay_out_pause_overlay;
 use crate::lay_out_pause_screen::lay_out_pause_screen;
-use crate::menu::Menu;
+use crate::lays_out::lays_out;
 use crate::menu_event::MenuEvent;
 use crate::menu_input_systems::MenuInputSystems;
 use crate::open_pause_screen::open_pause_screen;
@@ -54,16 +50,6 @@ impl Plugin for PausePlugin {
                     .before(DebugOverlayToggle),
             );
     }
-}
-
-fn lays_out<K: Component>() -> impl SystemCondition<()> {
-    resource_exists::<GuiAtlasLayout>
-        .and_then(resource_exists::<ClientLanguage>)
-        .and_then(
-            any_match_filter::<(With<K>, Or<(Without<Menu>, Added<TopScreen>)>)>
-                .or_else(resource_changed::<GuiSize>)
-                .or_else(resource_changed::<ClientLanguage>),
-        )
 }
 
 #[cfg(test)]

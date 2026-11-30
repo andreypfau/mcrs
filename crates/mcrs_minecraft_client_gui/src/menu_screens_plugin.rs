@@ -22,7 +22,9 @@ use crate::pause_plugin::PausePlugin;
 use crate::project_menu::{SingleplayerActive, menu_pending, project_menu};
 use crate::screen_bridge::{ScreenBridge, close_screen_bridge, project_bridge_backdrop};
 use crate::session_screens::{DisconnectReason, follow_session, show_failed_start};
-use crate::title_draw::{TitleLayer, TitleScreenState};
+use crate::title_draw::TitleLayer;
+use crate::title_plugin::TitlePlugin;
+use crate::title_screen::TitleScreen;
 use crate::world_entry::LocalOffset;
 use crate::world_rows::{PreselectedWorld, project_world_rows};
 use mcrs_minecraft_font::ClientLanguage;
@@ -50,7 +52,6 @@ impl Plugin for MenuScreensPlugin {
             .init_resource::<WorldList>()
             .init_resource::<WorldTypes>()
             .init_resource::<NewWorldForm>()
-            .init_resource::<TitleScreenState>()
             .init_resource::<mcrs_minecraft_gui_scene::GuiFade>()
             .init_resource::<DisconnectReason>()
             .add_message::<OpenLocalWorld>()
@@ -62,7 +63,7 @@ impl Plugin for MenuScreensPlugin {
             .add_message::<DeleteWorld>()
             .add_message::<CreateWorld>()
             .add_message::<WorldStoreFailed>()
-            .add_plugins((OptionsPlugin, PausePlugin))
+            .add_plugins((OptionsPlugin, PausePlugin, TitlePlugin))
             .add_observer(despawn_without_entry::<ScreenBridge>)
             .add_systems(
                 PreUpdate,
@@ -145,16 +146,14 @@ fn add_screen_draws(app: &mut App) {
                         .or_else(resource_exists_and_changed::<WorldTypes>)
                         .or_else(resource_exists_and_changed::<ClientLanguage>),
                 ),
-                crate::title_draw::draw
-                    .run_if(layer_stale::<TitleLayer>().or_else(resource_changed::<Screen>)),
+                crate::title_draw::draw.run_if(layer_stale::<TitleLayer>()),
             )
                 .chain()
                 .in_set(GuiPhase::Draw),
             crate::title_draw::project_title_fade
                 .in_set(GuiPhase::Draw)
                 .run_if(
-                    resource_equals(Screen::Title)
-                        .or_else(resource_changed::<Screen>)
+                    any_match_filter::<(With<TitleScreen>, With<TopScreen>, With<Menu>)>
                         .or_else(resource_changed::<ScreenStack>),
                 ),
         ),

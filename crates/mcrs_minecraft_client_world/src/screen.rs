@@ -4,7 +4,6 @@ use bevy::prelude::*;
 pub enum Screen {
     #[default]
     None,
-    Title,
     Death,
     SelectWorld,
     WorldListError,

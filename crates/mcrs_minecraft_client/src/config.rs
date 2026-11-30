@@ -11,7 +11,6 @@ use bevy::app::App;
 use bevy::ecs::resource::Resource;
 use mcrs_minecraft_client_gui::open_start_options::StartOptions;
 use mcrs_minecraft_client_options::{ClientOptions, VIEW_DISTANCE_DEFAULT, VIEW_DISTANCE_RANGE};
-use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_gui_scene::GuiConfig;
 use mcrs_minecraft_gui_scene::GuiScenePlugin;
 use mcrs_minecraft_render::{Budget, FACE_BYTES, MODEL_BYTES, QUAD_BYTES, Uploads};
@@ -366,17 +365,17 @@ impl Knobs {
         }
     }
 
-    pub fn start_screen(&self) -> Screen {
+    pub fn validate_screen(&self) {
         match self.knob("SCREEN") {
-            None | Some("title") => Screen::Title,
-            Some("none" | "inventory" | "pause") => Screen::None,
-            Some("options" | "video" | "accessibility") => Screen::Title,
-            Some(other) => reject(
-                "SCREEN",
-                other,
-                "expected title, none, inventory, pause, options, video or accessibility",
-            )
-            .unwrap_or_default(),
+            None
+            | Some("title" | "inventory" | "pause" | "options" | "video" | "accessibility") => {}
+            Some(other) => {
+                reject::<()>(
+                    "SCREEN",
+                    other,
+                    "expected title, inventory, pause, options, video or accessibility",
+                );
+            }
         }
     }
 

@@ -29,6 +29,7 @@ use crate::options_screen::OptionsScreen;
 use crate::pause_overlay::PauseOverlay;
 use crate::pause_screen::PauseScreen;
 use crate::screen_bridge::ScreenBridge;
+use crate::title_screen::TitleScreen;
 use crate::video_settings_screen::VideoSettingsScreen;
 use mcrs_minecraft_font::ClientLanguage;
 use mcrs_minecraft_gui_atlas::GuiAtlasParts;
@@ -128,6 +129,7 @@ pub(crate) fn screen(app: &App) -> Screen {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Stacked {
     Bridge(Screen),
+    Title,
     Pause,
     PauseOverlay,
     Options,
@@ -144,6 +146,8 @@ pub(crate) fn stacked(app: &App) -> Vec<Stacked> {
         let entity = world.entity(entity);
         if entity.contains::<ScreenBridge>() {
             Stacked::Bridge(*world.resource::<Screen>())
+        } else if entity.contains::<TitleScreen>() {
+            Stacked::Title
         } else if entity.contains::<PauseScreen>() {
             Stacked::Pause
         } else if entity.contains::<PauseOverlay>() {
@@ -201,9 +205,6 @@ pub(crate) fn title_app() -> App {
         .unwrap();
     app.world_mut().despawn(player);
     app.insert_resource(WorldShown::Hidden);
-    app.world_mut()
-        .resource_mut::<Screen>()
-        .set_if_neq(Screen::Title);
     app.update();
     app
 }
