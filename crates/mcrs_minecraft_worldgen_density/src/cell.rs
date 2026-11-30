@@ -46,20 +46,32 @@ pub fn sampled_range(cell: IVec3, corner: impl Fn(i32, i32, i32) -> f32) -> Inte
 }
 
 pub fn corner_bounds(values: &[f32], lattice: &SampleGrid, at: IVec3, out: &mut [Interval]) {
+    region_bounds(values, lattice, at, at + IVec3::ONE, out);
+}
+
+pub fn region_bounds(
+    values: &[f32],
+    lattice: &SampleGrid,
+    first: IVec3,
+    last: IVec3,
+    out: &mut [Interval],
+) {
     let stride = lattice.len();
     for (k, bound) in out.iter_mut().enumerate() {
         let row = values.get(k * stride..(k + 1) * stride).unwrap_or_default();
-        *bound = corner_hull(row, lattice, at);
+        *bound = region_hull(row, lattice, first, last);
     }
 }
 
-fn corner_hull(row: &[f32], lattice: &SampleGrid, at: IVec3) -> Interval {
+fn region_hull(row: &[f32], lattice: &SampleGrid, first: IVec3, last: IVec3) -> Interval {
     let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
-    for dz in 0..2 {
-        for dx in 0..2 {
-            for dy in 0..2 {
-                let index = lattice.index_unchecked(at.x + dx, at.y + dy, at.z + dz);
-                let v = row.get(index).copied().unwrap_or_default();
+    for z in first.z..=last.z {
+        for x in first.x..=last.x {
+            for y in first.y..=last.y {
+                let v = row
+                    .get(lattice.index_unchecked(x, y, z))
+                    .copied()
+                    .unwrap_or_default();
                 lo = lo.min(v);
                 hi = hi.max(v);
             }
@@ -214,7 +226,12 @@ impl CellBounds {
         let chain = self.chain.as_ref()?;
         let stride = lattice.len();
         let row = values.get(chain.wrapper * stride..(chain.wrapper + 1) * stride)?;
-        self.chain_over(program, corner_hull(row, lattice, at), min, max)
+        self.chain_over(
+            program,
+            region_hull(row, lattice, at, at + IVec3::ONE),
+            min,
+            max,
+        )
     }
 
     pub(crate) fn chain_input(&self) -> Option<NodeId> {

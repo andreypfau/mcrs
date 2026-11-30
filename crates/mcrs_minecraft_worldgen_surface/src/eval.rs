@@ -11,7 +11,7 @@ use mcrs_minecraft_noise::stack::ColumnScratch;
 use mcrs_minecraft_numeric::{floor_to_i32, remap};
 use mcrs_minecraft_random::Random;
 use mcrs_minecraft_worldgen_density::cell::{
-    CELL_BOUNDS_SLACK, CellBounds, corner_bounds, sampled_bounds,
+    CELL_BOUNDS_SLACK, CellBounds, corner_bounds, region_bounds, sampled_bounds,
 };
 use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_density::router::{CHUNK_SURFACE_LEVEL, NoiseRouter};
@@ -28,6 +28,7 @@ pub struct MaterialScratch {
     preliminary: Vec<f32>,
     vein_values: Vec<f32>,
     vein_cells: Vec<u8>,
+    vein_rows: Vec<u8>,
     vein_lattice_for: Option<(usize, SampleGrid)>,
     vein_layout: Vec<VeinCells>,
     vein_strip: Vec<usize>,
@@ -141,6 +142,7 @@ struct VeinCells {
     cell: IVec3,
     size: IVec3,
     at: usize,
+    rows_at: usize,
     open_rows: OpenRows,
 }
 
@@ -1107,6 +1109,12 @@ where
 
         let lattice = SampleGrid::new(layout.size + IVec3::ONE, min, layout.cell);
         self.pin_vein_lattice(vein, bounds, lattice);
+        if self.vein_row_closed(layout, bounds, &lattice, cy) {
+            if let Some(cell) = self.scratch.vein_cells.get_mut(slot) {
+                *cell = CELL_CLOSED;
+            }
+            return false;
+        }
 
         corner_bounds(
             &self.scratch.lattice,
@@ -1155,6 +1163,44 @@ where
             self.fill_vein_cell(vein, layout, ore_vein.density, cell_min, rows, cx, cz);
         }
         true
+    }
+
+    fn vein_row_closed(
+        &mut self,
+        layout: VeinCells,
+        bounds: &CellBounds,
+        lattice: &SampleGrid,
+        cy: i32,
+    ) -> bool {
+        let slot = layout.rows_at + cy as usize;
+        match self.scratch.vein_rows.get(slot) {
+            Some(&CELL_CLOSED) => return true,
+            Some(&CELL_UNKNOWN) => {}
+            _ => return false,
+        }
+        let row_min = lattice.min_block() + IVec3::new(0, cy * layout.cell.y, 0);
+        let row_max = row_min + IVec3::new(layout.size.x, 1, layout.size.z) * layout.cell - 1;
+        region_bounds(
+            &self.scratch.lattice,
+            lattice,
+            IVec3::new(0, cy, 0),
+            IVec3::new(layout.size.x, cy + 1, layout.size.z),
+            &mut self.scratch.corners,
+        );
+        let closed = row_min.y <= self.veins.max_block().y
+            && bounds
+                .eval(
+                    self.router.program(),
+                    &self.scratch.corners,
+                    row_min,
+                    row_max,
+                    &mut self.scratch.cell_terms,
+                )
+                .is_some_and(|bound| bound.max() < -CELL_BOUNDS_SLACK);
+        if let Some(row) = self.scratch.vein_rows.get_mut(slot) {
+            *row = if closed { CELL_CLOSED } else { CELL_OPEN };
+        }
+        closed
     }
 
     fn pin_vein_lattice(&mut self, vein: usize, bounds: &CellBounds, lattice: SampleGrid) {
@@ -1430,6 +1476,7 @@ fn plan_veins(
         .vein_values
         .resize(program.veins().len() * points, 0.0);
     scratch.vein_cells.clear();
+    scratch.vein_rows.clear();
     scratch.vein_layout.clear();
     scratch.vein_strip.clear();
     scratch.vein_lattice_for = None;
@@ -1446,8 +1493,10 @@ fn plan_veins(
                 cell: IVec3::new(16, height, 16),
                 size: IVec3::ONE,
                 at,
+                rows_at: scratch.vein_rows.len(),
                 open_rows: OpenRows { first: 0, last: 0 },
             });
+            scratch.vein_rows.push(CELL_OPEN);
             scratch.vein_cells.push(CELL_OPEN);
             if let Some(row) = scratch
                 .vein_values
@@ -1472,8 +1521,12 @@ fn plan_veins(
             cell,
             size,
             at,
+            rows_at: scratch.vein_rows.len(),
             open_rows,
         });
+        scratch
+            .vein_rows
+            .resize(scratch.vein_rows.len() + size.y as usize, CELL_UNKNOWN);
         scratch
             .vein_cells
             .resize(at + (size.x * size.y * size.z) as usize, CELL_UNKNOWN);
