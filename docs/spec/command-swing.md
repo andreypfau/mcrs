@@ -152,11 +152,11 @@ high.
 
 ### CMD-SWG-005: Target selection and entity filter
 
-- First, the server resolves `<targets>` with `minecraft:entity` (`argument-entity.md`, `ARG-ENT-013`).
+- The server resolves `<targets>` with `minecraft:entity` (`argument-entity.md`, `ARG-ENT-013`).
+  A dead player fails the selector tests before the sort and the limit (`player-death.md`,
+  PLD-DTH-007).
 - If zero entities match, it fails with `argument.entity.notfound.entity` (`ARG-ENT-016`). The run
   returns success false and value `0`.
-- Next, the server removes each dead player, as `player-death.md`, PLD-DTH-007, states. If zero
-  entities remain, it fails with `argument.entity.notfound.entity`.
 - Next, the server filters those entities in order and keeps only **living entities** (`section 0.1`).
   Items (`minecraft:item`) and other entities outside that class drop out of the list.
 - Kept targets can be players in `creative`, `survival`, `adventure`, or `spectator` mode, mobs, and

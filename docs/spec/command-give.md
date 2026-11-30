@@ -105,7 +105,7 @@ A world-limited `@s` selects the source entity if it is a player and passes all 
 The source entity can be in a different dimension (ARG-ENT-014 and ARG-ENT-018).
 
 Dead players whose respawn screen stays open (`immediate_respawn = false`) stay online and match `@a` or explicit name.
-`/give` then removes each dead player from the targets (`player-death.md`, PLD-DTH-007).
+A dead player fails the selector tests of `targets` before the sort and the limit (`player-death.md`, PLD-DTH-007).
 If zero online players match `targets`, runtime fails with `argument.entity.notfound.player` and no `command.context.here`.
 Console execution with `@s` has no player source and fails with `argument.entity.notfound.player`, not `permissions.requires.player`.
 
