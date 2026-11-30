@@ -1,3 +1,5 @@
+use mcrs_minecraft_item_component::PatchEntry;
+use mcrs_minecraft_item_component::Profile;
 use mcrs_minecraft_nbt::MAX_DEPTH;
 use mcrs_minecraft_nbt::compound::NbtCompound;
 use mcrs_minecraft_nbt::depth_of;
@@ -6,9 +8,7 @@ use mcrs_minecraft_nbt::tag::deepest;
 use mcrs_minecraft_resource::ResourceLocation;
 use mcrs_minecraft_text::Text;
 
-use crate::ItemStack;
 use crate::NameLookup;
-use crate::Profile;
 use crate::saved_form::Fault;
 use crate::saved_form::saved_patch;
 use crate::saved_sink::Field;
@@ -22,13 +22,13 @@ pub(crate) const STACK_LEVEL: u32 = 1;
 pub(crate) const LIST_TEMPLATE_LEVELS: u32 = 3;
 pub(crate) const SLOT_TEMPLATE_LEVELS: u32 = 4;
 
-pub(crate) fn nbt_depth<L: NameLookup>(stack: &ItemStack, names: &L) -> Result<u32, Fault> {
-    let components = saved_patch(stack, names, &mut DepthSink, STACK_LEVEL, Fault::TooDeep)?;
+pub(crate) fn nbt_depth<L: NameLookup>(patch: &[PatchEntry], names: &L) -> Result<u32, Fault> {
+    let components = saved_patch(patch, names, &mut DepthSink, STACK_LEVEL, Fault::TooDeep)?;
     Ok(DepthSink.fields([Field::optional("components", components)]))
 }
 
-pub(crate) fn check_nbt_depth<L: NameLookup>(stack: &ItemStack, names: &L) -> Result<(), Fault> {
-    if nbt_depth(stack, names)? > MAX_DEPTH {
+pub(crate) fn check_nbt_depth<L: NameLookup>(patch: &[PatchEntry], names: &L) -> Result<(), Fault> {
+    if nbt_depth(patch, names)? > MAX_DEPTH {
         return Err(Fault::TooDeep);
     }
     Ok(())

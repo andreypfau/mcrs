@@ -3,10 +3,9 @@ use std::collections::VecDeque;
 use bevy_app::{App, Plugin, Update};
 use bevy_ecs::prelude::*;
 use mcrs_minecraft_dimension::dimension_keys::OVERWORLD;
-use mcrs_minecraft_engine::channel_types::ToDim;
-use mcrs_minecraft_engine::command_handoff::{CommandHandoff, SourceState};
-use mcrs_minecraft_engine::coordinator::running_dimensions::RunningDimensions;
-use mcrs_minecraft_engine::muxer::dim_inputs::DimInputs;
+use mcrs_minecraft_engine_edge::DimInputs;
+use mcrs_minecraft_engine_host::{CommandHandoff, SourceState, ToDim};
+use mcrs_minecraft_engine_shared::RunningDimensions;
 use mcrs_minecraft_engine_world::session::PlayerSession;
 
 use mcrs_minecraft_lang::Language;
@@ -50,17 +49,11 @@ pub(crate) struct Console {
     pub(crate) log: AnswerLog,
 }
 
+#[cfg_attr(mcrs_lint, mcrs::event_condition)]
 fn console_has_lines(console: Res<Console>) -> bool {
     !console.pending.is_empty() || !console.receive.is_empty()
 }
 
-#[cfg_attr(
-    mcrs_lint,
-    expect(
-        mcrs::alloc_in_tick,
-        reason = "each console line is boxed only when an operator types it, and the box moves to the overworld input channel"
-    )
-)]
 fn send_console_lines(
     mut console: ResMut<Console>,
     running: Option<Res<RunningDimensions>>,

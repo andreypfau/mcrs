@@ -1,6 +1,6 @@
 use bevy_ecs::prelude::*;
 use glam::DVec3;
-use mcrs_minecraft_client_world::columns::ColumnStore;
+use mcrs_minecraft_client_world::column_store::ColumnStore;
 use mcrs_minecraft_client_world::joined_game::JoinedGame;
 use mcrs_minecraft_entity::entity_type_keys::EntityType;
 use mcrs_minecraft_entity_visual::{

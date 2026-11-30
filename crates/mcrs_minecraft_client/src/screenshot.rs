@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use bevy::asset::RenderAssetUsages;
+use bevy::camera::RenderTarget;
 use bevy::clipboard::Clipboard;
 use bevy::input::common_conditions::input_just_pressed;
 use bevy::prelude::*;
@@ -10,6 +11,7 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::time::common_conditions::on_timer;
 
+use mcrs_minecraft_gui_render::GuiCamera;
 use mcrs_minecraft_render_probe::probe::{self, CpuTimings, GpuTimings};
 
 use crate::Unsettled;
@@ -79,21 +81,37 @@ const TRIGGER_POLL_SECONDS: f32 = 0.25;
         reason = "the file name of a screenshot carries the wall-clock time"
     )
 )]
-fn capture(mut commands: Commands, keys: Res<ButtonInput<KeyCode>>, dir: Res<ScreenshotDir>) {
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::alloc_in_tick,
+        reason = "polled by timer; it builds the file name only on the frame that finds the trigger file"
+    )
+)]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(1))]
+fn capture(
+    mut commands: Commands,
+    keys: Res<ButtonInput<KeyCode>>,
+    dir: Res<ScreenshotDir>,
+    gui: Query<&RenderTarget, With<GuiCamera>>,
+) {
     let trigger = dir.trigger();
     if trigger.exists() {
         remove_trigger(&trigger);
         let shot = dir.next_shot();
         info!(path = %shot.display(), "capturing screenshot");
-        commands
-            .spawn(Screenshot::primary_window())
-            .observe(save_to_disk(shot));
+        commands.spawn(screenshot(&gui)).observe(save_to_disk(shot));
     }
     if keys.just_pressed(KeyCode::F2) {
         info!("capturing screenshot to the clipboard");
-        commands
-            .spawn(Screenshot::primary_window())
-            .observe(copy_to_clipboard);
+        commands.spawn(screenshot(&gui)).observe(copy_to_clipboard);
+    }
+}
+
+fn screenshot(gui: &Query<&RenderTarget, With<GuiCamera>>) -> Screenshot {
+    match gui.single() {
+        Ok(RenderTarget::Image(image)) => Screenshot::image(image.handle.clone()),
+        _ => Screenshot::primary_window(),
     }
 }
 
@@ -131,10 +149,11 @@ struct Settling {
         reason = "allocates and writes the timing table only on the timeout and on the one frame that captures the scene"
     )
 )]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(4))]
 fn capture_scene(
     mut commands: Commands,
     capture: Res<SceneCapture>,
-    streaming: crate::stream::Streaming,
+    streaming: crate::streaming::Streaming,
     time: Res<Time<Real>>,
     gpu: Res<GpuTimings>,
     cpu: Res<CpuTimings>,

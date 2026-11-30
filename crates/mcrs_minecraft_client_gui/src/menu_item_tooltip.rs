@@ -3,7 +3,6 @@ use bevy::time::Real;
 use mcrs_minecraft_client_widget::{
     GuiExtent, GuiPoint, GuiRect, TOOLTIP_WRAP_WIDTH, TooltipAnchor, TooltipRequest, WidgetId,
 };
-use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_container_click::Clicked;
 use mcrs_minecraft_engine_inventory_menu::{MenuParts, Menus};
 use mcrs_minecraft_engine_item::{SlotRef, Slots, Stacks};
@@ -15,7 +14,9 @@ use mcrs_minecraft_entity_attribute::attribute_keys::Attribute;
 use mcrs_minecraft_inventory_menu::MenuLayout;
 use mcrs_minecraft_item::ItemHoverMap;
 use mcrs_minecraft_item_stack::ItemStack;
-use mcrs_minecraft_item_table::{ItemTable, Prototype};
+use mcrs_minecraft_item_stack::Prototype;
+use mcrs_minecraft_item_stack::Prototypes;
+use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_item_tooltip::{
     AttackBases, TooltipDetail, TooltipInputs, TooltipView, append_tooltip_parts,
 };
@@ -24,12 +25,17 @@ use mcrs_minecraft_player_holders::PlayerHolders;
 use mcrs_minecraft_registries::CurrentRegistries;
 use mcrs_minecraft_text::Text;
 
-use crate::font::{Font, Span};
-use crate::item_decorations::WHITE;
-use crate::language::ClientLanguage;
-use crate::scene::{GuiAtlas, GuiConfig, GuiScene, GuiSize};
-use crate::text::{self, Wrap};
-use crate::tooltip::LineGap;
+use crate::container_draw::ContainerLayer;
+use crate::menu_screen_kind::MenuScreens;
+use mcrs_minecraft_font::{ClientLanguage, Font, Span, Wrap, text_spans, wrap};
+use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
+use mcrs_minecraft_gui_primitives::{LineGap, Tooltip};
+use mcrs_minecraft_gui_scene::GuiConfig;
+use mcrs_minecraft_gui_scene::GuiLayer;
+use mcrs_minecraft_gui_scene::GuiPointer;
+use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::WHITE;
+use mcrs_minecraft_gui_scene::gui_clock;
 
 const GRID_WIDGETS: u32 = 1 << 16;
 
@@ -48,13 +54,13 @@ impl TooltipSlot {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum HoveredStack<'a> {
     Entity(Entity),
     Value(&'a ItemStack),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct HoveredItem<'a> {
     pub(crate) menu: Entity,
     pub(crate) slot: TooltipSlot,
@@ -69,7 +75,7 @@ pub(crate) struct TooltipStyle {
     pub(crate) attack: AttackBases,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 struct ShownStack {
     menu: Entity,
     slot: TooltipSlot,
@@ -127,7 +133,7 @@ impl MenuItemTooltip {
                     HoveredStack::Entity(stack) => {
                         shown.stack == Some(stack) && stacks.equals_value(stack, &shown.value)
                     }
-                    HoveredStack::Value(value) => shown.stack.is_none() && shown.value == *value,
+                    HoveredStack::Value(value) => shown.stack.is_none() && shown.value.exact(value),
                 }
         });
         if current {
@@ -179,13 +185,13 @@ impl MenuItemTooltip {
             match part.map(&ItemHoverMap) {
                 Ok(part) => self
                     .spans
-                    .extend(text::text_spans(&part, sources.language, WHITE)),
+                    .extend(text_spans(&part, sources.language, WHITE)),
                 Err(_) => self
                     .spans
                     .push(Span::new(sources.language.plain_text(part), WHITE)),
             }
         }
-        text::wrap(
+        wrap(
             &self.spans,
             TOOLTIP_WRAP_WIDTH,
             Wrap::Tooltip,
@@ -199,11 +205,12 @@ impl MenuItemTooltip {
         hovered: HoveredItem,
         now_ms: u64,
         pointer: GuiPoint,
-        scene: &mut GuiScene,
-    ) {
+        size: GuiSize,
+        request: &mut Tooltip,
+    ) -> Option<u64> {
         if self.lines.is_empty() {
             self.start = None;
-            return;
+            return None;
         }
         let start = match self.start {
             Some(start) if start.menu == hovered.menu && start.slot == hovered.slot => start,
@@ -214,10 +221,10 @@ impl MenuItemTooltip {
             }),
         };
         if now_ms <= start.millis {
-            return;
+            return start.millis.checked_add(1);
         }
-        let screen = GuiExtent::new(scene.size.width, scene.size.height);
-        scene.tooltip.request_widget_lines(
+        let screen = GuiExtent::new(size.width, size.height);
+        request.request_widget_lines(
             TooltipRequest {
                 widget: hovered.slot.widget(),
                 bounds: hovered.bounds,
@@ -228,12 +235,13 @@ impl MenuItemTooltip {
             LineGap::AfterFirst,
             &self.lines,
         );
+        None
     }
 }
 
 pub(crate) fn prototype_components(items: &ItemTable, stack: &ItemStack) -> usize {
     items
-        .prototype(stack.kind)
+        .prototype(stack.kind())
         .map_or(0, |prototype| Prototype::components(prototype).len())
 }
 
@@ -290,13 +298,7 @@ fn hovered_entry<'a>(
     })
 }
 
-#[cfg_attr(
-    mcrs_lint,
-    expect(
-        mcrs::alloc_in_tick,
-        reason = "the tooltip caches its lines, so it allocates only when the hovered stack or the tooltip style changes"
-    )
-)]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(12))]
 pub(crate) fn request_menu_item_tooltip(
     player: Query<(&PlayerHolders, &Menus, Option<&AttributeInstances>)>,
     menus: Query<(&MenuLayout, &MenuParts)>,
@@ -305,25 +307,33 @@ pub(crate) fn request_menu_item_tooltip(
     items: Res<ItemTable>,
     registries: Option<Res<CurrentRegistries>>,
     language: Option<Res<ClientLanguage>>,
-    atlas: Option<Res<GuiAtlas>>,
+    atlas: Option<Res<GuiAtlasLayout>>,
+    font: Option<Res<Font>>,
     config: Res<GuiConfig>,
-    screen: Res<Screen>,
+    screens: MenuScreens,
     time: Res<Time<Real>>,
-    mut scene: ResMut<GuiScene>,
+    size: Res<GuiSize>,
+    pointer: Res<GuiPointer>,
+    mut container: Single<(&mut Tooltip, &mut GuiLayer), With<ContainerLayer>>,
     mut tooltip: Local<MenuItemTooltip>,
 ) {
-    let (Some(language), Some(atlas), Some(registries), Screen::Menu) =
-        (language, atlas, registries, *screen)
+    let shown = (player.single().ok()).and_then(|(_, menus, _)| screens.on_top(menus));
+    let (Some(language), Some(atlas), Some(font), Some(registries), Some(_)) =
+        (language, atlas, font, registries, shown)
     else {
         tooltip.leave();
         return;
     };
-    if language.is_changed() || items.is_changed() || registries.is_changed() || atlas.is_changed()
+    if language.is_changed()
+        || items.is_changed()
+        || registries.is_changed()
+        || atlas.is_changed()
+        || font.is_changed()
     {
         tooltip.forget();
     }
     let occupant = |slot: SlotRef| holders.get(slot.holder).ok()?.get(usize::from(slot.index));
-    let pointer = GuiPoint::new(scene.cursor.x, scene.cursor.y);
+    let pointer = pointer.point();
     let player = player.single().ok();
     let attack = player_attack_bases(player.and_then(|(_, _, instances)| instances));
     let hovered = player.and_then(|(player, player_menus, _)| {
@@ -336,7 +346,7 @@ pub(crate) fn request_menu_item_tooltip(
         }
         let menu = player_menus.open()?;
         let (layout, parts) = menus.get(menu).ok()?;
-        hovered_entry(scene.size, pointer, menu, layout, parts, occupant)
+        hovered_entry(*size, pointer, menu, layout, parts, occupant)
     });
     let Some(hovered) = hovered else {
         tooltip.leave();
@@ -351,16 +361,18 @@ pub(crate) fn request_menu_item_tooltip(
         items: &items,
         registries: &registries,
         language: &language,
-        font: &atlas.0.font,
+        font: &font,
     };
     tooltip.follow(hovered, style, &mut stacks, &sources, |_, _| {});
-    let now_ms = u64::try_from(time.elapsed().as_millis()).unwrap_or(u64::MAX);
-    tooltip.request(hovered, now_ms, pointer, &mut scene);
+    let now_ms = gui_clock(&time);
+    let (request, layer) = &mut *container;
+    if let Some(at) = tooltip.request(hovered, now_ms, pointer, *size, request) {
+        layer.redraw_at(at);
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
     use std::time::Duration;
 
     use mcrs_minecraft_engine_inventory_menu::{MenuButtons, MenuCommandsExt};
@@ -369,7 +381,8 @@ mod tests {
     use mcrs_minecraft_entity_attribute::InstanceEdit;
     use mcrs_minecraft_game_registries::registry_load::test_registries;
     use mcrs_minecraft_inventory_file::PlayerItems;
-    use mcrs_minecraft_item_stack::{Count, CustomName, Kind, NameLookup, NameTable};
+    use mcrs_minecraft_item_component::{Count, CustomName, Kind};
+    use mcrs_minecraft_item_stack::{NameLookup, NameTable};
     use mcrs_minecraft_menu_key::menu_keys::MenuType;
     use mcrs_minecraft_model::resource_set::ResourceSet;
     use mcrs_minecraft_player_holders::{PlayerHoldersPlugin, restore_holders};
@@ -377,7 +390,10 @@ mod tests {
     use mcrs_test_alloc::CountingAllocator;
 
     use super::*;
-    use crate::menu_test_app::{ATLAS, GUI};
+    use crate::container_screen::ContainerScreen;
+    use crate::menu_test_app::insert_gui_assets;
+    use mcrs_minecraft_gui_primitives::gui_test_assets::GUI;
+    use mcrs_minecraft_gui_screen::GuiScreenPlugin;
 
     fn stack(items: &ItemTable, item: &str) -> ItemStack {
         let name = ResourceLocation::read(item).unwrap();
@@ -387,40 +403,43 @@ mod tests {
 
     fn chest_app() -> (App, Entity) {
         let items = test_item_table();
-        let renamed = stack(&items, "minecraft:stone").set(CustomName(Text::text("Rock")));
+        let renamed = stack(&items, "minecraft:stone").set(CustomName(Text::text("Rock")), &items);
         let plain = stack(&items, "minecraft:stone");
         let mut app = App::new();
+        insert_gui_assets(app.world_mut());
         app.insert_resource(items)
             .insert_resource(CurrentRegistries::new(test_registries().clone()))
-            .insert_resource(ClientLanguage::load(ResourceSet::corpus()).unwrap())
-            .insert_resource(GuiAtlas(Arc::clone(&ATLAS)))
+            .insert_resource(ClientLanguage::load(ResourceSet::corpus().files()).unwrap())
             .insert_resource(GuiConfig {
                 scale: 1,
                 cursor: None,
                 frozen_ticks: None,
                 advanced_tooltips: false,
             })
-            .insert_resource(GuiScene {
-                size: GuiSize {
-                    width: GUI.width,
-                    height: GUI.height,
-                    scale: 1,
-                },
-                ..GuiScene::default()
+            .insert_resource(GuiSize {
+                width: GUI.width,
+                height: GUI.height,
+                scale: 1,
             })
-            .insert_resource(Screen::Menu)
+            .insert_resource(GuiPointer::default())
             .init_resource::<Time<Real>>()
-            .add_plugins((ItemPlugin::default(), PlayerHoldersPlugin))
+            .add_plugins((GuiScreenPlugin, ItemPlugin::default(), PlayerHoldersPlugin))
+            .init_resource::<ButtonInput<KeyCode>>()
             .add_systems(
                 Update,
                 (
-                    |mut scene: ResMut<GuiScene>| scene.tooltip.clear(),
+                    |mut tooltips: Query<&mut Tooltip>| {
+                        for mut tooltip in &mut tooltips {
+                            tooltip.clear();
+                        }
+                    },
                     request_menu_item_tooltip,
                 )
                     .chain()
                     .run_if(resource_exists::<ItemTable>),
             );
         let world = app.world_mut();
+        world.spawn(ContainerLayer);
         let player = world.spawn_empty().id();
         world
             .run_system_cached_with(restore_holders, (player, PlayerItems::default()))
@@ -436,7 +455,13 @@ mod tests {
         commands.spawn_stack(renamed).put_at(chest, 0);
         commands.spawn_stack(plain).put_at(chest, 1);
         world.flush();
+        let menu = open_menu(&mut app, player);
+        app.world_mut().entity_mut(menu).insert(ContainerScreen);
         (app, player)
+    }
+
+    fn open_menu(app: &mut App, player: Entity) -> Entity {
+        app.world().get::<Menus>(player).unwrap().open().unwrap()
     }
 
     #[global_allocator]
@@ -450,8 +475,13 @@ mod tests {
     }
 
     fn shown_lines(app: &App) -> Vec<String> {
-        let scene = app.world().resource::<GuiScene>();
-        let lines = scene.tooltip.lines().unwrap_or_default();
+        let request = app
+            .world()
+            .try_query::<&Tooltip>()
+            .unwrap()
+            .single(app.world())
+            .unwrap();
+        let lines = request.lines().unwrap_or_default();
         lines
             .iter()
             .map(|line| line.iter().map(|span| span.text.as_str()).collect())
@@ -464,9 +494,10 @@ mod tests {
         let corner = geometry.window(GUI.width, GUI.height);
         let at = geometry.entry(entry).unwrap();
         app.world_mut()
-            .resource_mut::<GuiScene>()
-            .map_unchanged(|scene| &mut scene.cursor)
-            .set_if_neq(IVec2::new(corner.x + at.x + 8, corner.y + at.y + 8));
+            .resource_mut::<GuiPointer>()
+            .set_if_neq(GuiPointer::new(
+                IVec2::new(corner.x + at.x + 8, corner.y + at.y + 8).as_dvec2(),
+            ));
         frame(app);
         frame(app);
         shown_lines(app).into_iter().next()
@@ -488,15 +519,12 @@ mod tests {
 
     #[test]
     fn the_hover_delay_starts_again_after_a_frame_without_the_menu_screen() {
-        let (mut app, _) = chest_app();
+        let (mut app, player) = chest_app();
         assert_eq!(hover(&mut app, 1).as_deref(), Some("Stone"));
-        app.world_mut()
-            .resource_mut::<Screen>()
-            .set_if_neq(Screen::None);
+        let menu = open_menu(&mut app, player);
+        app.world_mut().entity_mut(menu).remove::<ContainerScreen>();
         frame(&mut app);
-        app.world_mut()
-            .resource_mut::<Screen>()
-            .set_if_neq(Screen::Menu);
+        app.world_mut().entity_mut(menu).insert(ContainerScreen);
         frame(&mut app);
         assert_eq!(shown_lines(&app), Vec::<String>::new());
         frame(&mut app);
@@ -538,8 +566,11 @@ mod tests {
         assert_eq!(hover(&mut app, 0).as_deref(), Some("Rock"));
         let world = app.world_mut();
         let system = world.register_system(request_menu_item_tooltip);
-        let run = |world: &mut World| {
-            world.resource_mut::<GuiScene>().tooltip.clear();
+        let mut tooltips = world.query::<&mut Tooltip>();
+        let mut run = |world: &mut World| {
+            for mut tooltip in tooltips.iter_mut(world) {
+                tooltip.clear();
+            }
             world
                 .resource_mut::<Time<Real>>()
                 .update_with_duration(Duration::from_millis(5));

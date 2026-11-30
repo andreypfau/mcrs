@@ -1,7 +1,9 @@
-use mcrs_minecraft_item_stack::CustomName;
-use mcrs_minecraft_item_stack::Enchantments;
+use mcrs_minecraft_item_component::CustomName;
+use mcrs_minecraft_item_component::Enchantments;
+use mcrs_minecraft_item_component::Rarity;
 use mcrs_minecraft_item_stack::ItemStack;
-use mcrs_minecraft_item_stack::Rarity;
+use mcrs_minecraft_item_stack::StackView;
+use mcrs_minecraft_item_stack::StackWithTable;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_text::Color;
 use mcrs_minecraft_text::IntoText;
@@ -10,22 +12,20 @@ use mcrs_minecraft_text::Text;
 use crate::item_name::item_name;
 
 pub(crate) fn name_part(stack: &ItemStack, items: &ItemTable) -> Text {
+    let view = StackWithTable::new(stack, items);
     let part = Text::default()
-        .color(rarity_color(stack, items))
+        .color(rarity_color(view))
         .add_child(item_name(stack, items).unwrap_or_default());
-    match items.effective::<CustomName>(stack) {
+    match view.get::<CustomName>() {
         Some(_) => part.italic(),
         None => part,
     }
 }
 
-fn rarity_color(stack: &ItemStack, items: &ItemTable) -> Color {
-    let rarity = items
-        .effective::<Rarity>(stack)
-        .copied()
-        .unwrap_or(Rarity::Common);
-    let enchanted = items
-        .effective::<Enchantments>(stack)
+fn rarity_color(view: StackWithTable<'_, ItemTable>) -> Color {
+    let rarity = view.get::<Rarity>().copied().unwrap_or(Rarity::Common);
+    let enchanted = view
+        .get::<Enchantments>()
         .is_some_and(|enchantments| !enchantments.entries().is_empty());
     match (rarity, enchanted) {
         (Rarity::Common, false) => Color::WHITE,

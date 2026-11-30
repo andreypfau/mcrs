@@ -3,18 +3,20 @@ use std::time::Duration;
 use bevy::prelude::*;
 use bevy::time::Real;
 use mcrs_minecraft_client_world::player::Player;
-use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_engine_item::{ItemCommandsExt, StackCommandsExt};
 use mcrs_minecraft_game_registries::registry_load::test_registries;
-use mcrs_minecraft_item_stack::{Count, ItemStack};
+use mcrs_minecraft_inventory_client::CreativeScreen;
+use mcrs_minecraft_item_component::Count;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_menu_geometry::{CreativeGeometry, CreativeTabIndex};
 use mcrs_minecraft_registries::CurrentRegistries;
 
 use crate::creative_item_tooltip::request_creative_item_tooltip;
 use crate::creative_screen_draw::draw_creative_screen;
-use crate::creative_screen_shown::creative_screen_shown;
-use crate::creative_screen_view_tests::{creative, creative_app, item};
-use crate::scene::{GuiConfig, GuiScene};
+use crate::creative_screen_view_tests::{creative, creative_app, item, open_creative};
+use mcrs_minecraft_gui_primitives::Tooltip;
+use mcrs_minecraft_gui_scene::GuiConfig;
+use mcrs_minecraft_gui_scene::GuiPointer;
 
 const BUILDING_BLOCKS: usize = 0;
 const SEARCH: usize = 6;
@@ -46,7 +48,10 @@ fn frame(app: &mut App) {
     world
         .resource_mut::<Time<Real>>()
         .update_with_duration(Duration::from_millis(5));
-    world.resource_mut::<GuiScene>().tooltip.clear();
+    let mut tooltips = world.query::<&mut Tooltip>();
+    for mut tooltip in tooltips.iter_mut(world) {
+        tooltip.clear();
+    }
     app.update();
 }
 
@@ -60,14 +65,12 @@ fn tooltip_app() -> App {
             advanced_tooltips: false,
         })
         .add_systems(
-            Update,
+            PostUpdate,
             request_creative_item_tooltip
                 .after(draw_creative_screen)
-                .run_if(creative_screen_shown),
+                .run_if(any_with_component::<CreativeScreen>),
         );
-    app.world_mut()
-        .resource_mut::<Screen>()
-        .set_if_neq(Screen::Menu);
+    open_creative(app.world_mut());
     frame(&mut app);
     app
 }
@@ -80,7 +83,7 @@ fn hover_point(app: &mut App, target: Target) -> IVec2 {
                 found = (0..45).find(|slot| {
                     screen
                         .grid_stack(*slot, content)
-                        .is_some_and(|stack| stack.kind == item(name))
+                        .is_some_and(|stack| stack.kind() == item(name))
                 });
             });
             let slot = found.unwrap_or_else(|| panic!("the grid shows {name}"));
@@ -107,9 +110,13 @@ fn hover_point(app: &mut App, target: Target) -> IVec2 {
 }
 
 fn shown_lines(app: &App) -> Vec<(String, u32)> {
-    let scene = app.world().resource::<GuiScene>();
-    let mut lines: Vec<(String, u32)> = scene
-        .tooltip
+    let request = app
+        .world()
+        .try_query::<&Tooltip>()
+        .unwrap()
+        .single(app.world())
+        .unwrap();
+    let mut lines: Vec<(String, u32)> = request
         .lines()
         .unwrap_or_default()
         .iter()
@@ -200,9 +207,8 @@ fn the_creative_screen_shows_the_item_tooltip_of_the_hovered_slot_with_the_creat
         });
         let at = hover_point(&mut app, row.target);
         app.world_mut()
-            .resource_mut::<GuiScene>()
-            .map_unchanged(|resource| &mut resource.cursor)
-            .set_if_neq(at);
+            .resource_mut::<GuiPointer>()
+            .set_if_neq(GuiPointer::new(at.as_dvec2()));
         frame(&mut app);
         frame(&mut app);
         let expected: Vec<(String, u32)> = row

@@ -200,6 +200,14 @@ fn spawn(mut commands: Commands) {
         reason = "formats the header text only while the F6 chunk map debug view is visible"
     )
 )]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(12))]
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::blocking_in_system,
+        reason = "the column trace snapshot reads the wall clock to age the samples that the overlay draws"
+    )
+)]
 fn render(
     map: Res<ChunkMap>,
     mut root: Query<&mut Visibility, With<ChunkMapRoot>>,

@@ -7,8 +7,8 @@ use mcrs_minecraft_command_engine::{
     Call, CommandFailure, CommandOutput, CommandRegistrar, CommandResult, CommandTargets,
     EffectQueue, Feedback, Worlds,
 };
-use mcrs_minecraft_engine::coordinator::ops::{EditOps, OpList, OpListEntry};
-use mcrs_minecraft_engine::dim_mail;
+use mcrs_minecraft_engine_host::edit_ops;
+use mcrs_minecraft_engine_shared::{EditOps, OpList, OpListEntry};
 use mcrs_minecraft_network::client::offline_player_uuid;
 use mcrs_minecraft_text::{IntoText, Text};
 
@@ -47,7 +47,7 @@ pub(crate) fn build(
 }
 
 pub(crate) fn apply(worlds: &mut Worlds, edit: EditOps) {
-    dim_mail::edit_ops(worlds.world_mut(), edit);
+    edit_ops(worlds.world_mut(), edit);
 }
 
 fn profile(targets: &CommandTargets, ops: &OpList, name: &str) -> OpListEntry {

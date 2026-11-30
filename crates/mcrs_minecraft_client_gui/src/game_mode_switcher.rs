@@ -1,12 +1,12 @@
 use bevy::math::IVec2;
 use bevy::prelude::*;
 use bevy::window::{CursorOptions, PrimaryWindow};
-use mcrs_minecraft_game_mode::GameMode;
+use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode, PreviousGameMode};
+use mcrs_minecraft_item_component::Count;
+use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_icon::Overlays;
 use mcrs_minecraft_item_key::item_keys::Item;
-use mcrs_minecraft_item_stack::Count;
 use mcrs_minecraft_item_stack::ItemStack;
-use mcrs_minecraft_item_stack::Kind;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
 use mcrs_minecraft_item_table::ItemTable;
@@ -16,15 +16,26 @@ use mcrs_minecraft_protocol_game::serverbound::ServerboundChangeGameMode;
 use mcrs_minecraft_protocol_game::text::{Color, IntoText, Text};
 
 use crate::cursor_grab::grab;
-use crate::debug_screen_overlay::{DebugModifier, toggle_overlay};
-use crate::font::{Span, draw_centered_text};
-use crate::item_icons::ItemIcons;
-use crate::language::ClientLanguage;
-use crate::scene::{GuiAtlas, GuiScene, sprite};
 use mcrs_minecraft_client_world::chat::ChatMessage;
-use mcrs_minecraft_client_world::game_mode::{LocalGameMode, PermissionLevel};
+use mcrs_minecraft_client_world::game_mode::PermissionLevel;
 use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_client_world::screen::Screen;
+use mcrs_minecraft_font::{ClientLanguage, Font, Span};
+use mcrs_minecraft_gui_primitives::ItemIcons;
+use mcrs_minecraft_gui_primitives::draw_centered_text;
+use mcrs_minecraft_gui_primitives::item_icons_changed;
+use mcrs_minecraft_gui_scene::GuiBand;
+use mcrs_minecraft_gui_scene::GuiLayer;
+use mcrs_minecraft_gui_scene::GuiPhase;
+use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::layer_stale;
+use mcrs_minecraft_gui_scene::sprite;
+use mcrs_minecraft_gui_scene::{DebugModifier, DebugOverlayToggle};
+use mcrs_minecraft_gui_screen::ScreenEntry;
+use mcrs_minecraft_gui_screen::ScreenStack;
+use mcrs_minecraft_gui_screen::TopScreen;
+use mcrs_minecraft_gui_screen::close_top_screen;
+use mcrs_minecraft_gui_screen::despawn_without_entry;
 
 const MODIFIER: KeyCode = KeyCode::F3;
 const SWITCH: KeyCode = KeyCode::F4;
@@ -54,30 +65,29 @@ pub fn next(mode: GameMode) -> GameMode {
     ICONS.get((at + 1) % ICONS.len()).copied().unwrap_or(mode)
 }
 
-pub fn default_selected(mode: &LocalGameMode) -> GameMode {
-    mode.previous
-        .unwrap_or(if mode.current == GameMode::Creative {
-            GameMode::Survival
-        } else {
-            GameMode::Creative
-        })
+pub fn default_selected(current: GameMode, previous: Option<GameMode>) -> GameMode {
+    previous.unwrap_or(if current == GameMode::Creative {
+        GameMode::Survival
+    } else {
+        GameMode::Creative
+    })
 }
 
 pub fn open_on(
-    mode: Option<&LocalGameMode>,
+    mode: Option<(&PlayerGameMode, &PreviousGameMode)>,
     permission: Option<&PermissionLevel>,
 ) -> Option<GameMode> {
-    let mode = mode?;
-    (*permission? >= PermissionLevel::GAMEMASTERS).then(|| default_selected(mode))
+    let (current, previous) = mode?;
+    (*permission? >= PermissionLevel::GAMEMASTERS).then(|| default_selected(current.0, previous.0))
 }
 
 pub fn mode_to_send(
     selected: GameMode,
-    mode: Option<&LocalGameMode>,
+    mode: Option<&PlayerGameMode>,
     permission: Option<&PermissionLevel>,
 ) -> Option<GameMode> {
     let mode = mode?;
-    (selected != mode.current && *permission? >= PermissionLevel::GAMEMASTERS).then_some(selected)
+    (selected != mode.0 && *permission? >= PermissionLevel::GAMEMASTERS).then_some(selected)
 }
 
 fn debug_feedback(key: &'static str) -> Text {
@@ -91,62 +101,125 @@ fn debug_feedback(key: &'static str) -> Text {
         .add_child(Text::translate(key, vec![]))
 }
 
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[require(ScreenEntry, GuiLayer = GuiLayer::new(GuiBand::Screen, 5))]
+pub struct GameModeSwitcher(pub GameMode);
+
 pub struct GameModeSwitcherPlugin;
 
 impl Plugin for GameModeSwitcherPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<ChatMessage>().add_systems(
-            Update,
-            switch_game_mode
-                .after(ClientNetworkSystems::Receive)
-                .before(ClientNetworkSystems::Flush)
-                .before(toggle_overlay),
-        );
+        app.add_message::<ChatMessage>()
+            .init_resource::<SwitcherText>()
+            .add_observer(despawn_without_entry::<GameModeSwitcher>)
+            .add_systems(
+                Update,
+                switch_game_mode
+                    .after(ClientNetworkSystems::Receive)
+                    .before(ClientNetworkSystems::Flush)
+                    .before(DebugOverlayToggle)
+                    .before(close_top_screen),
+            )
+            .add_systems(
+                PostUpdate,
+                (
+                    close_under_another_screen.before(GuiPhase::Draw).run_if(
+                        any_with_component::<GameModeSwitcher>
+                            .and_then(not(resource_equals(Screen::None))),
+                    ),
+                    (
+                        rebuild_switcher_text
+                            .before(draw)
+                            .run_if(resource_exists_and_changed::<ClientLanguage>),
+                        draw,
+                    )
+                        .chain()
+                        .in_set(GuiPhase::Draw)
+                        .run_if(
+                            layer_stale::<GameModeSwitcher>()
+                                .or_else(any_match_filter::<Changed<GameModeSwitcher>>)
+                                .or_else(any_match_filter::<Added<TopScreen>>)
+                                .or_else(resource_exists_and_changed::<ClientLanguage>)
+                                .or_else(item_icons_changed())
+                                .or_else(resource_changed::<SwitcherText>),
+                        ),
+                ),
+            );
     }
 }
 
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::alloc_in_tick,
+        reason = "builds the debug feedback text only on the key press that cannot open the switcher"
+    )
+)]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(5))]
 fn switch_game_mode(
     keys: Res<ButtonInput<KeyCode>>,
-    mut screen: ResMut<Screen>,
+    screen: Res<Screen>,
+    stack: Res<ScreenStack>,
     mut modifier: ResMut<DebugModifier>,
-    player: Query<(Option<&LocalGameMode>, Option<&PermissionLevel>), With<Player>>,
+    player: Query<
+        (
+            Option<(&PlayerGameMode, &PreviousGameMode)>,
+            Option<&PermissionLevel>,
+        ),
+        With<Player>,
+    >,
+    mut switchers: Query<(Entity, &mut GameModeSwitcher)>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
     connection: Option<Single<&mut ClientConnection>>,
     mut chat: MessageWriter<ChatMessage>,
+    mut commands: Commands,
 ) {
     let Ok((mode, permission)) = player.single() else {
         return;
     };
-    match *screen {
-        Screen::GameModeSwitcher(selected) => {
-            if keys.just_released(MODIFIER) {
-                if let Some(send) = mode_to_send(selected, mode, permission)
-                    && let Some(mut connection) = connection
-                {
-                    connection.write_packet(&ServerboundChangeGameMode { mode: send });
-                }
-                screen.set_if_neq(Screen::None);
-                grab(&mut cursor, true);
-            } else if keys.just_pressed(KeyCode::Escape) {
-                screen.set_if_neq(Screen::None);
-                grab(&mut cursor, true);
-            } else if keys.just_pressed(SWITCH) {
-                screen.set_if_neq(Screen::GameModeSwitcher(next(selected)));
+    if let Ok((entity, mut switcher)) = switchers.single_mut() {
+        let selected = switcher.0;
+        if keys.just_released(MODIFIER) {
+            if let Some(send) = mode_to_send(selected, mode.map(|(current, _)| current), permission)
+                && let Some(mut connection) = connection
+            {
+                connection.write_packet(&ServerboundChangeGameMode { mode: send });
             }
+            commands.entity(entity).try_despawn();
+            grab(&mut cursor, true);
+        } else if keys.just_pressed(KeyCode::Escape) {
+            grab(&mut cursor, true);
+        } else if keys.just_pressed(SWITCH) {
+            switcher.set_if_neq(GameModeSwitcher(next(selected)));
         }
-        Screen::None if keys.pressed(MODIFIER) && keys.just_pressed(SWITCH) && mode.is_some() => {
-            modifier.set_if_neq(DebugModifier { used: true });
-            match open_on(mode, permission) {
-                Some(selected) => {
-                    screen.set_if_neq(Screen::GameModeSwitcher(selected));
-                    grab(&mut cursor, false);
-                }
-                None => {
-                    chat.write(ChatMessage::system(debug_feedback("debug.gamemodes.error")));
-                }
-            }
+        return;
+    }
+    if *screen != Screen::None
+        || !stack.is_empty()
+        || !keys.pressed(MODIFIER)
+        || !keys.just_pressed(SWITCH)
+        || mode.is_none()
+    {
+        return;
+    }
+    modifier.set_if_neq(DebugModifier { used: true });
+    match open_on(mode, permission) {
+        Some(selected) => {
+            commands.spawn(GameModeSwitcher(selected));
+            grab(&mut cursor, false);
         }
-        _ => {}
+        None => {
+            chat.write(ChatMessage::system(debug_feedback("debug.gamemodes.error")));
+        }
+    }
+}
+
+fn close_under_another_screen(
+    switchers: Query<Entity, With<GameModeSwitcher>>,
+    mut commands: Commands,
+) {
+    for switcher in &switchers {
+        commands.entity(switcher).try_despawn();
     }
 }
 
@@ -159,76 +232,86 @@ fn icon_stacks(table: &ItemTable) -> IconStacks {
     })
 }
 
-pub(crate) fn switcher_shown(screen: Res<Screen>) -> bool {
-    matches!(*screen, Screen::GameModeSwitcher(_))
-}
-
 pub fn draw(
-    screen: Res<Screen>,
-    atlas: Option<Res<GuiAtlas>>,
+    font: Option<Res<Font>>,
     language: Option<Res<ClientLanguage>>,
     table: Option<Res<ItemTable>>,
     icons: ItemIcons,
     mut stacks: Local<IconStacks>,
-    mut scene: ResMut<GuiScene>,
+    text: Res<SwitcherText>,
+    size: Res<GuiSize>,
+    mut switchers: Query<(&GameModeSwitcher, &mut GuiLayer)>,
 ) {
     if let Some(table) = table.filter(DetectChanges::is_changed) {
         *stacks = icon_stacks(&table);
     }
-    let Screen::GameModeSwitcher(selected) = *screen else {
-        return;
-    };
-    let (Some(atlas), Some(language)) = (atlas, language) else {
-        return;
-    };
-    switcher(&mut scene, selected, &atlas, &language, &icons, &stacks);
+    for (switcher, mut layer) in &mut switchers {
+        layer.redraw();
+        if let (Some(font), Some(_)) = (font.as_deref(), language.as_deref()) {
+            draw_switcher(&mut layer, *size, switcher.0, font, &text, &icons, &stacks);
+        }
+    }
 }
 
-fn switcher(
-    scene: &mut GuiScene,
+#[derive(Resource, Default)]
+pub struct SwitcherText {
+    names: Vec<(GameMode, Vec<Span>)>,
+    hint: Vec<Span>,
+}
+
+pub fn rebuild_switcher_text(language: Res<ClientLanguage>, mut text: ResMut<SwitcherText>) {
+    text.names.clear();
+    for mode in ICONS {
+        let name = vec![Span::new(language.get(mode.translation_key()), WHITE)];
+        text.names.push((mode, name));
+    }
+    let key = vec![Span::new(language.get(SWITCH_KEY_NAME), AQUA)];
+    let hint = language.translate("debug.gamemodes.select_next", WHITE, &[key]);
+    text.map_unchanged(|text| &mut text.hint).set_if_neq(hint);
+}
+
+fn draw_switcher(
+    layer: &mut GuiLayer,
+    size: GuiSize,
     selected: GameMode,
-    atlas: &GuiAtlas,
-    language: &ClientLanguage,
+    font: &Font,
+    text: &SwitcherText,
     icons: &ItemIcons,
     stacks: &IconStacks,
 ) {
-    let font = &atlas.0.font;
-    let (cx, cy) = (scene.size.width / 2, scene.size.height / 2);
-    scene.quads.push(sprite(
+    let (cx, cy) = (size.width / 2, size.height / 2);
+    let out = layer.redraw();
+    out.push(sprite(
         IVec2::new(cx - 62, cy - SLOT_AREA_PADDED - 27),
         IVec2::new(125, 75),
         "container/gamemode_switcher",
     ));
-    let name = [Span::new(language.get(selected.translation_key()), WHITE)];
-    draw_centered_text(
-        font,
-        cx,
-        cy - SLOT_AREA_PADDED - 20,
-        &name,
-        &mut scene.quads,
-    );
-    let key = vec![Span::new(language.get(SWITCH_KEY_NAME), AQUA)];
-    let hint = language.translate("debug.gamemodes.select_next", WHITE, &[key]);
-    draw_centered_text(font, cx, cy + 5, &hint, &mut scene.quads);
+    let name = text
+        .names
+        .iter()
+        .find(|(mode, _)| *mode == selected)
+        .map_or(&[][..], |(_, name)| name.as_slice());
+    draw_centered_text(font, cx, cy - SLOT_AREA_PADDED - 20, name, out);
+    draw_centered_text(font, cx, cy + 5, &text.hint, out);
     for (index, (&mode, stack)) in ICONS.iter().zip(stacks).enumerate() {
         let at = IVec2::new(
             cx - ALL_SLOTS_WIDTH / 2 + index as i32 * SLOT_AREA_PADDED,
             cy - SLOT_AREA_PADDED,
         );
-        scene.quads.push(sprite(
+        layer.push(sprite(
             at,
             IVec2::splat(SLOT_SIZE),
             "gamemode_switcher/slot",
         ));
         if mode == selected {
-            scene.quads.push(sprite(
+            layer.push(sprite(
                 at,
                 IVec2::splat(SLOT_SIZE),
                 "gamemode_switcher/selection",
             ));
         }
         if let Some(stack) = stack {
-            icons.draw_stack(scene, at + ICON_INSET, stack, Overlays::None);
+            icons.draw_stack(layer, at + ICON_INSET, stack, Overlays::None);
         }
     }
 }
@@ -236,14 +319,16 @@ fn switcher(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::debug_screen::DebugOverlay;
-    use crate::debug_screen_overlay::DebugModifier;
+    use crate::toggle_overlay::toggle_overlay;
     use bevy::input::common_conditions::input_just_released;
     use bevy::window::CursorGrabMode;
+    use mcrs_minecraft_gui_scene::DebugOverlay;
+    use mcrs_minecraft_gui_screen::GuiScreenPlugin;
 
     fn key_app(permission: u8) -> App {
         let mut app = App::new();
-        app.init_resource::<ButtonInput<KeyCode>>()
+        app.add_plugins(GuiScreenPlugin)
+            .init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<Screen>()
             .init_resource::<DebugModifier>()
             .init_resource::<DebugOverlay>()
@@ -252,16 +337,16 @@ mod tests {
                 Update,
                 (
                     switch_game_mode,
-                    toggle_overlay.run_if(input_just_released(KeyCode::F3)),
+                    toggle_overlay
+                        .run_if(input_just_released(KeyCode::F3))
+                        .in_set(DebugOverlayToggle),
                 )
                     .chain(),
             );
         app.world_mut().spawn((
             Player,
-            LocalGameMode {
-                current: GameMode::Survival,
-                previous: None,
-            },
+            PlayerGameMode(GameMode::Survival),
+            PreviousGameMode(None),
             PermissionLevel(permission),
         ));
         app.world_mut().spawn((
@@ -294,6 +379,12 @@ mod tests {
             .clear();
     }
 
+    fn selected(app: &mut App) -> Option<GameMode> {
+        let world = app.world_mut();
+        let mut switchers = world.query::<&GameModeSwitcher>();
+        switchers.iter(world).next().map(|switcher| switcher.0)
+    }
+
     fn overlay(app: &App) -> bool {
         **app.world().resource::<DebugOverlay>()
     }
@@ -312,18 +403,13 @@ mod tests {
         let mut app = key_app(2);
         press(&mut app, KeyCode::F3);
         press(&mut app, KeyCode::F4);
-        assert_eq!(
-            *app.world().resource::<Screen>(),
-            Screen::GameModeSwitcher(GameMode::Creative)
-        );
+        assert_eq!(selected(&mut app), Some(GameMode::Creative));
         release(&mut app, KeyCode::F4);
         press(&mut app, KeyCode::F4);
-        assert_eq!(
-            *app.world().resource::<Screen>(),
-            Screen::GameModeSwitcher(GameMode::Survival)
-        );
+        assert_eq!(selected(&mut app), Some(GameMode::Survival));
         release(&mut app, KeyCode::F3);
-        assert_eq!(*app.world().resource::<Screen>(), Screen::None);
+        assert_eq!(selected(&mut app), None);
+        assert!(app.world().resource::<ScreenStack>().is_empty());
         assert!(!overlay(&app));
 
         press(&mut app, KeyCode::F3);
@@ -337,33 +423,32 @@ mod tests {
         press(&mut app, KeyCode::F3);
         press(&mut app, KeyCode::F4);
         release(&mut app, KeyCode::F3);
-        assert_eq!(*app.world().resource::<Screen>(), Screen::None);
+        assert_eq!(selected(&mut app), None);
         assert!(!overlay(&app));
         assert!(!app.world().resource::<Messages<ChatMessage>>().is_empty());
     }
 
     mod jar {
-        use std::sync::Arc;
 
         use mcrs_minecraft_item_icon::{IconSources, StackOverlay, resolve};
+        use mcrs_minecraft_item_stack::StackWithTable;
         use mcrs_minecraft_model::item_model_asset::DisplayContext;
         use mcrs_minecraft_model::item_model_context::ItemModelContext;
         use mcrs_minecraft_model::resource_set::ResourceSet;
-        use mcrs_minecraft_model::stack_view::StackView;
         use mcrs_minecraft_resource::ResourceLocation;
 
         use super::*;
-        use crate::menu_test_app::{ATLAS, MODELS, TABLE};
-        use crate::scene::{GuiQuad, GuiSize, SceneIcon};
+        use crate::menu_test_app::insert_gui_assets;
+        use mcrs_minecraft_gui_primitives::gui_test_assets::{MODELS, TABLE};
+        use mcrs_minecraft_gui_scene::GuiQuad;
+        use mcrs_minecraft_gui_scene::GuiSize;
+        use mcrs_minecraft_gui_scene::SceneIcon;
 
         fn expected_icon(name: &str) -> SceneIcon {
             let location = ResourceLocation::read(name).unwrap();
             let kind = Kind(TABLE.id(NameTable::Item, location).unwrap());
             let stack = ItemStack::new(kind, Count::new(1).unwrap());
-            let view = StackView {
-                stack: &stack,
-                table: &TABLE,
-            };
+            let view = StackWithTable::new(&stack, &*TABLE);
             let sources = IconSources {
                 models: &MODELS,
                 registries: None,
@@ -381,37 +466,43 @@ mod tests {
         #[test]
         fn the_switcher_draws_the_icon_stack_of_each_entry_over_its_slot() {
             let mut app = App::new();
-            app.insert_resource(Screen::GameModeSwitcher(GameMode::Survival))
-                .insert_resource(GuiScene {
-                    size: GuiSize {
-                        width: 427,
-                        height: 240,
-                        scale: 1,
-                    },
-                    ..GuiScene::default()
-                })
-                .insert_resource(GuiAtlas(Arc::clone(&ATLAS)))
-                .insert_resource(ClientLanguage::load(ResourceSet::corpus()).unwrap())
-                .insert_resource(*TABLE)
-                .insert_resource(MODELS.clone())
-                .add_systems(Update, draw.run_if(switcher_shown));
+            insert_gui_assets(app.world_mut());
+            app.insert_resource(GuiSize {
+                width: 427,
+                height: 240,
+                scale: 1,
+            })
+            .insert_resource(ClientLanguage::load(ResourceSet::corpus().files()).unwrap())
+            .insert_resource(*TABLE)
+            .insert_resource(MODELS.clone())
+            .init_resource::<SwitcherText>()
+            .add_systems(
+                Update,
+                (
+                    rebuild_switcher_text.run_if(resource_exists_and_changed::<ClientLanguage>),
+                    draw,
+                )
+                    .chain(),
+            );
+            app.world_mut().spawn(GameModeSwitcher(GameMode::Survival));
             app.update();
 
-            let scene = app.world().resource::<GuiScene>();
+            let world = app.world_mut();
+            let layer = world.query::<&GuiLayer>().single(world).unwrap();
             let items = [
                 "minecraft:grass_block",
                 "minecraft:iron_sword",
                 "minecraft:buried_treasure_map",
                 "minecraft:ender_eye",
             ];
-            assert_eq!(scene.icons, items.map(expected_icon));
+            assert_eq!(layer.icons(), items.map(expected_icon));
             let slot = |x: i32, region| sprite(IVec2::new(x, 89), IVec2::splat(26), region);
             let icon = |x: i32, index| GuiQuad::Icon {
                 origin: IVec2::new(x + 5, 94),
                 index,
             };
-            let drawn: Vec<GuiQuad> = scene
-                .quads
+            let drawn: Vec<GuiQuad> = layer
+                .quads()
                 .iter()
                 .copied()
                 .filter(|quad| match quad {
@@ -437,26 +528,26 @@ mod tests {
         }
     }
 
-    fn mode(current: GameMode, previous: Option<GameMode>) -> LocalGameMode {
-        LocalGameMode { current, previous }
+    fn mode(current: GameMode, previous: Option<GameMode>) -> (PlayerGameMode, PreviousGameMode) {
+        (PlayerGameMode(current), PreviousGameMode(previous))
     }
 
     #[test]
     fn the_switcher_opens_on_the_previous_mode() {
         assert_eq!(
-            default_selected(&mode(GameMode::Survival, Some(GameMode::Spectator))),
+            default_selected(GameMode::Survival, Some(GameMode::Spectator)),
             GameMode::Spectator
         );
         assert_eq!(
-            default_selected(&mode(GameMode::Creative, None)),
+            default_selected(GameMode::Creative, None),
             GameMode::Survival
         );
         assert_eq!(
-            default_selected(&mode(GameMode::Survival, None)),
+            default_selected(GameMode::Survival, None),
             GameMode::Creative
         );
         assert_eq!(
-            default_selected(&mode(GameMode::Spectator, None)),
+            default_selected(GameMode::Spectator, None),
             GameMode::Creative
         );
     }
@@ -465,14 +556,20 @@ mod tests {
     fn opening_needs_a_joined_game_master() {
         let survival = mode(GameMode::Survival, None);
         assert_eq!(open_on(None, Some(&PermissionLevel(4))), None);
-        assert_eq!(open_on(Some(&survival), None), None);
-        assert_eq!(open_on(Some(&survival), Some(&PermissionLevel(1))), None);
+        assert_eq!(open_on(Some((&survival.0, &survival.1)), None), None);
         assert_eq!(
-            open_on(Some(&survival), Some(&PermissionLevel::GAMEMASTERS)),
+            open_on(Some((&survival.0, &survival.1)), Some(&PermissionLevel(1))),
+            None
+        );
+        assert_eq!(
+            open_on(
+                Some((&survival.0, &survival.1)),
+                Some(&PermissionLevel::GAMEMASTERS)
+            ),
             Some(GameMode::Creative)
         );
         assert_eq!(
-            open_on(Some(&survival), Some(&PermissionLevel(4))),
+            open_on(Some((&survival.0, &survival.1)), Some(&PermissionLevel(4))),
             Some(GameMode::Creative)
         );
     }
@@ -482,17 +579,17 @@ mod tests {
         let creative = mode(GameMode::Creative, Some(GameMode::Survival));
         let op = PermissionLevel::GAMEMASTERS;
         assert_eq!(
-            mode_to_send(GameMode::Creative, Some(&creative), Some(&op)),
+            mode_to_send(GameMode::Creative, Some(&creative.0), Some(&op)),
             None
         );
         assert_eq!(
-            mode_to_send(GameMode::Spectator, Some(&creative), Some(&op)),
+            mode_to_send(GameMode::Spectator, Some(&creative.0), Some(&op)),
             Some(GameMode::Spectator)
         );
         assert_eq!(
             mode_to_send(
                 GameMode::Spectator,
-                Some(&creative),
+                Some(&creative.0),
                 Some(&PermissionLevel(1))
             ),
             None

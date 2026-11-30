@@ -5,8 +5,8 @@ use glam::DVec3;
 use mcrs_minecraft_block::definition::FluidState;
 use mcrs_minecraft_block::fluid_keys::Fluid;
 use mcrs_minecraft_item::component::equippable::EquipmentSlot;
-use mcrs_minecraft_item_stack::Damage;
-use mcrs_minecraft_item_stack::Enchantments;
+use mcrs_minecraft_item_component::Damage;
+use mcrs_minecraft_item_component::Enchantments;
 use mcrs_minecraft_predicate::ItemSubject;
 use mcrs_minecraft_predicate::{
     ActiveEffect, DamageEvent, DamagePredicate, DamageSource, EntityPredicate, LocationPredicate,
@@ -124,7 +124,7 @@ fn an_item_match_allocates_nothing() {
         }"##,
     );
     let sharpness = Enchantments::new([enchantment("minecraft:sharpness", 2)]).unwrap();
-    let worn = sword().set(Damage(100)).set(sharpness);
+    let worn = sword().set(Damage(100), &*TABLE).set(sharpness, &*TABLE);
     let subject = ItemSubject::Stack(&worn);
     assert!(
         predicate.matches(subject, &TABLE),

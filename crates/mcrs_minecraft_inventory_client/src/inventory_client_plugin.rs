@@ -25,6 +25,7 @@ use crate::open_screen::open_screen;
 use crate::outbox::Outbox;
 use crate::outbox::outbox_has_packets;
 use crate::predict_click::ClickScratch;
+use crate::predict_creative::CreativeScratch;
 use crate::predict_hands::predict_hands;
 use crate::respawn::respawn;
 use crate::send_outbox::send_outbox;
@@ -53,6 +54,7 @@ impl Plugin for InventoryClientPlugin {
         app.add_message::<MenuInput>()
             .add_message::<HandInput>()
             .init_resource::<ClickScratch>()
+            .init_resource::<CreativeScratch>()
             .init_resource::<Outbox>()
             .configure_sets(
                 FixedUpdate,

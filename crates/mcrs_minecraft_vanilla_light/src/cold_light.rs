@@ -6,9 +6,9 @@ use bevy_ecs::prelude::{
 };
 use mcrs_engine_link::{Link, Placement};
 use mcrs_minecraft_chunk::{BlockLight, SkyLight};
-use mcrs_minecraft_engine::cold_light_edit::ColdLightEdit;
-use mcrs_minecraft_engine::column_light::{ColdStageLandSet, ColumnLight, LitSection};
-use mcrs_minecraft_engine::column_production::ColumnProduction;
+use mcrs_minecraft_engine_columns::{
+    ColdLightEdit, ColdStageLandSet, ColumnLight, ColumnProduction, LitSection,
+};
 use mcrs_minecraft_engine_world::entity::physics::Transform;
 use mcrs_minecraft_engine_world::entity::player::Player;
 use mcrs_minecraft_light_engine::block::LightRegistry;
@@ -67,6 +67,7 @@ fn cold_light_due(
         reason = "copies the player columns only when a player enters another column, and the copy moves to the light thread"
     )
 )]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(1))]
 fn send_cold_light(
     mut production: ResMut<ColumnProduction>,
     mut light: ResMut<ColdLightLink>,
@@ -101,6 +102,7 @@ fn cold_light_answered(light: Res<ColdLightLink>) -> bool {
         reason = "the lit sections of each answered column move into the column production"
     )
 )]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(1))]
 fn land_cold_light(mut production: ResMut<ColumnProduction>, mut light: ResMut<ColdLightLink>) {
     for output in light.0.outputs() {
         let LightOutput::Lit(columns) = output else {

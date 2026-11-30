@@ -3,21 +3,25 @@ use bevy::input::mouse::{MouseButtonInput, MouseScrollUnit, MouseWheel};
 use bevy::input::touch::TouchPhase;
 use bevy::input::{ButtonState, InputPlugin};
 use bevy::prelude::*;
-use bevy::window::{CursorOptions, PrimaryWindow};
+use bevy::window::{CursorMoved, CursorOptions, PrimaryWindow};
 use mcrs_minecraft_client::test_support;
 use mcrs_minecraft_client_gui::creative_screen_plugin::CreativeScreenPlugin;
 use mcrs_minecraft_client_gui::creative_screen_state::CreativeScreenState;
 use mcrs_minecraft_client_gui::creative_tab_content::CreativeTabContent;
 use mcrs_minecraft_client_gui::inventory_clicks::InventoryClicksPlugin;
-use mcrs_minecraft_client_gui::language::ClientLanguage;
-use mcrs_minecraft_client_gui::scene::GuiConfig;
+use mcrs_minecraft_client_gui::menu_screen_kind::MenuScreenKind;
 use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_container_click::{Click, ClickKind, Clicked};
 use mcrs_minecraft_engine_registries::RegistryNames;
+use mcrs_minecraft_font::ClientLanguage;
 use mcrs_minecraft_game_mode::{Abilities, GameMode};
+use mcrs_minecraft_gui_scene::{GuiConfig, GuiPointerPlugin};
+use mcrs_minecraft_gui_screen::GuiScreenPlugin;
 use mcrs_minecraft_inventory_client::{CreativeArea, CreativeClick, MenuAction, MenuInput};
-use mcrs_minecraft_item_stack::{Kind, NameLookup, NameTable, write_wire};
+use mcrs_minecraft_item_component::Kind;
+use mcrs_minecraft_item_stack::ItemStack;
+use mcrs_minecraft_item_stack::{NameLookup, NameTable, write_wire};
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_menu_geometry::{CREATIVE_TABS, CreativeGeometry, CreativeTabIndex};
 use mcrs_minecraft_model::resource_set::ResourceSet;
@@ -27,7 +31,7 @@ use mcrs_minecraft_protocol_game::ProtoStack;
 use mcrs_minecraft_protocol_game::clientbound::ClientboundSetCursorItem;
 use mcrs_minecraft_registries::CurrentRegistries;
 
-use crate::local_world::{self, LocalWorld};
+use crate::local_world::{self, InventoryScreen, LocalWorld};
 use crate::stacks::{self, AGREED, Entry, Item, Stack};
 
 const GUI_SCALE: u32 = 2;
@@ -113,7 +117,7 @@ struct Row {
     frames: &'static [&'static [Event]],
     sent: &'static [Sent],
     selected: usize,
-    screen: Screen,
+    screen: Option<MenuScreenKind>,
     entries: &'static [Entry],
     cursor: Option<Stack>,
     scroll: Scroll,
@@ -132,7 +136,7 @@ const fn row(name: &'static str, tab: usize) -> Row {
         frames: &[],
         sent: &[],
         selected: tab,
-        screen: Screen::Menu,
+        screen: Some(MenuScreenKind::Creative),
         entries: &[],
         cursor: None,
         scroll: Scroll::Offset(0.0),
@@ -440,7 +444,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         frames: &[&[Event::Key(KeyCode::KeyO), Event::Key(KeyCode::Escape)]],
-        screen: Screen::None,
+        screen: None,
         search: "o",
         just_pressed: Some(&[KeyCode::Escape]),
         ..row(
@@ -625,7 +629,7 @@ const ROWS: &[Row] = &[
     Row {
         given_cursor: stacks::held(Item::Stone, 5),
         frames: &[&[Event::Key(KeyCode::Escape)]],
-        screen: Screen::None,
+        screen: None,
         ..row(
             "the close of the creative screen deletes the cursor stack",
             NATURAL_BLOCKS_TAB,
@@ -696,18 +700,24 @@ fn add_input(app: &mut App) {
     if !app.is_plugin_added::<InputPlugin>() {
         app.add_plugins(InputPlugin);
     }
-    app.add_plugins((InventoryClicksPlugin, CreativeScreenPlugin))
-        .insert_resource(GuiConfig {
-            scale: GUI_SCALE,
-            cursor: None,
-            frozen_ticks: None,
-            advanced_tooltips: false,
-        })
-        .insert_resource(ClientLanguage::load(ResourceSet::corpus()).unwrap())
-        .init_resource::<SentActions>()
-        .init_resource::<JustPressed>()
-        .add_systems(Update, record_just_pressed)
-        .add_systems(Last, record_actions);
+    app.add_plugins((
+        InventoryClicksPlugin,
+        CreativeScreenPlugin,
+        GuiPointerPlugin,
+    ))
+    .add_plugins(GuiScreenPlugin)
+    .init_resource::<Screen>()
+    .insert_resource(GuiConfig {
+        scale: GUI_SCALE,
+        cursor: None,
+        frozen_ticks: None,
+        advanced_tooltips: false,
+    })
+    .insert_resource(ClientLanguage::load(ResourceSet::corpus().files()).unwrap())
+    .init_resource::<SentActions>()
+    .init_resource::<JustPressed>()
+    .add_systems(Update, record_just_pressed)
+    .add_systems(Last, record_actions);
     app.world_mut()
         .spawn((Window::default(), CursorOptions::default(), PrimaryWindow));
 }
@@ -737,9 +747,15 @@ fn play(app: &mut App, frame: &[Event]) {
         };
         match event {
             Event::Move(pointer) => {
-                let physical = gui_point(pointer) * GUI_SCALE.cast_signed() + 1;
-                let mut window = world.get_mut::<Window>(window).unwrap();
-                window.set_physical_cursor_position(Some(physical.as_dvec2()));
+                let at = gui_point(pointer).as_dvec2() + 1.0 / f64::from(GUI_SCALE);
+                let scale_factor = world
+                    .get::<Window>(window)
+                    .map_or(1.0, Window::scale_factor);
+                world.write_message(CursorMoved {
+                    window,
+                    position: (at * f64::from(GUI_SCALE) / f64::from(scale_factor)).as_vec2(),
+                    delta: None,
+                });
             }
             Event::Press(button) => {
                 world.write_message(mouse(button, ButtonState::Pressed));
@@ -807,7 +823,12 @@ fn send_server_cursor(world: &mut LocalWorld, stack: Option<Stack>) {
         app_world.resource::<ItemTable>(),
     );
     let mut bytes = Vec::new();
-    write_wire(value.as_ref(), &names, &mut bytes).unwrap();
+    write_wire(
+        value.as_ref().map(ItemStack::as_template),
+        &names,
+        &mut bytes,
+    )
+    .unwrap();
     let contents = ProtoStack::decode(&mut bytes.as_slice()).unwrap();
     let mut body = Vec::new();
     ClientboundSetCursorItem { contents }
@@ -824,7 +845,7 @@ fn send_server_cursor(world: &mut LocalWorld, stack: Option<Stack>) {
 }
 
 fn set_up(world: &mut LocalWorld, row: &Row) {
-    world.app.insert_resource(Screen::Menu);
+    world.show_inventory(InventoryScreen::Open);
     creative_click(world, CreativeArea::Destroy, 1);
     if let Some(stack) = row.given_cursor {
         let shown = stacks::value(world.app.world(), stacks::held(stack.item, 1));
@@ -869,7 +890,7 @@ fn sent_of(world: &World, action: &MenuAction) -> Option<Sent> {
         CreativeArea::Grid(shown) => Area::Grid(
             shown
                 .as_ref()
-                .map(|shown| stack_of(world, shown.kind, shown.count.get())),
+                .map(|shown| stack_of(world, shown.kind(), shown.count().get())),
         ),
         CreativeArea::Hotbar => Area::Hotbar,
         CreativeArea::Inventory => Area::Inventory,
@@ -915,7 +936,7 @@ fn assert_scroll_and_search(world: &World, row: &Row) {
         .filter_map(|index| shown.get(index))
         .map(|stack| {
             items
-                .name(NameTable::Item, stack.kind.0)
+                .name(NameTable::Item, stack.kind().0)
                 .unwrap()
                 .to_string()
         })
@@ -952,7 +973,6 @@ fn each_gesture_on_the_creative_screen_gives_its_creative_click_and_the_same_sta
         local_world::discard_thrown_items,
         add_input,
     );
-    world.app.insert_resource(Screen::Menu);
     world.switch_game_mode(GameMode::Creative);
     for row in ROWS {
         set_up(&mut world, row);
@@ -991,12 +1011,7 @@ fn each_gesture_on_the_creative_screen_gives_its_creative_click_and_the_same_sta
             "{}: the selected tab",
             row.name
         );
-        assert_eq!(
-            *app_world.resource::<Screen>(),
-            row.screen,
-            "{}: the screen",
-            row.name
-        );
+        assert_eq!(world.menu_screen(), row.screen, "{}: the screen", row.name);
         assert_scroll_and_search(app_world, row);
         if let Some(keys) = row.just_pressed {
             assert_eq!(

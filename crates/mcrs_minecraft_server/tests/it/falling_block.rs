@@ -1,9 +1,8 @@
 use bevy_ecs::message::Messages;
 use bevy_ecs::prelude::*;
 use bevy_math::DVec3;
-use mcrs_minecraft_engine::bus::{PacketPayload, to};
-use mcrs_minecraft_engine::muxer::bridge::dispatch_encode;
-use mcrs_minecraft_engine::muxer::bridge_queue::OutboundQueue;
+use mcrs_minecraft_engine_edge::{OutboundQueue, dispatch_encode};
+use mcrs_minecraft_engine_shared::{PacketPayload, to};
 use mcrs_minecraft_engine_world::block_update::BlockSetRequest;
 use mcrs_minecraft_engine_world::session::PlayerSession;
 use mcrs_minecraft_engine_world::world::dimension::Dimension;
@@ -78,7 +77,7 @@ impl Viewer {
     fn new() -> Self {
         let mut world = World::new();
         world.init_resource::<BridgeTelemetry>();
-        world.init_resource::<mcrs_minecraft_engine::muxer::bridge::PendingConnections>();
+        world.init_resource::<mcrs_minecraft_engine_edge::PendingConnections>();
         let (raw, frames) = mock_connection::make_mock_raw_connection();
         let connection = world
             .spawn((

@@ -1,13 +1,14 @@
 use mcrs_minecraft_inventory_player::Slot;
 use mcrs_minecraft_inventory_player::Stacking;
-use mcrs_minecraft_item_stack::Damage;
+use mcrs_minecraft_item_component::Count;
+use mcrs_minecraft_item_component::Damage;
+use mcrs_minecraft_item_component::MaxStackSize;
 use mcrs_minecraft_item_stack::ItemStack;
-use mcrs_minecraft_item_stack::MaxStackSize;
+use mcrs_minecraft_item_stack::StackView;
+use mcrs_minecraft_item_stack::StackWithTable;
 use mcrs_minecraft_item_table::ItemTable;
 
 use crate::close_place::Place;
-
-const LARGEST_STACK: i32 = 99;
 
 pub(crate) fn insert_stack(
     inventory: &[Option<ItemStack>],
@@ -18,15 +19,15 @@ pub(crate) fn insert_stack(
     mut moved: impl FnMut(u16, u8),
 ) -> u8 {
     let max = max_stack_size(stack, table);
-    let stacking = if table
-        .effective::<Damage>(stack)
+    let stacking = if StackWithTable::new(stack, table)
+        .get::<Damage>()
         .is_some_and(|damage| damage.0 > 0)
     {
         Stacking::Alone
     } else {
         Stacking::Stacks
     };
-    let mut rest = stack.count.get();
+    let mut rest = stack.count().get();
     let mut received: u64 = 0;
     while rest > 0 {
         let mut merged: u64 = 0;
@@ -65,12 +66,7 @@ pub(crate) fn insert_stack(
 }
 
 pub(crate) fn max_stack_size(stack: &ItemStack, table: &ItemTable) -> u8 {
-    clamp_stack_size(table.effective::<MaxStackSize>(stack))
-}
-
-pub(crate) fn clamp_stack_size(max: Option<&MaxStackSize>) -> u8 {
-    let max = max.map_or(1, |max| max.0.clamp(1, LARGEST_STACK));
-    u8::try_from(max).unwrap_or(1)
+    Count::capacity(StackWithTable::new(stack, table).get::<MaxStackSize>())
 }
 
 fn slot(
@@ -85,8 +81,8 @@ fn slot(
     }
     match inventory.get(usize::from(index)) {
         Some(None) => Slot::Empty,
-        Some(Some(held)) if held.mergeable(stack) => Slot::Alike {
-            room: capacity(place, max).saturating_sub(held.count.get()),
+        Some(Some(held)) if held.same_components(stack) => Slot::Alike {
+            room: capacity(place, max).saturating_sub(held.count().get()),
         },
         _ => Slot::Other,
     }

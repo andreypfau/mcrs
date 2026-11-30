@@ -1,0 +1,48 @@
+use bevy::prelude::*;
+use mcrs_minecraft_engine_inventory_menu::{MenuParts, MenuTitle, Menus};
+use mcrs_minecraft_engine_item::{Removed, SlotChanged, Slots};
+use mcrs_minecraft_entity_attribute::AttributeInstances;
+use mcrs_minecraft_game_mode::Abilities;
+use mcrs_minecraft_inventory_menu::MenuLayout;
+use mcrs_minecraft_item_component::{Count, Kind};
+use mcrs_minecraft_player_holders::PlayerHolders;
+
+use crate::shown_drag_preview::ShownDragPreview;
+use mcrs_minecraft_font::ClientLanguage;
+use mcrs_minecraft_gui_primitives::SlotIcon;
+use mcrs_minecraft_gui_primitives::item_icons_changed;
+use mcrs_minecraft_gui_scene::GuiConfig;
+use mcrs_minecraft_gui_scene::GuiPointer;
+
+type HolderChanged = Or<(
+    Changed<PlayerHolders>,
+    Changed<Menus>,
+    Changed<Abilities>,
+    Changed<AttributeInstances>,
+    Changed<Slots>,
+)>;
+
+type MenuChanged = Or<(Changed<MenuLayout>, Changed<MenuParts>, Changed<MenuTitle>)>;
+
+type StackChanged = Or<(
+    Changed<SlotIcon>,
+    Changed<Kind>,
+    Changed<Count>,
+    Changed<Removed>,
+)>;
+
+pub(crate) fn slot_view_changed() -> impl SystemCondition<()> {
+    resource_changed::<GuiPointer>
+        .or_else(resource_changed::<GuiConfig>)
+        .or_else(resource_changed_or_removed::<ShownDragPreview>)
+        .or_else(resource_exists_and_changed::<ClientLanguage>)
+        .or_else(any_match_filter::<HolderChanged>)
+        .or_else(any_match_filter::<MenuChanged>)
+        .or_else(any_match_filter::<StackChanged>)
+        .or_else(any_component_removed::<Menus>)
+        .or_else(any_component_removed::<PlayerHolders>)
+        .or_else(any_component_removed::<Abilities>)
+        .or_else(any_component_removed::<AttributeInstances>)
+        .or_else(on_message::<SlotChanged>)
+        .or_else(item_icons_changed())
+}

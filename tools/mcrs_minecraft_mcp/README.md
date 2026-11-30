@@ -61,6 +61,12 @@ The input is a second source beside the keyboard and the mouse: the client merge
 keys and the attack button of the control with its own. The client refuses an attack while
 a screen is open or the cursor is free.
 
+The requests `key`, `press`, `release`, `pointer`, `click`, `scroll` and `type` write the
+input messages of Bevy, before the input systems of each frame, as the window system writes
+them. The game reads them as a keyboard and a mouse. The client takes one step in each frame
+and replies after the last step and one more frame. They need a primary window: an off-screen
+client has one without winit, of the off-screen size, and a headless client has none.
+
 | Request | Reply |
 | - | - |
 | `ready` | `{"ready":{...}}`: `joined`, `placed` (the player is loaded), `terrain` (the 5 x 5 columns around the player are held), `meshing` (`not_rendered`, `pending` or `done`) |
@@ -73,6 +79,12 @@ a screen is open or the cursor is free.
 | `attack [TICKS]` | one press, then the button stays down for TICKS ticks (1); `{"attacked":{...}}` with the pick at the press, as `target` |
 | `slot N` | hotbar slot 0 to 8 |
 | `chat TEXT`, `command TEXT` | sent as the player; the text is normalized as in the chat screen, and a chat message is at most 256 characters |
+| `key KEYS [FRAMES]` | KEYS are key names joined with `+`, at most 4: a letter or digit (`E`, `1`), or a Bevy `KeyCode` name (`KeyE`, `F3`, `Escape`, `Enter`, `Space`, `ShiftLeft`); the client presses the keys in order, one in each frame, holds them FRAMES frames (1), releases them in reverse order; `"done"` |
+| `press KEYS`, `release KEYS` | press or release the keys in that order; a pressed key stays down after the connection closes, until `release` or the end of the client |
+| `pointer X Y` | moves the pointer to the pixel X Y of the GUI surface, origin top left |
+| `click X Y [left\|right\|middle] [shift]` | moves the pointer, then presses and releases the button (left), each in its own frame; `shift` holds the left shift key around the click |
+| `scroll N` | N wheel notches, positive away from the user, at most 100 |
+| `type TEXT` | each character as a key press with its text and a release |
 
 An error is `{"error":"..."}`. `client_input` stops at the first error. The crate
 `mcrs_minecraft_client_control` holds the parser `Request` and the reply type `Reply`, and
@@ -88,8 +100,11 @@ plugin only for `--control`.
 - Handles that the command line starts outlive the call.
 - `command` writes to the console of the server through a FIFO in the run directory. It
   returns the console answers that appear within `window_ms` (2000) after each command.
-- `screenshot` uses the capture trigger file of the client. It needs a drawn window; a
-  headless client has none.
+- `client_start` starts the client off screen by default: it sets `MCRS_OFFSCREEN=1280x720`,
+  opens no window and takes no keyboard or mouse. `offscreen` sets another size,
+  `window: true` opens a window, and `headless: true` starts the client without a renderer.
+- `screenshot` uses the capture trigger file of the client. It needs a drawn window or an
+  off-screen image; a headless client has neither.
 
 ## Limits
 

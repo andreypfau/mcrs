@@ -1,0 +1,43 @@
+[package]
+name = "mcrs_minecraft_engine_edge"
+description = "The network edge of the host: the bridge between the connections and the dimension worlds, sessions, dimension inputs and outputs, entity replication and column views"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+mcrs_minecraft_entity_key = { workspace = true, features = ["bevy"] }
+time.workspace = true
+mcrs_minecraft_protocol_game.workspace = true
+mcrs_minecraft_text.workspace = true
+mcrs_voxel.workspace = true
+bevy_tasks.workspace = true
+mcrs_engine_link.workspace = true
+flume.workspace = true
+mcrs_engine_muxer.workspace = true
+mcrs_minecraft_replication.workspace = true
+mcrs_minecraft_game_mode = { workspace = true, features = ["bevy"] }
+mcrs_minecraft_engine_world.workspace = true
+mcrs_minecraft_engine_shared.workspace = true
+mcrs_minecraft_engine_host.workspace = true
+mcrs_minecraft_engine_player.workspace = true
+mcrs_minecraft_network = { workspace = true, features = ["bevy"] }
+mcrs_minecraft_move_validate.workspace = true
+mcrs_minecraft_protocol.workspace = true
+bevy_app.workspace = true
+bevy_ecs.workspace = true
+bevy_math.workspace = true
+bytes.workspace = true
+rustc-hash.workspace = true
+smallvec.workspace = true
+tracing.workspace = true
+
+
+[features]
+telemetry-tracy = []
+world-access = ["mcrs_minecraft_engine_host/world-access"]

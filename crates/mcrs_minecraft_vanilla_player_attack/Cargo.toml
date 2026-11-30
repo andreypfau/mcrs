@@ -15,7 +15,9 @@ bevy_app.workspace = true
 bevy_ecs.workspace = true
 glam.workspace = true
 mcrs_minecraft_damage = { workspace = true, features = ["bevy"] }
-mcrs_minecraft_engine.workspace = true
+mcrs_minecraft_engine_block.workspace = true
+mcrs_minecraft_engine_player.workspace = true
+mcrs_minecraft_engine_shared.workspace = true
 mcrs_minecraft_engine_damage.workspace = true
 mcrs_minecraft_engine_entity_motion.workspace = true
 mcrs_minecraft_engine_entity_motion_replication.workspace = true

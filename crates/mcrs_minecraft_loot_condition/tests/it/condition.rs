@@ -6,10 +6,11 @@ use mcrs_minecraft_entity::damage_type::DamageType;
 use mcrs_minecraft_environment::{AttributeType, AttributeValue};
 use mcrs_minecraft_game_registries::registry_load::test_registries;
 use mcrs_minecraft_item::enchantment::Enchantment;
-use mcrs_minecraft_item_key::item_keys::Item;
-use mcrs_minecraft_item_stack::{
-    Count, Damage, EnchantmentId, EnchantmentLevel, Enchantments, ItemStack, Kind,
+use mcrs_minecraft_item_component::{
+    Count, Damage, EnchantmentId, EnchantmentLevel, Enchantments, Kind,
 };
+use mcrs_minecraft_item_key::item_keys::Item;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_loot::context_key_set_keys::ContextKeySet;
 use mcrs_minecraft_loot_condition::{
     Condition, ConditionBaker, ConditionFile, ContextParam, LootContext, LootInputs,
@@ -25,6 +26,7 @@ use mcrs_voxel::BlockStateId;
 
 use crate::host::{Mob, Mobs};
 use crate::number_provider::{VANILLA, inputs};
+use mcrs_minecraft_engine_registries::test_item_table;
 
 pub fn condition(json: &str) -> Condition {
     let mut baker = ConditionBaker::new(&test_corpus().0.0, test_registries(), &VANILLA);
@@ -263,7 +265,7 @@ fn loot_cnd_007_match_tool_matches_components() {
         item("minecraft:diamond_pickaxe"),
         Count::new(1).expect("a count of 1"),
     );
-    let worn = pickaxe.clone().set(Damage(3));
+    let worn = pickaxe.clone().set(Damage(3), &test_item_table());
     let cases = [
         (Some(Tool::Stack(&worn)), true),
         (Some(Tool::Stack(&pickaxe)), false),
@@ -355,7 +357,10 @@ fn enchanted_sword(enchantment: &str, level: u8) -> ItemStack {
         item("minecraft:iron_sword"),
         Count::new(1).expect("a count of 1"),
     )
-    .set(Enchantments::new([enchantment]).expect("one enchantment"))
+    .set(
+        Enchantments::new([enchantment]).expect("one enchantment"),
+        &test_item_table(),
+    )
 }
 
 #[test]

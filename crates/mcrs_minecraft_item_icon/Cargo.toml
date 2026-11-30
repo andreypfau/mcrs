@@ -14,6 +14,7 @@ workspace = true
 bevy_ecs = { workspace = true, optional = true }
 bytemuck = { workspace = true, features = ["derive"] }
 glam = { workspace = true, features = ["std"] }
+mcrs_minecraft_item_component.workspace = true
 mcrs_minecraft_item_stack.workspace = true
 mcrs_minecraft_item_table.workspace = true
 mcrs_minecraft_model.workspace = true

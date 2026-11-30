@@ -5,15 +5,14 @@ use bevy_ecs::query::With;
 use bevy_ecs::resource::Resource;
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::system::{Commands, Local, Query, ResMut};
-use mcrs_minecraft_engine::coordinator::dim_cells::DimCells;
-use mcrs_minecraft_engine::muxer::disconnect::Departing;
-use mcrs_minecraft_engine::{WorldStateSources, WorldStateWriter};
+use mcrs_minecraft_engine_edge::Departing;
+use mcrs_minecraft_engine_host::{DimCells, WorldStateSources, WorldStateWriter};
 use mcrs_minecraft_network::ServerSideConnection;
 use mcrs_minecraft_protocol::ConnectionState;
 use mcrs_minecraft_text::Text;
 use tokio::sync::oneshot;
 
-use crate::login::LoginState;
+use crate::session_state::{LoginState, client_protocol, disconnect};
 
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShutdownRequest;
@@ -64,6 +63,21 @@ fn shutdown_requested(requests: MessageReader<ShutdownRequest>, mut seen: Local<
     *seen
 }
 
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::alloc_in_tick,
+        reason = "builds the disconnect text and the host state snapshot only while the server shuts down"
+    )
+)]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(5))]
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::blocking_in_system,
+        reason = "the disconnect of a connection stamps the wall clock of the packet handover"
+    )
+)]
 pub(crate) fn shutdown_system(
     requests: MessageReader<ShutdownRequest>,
     mut phase: Local<ShutdownPhase>,
@@ -88,9 +102,9 @@ pub(crate) fn shutdown_system(
     }
     if matches!(*phase, ShutdownPhase::Draining) {
         for (entity, mut side_connection, &connection_state, login) in connections.iter_mut() {
-            crate::login::disconnect(
+            disconnect(
                 &mut side_connection,
-                crate::login::client_protocol(connection_state, login),
+                client_protocol(connection_state, login),
                 Text::translate("multiplayer.disconnect.server_shutdown", Vec::new()),
             );
             commands.entity(entity).remove::<ServerSideConnection>();

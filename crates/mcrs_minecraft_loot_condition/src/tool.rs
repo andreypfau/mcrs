@@ -1,9 +1,10 @@
 use mcrs_minecraft_item::enchantment::Enchantment;
-use mcrs_minecraft_item_stack::{Builtin, EnchantmentLevel, ItemStack, Kind, PatchEntry};
+use mcrs_minecraft_item_component::{Builtin, EnchantmentLevel, Kind, PatchEntry};
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_predicate::ItemSubject;
 use mcrs_minecraft_resource::Id;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub enum Tool<'a> {
     Empty,
     Stack(&'a ItemStack),
@@ -14,7 +15,7 @@ impl<'a> Tool<'a> {
     pub fn item(&self) -> Option<Kind> {
         match self {
             Tool::Empty => None,
-            Tool::Stack(stack) => Some(stack.kind),
+            Tool::Stack(stack) => Some(stack.kind()),
         }
     }
 

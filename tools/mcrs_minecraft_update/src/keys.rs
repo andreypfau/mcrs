@@ -530,9 +530,9 @@ fn definition_text(out: &mut String, registry: &str, key: &str, value: Option<&s
             out.push('\n');
         }
         out.push_str(&format!(
-            "pub const {key}: RegistryKey<{value}> = RegistryKey::new(rl!(\"{registry}\"));\n\
+            "pub const {key}: RegistryKey<{value}> = <{value} as Registered>::REGISTRY;\n\
              impl Registered for {value} {{\n    \
-                 const REGISTRY: RegistryKey<Self> = {key};\n\
+                 const REGISTRY: RegistryKey<Self> = RegistryKey::new(rl!(\"{registry}\"));\n\
              }}\n"
         ));
     } else {
@@ -700,6 +700,8 @@ fn catalog_file(statics: &[String]) -> String {
     out
 }
 
+const REGISTRY_FEATURE_CRATES: [&str; 1] = ["mcrs_minecraft_sound"];
+
 fn catalog_manifest(static_owners: &BTreeSet<String>) -> String {
     let mut out = format!(
         "[package]\n\
@@ -719,7 +721,13 @@ fn catalog_manifest(static_owners: &BTreeSet<String>) -> String {
          mcrs_minecraft_resource.workspace = true\n"
     );
     for krate in static_owners {
-        out.push_str(&format!("{krate}.workspace = true\n"));
+        if REGISTRY_FEATURE_CRATES.contains(&krate.as_str()) {
+            out.push_str(&format!(
+                "{krate} = {{ workspace = true, features = [\"registry\"] }}\n"
+            ));
+        } else {
+            out.push_str(&format!("{krate}.workspace = true\n"));
+        }
     }
     out
 }
@@ -1417,9 +1425,9 @@ mod tests {
             files["crates/mcrs_minecraft_biome/src/registry_keys.rs"],
             "use mcrs_minecraft_resource::{Registered, RegistryKey, rl};\n\
              \n\
-             pub const BIOME: RegistryKey<crate::Biome> = RegistryKey::new(rl!(\"minecraft:worldgen/biome\"));\n\
+             pub const BIOME: RegistryKey<crate::Biome> = <crate::Biome as Registered>::REGISTRY;\n\
              impl Registered for crate::Biome {\n\
-             \x20   const REGISTRY: RegistryKey<Self> = BIOME;\n\
+             \x20   const REGISTRY: RegistryKey<Self> = RegistryKey::new(rl!(\"minecraft:worldgen/biome\"));\n\
              }\n"
         );
         assert!(

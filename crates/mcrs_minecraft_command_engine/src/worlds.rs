@@ -1,9 +1,9 @@
 use crate::command_targets::CommandTargets;
 use bevy_ecs::world::World;
-use mcrs_minecraft_engine::coordinator::clock::EditClock;
-use mcrs_minecraft_engine::dim_mail::{self, DimMail};
-use mcrs_minecraft_engine::dimension_change::{Arrival, DimensionChangeError};
-use mcrs_minecraft_engine::player_order::{self, OrderedPlayer, PlayerOrder, TeleportOrder};
+use mcrs_minecraft_engine_host::DimMail;
+use mcrs_minecraft_engine_player::{Arrival, DimensionChangeError};
+use mcrs_minecraft_engine_player::{OrderedPlayer, PlayerOrder, TeleportOrder};
+use mcrs_minecraft_engine_shared::EditClock;
 use mcrs_minecraft_engine_world::session::PlayerSession;
 use mcrs_minecraft_game_mode::GameMode;
 
@@ -39,7 +39,7 @@ impl Worlds<'_> {
     ) -> Result<(), PlayerChangeError> {
         let to = self
             .targets
-            .dimensions
+            .dimensions()
             .get(destination)
             .ok_or(PlayerChangeError::NoDimension)?
             .key
@@ -52,9 +52,8 @@ impl Worlds<'_> {
         entry.transform = arrival.transform;
         let order = TeleportOrder { to, arrival };
         match entry.entity {
-            Some(entity) => {
-                player_order::teleport(self.world, entity, order).map_err(PlayerChangeError::Change)
-            }
+            Some(entity) => mcrs_minecraft_engine_player::teleport(self.world, entity, order)
+                .map_err(PlayerChangeError::Change),
             None => {
                 send(self.world, player, PlayerOrder::Teleport(order));
                 Ok(())
@@ -73,7 +72,7 @@ impl Worlds<'_> {
             .ok_or(PlayerChangeError::NotOnline)?;
         entry.mode = mode;
         match entry.entity {
-            Some(entity) => player_order::set_game_mode(self.world, entity, mode)
+            Some(entity) => mcrs_minecraft_engine_player::set_game_mode(self.world, entity, mode)
                 .map_err(PlayerChangeError::Change),
             None => {
                 send(self.world, player, PlayerOrder::SetGameMode(mode));
@@ -83,7 +82,7 @@ impl Worlds<'_> {
     }
 
     pub fn edit_clock(&mut self, edit: EditClock) {
-        dim_mail::edit_clock(self.world, edit);
+        mcrs_minecraft_engine_host::edit_clock(self.world, edit);
     }
 }
 

@@ -15,8 +15,9 @@ use mcrs_minecraft_client_world::world_list::{WorldStoreError, WorldStoreFailed}
 use mcrs_minecraft_network::client::{ConnectionEnd, ConnectionEnded};
 
 use crate::cursor_grab::grab;
-use crate::language::ClientLanguage;
 use crate::title_draw::TitleScreenState;
+use mcrs_minecraft_font::ClientLanguage;
+use mcrs_minecraft_gui_screen::ScreenStack;
 
 const LOADING_TIMEOUT: Duration = Duration::from_secs(30);
 const CREATED_WORLD_DELAY: Duration = Duration::from_millis(500);
@@ -69,6 +70,7 @@ pub(crate) struct SessionState<'w, 's> {
     camera_ready: Option<Res<'w, CameraSectionReady>>,
     ended: MessageReader<'w, 's, ConnectionEnded>,
     stopped: MessageReader<'w, 's, LocalServerStopped>,
+    stack: Res<'w, ScreenStack>,
     time: Res<'w, Time<Real>>,
 }
 
@@ -102,7 +104,7 @@ pub(crate) fn follow_session(
     if let Some(mut cursor) = cursor {
         if next == Screen::None {
             grab(&mut cursor, true);
-        } else if shown == Screen::None {
+        } else if shown == Screen::None && session.stack.is_empty() {
             grab(&mut cursor, false);
         }
     }
@@ -229,12 +231,15 @@ mod tests {
         use mcrs_minecraft_client_world::player::Player;
 
         use super::super::*;
+        use crate::corpus_language::corpus_language;
         use crate::disconnected_screen::{self, disconnected_screen};
-        use crate::font::{Span, corpus_font};
-        use crate::item_decorations::WHITE;
         use crate::level_loading_screen::level_loading_screen;
-        use crate::menu_test_app::{GUI, advance, caption, click, game_app, grab_mode, screen};
+        use crate::menu_test_app::{advance, caption, click, game_app, grab_mode, screen};
         use crate::message_screen;
+        use mcrs_minecraft_font::Span;
+        use mcrs_minecraft_gui_primitives::gui_test_assets::GUI;
+        use mcrs_minecraft_gui_primitives::gui_test_assets::corpus_font;
+        use mcrs_minecraft_gui_scene::WHITE;
 
         fn join(app: &mut App) -> Entity {
             app.world_mut()
@@ -376,7 +381,7 @@ mod tests {
 
         #[test]
         fn the_session_screens_sit_where_their_rules_place_them() {
-            let language = ClientLanguage::corpus();
+            let language = corpus_language();
             let font = corpus_font();
             let saving = language.get(message_screen::message_key(ScreenMessage::SavingWorld));
             let message = message_screen::message_box(GUI, font.str_width(saving));

@@ -6,15 +6,14 @@ use bevy_ecs::component::StorageType;
 use bevy_ecs::resource::Resource;
 use bevy_ecs::world::FromWorld;
 use bevy_ecs::world::World;
-use mcrs_minecraft_item_stack::BuiltinKey;
-use mcrs_minecraft_item_stack::CustomComponent;
+use mcrs_minecraft_item_component::BuiltinKey;
+use mcrs_minecraft_item_component::CustomComponent;
 
 use crate::RegisterError;
 use crate::column::Column;
 use crate::row::Row;
 use crate::row::RowKey;
-
-const MAX_ROWS: usize = 128;
+use crate::row_mask::RowMask;
 
 #[derive(Resource)]
 pub(crate) struct ItemComponents {
@@ -27,14 +26,14 @@ impl FromWorld for ItemComponents {
             ($($name:ident => $path:literal),* $(,)?) => {
                 vec![
                     $(Row::builtin(
-                        Column::<mcrs_minecraft_item_stack::$name>::register(world),
+                        Column::<mcrs_minecraft_item_component::$name>::register(world),
                         BuiltinKey::$name,
                     ),)*
                     Row::undecoded(Column::register(world)),
                 ]
             };
         }
-        let rows = mcrs_minecraft_item_stack::for_each_builtin!(rows);
+        let rows = mcrs_minecraft_item_component::for_each_builtin!(rows);
         Self { rows }
     }
 }
@@ -66,7 +65,7 @@ impl ItemComponents {
         if self.custom(C::KEY).is_some() {
             return Err(RegisterError::DuplicateKey);
         }
-        if self.rows.len() >= MAX_ROWS {
+        if self.rows.len() >= RowMask::CAPACITY {
             return Err(RegisterError::MaskFull);
         }
         self.rows.push(Row::custom(Column::<C>::register(world)));
@@ -79,13 +78,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_builtin_row_sits_at_its_key_and_fits_the_removed_bits() {
+    fn each_builtin_row_sits_at_its_key_and_fits_the_row_mask() {
         let components = ItemComponents::from_world(&mut World::new());
         for (index, row) in components.rows().iter().enumerate() {
             if let RowKey::Builtin(key) = row.key() {
                 assert_eq!(key.index(), index, "{key:?}");
                 assert!(
-                    !row.is_neutral() || key.index() < 32,
+                    !row.is_neutral() || key.index() < RowMask::CAPACITY,
                     "{key:?} has a neutral value, so its removal needs a bit of `Removed`"
                 );
             }

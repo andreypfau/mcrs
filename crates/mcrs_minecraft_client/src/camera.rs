@@ -9,9 +9,8 @@ use mcrs_minecraft_client_world::local_motion::{self, LocalMotion};
 use mcrs_minecraft_client_world::local_player::{LocalPlayerTick, Sprint};
 use mcrs_minecraft_client_world::player::{Player, look_direction};
 use mcrs_minecraft_client_world::player_view::{ChunkCacheRadius, RequestedViewDistance};
-use mcrs_minecraft_engine_world::entity::physics::{
-    OldTransform, Rotation, Transform as PhysicsTransform,
-};
+use mcrs_minecraft_client_world::previous_position::PreviousPosition;
+use mcrs_minecraft_engine_world::entity::physics::Transform as PhysicsTransform;
 use mcrs_minecraft_game_mode::Abilities;
 use mcrs_minecraft_render::{CameraOrigin, RenderDistance};
 
@@ -92,6 +91,10 @@ impl Smoothed {
         self.current += (target - self.current) * 0.5;
     }
 
+    fn clamp(&mut self, min: f32, max: f32) {
+        self.current = self.current.clamp(min, max);
+    }
+
     #[must_use]
     fn at(self, partial_tick: f32) -> f32 {
         self.previous + (self.current - self.previous) * partial_tick
@@ -108,7 +111,7 @@ impl ViewFilters {
     fn tick(&mut self, eye_height: f32, target_zoom: f32) {
         self.eye.approach(eye_height);
         self.zoom.approach(target_zoom);
-        self.zoom.current = self.zoom.current.clamp(MIN_ZOOM, MAX_ZOOM);
+        self.zoom.clamp(MIN_ZOOM, MAX_ZOOM);
     }
 }
 
@@ -164,14 +167,6 @@ fn orientation(yaw: f32, pitch: f32) -> Quat {
             look_direction(yaw, pitch - 90.0),
         )
         .rotation
-}
-
-#[must_use]
-fn frame_rotation(previous: Rotation, current: Rotation, partial_tick: f32) -> Quat {
-    let turn = (current.yaw() - previous.yaw() + 180.0).rem_euclid(360.0) - 180.0;
-    let yaw = previous.yaw() + turn * partial_tick;
-    let pitch = previous.pitch() + (current.pitch() - previous.pitch()) * partial_tick;
-    orientation(yaw, pitch)
 }
 
 #[must_use]
@@ -266,7 +261,7 @@ fn place_camera(
     player: Single<
         (
             &PhysicsTransform,
-            &OldTransform,
+            &PreviousPosition,
             Option<&LocalMotion>,
             Option<&Abilities>,
             &Sprint,
@@ -292,13 +287,11 @@ fn place_camera(
     );
     let partial_tick = time.overstep_fraction();
 
-    let frame_position = previous
-        .translation
-        .lerp(current.translation, time.overstep_fraction_f64());
+    let frame_position = previous.lerp(current.translation, time.overstep_fraction_f64());
     let eye = frame_position + DVec3::Y * f64::from(filters.eye.at(partial_tick));
     let placed = Transform {
         translation: eye.as_vec3(),
-        rotation: frame_rotation(previous.rotation, current.rotation, partial_tick),
+        rotation: orientation(current.rotation.yaw(), current.rotation.pitch()),
         ..Transform::IDENTITY
     };
     camera.set_if_neq(placed);
@@ -320,6 +313,7 @@ fn place_camera(
 mod tests {
     use super::*;
     use crate::options::ClientOptionsPlugin;
+    use mcrs_minecraft_engine_world::entity::physics::Rotation;
     use mcrs_minecraft_physics::PlayerState;
     use mcrs_minecraft_pose::Pose;
 
@@ -461,7 +455,7 @@ mod tests {
             (45.0, -90.0),
         ] {
             let rotation = Rotation::new(yaw, pitch);
-            let view = frame_rotation(rotation, rotation, 0.5) * Vec3::NEG_Z;
+            let view = orientation(rotation.yaw(), rotation.pitch()) * Vec3::NEG_Z;
             let facing = look_direction(yaw, pitch);
             assert!(
                 view.abs_diff_eq(facing, 1e-5),

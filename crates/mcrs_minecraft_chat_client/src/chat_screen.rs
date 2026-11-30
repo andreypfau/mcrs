@@ -1,6 +1,7 @@
 use crate::click_mode::ClickMode;
 use crate::closed::Closed;
-use crate::command_input::{CommandInput, Context, Request};
+use crate::command_input::{CommandInput, Context, Highlight, Hint, MenuKey, Request, RequestIds};
+use crate::entries::Tooltip;
 use crate::history::{History, Recall};
 use crate::history_change::HistoryChange;
 use crate::input_style::InputStyle;
@@ -9,27 +10,31 @@ use crate::outcome::Outcome;
 use crate::outgoing::Outgoing;
 use crate::signing::Signing;
 use crate::style_click::StyleClick;
-use crate::tab_direction::TabDirection;
+use mcrs_command::Span;
 use mcrs_minecraft_chat::{MAX_INPUT, normalize};
-use mcrs_minecraft_client_widget::{Anchor, EditBox, GuiRect, LengthUnit};
+use mcrs_minecraft_client_widget::{
+    Anchor, EditBox, EditBoxFrame, EditBoxLook, EditBoxPart, EditBoxRun, GuiRect, LengthUnit,
+};
 use mcrs_minecraft_command_argument_vanilla::VanillaLookup;
+use mcrs_minecraft_protocol_game::CommandSuggestion;
 use mcrs_minecraft_protocol_game::text::{ClickEvent, TextTypes};
 use mcrs_minecraft_wire::utf16_len;
+use std::ops::Range;
 
 #[derive(Debug)]
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
 pub struct ChatScreen {
     edit: EditBox,
     recall: Recall,
     draft: bool,
-    pub commands: CommandInput,
+    commands: CommandInput,
     sent: String,
     request: Option<Request>,
 }
 
 impl Default for ChatScreen {
     fn default() -> Self {
-        let mut edit = EditBox::default();
-        edit.border = false;
+        let mut edit = EditBox::new(EditBoxLook::Chat);
         edit.set_max_length(MAX_INPUT, LengthUnit::Characters);
         Self {
             edit,
@@ -47,14 +52,16 @@ impl ChatScreen {
         &mut self,
         initial: &str,
         style: InputStyle,
+        now_ms: u64,
         cx: &Context<'_, L>,
+        request_ids: &mut RequestIds,
     ) {
         self.edit.set(initial);
+        self.edit.focus(now_ms);
         self.recall = Recall::default();
         self.draft = style == InputStyle::Draft;
-        self.commands.auto = false;
         self.commands.hide_list();
-        self.refresh(cx);
+        self.refresh_quiet(cx, request_ids);
     }
 
     pub fn take_request(&mut self) -> Option<Request> {
@@ -65,8 +72,104 @@ impl ChatScreen {
         self.edit.text()
     }
 
-    pub fn edit(&self) -> &EditBox {
-        &self.edit
+    pub fn next_blink_ms(&self, now_ms: u64) -> Option<u64> {
+        self.edit.next_blink_ms(now_ms)
+    }
+
+    pub fn draw_input<'a, H>(
+        &'a self,
+        frame: EditBoxFrame<'a, H>,
+        width: &impl Fn(&str) -> i32,
+        runs: &[EditBoxRun],
+        out: &mut impl FnMut(EditBoxPart<'a, H>),
+    ) {
+        self.edit.draw(frame, width, runs, out);
+    }
+
+    pub fn ghost_suggestion(&self) -> Option<&str> {
+        self.commands.ghost(self.edit.text())
+    }
+
+    pub fn has_suggestions(&self) -> bool {
+        self.commands.has_menu()
+    }
+
+    pub fn suggestion_len(&self) -> usize {
+        self.commands.menu_len()
+    }
+
+    pub fn suggestion_offset(&self) -> usize {
+        self.commands.menu_offset()
+    }
+
+    pub fn suggestion_start(&self) -> Option<usize> {
+        self.commands.menu_start()
+    }
+
+    pub fn selected_suggestion(&self) -> Option<usize> {
+        self.commands.menu_selected()
+    }
+
+    pub fn suggestion_texts(&self) -> impl Iterator<Item = &str> {
+        self.commands.menu_texts()
+    }
+
+    pub fn suggestion_rows(&self) -> impl Iterator<Item = (usize, &str)> {
+        self.commands.menu_rows()
+    }
+
+    pub fn suggestion_tooltip(&self) -> Option<&Tooltip> {
+        self.commands.menu_tooltip()
+    }
+
+    pub fn scroll_suggestions(&mut self, step: isize) {
+        self.commands.scroll_menu(step);
+    }
+
+    pub fn hover_suggestion(&mut self, index: usize) {
+        self.commands.hover_menu(index);
+    }
+
+    pub fn click_suggestion<L: VanillaLookup>(
+        &mut self,
+        index: usize,
+        cx: &Context<'_, L>,
+        request_ids: &mut RequestIds,
+    ) -> Outcome {
+        if self.commands.click_menu(index) {
+            self.insert_suggestion(cx, request_ids)
+        } else {
+            Outcome::Ignored
+        }
+    }
+
+    pub fn reply_suggestions<L: VanillaLookup>(
+        &mut self,
+        id: i32,
+        start: usize,
+        length: usize,
+        suggestions: &[CommandSuggestion<'_>],
+        cx: &Context<'_, L>,
+        request_ids: &mut RequestIds,
+    ) -> bool {
+        self.commands
+            .reply(id, start, length, suggestions, cx, request_ids)
+    }
+
+    pub fn hints(&self) -> &[Hint] {
+        self.commands.hints()
+    }
+
+    pub fn hinted_input(&self) -> &str {
+        self.commands.input()
+    }
+
+    pub fn usage_text(&self, range: Range<usize>) -> &str {
+        self.commands.usage_text(range)
+    }
+
+    pub fn hint_start(&self) -> Option<usize> {
+        self.commands.hint_start()
     }
 
     pub fn click_input(
@@ -95,24 +198,55 @@ impl ChatScreen {
         self.draft
     }
 
-    fn refresh<L: VanillaLookup>(&mut self, cx: &Context<'_, L>) {
-        if let Some(request) = self
-            .commands
-            .refresh(self.edit.text(), self.edit.caret(), cx)
-        {
+    pub fn command_highlights(&self) -> Option<&[(Span, Highlight)]> {
+        self.commands.highlights_for(self.edit.text())
+    }
+
+    fn note(&mut self, request: Option<Request>) {
+        if let Some(request) = request {
             self.request = Some(request);
         }
     }
 
-    fn changed<L: VanillaLookup>(&mut self, cx: &Context<'_, L>) -> Outcome {
+    fn refresh_typing<L: VanillaLookup>(
+        &mut self,
+        cx: &Context<'_, L>,
+        request_ids: &mut RequestIds,
+    ) {
+        let request =
+            self.commands
+                .refresh_typing(self.edit.text(), self.edit.caret(), cx, request_ids);
+        self.note(request);
+    }
+
+    fn refresh_quiet<L: VanillaLookup>(
+        &mut self,
+        cx: &Context<'_, L>,
+        request_ids: &mut RequestIds,
+    ) {
+        let request =
+            self.commands
+                .refresh_quiet(self.edit.text(), self.edit.caret(), cx, request_ids);
+        self.note(request);
+    }
+
+    fn changed<L: VanillaLookup>(
+        &mut self,
+        cx: &Context<'_, L>,
+        request_ids: &mut RequestIds,
+    ) -> Outcome {
         self.draft = false;
-        self.commands.auto = true;
-        self.refresh(cx);
+        self.refresh_typing(cx, request_ids);
         Outcome::Handled
     }
 
-    pub fn type_text<L: VanillaLookup>(&mut self, text: &str, cx: &Context<'_, L>) -> Outcome {
-        self.edited(|edit| edit.insert(text), cx)
+    pub fn type_text<L: VanillaLookup>(
+        &mut self,
+        text: &str,
+        cx: &Context<'_, L>,
+        request_ids: &mut RequestIds,
+    ) -> Outcome {
+        self.edited(|edit| edit.insert(text), cx, request_ids)
     }
 
     pub fn click_style<L: VanillaLookup, I: TextTypes>(
@@ -120,64 +254,50 @@ impl ChatScreen {
         style: StyleClick<'_, I>,
         mode: ClickMode,
         cx: &Context<'_, L>,
+        request_ids: &mut RequestIds,
     ) -> Outcome {
         match (mode, style.insertion, style.event) {
-            (ClickMode::Shift, Some(insertion), _) => self.type_text(insertion, cx),
+            (ClickMode::Shift, Some(insertion), _) => self.type_text(insertion, cx, request_ids),
             (ClickMode::Plain, _, Some(ClickEvent::SuggestCommand { command })) => {
                 self.edit.set(command);
-                self.changed(cx)
+                self.changed(cx, request_ids)
             }
             _ => Outcome::Ignored,
         }
     }
 
-    pub fn insert_suggestion<L: VanillaLookup>(&mut self, cx: &Context<'_, L>) -> Outcome {
-        let Some(list) = self.commands.list() else {
+    pub fn insert_suggestion<L: VanillaLookup>(
+        &mut self,
+        cx: &Context<'_, L>,
+        request_ids: &mut RequestIds,
+    ) -> Outcome {
+        let Some(insertion) = self.commands.begin_insert(&mut self.sent) else {
             return Outcome::Ignored;
         };
-        let caret = list.result_caret();
-        let selected = list.selected() as isize;
-        self.sent.clear();
-        self.sent.push_str(list.result());
         self.edit.set(&self.sent);
-        self.edit.set_caret(caret, Anchor::Move);
-        if let Some(request) =
-            self.commands
-                .refresh_after_insert(self.edit.text(), self.edit.caret(), cx)
-        {
-            self.request = Some(request);
-        }
-        if let Some(list) = self.commands.list_mut() {
-            list.select(selected);
-            list.cycle = true;
-        }
+        self.edit.set_caret(insertion.caret, Anchor::Move);
+        let request = self.commands.refresh_after_insert(
+            self.edit.text(),
+            self.edit.caret(),
+            cx,
+            request_ids,
+        );
+        self.note(request);
+        self.commands.finish_insert(&insertion);
         Outcome::Handled
     }
 
-    fn list_key<L: VanillaLookup>(&mut self, key: Key, cx: &Context<'_, L>) -> Option<Outcome> {
-        let list = self.commands.list_mut()?;
-        match key {
-            Key::Up => {
-                list.step(-1);
-                list.cycle = false;
-            }
-            Key::Down => {
-                list.step(1);
-                list.cycle = false;
-            }
-            Key::Tab { direction } => {
-                if list.cycle {
-                    list.step(match direction {
-                        TabDirection::Forward => 1,
-                        TabDirection::Backward => -1,
-                    });
-                }
-                return Some(self.insert_suggestion(cx));
-            }
-            Key::Escape => self.commands.hide_list(),
-            _ => return None,
+    fn list_key<L: VanillaLookup>(
+        &mut self,
+        key: Key,
+        cx: &Context<'_, L>,
+        request_ids: &mut RequestIds,
+    ) -> Option<Outcome> {
+        match self.commands.menu_key(key) {
+            MenuKey::Ignored => None,
+            MenuKey::Handled => Some(Outcome::Handled),
+            MenuKey::Insert => Some(self.insert_suggestion(cx, request_ids)),
         }
-        Some(Outcome::Handled)
     }
 
     pub fn key<L: VanillaLookup>(
@@ -185,8 +305,9 @@ impl ChatScreen {
         key: Key,
         history: &mut History,
         cx: &Context<'_, L>,
+        request_ids: &mut RequestIds,
     ) -> Outcome {
-        if let Some(outcome) = self.list_key(key, cx) {
+        if let Some(outcome) = self.list_key(key, cx, request_ids) {
             return outcome;
         }
         match key {
@@ -199,15 +320,15 @@ impl ChatScreen {
             }
             Key::Backspace { .. } if self.draft => {
                 self.edit.set("");
-                self.changed(cx)
+                self.changed(cx, request_ids)
             }
             Key::Escape => Outcome::Closed(Closed::Escape),
-            Key::Backspace { step } => self.edited(|edit| edit.backspace(step), cx),
-            Key::Delete { step } => self.edited(|edit| edit.delete(step), cx),
+            Key::Backspace { step } => self.edited(|edit| edit.backspace(step), cx, request_ids),
+            Key::Delete { step } => self.edited(|edit| edit.delete(step), cx, request_ids),
             Key::Cut => {
                 let selected = self.edit.selected().to_owned();
                 if self.edit.cut() {
-                    self.changed(cx);
+                    self.changed(cx, request_ids);
                     Outcome::Copy(selected)
                 } else {
                     Outcome::Ignored
@@ -223,8 +344,8 @@ impl ChatScreen {
             Key::Enter => self.enter(history, cx),
             Key::PageUp => Outcome::Page(1),
             Key::PageDown => Outcome::Page(-1),
-            Key::Up => self.recall(-1, history, cx),
-            Key::Down => self.recall(1, history, cx),
+            Key::Up => self.recall(-1, history, cx, request_ids),
+            Key::Down => self.recall(1, history, cx, request_ids),
         }
     }
 
@@ -232,9 +353,10 @@ impl ChatScreen {
         &mut self,
         edit: impl FnOnce(&mut EditBox) -> bool,
         cx: &Context<'_, L>,
+        request_ids: &mut RequestIds,
     ) -> Outcome {
         if edit(&mut self.edit) {
-            self.changed(cx)
+            self.changed(cx, request_ids)
         } else {
             Outcome::Ignored
         }
@@ -250,14 +372,14 @@ impl ChatScreen {
         delta: isize,
         history: &History,
         cx: &Context<'_, L>,
+        request_ids: &mut RequestIds,
     ) -> Outcome {
         let Some(text) = self.recall.step(delta, history, self.edit.text()) else {
             return Outcome::Ignored;
         };
         self.edit.set(text);
         self.draft = false;
-        self.commands.auto = false;
-        self.refresh(cx);
+        self.refresh_quiet(cx, request_ids);
         Outcome::Handled
     }
 

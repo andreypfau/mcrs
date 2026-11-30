@@ -12,9 +12,10 @@ use mcrs_minecraft_inventory_client::CreativeArea;
 use mcrs_minecraft_inventory_client::CreativeClick;
 use mcrs_minecraft_inventory_client::MenuAction;
 use mcrs_minecraft_inventory_client::MenuInput;
+use mcrs_minecraft_item_component::PatchEntry;
+use mcrs_minecraft_item_component::UndecodedValue;
 use mcrs_minecraft_item_stack::ItemStack;
-use mcrs_minecraft_item_stack::PatchEntry;
-use mcrs_minecraft_item_stack::UndecodedValue;
+use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_resource::ResourceLocationBuf;
 
 use crate::local_world::{self, ENTRIES, LocalWorld};
@@ -419,10 +420,12 @@ fn assert_server_holds(world: &mut LocalWorld, row: &Row) {
 fn creative_click(world: &World, action: &Action) -> CreativeClick {
     let area = match action.area {
         Area::Grid(item) => CreativeArea::Grid(value(world, item.and_then(|item| held(item, 1)))),
-        Area::LockedGrid(item) => CreativeArea::Grid(value(world, held(item, 1)).map(slot_locked)),
-        Area::UnencodableGrid(item) => {
-            CreativeArea::Grid(value(world, held(item, 1)).map(saved_value_only))
+        Area::LockedGrid(item) => {
+            CreativeArea::Grid(value(world, held(item, 1)).map(|stack| slot_locked(world, stack)))
         }
+        Area::UnencodableGrid(item) => CreativeArea::Grid(
+            value(world, held(item, 1)).map(|stack| saved_value_only(world, stack)),
+        ),
         Area::Hotbar => CreativeArea::Hotbar,
         Area::Inventory => CreativeArea::Inventory,
         Area::Destroy => CreativeArea::Destroy,
@@ -440,23 +443,32 @@ fn creative_click(world: &World, action: &Action) -> CreativeClick {
 fn stack_of(world: &World, stack: Option<&ItemStack>) -> Option<Stack> {
     let stack = stack?;
     let read = Stack {
-        item: item_of(world, stack.kind),
-        count: stack.count.get(),
+        item: item_of(world, stack.kind()),
+        count: stack.count().get(),
     };
-    assert_eq!(value(world, Some(read)).as_ref(), Some(stack), "{read:?}");
+    assert!(
+        value(world, Some(read)).is_some_and(|value| value.exact(stack)),
+        "{read:?}"
+    );
     Some(read)
 }
 
-fn saved_value_only(stack: ItemStack) -> ItemStack {
-    stack.with_entry(PatchEntry::Undecoded(UndecodedValue {
-        name: ResourceLocationBuf::minecraft("writable_book_content").unwrap(),
-        bytes: Box::new([]),
-    }))
+fn saved_value_only(world: &World, stack: ItemStack) -> ItemStack {
+    let template = stack
+        .into_template()
+        .with_entry(PatchEntry::Undecoded(UndecodedValue {
+            name: ResourceLocationBuf::minecraft("writable_book_content").unwrap(),
+            bytes: Box::new([]),
+        }));
+    ItemStack::normalize(template, world.resource::<ItemTable>())
 }
 
-fn slot_locked(stack: ItemStack) -> ItemStack {
-    stack.with_entry(PatchEntry::Undecoded(UndecodedValue {
-        name: ResourceLocationBuf::minecraft("creative_slot_lock").unwrap(),
-        bytes: Box::new([]),
-    }))
+fn slot_locked(world: &World, stack: ItemStack) -> ItemStack {
+    let template = stack
+        .into_template()
+        .with_entry(PatchEntry::Undecoded(UndecodedValue {
+            name: ResourceLocationBuf::minecraft("creative_slot_lock").unwrap(),
+            bytes: Box::new([]),
+        }));
+    ItemStack::normalize(template, world.resource::<ItemTable>())
 }

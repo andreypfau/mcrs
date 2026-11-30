@@ -16,5 +16,6 @@ pub fn read_packet_stack(
     stack
         .encode(&mut *bytes)
         .map_err(|_| WireError::Malformed)?;
-    read_wire(&mut bytes.as_slice(), names)
+    let template = read_wire(&mut bytes.as_slice(), names)?;
+    Ok(template.map(|template| ItemStack::normalize(template, names)))
 }

@@ -2,9 +2,8 @@ use bevy_app::{App, Plugin};
 use bevy_ecs::message::MessageWriter;
 use bevy_ecs::prelude::*;
 use mcrs_minecraft_command_engine::system_chat;
-use mcrs_minecraft_engine::bus::{self, OutboundPlayerPacket, PacketTarget, to_target};
-use mcrs_minecraft_engine::client_info::{ClientInfo, ClientInfoPlugin};
-use mcrs_minecraft_engine::game_profile::GameProfile;
+use mcrs_minecraft_engine_player::{ClientInfo, ClientInfoPlugin};
+use mcrs_minecraft_engine_shared::{GameProfile, OutboundPlayerPacket, PacketTarget, to_target};
 use mcrs_minecraft_engine_world::session::Owner;
 use mcrs_minecraft_network::event::Received;
 use mcrs_minecraft_protocol::setting::ChatMode;
@@ -55,7 +54,10 @@ fn handle_chat(
     if info.is_some_and(|info| info.chat_mode == ChatMode::Hidden) {
         let disabled: Text = Text::translate("chat.disabled.options", vec![]).color(Color::RED);
         if let Ok(disabled) = RawText::from_text(&disabled) {
-            packet_writer.write(bus::to(owner.0, system_chat(disabled)));
+            packet_writer.write(mcrs_minecraft_engine_shared::to(
+                owner.0,
+                system_chat(disabled),
+            ));
         }
         return;
     }

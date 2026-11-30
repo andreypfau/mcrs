@@ -2,11 +2,11 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use bevy_app::{App, AppExit};
-use mcrs_minecraft_engine::server_edit::Weather;
 use mcrs_minecraft_engine_server::{
     DataPack, DimensionWorldsPlugin, ServerCorePlugin, ServerNetworkPlugin, ServerThread,
     ServerThreadError, WorldOpenError,
 };
+use mcrs_minecraft_engine_shared::Weather;
 
 const ASSETS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets");
 

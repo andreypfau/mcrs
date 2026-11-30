@@ -1,3 +1,4 @@
+use std::fmt::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -9,10 +10,10 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use mcrs_minecraft_client_jar::{self as client_jar, Files, IndexLayer, Progress};
 
-use mcrs_minecraft_client_gui::font::{Font, Span, draw_centered_text};
-use mcrs_minecraft_client_gui::font_definition::FontOptions;
-use mcrs_minecraft_client_gui::font_glyph::ImageSource;
-use mcrs_minecraft_client_gui::scene::GuiQuad;
+use mcrs_minecraft_client_gui::inflate_zip::inflate_zip;
+use mcrs_minecraft_font::{Font, FontOptions, ImageSource, Span};
+use mcrs_minecraft_gui_primitives::draw_centered_text;
+use mcrs_minecraft_gui_scene::GuiQuad;
 use mcrs_minecraft_model::resource_set::{ResourceSet, is_resource};
 use mcrs_minecraft_model::vanilla_source::{fill, register_source};
 
@@ -218,7 +219,17 @@ fn load_font(fetch: Res<Fetch>, mut images: ResMut<Assets<Image>>, mut commands:
 
 fn font_pages(files: Files) -> Result<(Font, Vec<(usize, Image)>), String> {
     let pack: ResourceSet = files.into_iter().collect();
-    let font = Font::load(&pack, FontOptions::default())?;
+    let loaded =
+        Font::load(pack.files(), FontOptions::default(), inflate_zip).map_err(|failure| {
+            for notice in &failure.notices {
+                warn!("{notice}");
+            }
+            failure.error.to_string()
+        })?;
+    for notice in &loaded.notices {
+        warn!("{notice}");
+    }
+    let font = loaded.font;
     let pages = font
         .bitmap_pages()
         .map(|(source, page)| {
@@ -328,6 +339,14 @@ impl Rate {
     }
 }
 
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::alloc_in_tick,
+        reason = "copies the text of a progress line into an owned span only on a frame where the text changes"
+    )
+)]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(1))]
 fn draw_progress(
     fetch: Res<Fetch>,
     font: Option<Res<LoadingFont>>,
@@ -336,6 +355,8 @@ fn draw_progress(
     lines: Query<(Entity, &Line)>,
     mut rate: Local<Rate>,
     mut shown: Local<[String; 2]>,
+    mut text: Local<String>,
+    mut glyphs: Local<Vec<GuiQuad>>,
     mut commands: Commands,
 ) {
     let (done, total) = (
@@ -355,29 +376,35 @@ fn draw_progress(
         return;
     };
     for (entity, &line) in &lines {
-        let (text, color) = match line {
+        text.clear();
+        let color = match line {
             Line::Amount => {
-                let mut text = format!(
+                let _ = write!(
+                    text,
                     "{:.1} / {:.1} MB  {:.0}%",
                     done as f64 / 1e6,
                     total as f64 / 1e6,
                     100.0 * fraction
                 );
                 if rate.bytes_per_second > 0.0 {
-                    text += &format!(
+                    let _ = write!(
+                        text,
                         "  {:.1} MB/s  {:.0} s left",
                         rate.bytes_per_second / 1e6,
                         total.saturating_sub(done) as f64 / rate.bytes_per_second
                     );
                 }
-                (text, WHITE)
+                WHITE
             }
-            Line::Status => (fetch.progress.status.lock().unwrap().clone(), GRAY),
+            Line::Status => {
+                text.push_str(&fetch.progress.status.lock().unwrap());
+                GRAY
+            }
         };
-        if shown[line as usize] == text {
+        if shown[line as usize] == *text {
             continue;
         }
-        let mut glyphs = Vec::new();
+        glyphs.clear();
         draw_centered_text(
             &font.font,
             (BAR_WIDTH / TEXT_SCALE) as i32 / 2,
@@ -389,13 +416,13 @@ fn draw_progress(
             .entity(entity)
             .despawn_children()
             .with_children(|row| {
-                for glyph in glyphs {
+                for glyph in glyphs.drain(..) {
                     if let Some(node) = glyph_node(&font, glyph) {
                         row.spawn(node);
                     }
                 }
             });
-        shown[line as usize] = text;
+        shown[line as usize].clone_from(&text);
     }
 }
 

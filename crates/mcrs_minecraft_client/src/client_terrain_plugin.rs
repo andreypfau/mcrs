@@ -5,6 +5,7 @@ use bevy::render::{ExtractSchedule, RenderApp};
 use mcrs_minecraft_client_gui::debug_entry_system_specs;
 use mcrs_minecraft_client_gui::debug_screen::{DebugScreenSet, collecting};
 
+use crate::loader::Loader;
 use crate::{cave, config, entities, sign_text, stream, terrain_debug_entry};
 
 pub struct ClientTerrainPlugin(pub config::TerrainLimits);
@@ -21,7 +22,7 @@ impl Plugin for ClientTerrainPlugin {
             heat: knobs.gpu_hot(),
             timestamps: knobs.pass_timestamps(),
         })
-        .add_plugins(mcrs_minecraft_client_gui::gui_items::GuiItemsPlugin)
+        .add_plugins(mcrs_minecraft_gui_render::GuiItemsPlugin)
         .add_plugins(entities::ClientEntityRenderPlugin)
         .add_plugins(sign_text::SignTextPlugin)
         .add_plugins(crate::name_tag::NameTagPlugin)
@@ -47,7 +48,7 @@ impl Plugin for ClientTerrainPlugin {
                     .after(debug_entry_system_specs::display)
                     .in_set(DebugScreenSet::Collect)
                     .run_if(collecting)
-                    .run_if(resource_exists::<stream::Loader>),
+                    .run_if(resource_exists::<Loader>),
             ),
         )
         .add_systems(

@@ -16,13 +16,6 @@ pub const HISTORY: usize = CPU_WINDOW;
         reason = "frame time measurements carry wall-clock instants, so the one-second window compares them with the wall clock"
     )
 )]
-#[cfg_attr(
-    mcrs_lint,
-    expect(
-        mcrs::alloc_in_tick,
-        reason = "runs only on a debug screen refresh, at most ten times a second while the F3 overlay shows or when the stats log is due"
-    )
-)]
 pub fn display(
     mut displayer: ResMut<DebugScreenDisplayer>,
     diagnostics: Res<DiagnosticsStore>,

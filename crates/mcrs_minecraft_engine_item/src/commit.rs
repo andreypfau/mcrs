@@ -5,6 +5,7 @@ use core::mem;
 use bevy_ecs::change_detection::DetectChangesMut;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::message::Messages;
+use bevy_ecs::resource::Resource;
 use bevy_ecs::system::In;
 use bevy_ecs::system::InMut;
 use bevy_ecs::system::InRef;
@@ -17,7 +18,7 @@ use mcrs_minecraft_inventory_transaction::Op;
 use mcrs_minecraft_inventory_transaction::Plan;
 use mcrs_minecraft_inventory_transaction::Planned;
 use mcrs_minecraft_inventory_transaction::plan;
-use mcrs_minecraft_item_stack::Count;
+use mcrs_minecraft_item_component::Count;
 use mcrs_minecraft_item_stack::ItemStack;
 
 use crate::Gate;
@@ -40,12 +41,16 @@ use crate::StackRows;
 use crate::Stacks;
 use crate::capacity::capacity;
 use crate::placement::Placement;
-use crate::request_scratch::RequestScratch;
 use crate::slot_changed::write_slot_changed;
 use crate::spawn_stack::spawn_stack;
 
+#[derive(Resource, Default)]
+pub(crate) struct RequestScratch {
+    settlement: Settlement,
+}
+
 #[derive(Default)]
-pub(crate) struct Settlement {
+struct Settlement {
     changed: Vec<SlotRef>,
     placed: Vec<Placed>,
     dropped: Vec<Taken>,
@@ -357,7 +362,7 @@ fn set_count(world: &mut World, stack: Entity, count: u8) {
 
 fn spawn_copy(world: &mut World, original: Entity, count: u8) -> Option<Entity> {
     let mut value = (world.run_system_cached_with(value_of, original).ok())??;
-    value.count = Count::new(count)?;
+    value.set_count(Count::new(count)?);
     let entity = world.spawn_empty();
     let copy = entity.id();
     spawn_stack(entity, value);

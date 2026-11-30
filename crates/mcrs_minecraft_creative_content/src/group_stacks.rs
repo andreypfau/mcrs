@@ -11,7 +11,6 @@ use mcrs_minecraft_item::instrument_tag_keys;
 use mcrs_minecraft_item::painting_variant_tag_keys;
 use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::NameLookup;
-use mcrs_minecraft_item_stack::PatchEntry;
 use mcrs_minecraft_item_stack::read_saved;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_nbt::compound::NbtCompound;
@@ -166,28 +165,9 @@ impl<L: NameLookup> GroupStacks<'_, L> {
             ],
         };
         if let Ok(stack) = read_saved(&saved, self.names) {
-            self.stacks.push(without_defaults(stack, self.items));
+            self.stacks.push(ItemStack::normalize(stack, self.items));
         }
     }
-}
-
-fn without_defaults(stack: ItemStack, items: &ItemTable) -> ItemStack {
-    let Some(prototype) = items.prototype(stack.kind) else {
-        return stack;
-    };
-    let is_default = |entry: &PatchEntry| matches!(entry, PatchEntry::Value(value) if prototype.components().contains(value));
-    if !stack.patch().iter().any(is_default) {
-        return stack;
-    }
-    stack
-        .patch()
-        .iter()
-        .filter(|entry| !is_default(entry))
-        .cloned()
-        .fold(
-            ItemStack::new(stack.kind, stack.count),
-            ItemStack::with_entry,
-        )
 }
 
 fn compound(key: String, value: NbtTag) -> NbtTag {

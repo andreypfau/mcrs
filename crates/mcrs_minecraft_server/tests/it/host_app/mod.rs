@@ -1,4 +1,8 @@
-use mcrs_minecraft_engine::game_profile::GameProfile;
+use mcrs_minecraft_engine_shared::{
+    DefaultOpLevel, GameProfile, InboundPlayerDespawn, InboundPlayerPacket, InboundPlayerSpawn,
+    OpList, OpListEntry, OutboundPlayerAttached, OutboundPlayerPacket, PacketPayload, PacketTarget,
+    PersistedSnapshot, PlayerOpLevel,
+};
 use mcrs_minecraft_resource::{ResourceKeyBuf, ResourceLocationBuf};
 use std::sync::Arc;
 
@@ -16,23 +20,16 @@ use bytes::Bytes;
 use mcrs_minecraft_assets::AppState;
 use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_dimension::Dimension;
-use mcrs_minecraft_engine::ability::PlayerOpLevel;
-use mcrs_minecraft_engine::between_ticks::drain_dim_spawn_queue;
-use mcrs_minecraft_engine::between_ticks::take_dim_outputs;
-use mcrs_minecraft_engine::bus::{
-    InboundPlayerDespawn, InboundPlayerPacket, InboundPlayerSpawn, OutboundPlayerAttached,
-    OutboundPlayerPacket, PacketPayload, PacketTarget,
+use mcrs_minecraft_engine::drain_dim_spawn_queue;
+use mcrs_minecraft_engine::take_dim_outputs;
+use mcrs_minecraft_engine_edge::{
+    Answers, DimInputs, DimInputsPlugin, HostAnchorRef, SessionBundle, SessionConnection,
+    deliver_answers,
 };
-use mcrs_minecraft_engine::channel_types::ToDim;
-use mcrs_minecraft_engine::coordinator::dim::DimSubAppHandle;
-use mcrs_minecraft_engine::coordinator::dim_cells::{DimCells, DimCellsPlugin};
-use mcrs_minecraft_engine::coordinator::ops::{DefaultOpLevel, OpList, OpListEntry};
-use mcrs_minecraft_engine::muxer::dim_inputs::{DimInputs, DimInputsPlugin};
-use mcrs_minecraft_engine::muxer::muxer_link::{self, Answers};
-use mcrs_minecraft_engine::muxer::session::{HostAnchorRef, SessionBundle, SessionConnection};
-use mcrs_minecraft_engine::persisted_registry::PersistedSnapshot;
-use mcrs_minecraft_engine::to_coordinator::JoinRequested;
-use mcrs_minecraft_engine::to_muxer::JoinPlaced;
+use mcrs_minecraft_engine_host::{
+    DimCells, DimCellsPlugin, DimSubAppHandle, JoinPlaced, JoinRequested, ToDim,
+};
+use mcrs_minecraft_engine_player::PersistedSnapshotExt;
 use mcrs_minecraft_engine_world::entity::player::Player;
 use mcrs_minecraft_engine_world::session::Owner;
 use mcrs_minecraft_engine_world::session::{
@@ -79,7 +76,7 @@ pub fn make_host_app() -> App {
     app.add_plugins(TimePlugin);
     app.insert_resource(Time::<Fixed>::from_hz(20.0));
     app.add_plugins(StatesPlugin);
-    app.add_plugins(mcrs_minecraft_engine::PlayerPersistencePlugin);
+    app.add_plugins(mcrs_minecraft_engine_player::PlayerPersistencePlugin);
     app.init_state::<AppState>();
 
     app.add_message::<OutboundPlayerPacket>();
@@ -300,7 +297,7 @@ impl PlayServer {
         packet.encode(&mut data).unwrap();
         let data = Bytes::from(data);
         let trigger = PacketDispatcher::serverbound()
-            .with_play(mcrs_minecraft_engine::muxer::game_packets::GAME_SERVERBOUND)
+            .with_play(mcrs_minecraft_engine_edge::GAME_SERVERBOUND)
             .dispatch(ConnectionState::Game, P::ID, &data)
             .unwrap();
         let world = self.app.world_mut();
@@ -369,7 +366,7 @@ impl PlayServer {
 pub fn tick(app: &mut App) -> Vec<OutboundPlayerPacket> {
     app.update();
     mcrs_minecraft_engine_server::runner::between_ticks(app);
-    muxer_link::deliver(app.world_mut(), Answers::All);
+    deliver_answers(app.world_mut(), Answers::All);
     app.world_mut()
         .resource_mut::<Messages<OutboundPlayerPacket>>()
         .drain()

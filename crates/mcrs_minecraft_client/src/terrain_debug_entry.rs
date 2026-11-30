@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use mcrs_minecraft_resource::{ResourceLocation, rl};
 
 use crate::cave::CaveCull;
-use crate::stream::Streaming;
+use crate::streaming::Streaming;
 use mcrs_minecraft_client_gui::debug_displayer::DebugScreenDisplayer;
 use mcrs_minecraft_render::{DebugViews, SelectedView};
 
@@ -32,7 +32,7 @@ pub fn display(
             status.faces * 100.0,
             status.groups * 100.0
         ),
-        match (cave.enabled, cave.took_ms()) {
+        match (cave.is_enabled(), cave.took_ms()) {
             (false, _) => "Sight lines: off".to_owned(),
             (true, None) => format!("Sight lines: {} sections", cave.reached()),
             (true, Some(ms)) => format!("Sight lines: {} sections in {ms:.3} ms", cave.reached()),

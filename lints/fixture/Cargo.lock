@@ -445,11 +445,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "fixture_base"
+version = "0.0.0"
+dependencies = [
+ "bevy_ecs",
+]
+
+[[package]]
 name = "fixture_sets"
 version = "0.0.0"
 dependencies = [
  "bevy_app",
  "bevy_ecs",
+ "fixture_base",
 ]
 
 [[package]]

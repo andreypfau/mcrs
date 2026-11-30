@@ -10,7 +10,7 @@ use crate::context_params::ContextParams;
 use crate::dynamic_name::DynamicName;
 use crate::tool::Tool;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub struct LootContext<'a, E> {
     pub origin: Option<DVec3>,

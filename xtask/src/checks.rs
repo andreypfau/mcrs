@@ -28,7 +28,7 @@ const WASM32_PACKAGES: [&str; 11] = [
     "mcrs_minecraft_biome_file",
 ];
 
-const NO_STD_PACKAGES: [&str; 20] = [
+const NO_STD_PACKAGES: [&str; 22] = [
     "mcrs_command",
     "mcrs_minecraft_bedrock_wire",
     "mcrs_minecraft_block_break",
@@ -36,6 +36,7 @@ const NO_STD_PACKAGES: [&str; 20] = [
     "mcrs_minecraft_chat",
     "mcrs_minecraft_client_widget",
     "mcrs_minecraft_container_click",
+    "mcrs_minecraft_container_gesture",
     "mcrs_minecraft_damage",
     "mcrs_minecraft_entity_key",
     "mcrs_minecraft_fog",
@@ -48,10 +49,11 @@ const NO_STD_PACKAGES: [&str; 20] = [
     "mcrs_minecraft_swing",
     "mcrs_molang",
     "mcrs_molang_wgsl",
+    "mcrs_raknet",
     "mcrs_voxel",
 ];
 
-const NO_BEVY_PACKAGES: [&str; 143] = [
+const NO_BEVY_PACKAGES: [&str; 147] = [
     "mcrs_command",
     "mcrs_engine_cell",
     "mcrs_engine_link",
@@ -76,6 +78,7 @@ const NO_BEVY_PACKAGES: [&str; 143] = [
     "mcrs_minecraft_chat_client",
     "mcrs_minecraft_chunk",
     "mcrs_minecraft_container_click",
+    "mcrs_minecraft_container_gesture",
     "mcrs_minecraft_creative_content",
     "mcrs_minecraft_creative_report",
     "mcrs_minecraft_client_jar",
@@ -121,6 +124,7 @@ const NO_BEVY_PACKAGES: [&str; 143] = [
     "mcrs_minecraft_inventory_player",
     "mcrs_minecraft_inventory_transaction",
     "mcrs_minecraft_item",
+    "mcrs_minecraft_item_component",
     "mcrs_minecraft_item_entity",
     "mcrs_minecraft_item_key",
     "mcrs_minecraft_item_stack",
@@ -165,6 +169,7 @@ const NO_BEVY_PACKAGES: [&str; 143] = [
     "mcrs_minecraft_render_controller",
     "mcrs_minecraft_replication",
     "mcrs_minecraft_resource",
+    "mcrs_minecraft_resource_pack",
     "mcrs_minecraft_server_settings",
     "mcrs_minecraft_simulation",
     "mcrs_minecraft_snbt",
@@ -193,11 +198,16 @@ const NO_BEVY_PACKAGES: [&str; 143] = [
     "mcrs_minecraft_worldgen_testing",
     "mcrs_molang",
     "mcrs_molang_wgsl",
+    "mcrs_raknet",
     "mcrs_test_alloc",
     "mcrs_voxel",
 ];
 
-const WIRE_LAYER_PACKAGES: [&str; 2] = ["mcrs_minecraft_protocol", "mcrs_minecraft_network"];
+const WIRE_LAYER_PACKAGES: [&str; 3] = [
+    "mcrs_minecraft_protocol",
+    "mcrs_minecraft_network",
+    "mcrs_raknet",
+];
 
 const STANDALONE_BAKE_PACKAGES: [&str; 3] = [
     "mcrs_minecraft_model",
@@ -724,12 +734,11 @@ fn clippy(ctx: &Context) -> Outcome {
             "cargo",
             &[
                 "clippy",
-                "-p",
-                "mcrs_minecraft_client",
+                "--workspace",
                 "--all-targets",
                 "--locked",
                 "--features",
-                "dev",
+                "mcrs_minecraft_client/dev",
                 "--",
                 "-D",
                 "warnings",

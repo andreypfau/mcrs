@@ -7,7 +7,7 @@ use mcrs_minecraft_player_holders::HandAction;
 
 use crate::ClaimedSlot;
 
-#[derive(Message, Clone, Debug, PartialEq)]
+#[derive(Message, Clone, Debug)]
 #[non_exhaustive]
 pub enum InventoryInput {
     Click {

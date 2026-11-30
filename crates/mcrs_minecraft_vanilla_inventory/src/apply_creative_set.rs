@@ -37,7 +37,7 @@ pub(crate) fn apply_creative_set(
     if !is_creative(game_mode) || !fits(stack.as_ref(), &table) {
         return;
     }
-    let count = stack.as_ref().map_or(0, |stack| stack.count.get());
+    let count = stack.as_ref().map_or(0, |stack| stack.count().get());
     let spawned = stack.map(|stack| commands.spawn_stack(stack).id());
     let id = RequestId {
         source: requests.source,
@@ -56,7 +56,7 @@ pub(crate) fn is_creative(game_mode: Option<&PlayerGameMode>) -> bool {
 }
 
 pub(crate) fn fits(stack: Option<&ItemStack>, table: &ItemTable) -> bool {
-    stack.is_none_or(|stack| stack.count.get() <= max_stack_size(stack, table))
+    stack.is_none_or(|stack| stack.count().get() <= max_stack_size(stack, table))
 }
 
 fn despawn_if_rejected(world: &mut World, player: Entity, stack: Entity, id: RequestId) {

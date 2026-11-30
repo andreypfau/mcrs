@@ -1,6 +1,6 @@
 use crate::chunk_map::JoinedTraces;
 use bevy::prelude::*;
-use mcrs_minecraft_client_world::columns::ColumnStore;
+use mcrs_minecraft_client_world::column_store::ColumnStore;
 use mcrs_minecraft_client_world::joined_game::CurrentDimension;
 use mcrs_minecraft_client_world::player_view::ChunkCacheRadius;
 use mcrs_minecraft_engine_world::world::lifecycle::trace::{ColumnSample, ColumnStage};
@@ -19,8 +19,8 @@ type Connection<'a> = (
 #[cfg_attr(
     mcrs_lint,
     expect(
-        mcrs::alloc_in_tick,
-        reason = "runs only on a debug screen refresh, at most ten times a second while the F3 overlay shows or when the stats log is due"
+        mcrs::blocking_in_system,
+        reason = "the column trace snapshot reads the wall clock to age the samples that the entry draws"
     )
 )]
 pub fn display(

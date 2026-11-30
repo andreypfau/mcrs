@@ -2,20 +2,20 @@ use bevy_app::FixedUpdate;
 use bevy_ecs::message::Messages;
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::schedule::SingleThreadedExecutor;
-use mcrs_minecraft_engine::bus::OutboundPlayerPacket;
-use mcrs_minecraft_engine::persisted_registry::PersistedSnapshot;
 use mcrs_minecraft_engine_item::ItemCommandsExt;
 use mcrs_minecraft_engine_item::StackCommandsExt;
+use mcrs_minecraft_engine_shared::{OutboundPlayerPacket, PersistedSnapshot};
 use mcrs_minecraft_engine_world::entity::player::Player;
 use mcrs_minecraft_engine_world::session::Owner;
 use mcrs_minecraft_engine_world::session::PlayerSession;
-use mcrs_minecraft_item_stack::Count;
+use mcrs_minecraft_item_component::Count;
+use mcrs_minecraft_item_component::MaxStackSize;
 use mcrs_minecraft_item_stack::ItemStack;
-use mcrs_minecraft_item_stack::MaxStackSize;
 use mcrs_test_alloc::allocations;
 
 use crate::fixture::DIRT;
 use crate::fixture::STONE;
+use crate::fixture::TABLE;
 use crate::fixture::app;
 use crate::fixture::apply;
 
@@ -36,7 +36,7 @@ fn the_sync_of_unchanged_inventories_allocates_nothing() {
             let stack = if index % 2 == 0 {
                 ItemStack::new(STONE, count)
             } else {
-                ItemStack::new(DIRT, count).set(MaxStackSize(40))
+                ItemStack::new(DIRT, count).set(MaxStackSize(40), &*TABLE)
             };
             world
                 .commands()

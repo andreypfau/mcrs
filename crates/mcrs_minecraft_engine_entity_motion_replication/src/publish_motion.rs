@@ -5,11 +5,11 @@ use bevy_ecs::system::Res;
 use bevy_ecs::system::ResMut;
 use mcrs_engine_muxer::EntityEvent;
 use mcrs_minecraft_damage::Vitals;
-use mcrs_minecraft_engine::tile_events::TileEvents;
 use mcrs_minecraft_engine_entity_motion::MotionState;
 use mcrs_minecraft_engine_entity_motion::Movers;
 use mcrs_minecraft_engine_entity_motion::StepOutcome;
 use mcrs_minecraft_engine_physics::Mob;
+use mcrs_minecraft_engine_shared::TileEvents;
 use mcrs_minecraft_engine_world::birth_clock::BirthClock;
 use mcrs_minecraft_entity_key::EntityId;
 use mcrs_minecraft_entity_key::TileKey;
@@ -52,6 +52,7 @@ pub(crate) fn has_motion_work(
     !assigned.0.is_empty()
         || !news.spawned.is_empty()
         || !news.strikes.is_empty()
+        || !news.swings.is_empty()
         || !movers.entities().is_empty()
         || !departures.0.is_empty()
 }
@@ -123,6 +124,13 @@ pub(crate) fn publish_motion(
         }
     }
     news.strikes.clear();
+    for swing in news.swings.drain(..) {
+        if let Ok((_, _, _, _, published)) = entities.get(swing.subject.entity)
+            && let Some(tile) = published.tile()
+        {
+            push_signal(&mut events, tile, swing.subject.id, swing.signal);
+        }
+    }
     let departures = &mut departures.0;
     departures.sort_unstable();
     for departure in departures.drain(..) {

@@ -4,18 +4,16 @@ use bevy_app::{App, Update};
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_state::prelude::NextState;
 use mcrs_minecraft_assets::AppState;
-use mcrs_minecraft_engine::between_ticks::drain_dim_spawn_queue;
-use mcrs_minecraft_engine::between_ticks::take_dim_outputs;
-use mcrs_minecraft_engine::bus::InboundPlayerSpawn;
-use mcrs_minecraft_engine::game_profile::GameProfile;
-use mcrs_minecraft_engine::muxer::bridge::{
-    bridge_inbound_to_channel, bridge_outbound, bridge_player_attach, dispatch_encode,
-    forward_pending_inbound,
+use mcrs_minecraft_engine::drain_dim_spawn_queue;
+use mcrs_minecraft_engine::take_dim_outputs;
+use mcrs_minecraft_engine_edge::{
+    HostAnchorRef, OutboundQueue, bridge_inbound_to_channel, bridge_outbound, bridge_player_attach,
+    dispatch_encode, forward_pending_inbound,
 };
-use mcrs_minecraft_engine::muxer::bridge_queue::OutboundQueue;
-use mcrs_minecraft_engine::muxer::session::HostAnchorRef;
+use mcrs_minecraft_engine_server::LoginState;
 use mcrs_minecraft_engine_server::configuration::initial_player_spawn;
-use mcrs_minecraft_engine_server::login::{LoginPlugin, LoginState};
+use mcrs_minecraft_engine_server::login::LoginPlugin;
+use mcrs_minecraft_engine_shared::{GameProfile, InboundPlayerSpawn};
 use mcrs_minecraft_engine_world::session::{Place, SessionPlacement};
 use mcrs_minecraft_engine_world::world::sub_app::{DimSpawnQueue, DimSpawnRequest};
 use mcrs_minecraft_network::ServerSideConnection;
@@ -27,7 +25,7 @@ fn build_join_host_app() -> App {
     app.insert_resource(crate::support::dimension_list_with_extra());
 
     app.init_resource::<mcrs_minecraft_network::metrics::BridgeTelemetry>();
-    app.init_resource::<mcrs_minecraft_engine::muxer::bridge::PendingConnections>();
+    app.init_resource::<mcrs_minecraft_engine_edge::PendingConnections>();
     app.init_resource::<mcrs_minecraft_engine_world::session::PlayerSessionCounter>();
     app.add_message::<InboundPlayerSpawn>();
 

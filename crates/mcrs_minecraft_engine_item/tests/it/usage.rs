@@ -11,16 +11,17 @@ use mcrs_minecraft_engine_item::Effective;
 use mcrs_minecraft_engine_item::ItemAppExt;
 use mcrs_minecraft_engine_item::StackCommandsExt;
 use mcrs_minecraft_engine_item::Stacks;
-use mcrs_minecraft_item_stack::Count;
-use mcrs_minecraft_item_stack::CustomComponent;
-use mcrs_minecraft_item_stack::Damage;
+use mcrs_minecraft_item_component::Count;
+use mcrs_minecraft_item_component::CustomComponent;
+use mcrs_minecraft_item_component::Damage;
+use mcrs_minecraft_item_component::Lore;
+use mcrs_minecraft_item_component::MaxDamage;
 use mcrs_minecraft_item_stack::ItemStack;
-use mcrs_minecraft_item_stack::Lore;
-use mcrs_minecraft_item_stack::MaxDamage;
 
 use crate::fixture::LORED;
 use crate::fixture::PLAIN;
 use crate::fixture::SWORD;
+use crate::fixture::TABLE;
 use crate::fixture::app;
 use crate::fixture::count;
 use crate::fixture::lore;
@@ -114,14 +115,12 @@ fn sign_appends_to_the_lore_or_sets_one() {
     app.update();
 
     let world = app.world_mut();
-    assert_eq!(
-        value(world, lored),
-        Some(ItemStack::new(LORED, count(1)).set(lore(&["old", "signed"])))
-    );
-    assert_eq!(
-        value(world, plain),
-        Some(ItemStack::new(PLAIN, count(1)).set(lore(&["signed"])))
-    );
+    assert!(value(world, lored).is_some_and(|stack| {
+        stack.exact(&ItemStack::new(LORED, count(1)).set(lore(&["old", "signed"]), &*TABLE))
+    }));
+    assert!(value(world, plain).is_some_and(|stack| {
+        stack.exact(&ItemStack::new(PLAIN, count(1)).set(lore(&["signed"]), &*TABLE))
+    }));
 }
 
 #[test]
@@ -136,12 +135,16 @@ fn send_slots_sends_the_value_of_each_changed_count() {
     app.update();
 
     let sent = &app.world().resource::<Sent>().0;
-    assert_eq!(
-        sent,
-        &[
-            ItemStack::new(PLAIN, count(2)),
-            ItemStack::new(PLAIN, count(1))
-        ]
+    let expected = [
+        ItemStack::new(PLAIN, count(2)),
+        ItemStack::new(PLAIN, count(1)),
+    ];
+    assert_eq!(sent.len(), expected.len(), "{sent:?}");
+    assert!(
+        sent.iter()
+            .zip(&expected)
+            .all(|(sent, expected)| sent.exact(expected)),
+        "{sent:?}"
     );
 }
 
@@ -157,5 +160,8 @@ fn a_system_built_before_a_later_registration_does_not_run() {
     app.update();
 
     let sent = &app.world().resource::<Sent>().0;
-    assert_eq!(sent, &[ItemStack::new(PLAIN, count(2))]);
+    assert!(
+        matches!(&sent[..], [sent] if sent.exact(&ItemStack::new(PLAIN, count(2)))),
+        "{sent:?}"
+    );
 }

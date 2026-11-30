@@ -9,11 +9,9 @@ use mcrs_minecraft_protocol::WritePacket;
 use mcrs_minecraft_protocol_game::clientbound::{ClientboundLogin, ClientboundSetHeldSlot};
 use mcrs_minecraft_protocol_game::serverbound::ServerboundSetCarriedItem;
 
+use crate::last_sent_hotbar_slot::LastSentHotbarSlot;
 use crate::local_player::LocalPlayerTick;
 use crate::player::Player;
-
-#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct LastSentHotbarSlot(pub(crate) u8);
 
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SendSelectedSlot;

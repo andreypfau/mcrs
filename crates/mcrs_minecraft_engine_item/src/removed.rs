@@ -1,40 +1,37 @@
 use bevy_ecs::component::Component;
-use mcrs_minecraft_item_stack::BuiltinKey;
-use mcrs_minecraft_item_stack::ItemComponent;
+use mcrs_minecraft_item_component::BuiltinKey;
+use mcrs_minecraft_item_component::ItemComponent;
+
+use crate::row_mask::RowMask;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Removed {
-    bits: u32,
+    rows: RowMask,
 }
 
 impl Removed {
     #[must_use]
     pub fn contains<T: ItemComponent>(&self) -> bool {
-        T::builtin_key().is_some_and(|key| self.bits & bit(key) != 0)
+        T::builtin_key().is_some_and(|key| self.rows.contains(key.index()))
     }
 
-    pub(crate) const EMPTY: Self = Self { bits: 0 };
+    pub(crate) const EMPTY: Self = Self {
+        rows: RowMask::EMPTY,
+    };
 
-    pub(crate) fn bits(self) -> u32 {
-        self.bits
+    pub(crate) fn rows(self) -> RowMask {
+        self.rows
     }
 
     pub(crate) fn with(self, key: BuiltinKey) -> Self {
         Self {
-            bits: self.bits | bit(key),
+            rows: self.rows.with(key.index()),
         }
     }
 
     pub(crate) fn without(self, key: BuiltinKey) -> Self {
         Self {
-            bits: self.bits & !bit(key),
+            rows: self.rows.without(key.index()),
         }
     }
-}
-
-fn bit(key: BuiltinKey) -> u32 {
-    u32::try_from(key.index())
-        .ok()
-        .and_then(|index| 1u32.checked_shl(index))
-        .unwrap_or(0)
 }

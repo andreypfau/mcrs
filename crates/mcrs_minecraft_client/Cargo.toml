@@ -49,6 +49,12 @@ mcrs_minecraft_item = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_protocol_game.workspace = true
 uuid = { workspace = true, optional = true }
 mcrs_minecraft_client_gui.workspace = true
+mcrs_minecraft_font = { workspace = true, features = ["bevy"] }
+mcrs_minecraft_gui_atlas.workspace = true
+mcrs_minecraft_gui_primitives.workspace = true
+mcrs_minecraft_gui_render.workspace = true
+mcrs_minecraft_gui_scene.workspace = true
+mcrs_minecraft_gui_screen.workspace = true
 mcrs_minecraft_client_options = { workspace = true, features = ["bevy"] }
 bevy = { version = "0.20.1", default-features = false, features = [
     "std",
@@ -79,6 +85,7 @@ mcrs_minecraft_game_registries.workspace = true
 mcrs_minecraft_chunk = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_engine_world.workspace = true
 mcrs_minecraft_engine_item.workspace = true
+mcrs_minecraft_item_component = { workspace = true, optional = true }
 mcrs_minecraft_item_stack = { workspace = true, optional = true }
 mcrs_minecraft_item_table = { workspace = true, optional = true }
 mcrs_minecraft_player_holders.workspace = true
@@ -93,6 +100,7 @@ bevy = { version = "0.20.1", default-features = false, features = ["file_watcher
 mcrs_minecraft_server = { workspace = true, optional = true }
 mcrs_minecraft_engine_server = { workspace = true, optional = true }
 mcrs_minecraft_engine = { workspace = true, optional = true }
+mcrs_minecraft_engine_shared = { workspace = true, optional = true }
 mcrs_minecraft_server_settings = { workspace = true, optional = true }
 mcrs_minecraft_vanilla_worldgen = { workspace = true, optional = true }
 mcrs_minecraft_worldgen = { workspace = true, optional = true }
@@ -116,15 +124,15 @@ web-sys = { version = "0.3", features = ["Window", "Location", "UrlSearchParams"
 [features]
 default = ["singleplayer"]
 pbr = ["bevy/bevy_pbr"]
-singleplayer = ["dep:mcrs_minecraft_server", "dep:mcrs_minecraft_engine_server", "dep:mcrs_minecraft_engine", "dep:mcrs_minecraft_server_settings", "dep:mcrs_minecraft_vanilla_worldgen", "dep:mcrs_minecraft_worldgen"]
-dev = ["dep:mcrs_minecraft_engine_inventory_menu", "dep:mcrs_minecraft_inventory_menu", "dep:mcrs_minecraft_menu_key", "dep:mcrs_minecraft_text", "dep:mcrs_minecraft_item_stack", "dep:mcrs_minecraft_item_table"]
+singleplayer = ["dep:mcrs_minecraft_server", "dep:mcrs_minecraft_engine_server", "dep:mcrs_minecraft_engine", "dep:mcrs_minecraft_engine_shared", "dep:mcrs_minecraft_server_settings", "dep:mcrs_minecraft_vanilla_worldgen", "dep:mcrs_minecraft_worldgen"]
+dev = ["dep:mcrs_minecraft_engine_inventory_menu", "dep:mcrs_minecraft_inventory_menu", "dep:mcrs_minecraft_menu_key", "dep:mcrs_minecraft_text", "dep:mcrs_minecraft_item_component", "dep:mcrs_minecraft_item_stack", "dep:mcrs_minecraft_item_table"]
 webgpu = ["bevy/webgpu"]
 webgl2 = ["bevy/webgl2"]
 scene = ["dep:uuid"]
 dynamic_linking = ["bevy/dynamic_linking"]
 telemetry-tracy = ["bevy/trace", "dep:tracing-tracy", "mcrs_minecraft_server?/telemetry-tracy"]
 control = ["dep:mcrs_minecraft_client_control"]
-test-support = ["dep:mcrs_minecraft_item_stack", "dep:mcrs_minecraft_item_table"]
+test-support = ["dep:mcrs_minecraft_item_component", "dep:mcrs_minecraft_item_stack", "dep:mcrs_minecraft_item_table"]
 
 [dev-dependencies]
 mcrs_minecraft_client = { workspace = true, features = ["test-support"] }
@@ -133,12 +141,14 @@ mcrs_minecraft_container_click.workspace = true
 mcrs_minecraft_engine_inventory_menu.workspace = true
 mcrs_minecraft_inventory_menu.workspace = true
 mcrs_minecraft_item_entity = { workspace = true, features = ["bevy"] }
+mcrs_minecraft_item_component.workspace = true
 mcrs_minecraft_item_stack.workspace = true
 mcrs_minecraft_menu_geometry.workspace = true
 mcrs_minecraft_menu_key.workspace = true
 mcrs_minecraft_text.workspace = true
 mcrs_minecraft_lang.workspace = true
 mcrs_minecraft_model = { workspace = true, features = ["test-support"] }
+mcrs_minecraft_resource_pack.workspace = true
 mcrs_minecraft_engine_registries = { workspace = true, features = ["test-support"] }
 mcrs_minecraft_game_registries = { workspace = true, features = ["test-support"] }
 bytes.workspace = true

@@ -13,14 +13,13 @@ use mcrs_minecraft_client_world::session::{
 use mcrs_minecraft_client_world::world_list::WorldStoreError;
 use mcrs_minecraft_datapack::DirectoryPacks;
 use mcrs_minecraft_dimension_environment::environment::WeatherLevel;
-use mcrs_minecraft_engine::ability::PlayerOpLevel;
-use mcrs_minecraft_engine::coordinator::ops::{OpList, OpListEntry};
 use mcrs_minecraft_engine_server::login::SingleplayerProfile;
 use mcrs_minecraft_engine_server::world_options::WorldLock;
 use mcrs_minecraft_engine_server::{
     DataPack, DimensionWorldsPlugin, NetworkCompressionThreshold, ServerCorePlugin,
     ServerNetworkPlugin, ServerThread, ServerThreadError, WorldOpenError,
 };
+use mcrs_minecraft_engine_shared::{OpList, OpListEntry, PlayerOpLevel};
 use mcrs_minecraft_engine_world::world::lifecycle::trace::ColumnTraceSink;
 use mcrs_minecraft_game_registries::registry_load::load_registries;
 use mcrs_minecraft_network::client::{
@@ -107,6 +106,14 @@ fn ready_to_open(waiting: Res<WaitingOpen>, running: Option<Res<LocalServerThrea
         reason = "the server build allocates only on the frame that opens a local world"
     )
 )]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(48))]
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::blocking_in_system,
+        reason = "the server closure runs on the spawned server thread, which reads the wall clock, and not in the system"
+    )
+)]
 fn open_local_world(
     (settings, running): (Res<Settings>, Option<Res<LocalServerThread>>),
     mut waiting: ResMut<WaitingOpen>,
@@ -184,6 +191,7 @@ fn server_plugins(settings: &LocalServerPlugin) -> MinecraftServerPlugins {
         },
         ..defaults
     }
+    .with_local_packs(settings.settings.local_packs.iter().cloned())
 }
 
 pub(crate) fn data_pack_registries(
@@ -257,6 +265,7 @@ fn build_server(
                 preset: settings.settings.world_preset,
                 default_game_mode: settings.settings.default_game_mode,
                 host: Some(host),
+                spawn: settings.settings.spawn,
                 ..Default::default()
             },
             network: ServerNetworkPlugin {
@@ -286,6 +295,7 @@ fn build_server(
         reason = "the username moves into the join request, which is written once when the local server starts"
     )
 )]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(1))]
 fn join_local_server(
     mut server: ResMut<LocalServerThread>,
     local: ResMut<LocalServer>,
@@ -315,6 +325,13 @@ fn stop_local_server(mut server: ResMut<LocalServerThread>, local: ResMut<LocalS
         .set_if_neq(LocalServerPhase::Stopping);
 }
 
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::blocking_in_system,
+        reason = "joins the server thread only after is_finished reports it done"
+    )
+)]
 fn finish_local_server(
     mut server: ResMut<LocalServerThread>,
     mut stopped: MessageWriter<LocalServerStopped>,
@@ -344,6 +361,13 @@ fn finish_local_server(
     }
 }
 
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::blocking_in_system,
+        reason = "waits for the server thread to save the world before the app exits"
+    )
+)]
 fn finish_before_exit(mut server: ResMut<LocalServerThread>, _main_thread: NonSendMarker) {
     info!("waiting for the local server to save the world");
     match server.thread.finish() {

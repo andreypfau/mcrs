@@ -8,7 +8,7 @@ use bevy_ecs::lifecycle::HookContext;
 use bevy_ecs::world::DeferredWorld;
 
 use crate::Occupant;
-use crate::row;
+use crate::row_mask::RowMask;
 
 const WORD: usize = u64::BITS as usize;
 
@@ -55,7 +55,8 @@ impl Slots {
     #[must_use]
     pub fn first_free(&self) -> Option<u16> {
         let index = (self.occupied.iter().enumerate()).find_map(|(word, &bits)| {
-            row::bits(u128::from(!bits))
+            RowMask::from_word(!bits)
+                .iter()
                 .next()
                 .map(|bit| word * WORD + bit)
         })?;
@@ -89,8 +90,11 @@ impl Slots {
     }
 
     fn occupied_indices(&self) -> impl Iterator<Item = usize> + '_ {
-        (self.occupied.iter().enumerate())
-            .flat_map(|(word, &bits)| row::bits(u128::from(bits)).map(move |bit| word * WORD + bit))
+        (self.occupied.iter().enumerate()).flat_map(|(word, &bits)| {
+            RowMask::from_word(bits)
+                .iter()
+                .map(move |bit| word * WORD + bit)
+        })
     }
 }
 

@@ -13,8 +13,10 @@ workspace = true
 [dependencies]
 bevy_app.workspace = true
 bevy_ecs.workspace = true
+bevy_input = { workspace = true, default-features = true, features = ["serialize"] }
 bevy_log.workspace = true
 bevy_math.workspace = true
+bevy_window.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 mcrs_minecraft_block = { workspace = true, features = ["bevy"] }
@@ -26,6 +28,7 @@ mcrs_minecraft_engine_item.workspace = true
 mcrs_minecraft_engine_world.workspace = true
 mcrs_minecraft_entity_attribute = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_entity_visual.workspace = true
+mcrs_minecraft_game_mode = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_item = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_network = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_volume.workspace = true

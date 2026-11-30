@@ -16,7 +16,7 @@ use crate::Launch;
 use crate::Owner;
 use crate::Thrower;
 
-#[derive(Message, Clone, Debug, PartialEq)]
+#[derive(Message, Clone, Debug)]
 pub struct ItemSpawnRequest {
     pub stack: ItemStack,
     pub position: DVec3,

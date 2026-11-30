@@ -1,12 +1,13 @@
 use bevy_ecs::component::Component;
 use bevy_ecs::world::EntityWorldMut;
-use mcrs_minecraft_item_stack::ItemComponent;
-use mcrs_minecraft_item_stack::Kind;
+use mcrs_minecraft_item_component::ItemComponent;
+use mcrs_minecraft_item_component::Kind;
+use mcrs_minecraft_item_stack::Prototype;
+use mcrs_minecraft_item_stack::Prototypes;
 use mcrs_minecraft_item_table::ItemTable;
-use mcrs_minecraft_item_table::Prototype;
 
 use crate::Removed;
-use crate::slot_changed::touch;
+use crate::in_slot::touch;
 
 pub(crate) enum Target<T> {
     Value(T),
@@ -18,8 +19,8 @@ pub(crate) fn store<T: ItemComponent + Component>(mut entity: EntityWorldMut, ta
     let Some(&kind) = entity.get::<Kind>() else {
         return;
     };
-    let prototype =
-        (entity.world().get_resource::<ItemTable>()).and_then(|table| table.prototype(kind));
+    let prototype = (entity.world().get_resource::<ItemTable>())
+        .and_then(|table| table.prototypes().prototype(kind));
     let base = prototype.and_then(Prototype::get::<T>);
     let removal = matches!(target, Target::Removed) && base.is_some();
     let value = match target {
@@ -50,7 +51,7 @@ pub(crate) fn store<T: ItemComponent + Component>(mut entity: EntityWorldMut, ta
         } else {
             current.without(key)
         };
-        if next.bits() == 0 {
+        if next.rows().is_empty() {
             if removed.is_some() {
                 entity.remove::<Removed>();
                 changed = true;

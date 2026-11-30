@@ -1,4 +1,5 @@
-use mcrs_minecraft_item_stack::{Count, ItemStack, MaxStackSize};
+use mcrs_minecraft_item_component::{Count, MaxStackSize};
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_loot::context_key_set_keys::ContextKeySet;
 use mcrs_minecraft_loot_condition::{ContextParam, LootContext, ParamNotAllowed};
 use mcrs_minecraft_loot_table::{LootProblem, LootScratch, LootTableFile};
@@ -7,8 +8,9 @@ use mcrs_minecraft_random::Random;
 use mcrs_minecraft_random::xoroshiro::XoroshiroRandom;
 use mcrs_minecraft_resource::ResourceLocationBuf;
 
-use crate::fixture::{context, item, names, state, stream, tool};
+use crate::fixture::{context, exact_stacks, item, names, state, stream, tool};
 use crate::loot_tables::{ADDED, CHAIN, added_table, roll_with_stream};
+use mcrs_minecraft_engine_registries::test_item_table;
 
 fn stick(count: u8) -> (String, u8) {
     ("minecraft:stick".to_owned(), count)
@@ -91,7 +93,7 @@ fn loot_evl_007_a_dynamic_entry_makes_the_stacks_of_the_context() {
     let sticks = ItemStack::new(item("minecraft:stick"), Count::new(3).expect("a count"));
     let given = [Some(enchanted), None, Some(sticks)];
     let large = ItemStack::new(item("minecraft:stick"), Count::new(99).expect("a count"));
-    let large = [Some(large.set(MaxStackSize(99)))];
+    let large = [Some(large.set(MaxStackSize(99), &test_item_table()))];
     for (table, contents, sherds, expected) in [
         ("t:dynamic", &given[..], &[][..], given.to_vec()),
         ("t:dynamic", &[][..], &given[..], vec![]),
@@ -101,11 +103,9 @@ fn loot_evl_007_a_dynamic_entry_makes_the_stacks_of_the_context() {
         let mut context = context(state("minecraft:stone", &[]), None);
         context.contents = contents;
         context.sherds = sherds;
-        assert_eq!(
-            roll_in(table, &context),
-            (expected, fresh(table)),
-            "{table}"
-        );
+        let (stacks, random) = roll_in(table, &context);
+        assert_eq!(random, fresh(table), "{table}");
+        assert!(exact_stacks(&stacks, &expected), "{table}");
     }
 }
 

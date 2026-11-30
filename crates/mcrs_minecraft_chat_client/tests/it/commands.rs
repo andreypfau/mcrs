@@ -2,7 +2,8 @@ use crate::{Tree, Wire, context, greedy, source};
 use mcrs_command::Span;
 use mcrs_command::{ErrorKind, LibraryError};
 use mcrs_minecraft_chat_client::{
-    ChatScreen, CommandInput, Highlight, Hint, History, InputStyle, Key, Request, TabDirection,
+    ChatScreen, CommandInput, Highlight, Hint, History, InputStyle, Key, Request, RequestIds,
+    TabDirection,
 };
 use mcrs_minecraft_command_argument_vanilla::ClientGraph;
 use mcrs_minecraft_command_tree::ParserProperties;
@@ -53,7 +54,8 @@ fn usage_lines_name_the_argument_children_of_the_suggestion_parent() {
     let source = source();
     let cx = context(&tree, &source);
     let mut input = CommandInput::default();
-    assert_eq!(input.refresh("/tp ", 4, &cx), None);
+    let mut ids = RequestIds::default();
+    assert_eq!(input.refresh("/tp ", 4, &cx, &mut ids), None);
     assert!(input.is_ready());
     assert_eq!(
         usage_lines(&input),
@@ -69,13 +71,14 @@ fn an_unknown_command_gives_one_error_line_and_a_known_one_none() {
     let source = source();
     let cx = context(&tree, &source);
     let mut input = CommandInput::default();
-    input.refresh("/b", 2, &cx);
+    let mut ids = RequestIds::default();
+    input.refresh("/b", 2, &cx, &mut ids);
     let [Hint::Error(error)] = input.hints() else {
         panic!("{:?}", input.hints());
     };
     assert_eq!(error.kind, ErrorKind::Library(LibraryError::UnknownCommand));
     assert_eq!(error.position, 1);
-    input.refresh("/a", 2, &cx);
+    input.refresh("/a", 2, &cx, &mut ids);
     assert_eq!(input.hints(), []);
 }
 
@@ -129,9 +132,10 @@ fn arguments_of_the_last_context_take_the_colour_cycle_and_trailing_text_is_red(
     let source = source();
     let cx = context(&tree, &source);
     let mut input = CommandInput::default();
+    let mut ids = RequestIds::default();
 
     let line = "/give @s stone 5";
-    input.refresh(line, line.len(), &cx);
+    input.refresh(line, line.len(), &cx, &mut ids);
     assert_eq!(
         input.highlights(),
         [
@@ -142,7 +146,7 @@ fn arguments_of_the_last_context_take_the_colour_cycle_and_trailing_text_is_red(
     );
 
     let line = "/execute as @s run give @s stone x";
-    input.refresh(line, line.len(), &cx);
+    input.refresh(line, line.len(), &cx, &mut ids);
     assert_eq!(
         input.highlights(),
         [
@@ -156,6 +160,7 @@ fn arguments_of_the_last_context_take_the_colour_cycle_and_trailing_text_is_red(
 fn reply(
     input: &mut CommandInput,
     cx: &mcrs_minecraft_chat_client::Context<'_, crate::Players>,
+    ids: &mut RequestIds,
     id: i32,
     texts: &[&'static str],
 ) -> bool {
@@ -172,11 +177,11 @@ fn reply(
         input.input().len().saturating_sub(3),
         &suggestions,
         cx,
+        ids,
     )
 }
 
-#[test]
-fn request_ids_grow_until_a_reply_and_a_stale_reply_changes_nothing() {
+fn ask_server_tree() -> ClientGraph {
     let mut t = Tree::new();
     let x = t.add(0, Wire::Literal("x"), false);
     t.add(
@@ -190,26 +195,53 @@ fn request_ids_grow_until_a_reply_and_a_stale_reply_changes_nothing() {
         true,
     );
     t.add(0, Wire::Literal("y"), true);
-    let tree = t.build();
+    t.build()
+}
+
+#[test]
+fn a_reopened_chat_continues_the_request_ids_so_a_reply_to_the_closed_one_is_dropped() {
+    let tree = ask_server_tree();
+    let source = source();
+    let cx = context(&tree, &source);
+    let mut ids = RequestIds::default();
+    let mut closed = ChatScreen::default();
+    closed.open("/x ", InputStyle::Plain, 0, &cx, &mut ids);
+    assert_eq!(closed.take_request().map(|request| request.id), Some(0));
+
+    let mut reopened = ChatScreen::default();
+    reopened.open("/x ", InputStyle::Plain, 0, &cx, &mut ids);
+    assert_eq!(reopened.take_request().map(|request| request.id), Some(1));
+    let late = [CommandSuggestion {
+        text: Cow::Borrowed("late"),
+        tooltip: None,
+    }];
+    assert!(!reopened.reply_suggestions(0, 3, 0, &late, &cx, &mut ids));
+    assert!(reopened.reply_suggestions(1, 3, 0, &late, &cx, &mut ids));
+}
+
+#[test]
+fn request_ids_grow_until_a_reply_and_a_stale_reply_changes_nothing() {
+    let tree = ask_server_tree();
     let source = source();
     let cx = context(&tree, &source);
     let mut input = CommandInput::default();
+    let mut ids = RequestIds::default();
 
     assert_eq!(
-        input.refresh("/x ", 3, &cx),
+        input.refresh("/x ", 3, &cx, &mut ids),
         Some(Request { id: 0, end: 3 })
     );
     assert_eq!(
-        input.refresh("/x a", 4, &cx),
+        input.refresh("/x a", 4, &cx, &mut ids),
         Some(Request { id: 1, end: 4 })
     );
     assert!(!input.is_ready(), "no list and no hint before the reply");
     assert!(
-        !reply(&mut input, &cx, 0, &["old"]),
+        !reply(&mut input, &cx, &mut ids, 0, &["old"]),
         "the reply to a replaced request"
     );
     assert!(input.suggestions().is_empty());
-    assert!(reply(&mut input, &cx, 1, &["ab", "aa"]));
+    assert!(reply(&mut input, &cx, &mut ids, 1, &["ab", "aa"]));
     assert!(input.is_ready());
     assert_eq!(
         input.suggestions().iter().collect::<Vec<_>>(),
@@ -217,13 +249,13 @@ fn request_ids_grow_until_a_reply_and_a_stale_reply_changes_nothing() {
         "the only child keeps the order of the server"
     );
     assert_eq!(
-        input.refresh("/x ab", 5, &cx),
+        input.refresh("/x ab", 5, &cx, &mut ids),
         Some(Request { id: 0, end: 5 })
     );
 
-    input.refresh("/y", 2, &cx);
+    input.refresh("/y", 2, &cx, &mut ids);
     assert_eq!(input.open_request(), None);
-    assert!(!reply(&mut input, &cx, 0, &["late"]));
+    assert!(!reply(&mut input, &cx, &mut ids, 0, &["late"]));
     assert!(input.suggestions().iter().all(|text| text != "late"));
 }
 
@@ -241,25 +273,15 @@ fn tab_inserts_each_entry_in_turn_and_shows_its_rest_as_ghost_text() {
     let cx = context(&tree, &source);
     let mut history = History::default();
     let mut screen = ChatScreen::default();
-    screen.open("/", InputStyle::Plain, &cx);
-    assert!(
-        screen.commands.list().is_none(),
-        "no list until the player types"
-    );
+    let mut ids = RequestIds::default();
+    screen.open("/", InputStyle::Plain, 0, &cx, &mut ids);
+    assert!(!screen.has_suggestions(), "no list until the player types");
 
-    screen.type_text("gam", &cx);
-    let list = screen.commands.list().unwrap();
-    assert_eq!(list.ghost(screen.input()), Some("emode"));
+    screen.type_text("gam", &cx, &mut ids);
+    assert_eq!(screen.ghost_suggestion(), Some("emode"));
 
-    screen.type_text("emode s", &cx);
-    let entries: Vec<String> = screen
-        .commands
-        .list()
-        .unwrap()
-        .entries()
-        .iter()
-        .map(str::to_owned)
-        .collect();
+    screen.type_text("emode s", &cx, &mut ids);
+    let entries: Vec<String> = screen.suggestion_texts().map(str::to_owned).collect();
     assert_eq!(entries, ["spectator", "survival"]);
     screen.key(
         Key::Tab {
@@ -267,6 +289,7 @@ fn tab_inserts_each_entry_in_turn_and_shows_its_rest_as_ghost_text() {
         },
         &mut history,
         &cx,
+        &mut ids,
     );
     assert_eq!(screen.input(), "/gamemode spectator");
     screen.key(
@@ -275,13 +298,10 @@ fn tab_inserts_each_entry_in_turn_and_shows_its_rest_as_ghost_text() {
         },
         &mut history,
         &cx,
+        &mut ids,
     );
     assert_eq!(screen.input(), "/gamemode survival");
-    assert_eq!(
-        screen.commands.hints(),
-        [],
-        "an insert clears the hint lines"
-    );
+    assert_eq!(screen.hints(), [], "an insert clears the hint lines");
 }
 
 #[test]
@@ -291,32 +311,26 @@ fn chat_text_suggests_player_names_only_after_tab() {
     let cx = context(&tree, &source);
     let mut history = History::default();
     let mut screen = ChatScreen::default();
-    screen.open("", InputStyle::Plain, &cx);
-    screen.type_text("hi al", &cx);
-    assert!(screen.commands.list().is_none());
+    let mut ids = RequestIds::default();
+    screen.open("", InputStyle::Plain, 0, &cx, &mut ids);
+    screen.type_text("hi al", &cx, &mut ids);
+    assert!(!screen.has_suggestions());
     screen.key(
         Key::Tab {
             direction: TabDirection::Forward,
         },
         &mut history,
         &cx,
+        &mut ids,
     );
-    assert_eq!(
-        screen
-            .commands
-            .list()
-            .unwrap()
-            .entries()
-            .iter()
-            .collect::<Vec<_>>(),
-        ["Alex"]
-    );
+    assert_eq!(screen.suggestion_texts().collect::<Vec<_>>(), ["Alex"]);
     screen.key(
         Key::Tab {
             direction: TabDirection::Forward,
         },
         &mut history,
         &cx,
+        &mut ids,
     );
     assert_eq!(screen.input(), "hi Alex");
 }

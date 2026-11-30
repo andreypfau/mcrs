@@ -6,13 +6,19 @@ use crate::menu_cursor::{reset_pointer_shape, show_pointer_shape};
 use crate::menu_event::MenuEvent;
 use crate::menu_input::{menu_deferred, menu_keys, menu_pointer};
 use crate::menu_input_systems::MenuInputSystems;
+use mcrs_minecraft_gui_scene::GuiPointerSystems;
 
 pub struct MenuPlugin;
 
 impl Plugin for MenuPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<MenuEvent>()
-            .configure_sets(PreUpdate, MenuInputSystems.after(InputSystems))
+            .configure_sets(
+                PreUpdate,
+                MenuInputSystems
+                    .after(InputSystems)
+                    .after(GuiPointerSystems),
+            )
             .add_systems(
                 PreUpdate,
                 (menu_pointer, menu_keys, menu_deferred, show_pointer_shape)
@@ -37,12 +43,15 @@ mod tests {
     use bevy::window::PrimaryWindow;
     use mcrs_minecraft_client_widget::{
         AreaSlot, CycleButton, EditBox, GuiExtent, GuiInput, GuiPoint, GuiRect, KeyModifiers,
-        Slider, Tab, TabBar, Widget, WidgetEvent, WidgetId, WidgetKind, WidgetList, Widgets,
+        Slider, Tab, TabBar, Widget, WidgetEvent, WidgetId, WidgetKind, WidgetList, WidgetValue,
+        Widgets,
     };
 
     use super::*;
     use crate::menu::MenuBackground;
-    use crate::scene::{GuiConfig, GuiScene};
+    use mcrs_minecraft_gui_scene::GuiConfig;
+    use mcrs_minecraft_gui_scene::GuiPointer;
+    use mcrs_minecraft_gui_scene::GuiSize;
 
     #[derive(Resource, Default)]
     struct Seen(Vec<MenuEvent>);
@@ -97,8 +106,8 @@ mod tests {
         for (id, row, column, kind) in members {
             let origin = WidgetList::option_origin(screen.width, rows[row], column);
             let rect = GuiRect::new(origin.x, origin.y, 150, 20);
-            let mut widget = Widget::new(id, rect, String::new(), kind);
-            widget.area = Some(AreaSlot { area: LIST, row });
+            let widget =
+                Widget::new(id, rect, String::new(), kind).in_area(AreaSlot { area: LIST, row });
             widgets.push(widget).unwrap();
         }
         commands.insert_resource(Menu::new(widgets, MenuBackground::Texture));
@@ -143,11 +152,12 @@ mod tests {
         app.add_plugins(MenuPlugin)
             .insert_resource(GuiConfig {
                 scale: 1,
-                cursor: Some(IVec2::new(20, 45)),
+                cursor: None,
                 frozen_ticks: None,
                 advanced_tooltips: false,
             })
-            .init_resource::<GuiScene>()
+            .insert_resource(GuiPointer::new(IVec2::new(20, 45).as_dvec2()))
+            .init_resource::<GuiSize>()
             .init_resource::<Time<Real>>()
             .init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<ButtonInput<MouseButton>>()
@@ -225,14 +235,8 @@ mod tests {
         app.update();
         let changed = MenuEvent::Widget(WidgetEvent::ValueChanged { widget: EDIT });
         assert_eq!(app.world().resource::<Seen>().0, [changed, changed]);
-        let text = match app
-            .world()
-            .resource::<Menu>()
-            .widgets
-            .get(EDIT)
-            .map(|w| &w.kind)
-        {
-            Some(WidgetKind::EditBox(edit)) => edit.text(),
+        let text = match app.world().resource::<Menu>().widgets.value(EDIT) {
+            Some(WidgetValue::Text(text)) => text,
             _ => "",
         };
         assert_eq!(text, "ab");
@@ -242,9 +246,8 @@ mod tests {
 
     fn point_at(app: &mut App, x: i32, y: i32) {
         app.world_mut()
-            .resource_mut::<GuiConfig>()
-            .map_unchanged(|resource| &mut resource.cursor)
-            .set_if_neq(Some(IVec2::new(x, y)));
+            .resource_mut::<GuiPointer>()
+            .set_if_neq(GuiPointer::new(IVec2::new(x, y).as_dvec2()));
     }
 
     fn click(app: &mut App) -> Vec<MenuEvent> {

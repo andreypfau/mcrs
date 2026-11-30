@@ -1,7 +1,7 @@
 use mcrs_minecraft_fixtures::fixture;
-use mcrs_minecraft_item_stack::Count;
-use mcrs_minecraft_item_stack::ItemStack;
-use mcrs_minecraft_item_stack::Kind;
+use mcrs_minecraft_item_component::Count;
+use mcrs_minecraft_item_component::ItemTemplate;
+use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_nbt::compound::NbtCompound;
 use mcrs_minecraft_nbt::tag::NbtTag;
 use mcrs_minecraft_wire::Encode;
@@ -120,9 +120,9 @@ pub(crate) const COMPONENT_TYPES: [&str; 110] = [
     "painting/variant",
 ];
 
-pub(crate) fn stack(kind: u16, count: u8) -> ItemStack {
+pub(crate) fn stack(kind: u16, count: u8) -> ItemTemplate {
     let count = Count::new(count).expect("the test counts are not zero");
-    ItemStack::new(Kind(kind), count)
+    ItemTemplate::new(Kind(kind), count)
 }
 
 pub(crate) fn unhex(hex: &str) -> Vec<u8> {

@@ -91,7 +91,8 @@ fn build_list<L: NameLookup>(
         stacks.extend(
             fixed
                 .iter()
-                .filter_map(|stack| read_saved(stack, session.names).ok()),
+                .filter_map(|stack| read_saved(stack, session.names).ok())
+                .map(|template| ItemStack::normalize(template, session.items)),
         );
         group_stacks::push_group_stacks(span.group, session, &mut stacks);
         next = span.stacks.end;
@@ -99,7 +100,8 @@ fn build_list<L: NameLookup>(
     let rest = saved.get(next..).unwrap_or_default();
     stacks.extend(
         rest.iter()
-            .filter_map(|stack| read_saved(stack, session.names).ok()),
+            .filter_map(|stack| read_saved(stack, session.names).ok())
+            .map(|template| ItemStack::normalize(template, session.items)),
     );
     stacks.retain(|stack| is_enabled(report, stack, session));
     stacks
@@ -110,7 +112,7 @@ fn is_enabled<L: NameLookup>(
     stack: &ItemStack,
     session: &SessionInputs<'_, L>,
 ) -> bool {
-    let Some(item) = session.names.name(NameTable::Item, stack.kind.0) else {
+    let Some(item) = session.names.name(NameTable::Item, stack.kind().0) else {
         return false;
     };
     report.item_features(item).all(|flag| {

@@ -1,17 +1,17 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use bevy::camera::{ImageRenderTarget, RenderTarget};
+use bevy::camera::RenderTarget;
 use bevy::prelude::*;
-use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 
 use crate::Unsettled;
 use crate::camera::PlayerCamera;
 use crate::config::Knobs;
+use crate::offscreen;
 use crate::scene_record::{PlaceFrame, SceneRecord, place_recorded_entities};
 use crate::settle::Settle;
-use crate::stream::Streaming;
+use crate::streaming::Streaming;
 
 const REQUEST: &str = "request";
 
@@ -89,16 +89,7 @@ fn aim_at_image(
     mut camera: Single<&mut RenderTarget, With<PlayerCamera>>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    let handle = images.add(Image::new_target_texture(
-        capture.size.x,
-        capture.size.y,
-        TextureFormat::Rgba8UnormSrgb,
-        None,
-    ));
-    **camera = RenderTarget::Image(ImageRenderTarget {
-        handle: handle.clone(),
-        scale_factor: 1.0,
-    });
+    let handle = offscreen::aim_at_image(capture.size, &mut camera, &mut images);
     capture.target = Some(handle);
     if let Err(error) = std::fs::create_dir_all(&capture.dir) {
         error!(dir = %capture.dir.display(), %error, "cannot create the scene frame directory");

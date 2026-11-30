@@ -1,7 +1,8 @@
 use core::ops::RangeInclusive;
 
-use crate::Count;
-use crate::ItemStack;
+use mcrs_minecraft_item_component::Count;
+use mcrs_minecraft_item_component::PatchEntry;
+
 use crate::NameLookup;
 use crate::WireError;
 use crate::nbt_depth::check_nbt_depth;
@@ -13,8 +14,8 @@ pub(crate) const STACK_SIZE: RangeInclusive<i32> = 1..=Count::MAX as i32;
 pub(crate) const OMINOUS_AMPLIFIER: RangeInclusive<i32> = 0..=4;
 
 pub(crate) fn check_saved_form<L: NameLookup>(
-    stack: &ItemStack,
+    patch: &[PatchEntry],
     names: &L,
 ) -> Result<(), WireError> {
-    check_nbt_depth(stack, names).map_err(Fault::into_wire)
+    check_nbt_depth(patch, names).map_err(Fault::into_wire)
 }

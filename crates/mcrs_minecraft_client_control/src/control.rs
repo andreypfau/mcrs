@@ -13,6 +13,8 @@ use crate::controlled_client::Button;
 use crate::controlled_client::Chat;
 use crate::controlled_client::ControlledClient;
 use crate::controlled_client::Missing;
+use crate::input_script::InputScript;
+use crate::input_script::InputWriters;
 use crate::listener;
 use crate::reply::Reply;
 use crate::reply::Target;
@@ -28,6 +30,7 @@ pub struct Control {
     address: String,
     connection: Option<Connection>,
     reply: Vec<u8>,
+    script: InputScript,
 }
 
 struct Connection {
@@ -46,6 +49,7 @@ enum Pending {
         ticks: u32,
         attacked: Target,
     },
+    Input,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,6 +74,7 @@ impl Control {
             address: address.to_owned(),
             connection: None,
             reply: Vec::new(),
+            script: InputScript::default(),
         })
     }
 }
@@ -89,6 +94,7 @@ impl Drop for Control {
         reason = "the allocations happen only when a request line arrives or an attack request selects its target"
     )
 )]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(9))]
 pub(crate) fn serve(mut control: ResMut<Control>, mut client: ControlledClient) {
     let control = &mut *control;
     if control.connection.is_none() {
@@ -108,12 +114,25 @@ pub(crate) fn serve(mut control: ResMut<Control>, mut client: ControlledClient) 
         return;
     };
     if !matches!(
-        step(connection, &mut client, &mut control.reply),
+        step(
+            connection,
+            &mut client,
+            &mut control.script,
+            &mut control.reply
+        ),
         Ok(Peer::Open)
     ) {
         client.release();
         control.connection = None;
     }
+}
+
+pub(crate) fn inject(mut control: ResMut<Control>, mut writers: InputWriters) {
+    control.script.step(&mut writers);
+}
+
+pub(crate) fn has_input(control: Option<Res<Control>>) -> bool {
+    control.is_some_and(|control| !control.script.is_done())
 }
 
 struct Output<'a> {
@@ -137,6 +156,7 @@ impl Output<'_> {
 fn step(
     connection: &mut Connection,
     client: &mut ControlledClient,
+    script: &mut InputScript,
     reply: &mut Vec<u8>,
 ) -> io::Result<Peer> {
     let peer = read_available(&mut connection.stream, &mut connection.received)?;
@@ -145,7 +165,7 @@ fn step(
         reply,
     };
     if let Some(pending) = connection.pending.take() {
-        connection.pending = advance(pending, client, &mut output)?;
+        connection.pending = advance(pending, client, script, &mut output)?;
         return Ok(Peer::Open);
     }
     match next_line(&connection.received) {
@@ -156,7 +176,7 @@ fn step(
                 .map(core::str::from_utf8)
                 .unwrap_or(Ok(""))
             {
-                Ok(line) => connection.pending = handle(line, client, &mut output)?,
+                Ok(line) => connection.pending = handle(line, client, script, &mut output)?,
                 Err(_) => output.fail("the request is not UTF-8")?,
             }
             connection.received.drain(..=end);
@@ -182,9 +202,15 @@ fn next_line(received: &[u8]) -> Line {
 fn advance(
     pending: Pending,
     client: &mut ControlledClient,
+    script: &InputScript,
     output: &mut Output<'_>,
 ) -> io::Result<Option<Pending>> {
     let next = match pending {
+        Pending::Input if script.is_done() => {
+            output.send(&Reply::Done)?;
+            None
+        }
+        Pending::Input => Some(Pending::Input),
         Pending::Hold { ticks_left: 0, .. } => {
             client.hold(MovementInput::EMPTY);
             output.send(&Reply::Done)?;
@@ -248,6 +274,7 @@ fn read_available(stream: &mut UnixStream, into: &mut Vec<u8>) -> io::Result<Pee
 fn handle(
     line: &str,
     client: &mut ControlledClient,
+    script: &mut InputScript,
     output: &mut Output<'_>,
 ) -> io::Result<Option<Pending>> {
     let request = match Request::parse(line) {
@@ -256,6 +283,14 @@ fn handle(
             output.fail(&error.to_string())?;
             return Ok(None);
         }
+    };
+    let request = if client.has_window() {
+        match queue(request, script) {
+            Some(request) => request,
+            None => return Ok(Some(Pending::Input)),
+        }
+    } else {
+        request
     };
     let answer = match request {
         Request::Ready => Ok(Reply::Ready(client.ready())),
@@ -282,10 +317,29 @@ fn handle(
                 attacked: Target::None,
             }));
         }
+        _ => Err(Missing::Window),
     };
     output
         .send(&answer.unwrap_or_else(|missing: Missing| Reply::Error(missing.text().to_owned())))?;
     Ok(None)
+}
+
+fn queue<'a>(request: Request<'a>, script: &mut InputScript) -> Option<Request<'a>> {
+    match request {
+        Request::Key { chord, frames } => script.key(chord, frames),
+        Request::Press(chord) => script.press(chord),
+        Request::Release(chord) => script.release(chord),
+        Request::Pointer(at) => script.pointer(at),
+        Request::Click {
+            at,
+            button,
+            modifier,
+        } => script.click(at, button, modifier),
+        Request::Scroll(notches) => script.scroll(notches),
+        Request::Type(text) => script.type_text(text),
+        request => return Some(request),
+    }
+    None
 }
 
 #[cfg(test)]
@@ -318,5 +372,58 @@ mod tests {
         for (name, received, expected) in cases {
             assert_eq!(next_line(received.as_bytes()), expected, "{name}");
         }
+    }
+
+    #[test]
+    fn a_scripted_key_holds_for_its_frames_and_a_chord_releases_in_reverse() {
+        use bevy_app::App;
+        use bevy_app::PreUpdate;
+        use bevy_input::ButtonInput;
+        use bevy_input::InputPlugin;
+        use bevy_input::InputSystems;
+        use bevy_input::keyboard::KeyCode;
+        use bevy_window::CursorMoved;
+        use bevy_window::PrimaryWindow;
+        use bevy_window::Window;
+
+        let address = std::env::temp_dir().join(format!("mcrs-inject-{}.sock", std::process::id()));
+        let control = Control::bind(address.to_str().expect("the temp path is UTF-8"))
+            .expect("the test binds a fresh socket");
+        let mut app = App::new();
+        app.add_plugins(InputPlugin)
+            .add_message::<CursorMoved>()
+            .insert_resource(control)
+            .add_systems(PreUpdate, inject.before(InputSystems).run_if(has_input));
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        fn pressed(app: &mut App, line: &str, keys: &[KeyCode], frames: usize) -> Vec<Vec<bool>> {
+            let request = Request::parse(line).expect("the request is valid");
+            let mut control = app.world_mut().resource_mut::<Control>();
+            assert!(
+                queue(request, &mut control.script).is_none(),
+                "{line} is an input request"
+            );
+            let mut held = Vec::new();
+            for _ in 0..frames {
+                app.update();
+                let input = app.world().resource::<ButtonInput<KeyCode>>();
+                held.push(keys.iter().map(|key| input.pressed(*key)).collect());
+            }
+            held
+        }
+        assert_eq!(
+            pressed(&mut app, "key E 3", &[KeyCode::KeyE], 5),
+            [[true], [true], [true], [false], [false]],
+            "a key of 3 frames is down for 3 updates"
+        );
+        assert_eq!(
+            pressed(
+                &mut app,
+                "key ShiftLeft+E 1",
+                &[KeyCode::ShiftLeft, KeyCode::KeyE],
+                4
+            ),
+            [[true, false], [true, true], [true, false], [false, false]],
+            "a chord presses in order and releases in reverse"
+        );
     }
 }

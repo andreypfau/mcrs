@@ -16,9 +16,9 @@ use mcrs_minecraft_entity::EntityTypeData;
 use mcrs_minecraft_entity_key::BirthSequences;
 use mcrs_minecraft_entity_key::BirthSource;
 use mcrs_minecraft_entity_key::KeyedStream;
+use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_entity::ItemEntity;
 use mcrs_minecraft_item_entity::Start;
-use mcrs_minecraft_item_stack::Kind;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_physics::Body;
 use mcrs_minecraft_physics::EntityState;
@@ -38,6 +38,14 @@ fn motion_row() -> MotionRow {
     }
 }
 
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::alloc_in_tick,
+        reason = "writes the wire form of the stack of each new item entity into a buffer, only for entities that lack a motion state"
+    )
+)]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(17))]
 pub(crate) fn spawn_motions(
     mut commands: Commands,
     pending: Populated<

@@ -3,34 +3,36 @@ use std::sync::LazyLock;
 
 use mcrs_minecraft_entity::mob_effect_keys::MobEffect;
 use mcrs_minecraft_fixtures::fixture;
-use mcrs_minecraft_item_stack::ArgbColor;
-use mcrs_minecraft_item_stack::BlockState;
-use mcrs_minecraft_item_stack::BlockStateProperty;
-use mcrs_minecraft_item_stack::BundleContents;
-use mcrs_minecraft_item_stack::ChargedProjectiles;
-use mcrs_minecraft_item_stack::Count;
-use mcrs_minecraft_item_stack::CustomModelData;
-use mcrs_minecraft_item_stack::Damage;
-use mcrs_minecraft_item_stack::DyedColor;
-use mcrs_minecraft_item_stack::EffectInstance;
-use mcrs_minecraft_item_stack::EnchantmentGlintOverride;
-use mcrs_minecraft_item_stack::EnchantmentId;
-use mcrs_minecraft_item_stack::EnchantmentLevel;
-use mcrs_minecraft_item_stack::Enchantments;
-use mcrs_minecraft_item_stack::FireworkExplosion;
-use mcrs_minecraft_item_stack::FireworkShape;
+use mcrs_minecraft_item_component::ArgbColor;
+use mcrs_minecraft_item_component::BlockState;
+use mcrs_minecraft_item_component::BlockStateProperty;
+use mcrs_minecraft_item_component::BundleContents;
+use mcrs_minecraft_item_component::ChargedProjectiles;
+use mcrs_minecraft_item_component::Count;
+use mcrs_minecraft_item_component::CustomModelData;
+use mcrs_minecraft_item_component::Damage;
+use mcrs_minecraft_item_component::DyedColor;
+use mcrs_minecraft_item_component::EffectInstance;
+use mcrs_minecraft_item_component::EnchantmentGlintOverride;
+use mcrs_minecraft_item_component::EnchantmentId;
+use mcrs_minecraft_item_component::EnchantmentLevel;
+use mcrs_minecraft_item_component::Enchantments;
+use mcrs_minecraft_item_component::FireworkExplosion;
+use mcrs_minecraft_item_component::FireworkShape;
+use mcrs_minecraft_item_component::ItemTemplate;
+use mcrs_minecraft_item_component::Kind;
+use mcrs_minecraft_item_component::LodestoneTracker;
+use mcrs_minecraft_item_component::MaxStackSize;
+use mcrs_minecraft_item_component::MobEffectId;
+use mcrs_minecraft_item_component::PatchEntry;
+use mcrs_minecraft_item_component::PotionContents;
+use mcrs_minecraft_item_component::PotionId;
+use mcrs_minecraft_item_component::Unbreakable;
+use mcrs_minecraft_item_component::UndecodedValue;
 use mcrs_minecraft_item_stack::ItemStack;
-use mcrs_minecraft_item_stack::Kind;
-use mcrs_minecraft_item_stack::LodestoneTracker;
-use mcrs_minecraft_item_stack::MaxStackSize;
-use mcrs_minecraft_item_stack::MobEffectId;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
-use mcrs_minecraft_item_stack::PatchEntry;
-use mcrs_minecraft_item_stack::PotionContents;
-use mcrs_minecraft_item_stack::PotionId;
-use mcrs_minecraft_item_stack::Unbreakable;
-use mcrs_minecraft_item_stack::UndecodedValue;
+use mcrs_minecraft_item_stack::StackWithTable;
 use mcrs_minecraft_item_table::DefinitionFile;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_item_table::bake;
@@ -38,7 +40,7 @@ use mcrs_minecraft_model::item_model_asset::DisplayContext;
 use mcrs_minecraft_model::item_model_asset::UnbakedItemModel;
 use mcrs_minecraft_model::item_model_context::ItemModelContext;
 use mcrs_minecraft_model::item_model_eval::Evaluator;
-use mcrs_minecraft_model::stack_view::StackView;
+use mcrs_minecraft_model::model_stack_ext::ModelStackExt;
 use mcrs_minecraft_potion::potion_keys::Potion;
 use mcrs_minecraft_resource::ResourceLocation;
 use mcrs_minecraft_resource::rl;
@@ -112,19 +114,26 @@ fn one(kind: Kind) -> ItemStack {
     stack(kind, 1)
 }
 
+fn template(kind: Kind, count: u8) -> ItemTemplate {
+    ItemTemplate::new(kind, Count::new(count).unwrap())
+}
+
 fn enchanted(kind: Kind) -> ItemStack {
     let level = EnchantmentLevel {
         enchantment: EnchantmentId(0),
         level: NonZeroU8::MIN,
     };
-    one(kind).set(Enchantments::new([level]).unwrap())
+    one(kind).set(Enchantments::new([level]).unwrap(), &*TABLE)
 }
 
 fn lodestone(kind: Kind) -> ItemStack {
-    one(kind).set(LodestoneTracker {
-        target: None,
-        tracked: true,
-    })
+    one(kind).set(
+        LodestoneTracker {
+            target: None,
+            tracked: true,
+        },
+        &*TABLE,
+    )
 }
 
 fn model_data() -> CustomModelData {
@@ -176,10 +185,7 @@ fn tint(source: &str) -> String {
 
 fn evaluate(stack: &ItemStack, model: &str) -> Option<Outcome> {
     let evaluator = Evaluator {
-        stack: StackView {
-            stack,
-            table: &TABLE,
-        },
+        stack: StackWithTable::new(stack, &*TABLE),
         registries: None,
         grass_colormap: None,
         context: ItemModelContext::new(DisplayContext::Gui),
@@ -266,7 +272,7 @@ fn a_stack_view_evaluates_the_item_model_properties() {
             value: value.to_owned(),
         }])
     };
-    let inner_bundle = one(BUNDLE).set(BundleContents(vec![stack(ARROW, 32)]));
+    let inner_bundle = template(BUNDLE, 1).set(BundleContents(vec![template(ARROW, 32)]));
     let explosion = |colors: Vec<i32>| FireworkExplosion {
         shape: FireworkShape::SmallBall,
         colors,
@@ -278,7 +284,7 @@ fn a_stack_view_evaluates_the_item_model_properties() {
     let cases: Vec<(&str, ItemStack, &str, Outcome)> = vec![
         (
             "a used sword is damaged",
-            one(SWORD).set(Damage(10)),
+            one(SWORD).set(Damage(10), &*TABLE),
             &damaged,
             Outcome::Condition(true),
         ),
@@ -290,19 +296,21 @@ fn a_stack_view_evaluates_the_item_model_properties() {
         ),
         (
             "an unbreakable sword is not damaged",
-            one(SWORD).set(Damage(10)).set(Unbreakable),
+            one(SWORD)
+                .set(Damage(10), &*TABLE)
+                .set(Unbreakable, &*TABLE),
             &damaged,
             Outcome::Condition(false),
         ),
         (
             "one use from breaking is broken",
-            one(SWORD).set(Damage(249)),
+            one(SWORD).set(Damage(249), &*TABLE),
             &broken,
             Outcome::Condition(true),
         ),
         (
             "two uses from breaking is not broken",
-            one(SWORD).set(Damage(248)),
+            one(SWORD).set(Damage(248), &*TABLE),
             &broken,
             Outcome::Condition(false),
         ),
@@ -320,7 +328,7 @@ fn a_stack_view_evaluates_the_item_model_properties() {
         ),
         (
             "an undecoded entry is present",
-            one(ARROW).with_entry(consumable()),
+            ItemStack::normalize(one(ARROW).into_template().with_entry(consumable()), &*TABLE),
             &has_consumable,
             Outcome::Condition(true),
         ),
@@ -332,19 +340,19 @@ fn a_stack_view_evaluates_the_item_model_properties() {
         ),
         (
             "a removed prototype value is absent",
-            one(SWORD).unset::<Damage>(),
+            one(SWORD).unset::<Damage>(&*TABLE),
             &has_damage,
             Outcome::Condition(false),
         ),
         (
             "the prototype value is a default",
-            one(SWORD).set(Damage(0)),
+            one(SWORD).set(Damage(0), &*TABLE),
             &changed_damage,
             Outcome::Condition(false),
         ),
         (
             "a removed prototype value is not a changed value",
-            one(SWORD).unset::<Damage>(),
+            one(SWORD).unset::<Damage>(&*TABLE),
             &changed_damage,
             Outcome::Condition(false),
         ),
@@ -356,25 +364,25 @@ fn a_stack_view_evaluates_the_item_model_properties() {
         ),
         (
             "a typed component whose patch value is in no case selects nothing",
-            one(ARROW).set(MaxStackSize(1)),
+            one(ARROW).set(MaxStackSize(1), &*TABLE),
             &stack_size,
             Outcome::Select(None),
         ),
         (
             "an untyped component gives no value",
-            one(ARROW).with_entry(consumable()),
+            ItemStack::normalize(one(ARROW).into_template().with_entry(consumable()), &*TABLE),
             &consumable_select,
             Outcome::Select(None),
         ),
         (
             "another value is not a default",
-            one(SWORD).set(Damage(3)),
+            one(SWORD).set(Damage(3), &*TABLE),
             &changed_damage,
             Outcome::Condition(true),
         ),
         (
             "a custom model flag",
-            one(ARROW).set(model_data()),
+            one(ARROW).set(model_data(), &*TABLE),
             &model_flag,
             Outcome::Condition(true),
         ),
@@ -386,25 +394,28 @@ fn a_stack_view_evaluates_the_item_model_properties() {
         ),
         (
             "a crossbow with an arrow",
-            one(CROSSBOW).set(ChargedProjectiles(vec![one(ARROW)])),
+            one(CROSSBOW).set(ChargedProjectiles(vec![template(ARROW, 1)]), &*TABLE),
             &charge,
             Outcome::Select(Some(1)),
         ),
         (
             "a crossbow with a rocket",
-            one(CROSSBOW).set(ChargedProjectiles(vec![one(ARROW), one(ROCKET)])),
+            one(CROSSBOW).set(
+                ChargedProjectiles(vec![template(ARROW, 1), template(ROCKET, 1)]),
+                &*TABLE,
+            ),
             &charge,
             Outcome::Select(Some(2)),
         ),
         (
             "a block state case",
-            one(BEE_NEST).set(honey_level("5")),
+            one(BEE_NEST).set(honey_level("5"), &*TABLE),
             &honey,
             Outcome::Select(Some(1)),
         ),
         (
             "a block state without a case",
-            one(BEE_NEST).set(honey_level("3")),
+            one(BEE_NEST).set(honey_level("3"), &*TABLE),
             &honey,
             Outcome::Select(None),
         ),
@@ -416,7 +427,7 @@ fn a_stack_view_evaluates_the_item_model_properties() {
         ),
         (
             "a custom model string",
-            one(ARROW).set(model_data()),
+            one(ARROW).set(model_data(), &*TABLE),
             &model_string,
             Outcome::Select(Some(1)),
         ),
@@ -428,13 +439,13 @@ fn a_stack_view_evaluates_the_item_model_properties() {
         ),
         (
             "normalized damage",
-            one(SWORD).set(Damage(125)),
+            one(SWORD).set(Damage(125), &*TABLE),
             &damage,
             Outcome::Range(0.5),
         ),
         (
             "damage above the maximum",
-            one(SWORD).set(Damage(400)),
+            one(SWORD).set(Damage(400), &*TABLE),
             &raw_damage,
             Outcome::Range(250.0),
         ),
@@ -446,7 +457,7 @@ fn a_stack_view_evaluates_the_item_model_properties() {
         ),
         (
             "a custom model float",
-            one(ARROW).set(model_data()),
+            one(ARROW).set(model_data(), &*TABLE),
             &model_float,
             Outcome::Range(0.75),
         ),
@@ -458,19 +469,22 @@ fn a_stack_view_evaluates_the_item_model_properties() {
         ),
         (
             "a bundle of arrows and a sword",
-            one(BUNDLE).set(BundleContents(vec![stack(ARROW, 16), one(SWORD)])),
+            one(BUNDLE).set(
+                BundleContents(vec![template(ARROW, 16), template(SWORD, 1)]),
+                &*TABLE,
+            ),
             &fullness,
             Outcome::Range(1.25),
         ),
         (
             "a bundle in a bundle",
-            one(BUNDLE).set(BundleContents(vec![inner_bundle])),
+            one(BUNDLE).set(BundleContents(vec![inner_bundle]), &*TABLE),
             &fullness,
             Outcome::Range(0.5625),
         ),
         (
             "a dyed helmet",
-            one(HELMET).set(DyedColor(ArgbColor(0x0012_3456))),
+            one(HELMET).set(DyedColor(ArgbColor(0x0012_3456)), &*TABLE),
             &dye,
             Outcome::Tint(0xFF12_3456),
         ),
@@ -482,28 +496,31 @@ fn a_stack_view_evaluates_the_item_model_properties() {
         ),
         (
             "a potion colour",
-            one(ARROW).set(PotionContents {
-                custom_color: Some(0x00FF00),
-                ..PotionContents::default()
-            }),
+            one(ARROW).set(
+                PotionContents {
+                    custom_color: Some(0x00FF00),
+                    ..PotionContents::default()
+                },
+                &*TABLE,
+            ),
             &potion,
             Outcome::Tint(0xFF00_FF00),
         ),
         (
             "one firework colour",
-            one(STAR).set(explosion(vec![0x0011_2233])),
+            one(STAR).set(explosion(vec![0x0011_2233]), &*TABLE),
             &firework,
             Outcome::Tint(0xFF11_2233),
         ),
         (
             "firework colours average",
-            one(STAR).set(explosion(vec![0x00FF_0000, 0x0000_00FF])),
+            one(STAR).set(explosion(vec![0x00FF_0000, 0x0000_00FF]), &*TABLE),
             &firework,
             Outcome::Tint(0xFF7F_007F),
         ),
         (
             "a custom model colour",
-            one(ARROW).set(model_data()),
+            one(ARROW).set(model_data(), &*TABLE),
             &model_color,
             Outcome::Tint(0xFF12_3456),
         ),
@@ -515,13 +532,13 @@ fn a_stack_view_evaluates_the_item_model_properties() {
         ),
         (
             "the glint override wins",
-            enchanted(SWORD).set(EnchantmentGlintOverride(false)),
+            enchanted(SWORD).set(EnchantmentGlintOverride(false), &*TABLE),
             "foil",
             Outcome::Foil(false),
         ),
         (
             "a forced glint",
-            one(ARROW).set(EnchantmentGlintOverride(true)),
+            one(ARROW).set(EnchantmentGlintOverride(true), &*TABLE),
             "foil",
             Outcome::Foil(true),
         ),
@@ -588,12 +605,15 @@ fn a_potion_tint_matches_the_game() {
                 effect
             })
             .collect();
-        let stack = one(ARROW).set(PotionContents {
-            potion: case.potion.map(|potion| PotionId(potion.id().number())),
-            custom_color: case.custom_color,
-            custom_effects,
-            ..PotionContents::default()
-        });
+        let stack = one(ARROW).set(
+            PotionContents {
+                potion: case.potion.map(|potion| PotionId(potion.id().number())),
+                custom_color: case.custom_color,
+                custom_effects,
+                ..PotionContents::default()
+            },
+            &*TABLE,
+        );
         assert_eq!(
             evaluate(&stack, &model),
             Some(Outcome::Tint(0xFF00_0000 | case.color.cast_unsigned())),

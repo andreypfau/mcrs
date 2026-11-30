@@ -1,23 +1,25 @@
 use alloc::vec::Vec;
+use core::mem;
 
+use mcrs_minecraft_item_component::BuiltinKey;
+use mcrs_minecraft_item_component::ComponentType;
+use mcrs_minecraft_item_component::Count;
+use mcrs_minecraft_item_component::ItemTemplate;
+use mcrs_minecraft_item_component::Kind;
+use mcrs_minecraft_item_component::PatchEntry;
+use mcrs_minecraft_item_component::UndecodedWireValue;
 use mcrs_minecraft_nbt::NbtBudget;
 use mcrs_minecraft_resource::ResourceLocation;
 
-use crate::BuiltinKey;
-use crate::ComponentType;
-use crate::Count;
-use crate::ItemStack;
-use crate::Kind;
 use crate::NameLookup;
 use crate::NameTable;
-use crate::PatchEntry;
-use crate::UndecodedWireValue;
 use crate::WireError;
 use crate::check_saved_form::check_saved_form;
 use crate::nbt_depth::STACK_LEVEL;
 use crate::nbt_depth::check_nbt_depth;
 use crate::saved::is_air;
 use crate::saved_form::Fault;
+use crate::wire_scan::prefixed_value;
 use crate::wire_value::put_length;
 use crate::wire_value::put_var_int;
 use crate::wire_value::read_value_at;
@@ -33,26 +35,19 @@ pub(crate) enum Entries {
 pub fn read_wire<L: NameLookup>(
     input: &mut &[u8],
     names: &L,
-) -> Result<Option<ItemStack>, WireError> {
+) -> Result<Option<ItemTemplate>, WireError> {
     read_frame(input, names, Entries::Bare)
 }
 
 pub fn read_wire_not_empty<L: NameLookup>(
     input: &mut &[u8],
     names: &L,
-) -> Result<ItemStack, WireError> {
+) -> Result<ItemTemplate, WireError> {
     read_wire(input, names)?.ok_or(WireError::EmptyStack)
 }
 
-pub fn read_wire_with_length<L: NameLookup>(
-    input: &mut &[u8],
-    names: &L,
-) -> Result<Option<ItemStack>, WireError> {
-    read_frame(input, names, Entries::LengthPrefixed)
-}
-
 pub fn write_wire<L: NameLookup>(
-    stack: Option<&ItemStack>,
+    stack: Option<&ItemTemplate>,
     names: &L,
     output: &mut Vec<u8>,
 ) -> Result<(), WireError> {
@@ -60,7 +55,7 @@ pub fn write_wire<L: NameLookup>(
 }
 
 pub fn write_wire_not_empty<L: NameLookup>(
-    stack: &ItemStack,
+    stack: &ItemTemplate,
     names: &L,
     output: &mut Vec<u8>,
 ) -> Result<(), WireError> {
@@ -70,23 +65,15 @@ pub fn write_wire_not_empty<L: NameLookup>(
     write_wire(Some(stack), names, output)
 }
 
-pub fn write_wire_with_length<L: NameLookup>(
-    stack: Option<&ItemStack>,
-    names: &L,
-    output: &mut Vec<u8>,
-) -> Result<(), WireError> {
-    write_frame(stack, names, Entries::LengthPrefixed, output)
-}
-
 fn frame_length(input: &mut &[u8]) -> Result<usize, WireError> {
     usize::try_from(read_var_int(input, WireError::of_frame)?).map_err(|_| WireError::Malformed)
 }
 
-fn read_frame<L: NameLookup>(
+pub(crate) fn read_frame<L: NameLookup>(
     input: &mut &[u8],
     names: &L,
     entries: Entries,
-) -> Result<Option<ItemStack>, WireError> {
+) -> Result<Option<ItemTemplate>, WireError> {
     mcrs_minecraft_nbt::with_nbt_budget(NbtBudget::default(), || {
         read_budgeted_frame(input, names, entries)
     })
@@ -97,7 +84,7 @@ fn read_budgeted_frame<L: NameLookup>(
     input: &mut &[u8],
     names: &L,
     entries: Entries,
-) -> Result<Option<ItemStack>, WireError> {
+) -> Result<Option<ItemTemplate>, WireError> {
     let count = read_var_int(input, WireError::of_frame)?;
     if count <= 0 {
         return Ok(None);
@@ -111,12 +98,12 @@ fn read_budgeted_frame<L: NameLookup>(
     let item = names
         .name(NameTable::Item, kind)
         .ok_or(WireError::UnknownItem)?;
-    let mut stack = ItemStack::new(Kind(kind), count);
+    let mut stack = ItemTemplate::new(Kind(kind), count);
     read_patch(input, names, entries, STACK_LEVEL, &mut stack)?;
     if is_air(item) {
         return Ok(None);
     }
-    check_nbt_depth(&stack, names).map_err(Fault::into_wire)?;
+    check_nbt_depth(stack.patch(), names).map_err(Fault::into_wire)?;
     Ok(Some(stack))
 }
 
@@ -125,7 +112,7 @@ pub(crate) fn read_patch<L: NameLookup>(
     names: &L,
     entries: Entries,
     depth: u32,
-    stack: &mut ItemStack,
+    stack: &mut ItemTemplate,
 ) -> Result<(), WireError> {
     let values = frame_length(input)?;
     let removals = frame_length(input)?;
@@ -145,7 +132,7 @@ fn read_removals<L: NameLookup>(
     input: &mut &[u8],
     names: &L,
     removals: usize,
-    stack: &mut ItemStack,
+    stack: &mut ItemTemplate,
 ) -> Result<(), WireError> {
     for _ in 0..removals {
         let component = read_type(input, names)?;
@@ -196,35 +183,18 @@ fn read_prefixed_value<L: NameLookup>(
     names: &L,
     component: &TypeRef<'_>,
 ) -> Result<PatchEntry, WireError> {
-    let length = frame_length(input)?;
-    let (bytes, rest) = input
-        .split_at_checked(length)
-        .ok_or(WireError::UnexpectedEnd)?;
-    *input = rest;
-    if let Some(key) = component.builtin {
-        let mut value_input = bytes;
-        let bad_length = WireError::BadLength(component.id);
-        let value =
-            read_value_at(key, &mut value_input, names, STACK_LEVEL).map_err(
-                |error| match error {
-                    WireError::UnexpectedEnd => bad_length,
-                    other => other,
-                },
-            )?;
-        if !value_input.is_empty() {
-            return Err(bad_length);
-        }
-        return Ok(PatchEntry::Value(value));
-    }
-    Ok(PatchEntry::UndecodedWire(UndecodedWireValue::new(
-        component.id,
-        component.builtin,
-        bytes,
-    )))
+    prefixed_value(input, component.id, |value| match component.builtin {
+        Some(key) => read_value_at(key, value, names, STACK_LEVEL).map(PatchEntry::Value),
+        None => Ok(PatchEntry::UndecodedWire(UndecodedWireValue::new(
+            component.id,
+            component.builtin,
+            mem::take(value),
+        ))),
+    })
 }
 
 fn put_new(
-    stack: &mut ItemStack,
+    stack: &mut ItemTemplate,
     entry: PatchEntry,
     component: ComponentType,
 ) -> Result<(), WireError> {
@@ -237,10 +207,10 @@ fn put_new(
 }
 
 pub(crate) fn present<'stack, L: NameLookup, E>(
-    stack: Option<&'stack ItemStack>,
+    stack: Option<&'stack ItemTemplate>,
     names: &L,
     unnamed: E,
-) -> Result<Option<&'stack ItemStack>, E> {
+) -> Result<Option<&'stack ItemTemplate>, E> {
     let Some(stack) = stack else {
         return Ok(None);
     };
@@ -248,8 +218,8 @@ pub(crate) fn present<'stack, L: NameLookup, E>(
     Ok((!is_air(item)).then_some(stack))
 }
 
-fn write_frame<L: NameLookup>(
-    stack: Option<&ItemStack>,
+pub(crate) fn write_frame<L: NameLookup>(
+    stack: Option<&ItemTemplate>,
     names: &L,
     entries: Entries,
     output: &mut Vec<u8>,
@@ -270,25 +240,24 @@ fn write_frame<L: NameLookup>(
 }
 
 fn write_present<L: NameLookup>(
-    stack: &ItemStack,
+    stack: &ItemTemplate,
     names: &L,
     entries: Entries,
     output: &mut Vec<u8>,
 ) -> Result<(), WireError> {
-    check_saved_form(stack, names)?;
+    check_saved_form(stack.patch(), names)?;
     put_var_int(output, i32::from(stack.count.get()));
     put_var_int(output, i32::from(stack.kind.0));
-    write_patch(stack, names, entries, STACK_LEVEL, output)
+    write_patch(stack.patch(), names, entries, STACK_LEVEL, output)
 }
 
 pub(crate) fn write_patch<L: NameLookup>(
-    stack: &ItemStack,
+    patch: &[PatchEntry],
     names: &L,
     entries: Entries,
     depth: u32,
     output: &mut Vec<u8>,
 ) -> Result<(), WireError> {
-    let patch = stack.patch();
     if patch
         .iter()
         .any(|entry| matches!(entry, PatchEntry::Undecoded(_)))

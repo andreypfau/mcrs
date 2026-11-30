@@ -3,15 +3,13 @@ use bevy_ecs::message::MessageWriter;
 use bevy_ecs::system::Local;
 use bevy_ecs::system::Query;
 use bevy_ecs::system::ResMut;
-use mcrs_minecraft_engine::bus::OutboundPlayerPacket;
-use mcrs_minecraft_engine::bus::PacketPayload;
-use mcrs_minecraft_engine::bus::to;
 use mcrs_minecraft_engine_inventory_menu::MenuOf;
 use mcrs_minecraft_engine_inventory_menu::MenuParts;
 use mcrs_minecraft_engine_inventory_menu::Menus;
 use mcrs_minecraft_engine_item::Slots;
 use mcrs_minecraft_engine_item::Stacks;
 use mcrs_minecraft_engine_registries::RegistryNames;
+use mcrs_minecraft_engine_shared::{OutboundPlayerPacket, PacketPayload, to};
 use mcrs_minecraft_engine_world::session::Owner;
 use mcrs_minecraft_inventory_client_view::SlotView;
 use mcrs_minecraft_inventory_menu::MenuLayout;
@@ -41,9 +39,10 @@ pub(crate) struct SyncScratch {
     mcrs_lint,
     expect(
         mcrs::alloc_in_tick,
-        reason = "the slot list of a full content send moves into the outbound packet"
+        reason = "the slot list of a full content send moves into the outbound packet, and the wire form of each stack is written to a buffer"
     )
 )]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(18))]
 pub(crate) fn sync_menus(
     mut queue: ResMut<MenuQueue>,
     mut menus: Query<(Entity, &MenuOf, &MenuLayout, &MenuParts, &mut MenuSync)>,

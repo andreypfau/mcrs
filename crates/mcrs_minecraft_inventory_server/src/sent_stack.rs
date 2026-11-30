@@ -34,7 +34,7 @@ impl SentStack {
             return Self::empty();
         };
         bytes.clear();
-        if let Err(error) = write_wire(Some(&stack), names, bytes) {
+        if let Err(error) = write_wire(Some(stack.as_template()), names, bytes) {
             tracing::warn!("a stack of a player has no wire form: {error:?}");
             return Self::unsendable(stack);
         }

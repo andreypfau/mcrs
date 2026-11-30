@@ -34,13 +34,13 @@ use mcrs_minecraft_client::screenshot;
 use mcrs_minecraft_client::{
     ClientCorePlugins, ClientPlugins, ClientTerrainPlugin, config,
     game_directory::{GameDirectory, Platform},
-    sky, vanilla, window_options,
+    offscreen, sky, vanilla, window_options,
 };
 use mcrs_minecraft_client_gui::menu_plugin::MenuPlugin;
 use mcrs_minecraft_client_gui::menu_screens_plugin::MenuScreensPlugin;
 use mcrs_minecraft_client_gui::{chat_input, death_screen_plugin, game_mode_switcher, health_hud};
 use mcrs_minecraft_client_world::asset_source::asset_source;
-use mcrs_minecraft_client_world::chat::ClientChatPlugin;
+use mcrs_minecraft_client_world::client_chat_plugin::ClientChatPlugin;
 use mcrs_minecraft_client_world::registries::ClientRegistriesPlugin;
 #[cfg(feature = "singleplayer")]
 use mcrs_minecraft_client_world::world_list::{WorldList, WorldStoreError};
@@ -102,6 +102,8 @@ pub fn run() -> AppExit {
     let frozen_at = knobs.frozen_time();
     let resolution = knobs.resolution();
     let scene = scene_dir(&knobs);
+    let offscreen = scene.is_none().then(|| knobs.offscreen()).flatten();
+    let windowless = scene.is_some() || offscreen.is_some();
     let view_distance = knobs.view_distance();
     let assets = AssetPlugin::default().file_path;
     let data_pack = match mcrs_minecraft_client_jar::vanilla_data(
@@ -174,18 +176,21 @@ pub fn run() -> AppExit {
                 } else {
                     WindowLevel::Normal
                 },
-                resolution: match resolution {
-                    Some((width, height)) => {
+                resolution: match (offscreen, resolution) {
+                    (Some(size), _) => {
+                        WindowResolution::new(size.x, size.y).with_scale_factor_override(1.0)
+                    }
+                    (None, Some((width, height))) => {
                         WindowResolution::new(width, height).with_scale_factor_override(1.0)
                     }
-                    None => WindowResolution::default(),
+                    (None, None) => WindowResolution::default(),
                 },
                 present_mode: window_options::present_mode(knobs.vsync()),
                 #[cfg(feature = "dev")]
                 desired_maximum_frame_latency: knobs.frame_latency(),
                 ..default()
             }),
-            exit_condition: if scene.is_some() {
+            exit_condition: if windowless {
                 ExitCondition::DontExit
             } else {
                 ExitCondition::OnAllClosed
@@ -196,20 +201,34 @@ pub fn run() -> AppExit {
         defaults
             .disable::<WinitPlugin>()
             .add(ScheduleRunnerPlugin::default())
+    } else if offscreen.is_some() {
+        defaults
+            .disable::<WinitPlugin>()
+            .add(ScheduleRunnerPlugin::run_loop(offscreen::OFFSCREEN_FRAME))
     } else {
         defaults
     })
-    .add_plugins(
-        ClientPlugins(knobs.clone())
+    .add_plugins({
+        let plugins = ClientPlugins(knobs.clone())
             .build()
-            .add_before::<sky::SkyPlugin>(mcrs_minecraft_client_gui::slot_icon::SlotIconPlugin)
+            .add_before::<sky::SkyPlugin>(
+                mcrs_minecraft_client_gui::slot_icon_plugin::SlotIconPlugin,
+            )
             .add_before::<sky::SkyPlugin>(knobs.gui())
-            .add(screenshot::ScreenshotPlugin),
-    )
+            .add_before::<sky::SkyPlugin>(mcrs_minecraft_gui_screen::GuiScreenPlugin);
+        if scene.is_none() {
+            plugins.add_before::<sky::SkyPlugin>(mcrs_minecraft_gui_render::GuiRenderPlugin)
+        } else {
+            plugins
+        }
+        .add(screenshot::ScreenshotPlugin)
+    })
+    .insert_resource(knobs.start_screen())
+    .init_resource::<mcrs_minecraft_gui_atlas::StitchRequests>()
     .add_systems(
         Update,
-        mcrs_minecraft_client::stream::load_gui_atlas.run_if(not(resource_exists::<
-            mcrs_minecraft_client_gui::scene::GuiAtlas,
+        mcrs_minecraft_client::load_gui_atlas.run_if(not(resource_exists::<
+            mcrs_minecraft_gui_atlas::GuiAtlasLayout,
         >)),
     )
     .add_systems(
@@ -232,6 +251,10 @@ pub fn run() -> AppExit {
             size: resolution.map_or(SCENE_SIZE, |(width, height)| UVec2::new(width, height)),
             record: knobs.scene_record(),
         });
+    }
+
+    if offscreen.is_some() {
+        app.add_plugins(offscreen::OffscreenPlugin);
     }
 
     let username = knobs.username();
@@ -296,9 +319,18 @@ pub fn run() -> AppExit {
     app.init_resource::<mcrs_minecraft_client_world::screen::Screen>();
     app.add_plugins(game_mode_switcher::GameModeSwitcherPlugin);
     app.add_plugins(health_hud::HealthHudPlugin);
+    app.add_plugins(mcrs_minecraft_client_gui::hotbar::HotbarPlugin);
     app.add_plugins(death_screen_plugin::DeathScreenPlugin);
     app.add_plugins(mcrs_minecraft_client_gui::inventory_clicks::InventoryClicksPlugin);
+    if knobs.opens_inventory() {
+        app.add_observer(mcrs_minecraft_client_gui::open_start_inventory::open_start_inventory);
+    }
+    app.add_plugins((
+        mcrs_minecraft_client_gui::creative_screen_plugin::CreativeScreenPlugin,
+        mcrs_minecraft_client_gui::inventory_figure::InventoryFigurePlugin,
+    ));
     app.add_plugins(chat_input::ChatScreenPlugin);
+    app.add_plugins(mcrs_minecraft_client_gui::chat::ChatDrawPlugin);
     let preselected = world
         .as_deref()
         .filter(|_| local_world)
@@ -317,16 +349,9 @@ pub fn run() -> AppExit {
     app.add_plugins(ClientTerrainPlugin(terrain_limits(MAX_VIEW_DISTANCE)));
     #[cfg(feature = "dev")]
     {
-        use mcrs_minecraft_client::dev::play_world::{self, PlayAtStart};
-        app.add_plugins(mcrs_minecraft_client::dev::DevPlugin);
-        if let Some(folder_id) = preselected.filter(|_| knobs.play_at_start()) {
-            app.insert_resource(PlayAtStart { folder_id })
-                .add_systems(Startup, play_world::read_world_list)
-                .add_systems(
-                    Update,
-                    play_world::play_at_start.run_if(resource_exists::<PlayAtStart>),
-                );
-        }
+        app.add_plugins(mcrs_minecraft_client::dev::DevPlugin {
+            preselected_world: preselected,
+        });
     }
 
     #[cfg(feature = "telemetry-tracy")]

@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use bevy::text::FontSize;
 use bevy::transform::TransformSystems;
 use bevy::ui::{ComputedNode, UiSystems};
-use mcrs_minecraft_client_world::columns::ColumnStore;
+use mcrs_minecraft_client_world::column_store::ColumnStore;
 use mcrs_minecraft_volume::LightVolume;
 use mcrs_voxel::BlockPos;
 

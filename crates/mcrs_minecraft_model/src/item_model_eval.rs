@@ -4,27 +4,30 @@ use crate::item_model_asset::{Case, ConditionProperty, RangeProperty, SelectSwit
 use mcrs_minecraft_entity::mob_effect_keys::MobEffect;
 use mcrs_minecraft_item::RgbInt;
 use mcrs_minecraft_item::registry_keys::TRIM_MATERIAL;
-use mcrs_minecraft_item_stack::ArgbColor;
-use mcrs_minecraft_item_stack::BlockState as StackBlockState;
-use mcrs_minecraft_item_stack::CustomModelData as StackCustomModelData;
-use mcrs_minecraft_item_stack::DyedColor as StackDyedColor;
-use mcrs_minecraft_item_stack::FireworkExplosion as StackFireworkExplosion;
-use mcrs_minecraft_item_stack::PotionContents as StackPotionContents;
-use mcrs_minecraft_item_stack::RegistryValue;
-use mcrs_minecraft_item_stack::Trim as StackTrim;
-use mcrs_minecraft_item_stack::TrimMaterialId;
+use mcrs_minecraft_item_component::ArgbColor;
+use mcrs_minecraft_item_component::BlockState as StackBlockState;
+use mcrs_minecraft_item_component::CustomModelData as StackCustomModelData;
+use mcrs_minecraft_item_component::DyedColor as StackDyedColor;
+use mcrs_minecraft_item_component::FireworkExplosion as StackFireworkExplosion;
+use mcrs_minecraft_item_component::PotionContents as StackPotionContents;
+use mcrs_minecraft_item_component::RegistryValue;
+use mcrs_minecraft_item_component::Trim as StackTrim;
+use mcrs_minecraft_item_component::TrimMaterialId;
 use mcrs_minecraft_potion::potion_keys::Potion;
 
 use crate::colormap::colormap_rgba;
 use crate::item_model_context::ItemModelContext;
-use crate::stack_view::StackView;
+use crate::model_stack_ext::ModelStackExt;
+use mcrs_minecraft_item_stack::StackView;
+use mcrs_minecraft_item_stack::StackWithTable;
+use mcrs_minecraft_item_table::ItemTable;
 
 fn opaque(color: i32) -> u32 {
     color as u32 | 0xFF00_0000
 }
 
 pub struct Evaluator<'a> {
-    pub stack: StackView<'a>,
+    pub stack: StackWithTable<'a, ItemTable>,
     pub registries: Option<&'a Registries>,
     pub grass_colormap: Option<&'a [u8]>,
     pub context: ItemModelContext,
@@ -193,9 +196,11 @@ impl Evaluator<'_> {
                 self.stack.damage_value() as f32,
                 self.stack.max_damage() as f32,
             ),
-            RangeProperty::Count { normalize } => {
-                scaled(*normalize, self.stack.count(), self.stack.max_stack_size())
-            }
+            RangeProperty::Count { normalize } => scaled(
+                *normalize,
+                self.stack.count() as f32,
+                self.stack.max_stack_size(),
+            ),
             RangeProperty::CustomModelData { index } => self
                 .stack
                 .get::<StackCustomModelData>()

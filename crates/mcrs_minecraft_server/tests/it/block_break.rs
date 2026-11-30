@@ -8,15 +8,15 @@ use bevy_math::{DVec3, IVec3};
 use mcrs_minecraft_block::definition::{BlockStateData, Blocks};
 use mcrs_minecraft_block_entity::GeneratedBlockEntity;
 use mcrs_minecraft_core::Direction;
-use mcrs_minecraft_engine::block_action_ack::BlockActionAck;
-use mcrs_minecraft_engine::bus::{OutboundPlayerPacket, PacketPayload, PacketTarget};
-use mcrs_minecraft_engine::client_on_ground::ClientOnGround;
-use mcrs_minecraft_engine::column_change::ColumnChange;
-use mcrs_minecraft_engine::column_streams::ColumnStreams;
-use mcrs_minecraft_engine::muxer::session::SessionConnection;
-use mcrs_minecraft_engine::network_id::player_network_id;
+use mcrs_minecraft_engine_columns::ColumnStreams;
+use mcrs_minecraft_engine_edge::SessionConnection;
 use mcrs_minecraft_engine_item::Dropped;
+use mcrs_minecraft_engine_player::ClientOnGround;
+use mcrs_minecraft_engine_player::player_network_id;
 use mcrs_minecraft_engine_registries::{install_item_table, test_item_table};
+use mcrs_minecraft_engine_shared::{
+    BlockActionAck, ColumnChange, OutboundPlayerPacket, PacketPayload, PacketTarget,
+};
 use mcrs_minecraft_engine_world::block_update::BlockSetRequest;
 use mcrs_minecraft_engine_world::entity::physics::Transform;
 use mcrs_minecraft_engine_world::game_rules::GameRules;
@@ -34,8 +34,8 @@ use mcrs_minecraft_entity_attribute::{
 };
 use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
 use mcrs_minecraft_game_rule::GameRule;
+use mcrs_minecraft_item_component::{Count, Kind};
 use mcrs_minecraft_item_key::item_keys::Item;
-use mcrs_minecraft_item_stack::{Count, Kind};
 use mcrs_minecraft_network::ServerSideConnection;
 use mcrs_minecraft_protocol::VarInt;
 use mcrs_minecraft_protocol::uuid::Uuid;
@@ -1666,7 +1666,7 @@ fn looting_server() -> PlayServer {
     let mut app = host_app::make_host_app();
     install_item_table(app.world_mut(), test_item_table()).unwrap();
     app.add_plugins((
-        VanillaBlocksPlugin,
+        VanillaBlocksPlugin::default(),
         VanillaEntityPhysicsPlugin,
         VanillaItemEntityPlugin,
     ));

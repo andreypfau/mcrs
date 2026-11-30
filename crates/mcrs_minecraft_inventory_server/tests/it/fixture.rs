@@ -7,8 +7,6 @@ use bevy_ecs::query::With;
 use bevy_ecs::system::RunSystemOnce;
 use bevy_ecs::world::Mut;
 use bevy_ecs::world::World;
-use mcrs_minecraft_engine::persisted_registry::PersistedRegistry;
-use mcrs_minecraft_engine::persisted_registry::PersistedSnapshot;
 use mcrs_minecraft_engine_inventory_menu::Menus;
 use mcrs_minecraft_engine_item::Dropped;
 use mcrs_minecraft_engine_item::ItemCommandsExt;
@@ -16,18 +14,19 @@ use mcrs_minecraft_engine_item::ItemPlugin;
 use mcrs_minecraft_engine_item::Slots;
 use mcrs_minecraft_engine_item::StackCommandsExt;
 use mcrs_minecraft_engine_item::Stacks;
+use mcrs_minecraft_engine_shared::{PersistedRegistry, PersistedSnapshot};
 use mcrs_minecraft_engine_world::entity::player::Player;
 use mcrs_minecraft_game_registries::registry_load::test_registries;
 use mcrs_minecraft_inventory_server::InventoryServerPlugin;
 use mcrs_minecraft_inventory_server::MenuSync;
+use mcrs_minecraft_item_component::Count;
+use mcrs_minecraft_item_component::CustomName;
+use mcrs_minecraft_item_component::EnchantmentId;
+use mcrs_minecraft_item_component::EnchantmentLevel;
+use mcrs_minecraft_item_component::Enchantments;
+use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_entity::ItemEntity;
-use mcrs_minecraft_item_stack::Count;
-use mcrs_minecraft_item_stack::CustomName;
-use mcrs_minecraft_item_stack::EnchantmentId;
-use mcrs_minecraft_item_stack::EnchantmentLevel;
-use mcrs_minecraft_item_stack::Enchantments;
 use mcrs_minecraft_item_stack::ItemStack;
-use mcrs_minecraft_item_stack::Kind;
 use mcrs_minecraft_item_table::DefinitionFile;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_item_table::bake;
@@ -44,7 +43,7 @@ use mcrs_minecraft_vanilla_inventory::VanillaInventoryPlugin;
 pub const STONE: Kind = Kind(1);
 pub const DIRT: Kind = Kind(2);
 
-static TABLE: LazyLock<ItemTable> = LazyLock::new(|| {
+pub(crate) static TABLE: LazyLock<ItemTable> = LazyLock::new(|| {
     let files = ["air", "stone", "dirt"].iter().zip(0..).map(|(name, id)| {
         format!(
             r#"{{"minecraft:item":{{"description":{{"identifier":"minecraft:{name}","protocol_id":{id}}},"components":{{"minecraft:max_stack_size":64}}}}}}"#
@@ -131,8 +130,11 @@ pub fn patched_stone() -> ItemStack {
         level: NonZeroU8::new(2).expect("a level above 0"),
     };
     ItemStack::new(STONE, Count::new(3).expect("a count above 0"))
-        .set(CustomName(Text::text("Rock")))
-        .set(Enchantments::new([enchantment]).expect("one enchantment"))
+        .set(CustomName(Text::text("Rock")), &*TABLE)
+        .set(
+            Enchantments::new([enchantment]).expect("one enchantment"),
+            &*TABLE,
+        )
 }
 
 pub fn slot_stack(world: &mut World, holder: Entity, index: usize) -> Option<ItemStack> {

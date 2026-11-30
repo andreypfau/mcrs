@@ -1,7 +1,7 @@
 use bevy_app::{App, AppExit, Plugin};
 use mcrs_engine_link::Placement;
 use mcrs_minecraft_assets::packs::{BuiltinAsset, PackLayering, PackRoots};
-use mcrs_minecraft_engine::muxer::muxer_placement::MuxerPlacement;
+use mcrs_minecraft_engine_edge::MuxerPlacement;
 use mcrs_minecraft_engine_world::server_loop::VoxelServerPlugin;
 use mcrs_minecraft_engine_world::world_cells::WorldCells;
 use mcrs_minecraft_registries::RegistryAdditions;

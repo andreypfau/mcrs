@@ -14,7 +14,8 @@ workspace = true
 [dependencies]
 bevy_app.workspace = true
 bevy_ecs.workspace = true
-mcrs_minecraft_engine.workspace = true
+mcrs_minecraft_engine_player.workspace = true
+mcrs_minecraft_engine_shared.workspace = true
 mcrs_minecraft_engine_inventory_menu.workspace = true
 mcrs_minecraft_engine_item.workspace = true
 mcrs_minecraft_engine_registries.workspace = true
@@ -26,8 +27,9 @@ mcrs_minecraft_inventory_file.workspace = true
 mcrs_minecraft_inventory_menu.workspace = true
 mcrs_minecraft_inventory_player.workspace = true
 mcrs_minecraft_inventory_transaction.workspace = true
+mcrs_minecraft_item_component = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_item_entity.workspace = true
-mcrs_minecraft_item_stack = { workspace = true, features = ["bevy"] }
+mcrs_minecraft_item_stack.workspace = true
 mcrs_minecraft_item_table = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_nbt.workspace = true
 mcrs_minecraft_player_holders.workspace = true

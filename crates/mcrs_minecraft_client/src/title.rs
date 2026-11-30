@@ -8,7 +8,7 @@ use bevy::tasks::{AsyncComputeTaskPool, Task, futures::check_ready};
 use mcrs_minecraft_model::resource_set::ResourceSet;
 use mcrs_minecraft_render::{CUBE_FACES, PanoramaImages, PanoramaPlugin};
 
-use crate::stream::BlockCatalog;
+use crate::block_catalog::BlockCatalog;
 
 const FACES: [&str; 6] = [
     "minecraft/textures/gui/title/background/panorama_0.png",
@@ -50,6 +50,14 @@ struct Decoded {
     overlay: Image,
 }
 
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::alloc_in_tick,
+        reason = "one-off load that ends when the resource is removed; it copies the pack bytes of the panorama once for the decoding task"
+    )
+)]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(1))]
 fn load_panorama(
     mut load: ResMut<PanoramaLoad>,
     catalog: Res<BlockCatalog>,

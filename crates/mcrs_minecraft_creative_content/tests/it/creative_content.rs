@@ -364,7 +364,8 @@ fn expected_stacks(expected: &[Expected], names: &RegistryNames<'_>) -> Vec<Item
         match entry.clone() {
             Expected::Stack(json) => {
                 let saved: NbtCompound = serde_json::from_str(json).expect("the test stack is NBT");
-                stacks.push(read_saved(&saved, names).expect("the test stack decodes"));
+                let template = read_saved(&saved, names).expect("the test stack decodes");
+                stacks.push(ItemStack::normalize(template, names));
             }
             Expected::StoredSpan(group, list) => {
                 let stored = STORED
@@ -383,7 +384,8 @@ fn expected_stacks(expected: &[Expected], names: &RegistryNames<'_>) -> Vec<Item
                 stacks.extend(
                     saved
                         .iter()
-                        .map(|saved| read_saved(saved, names).expect("a stored stack decodes")),
+                        .map(|saved| read_saved(saved, names).expect("a stored stack decodes"))
+                        .map(|template| ItemStack::normalize(template, names)),
                 );
             }
             Expected::Books {
@@ -391,7 +393,9 @@ fn expected_stacks(expected: &[Expected], names: &RegistryNames<'_>) -> Vec<Item
                 levels,
             } => {
                 stacks.extend(levels.map(|level| {
-                    read_saved(&book(enchantment, level), names).expect("a test book decodes")
+                    let template =
+                        read_saved(&book(enchantment, level), names).expect("a test book decodes");
+                    ItemStack::normalize(template, names)
                 }));
             }
         }
@@ -449,6 +453,12 @@ fn the_tab_lists_and_the_search_list_come_from_the_report_and_the_session() {
         };
         let expected = expected_stacks(row.expected, &names);
         assert_eq!(built.len(), expected.len(), "{}: the length", row.name);
-        assert_eq!(built, expected.as_slice(), "{}", row.name);
+        for (index, (built, expected)) in built.iter().zip(&expected).enumerate() {
+            assert!(
+                built.exact(expected),
+                "{}: stack {index}: {built:?}, expected {expected:?}",
+                row.name
+            );
+        }
     }
 }

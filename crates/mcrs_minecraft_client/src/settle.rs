@@ -3,7 +3,7 @@ use std::time::Duration;
 use bevy::prelude::*;
 
 use crate::Unsettled;
-use crate::stream::Streaming;
+use crate::streaming::Streaming;
 
 #[derive(Default)]
 pub struct Settle {

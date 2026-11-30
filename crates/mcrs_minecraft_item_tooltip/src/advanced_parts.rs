@@ -2,14 +2,16 @@ use alloc::string::ToString;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use mcrs_minecraft_item_stack::BuiltinKey;
-use mcrs_minecraft_item_stack::Damage;
-use mcrs_minecraft_item_stack::ItemStack;
-use mcrs_minecraft_item_stack::MaxDamage;
+use mcrs_minecraft_item_component::BuiltinKey;
+use mcrs_minecraft_item_component::Damage;
+use mcrs_minecraft_item_component::MaxDamage;
+use mcrs_minecraft_item_component::PatchEntry;
+use mcrs_minecraft_item_component::Unbreakable;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
-use mcrs_minecraft_item_stack::PatchEntry;
-use mcrs_minecraft_item_stack::Unbreakable;
+use mcrs_minecraft_item_stack::Prototypes;
+use mcrs_minecraft_item_stack::StackView;
+use mcrs_minecraft_item_stack::StackWithTable;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_text::Color;
 use mcrs_minecraft_text::IntoText;
@@ -24,13 +26,13 @@ pub(crate) fn advanced_parts<N: NameLookup>(
     parts: &mut Vec<Text>,
 ) {
     if visible.shown(BuiltinKey::Damage) {
-        parts.extend(durability_part(visible.stack, visible.items));
+        parts.extend(durability_part(visible.view));
     }
-    let stack = visible.stack;
-    if let Some(item) = visible.items.name(NameTable::Item, stack.kind.0) {
+    let view = visible.view;
+    if let Some(item) = view.table().name(NameTable::Item, view.kind().0) {
         parts.push(Text::text(item.to_string()).color(Color::DARK_GRAY));
     }
-    let components = effective_components(stack, visible.items, prototype_components);
+    let components = effective_components(view, prototype_components);
     if components > 0 {
         let count = i64::try_from(components).unwrap_or(i64::MAX);
         let part = Text::translate_args("item.components", vec![TranslateArg::from(count)]);
@@ -38,10 +40,10 @@ pub(crate) fn advanced_parts<N: NameLookup>(
     }
 }
 
-fn durability_part(stack: &ItemStack, items: &ItemTable) -> Option<Text> {
-    let MaxDamage(max_damage) = *items.effective::<MaxDamage>(stack)?;
-    let Damage(damage) = *items.effective::<Damage>(stack)?;
-    if items.effective::<Unbreakable>(stack).is_some() {
+fn durability_part(view: StackWithTable<'_, ItemTable>) -> Option<Text> {
+    let MaxDamage(max_damage) = *view.get::<MaxDamage>()?;
+    let Damage(damage) = *view.get::<Damage>()?;
+    if view.get::<Unbreakable>().is_some() {
         return None;
     }
     let damage = damage.clamp(0, max_damage.max(0));
@@ -57,12 +59,8 @@ fn durability_part(stack: &ItemStack, items: &ItemTable) -> Option<Text> {
     ))
 }
 
-fn effective_components(
-    stack: &ItemStack,
-    items: &ItemTable,
-    prototype_components: usize,
-) -> usize {
-    let prototype = items.prototype(stack.kind);
+fn effective_components(view: StackWithTable<'_, ItemTable>, prototype_components: usize) -> usize {
+    let prototype = view.table().prototype(view.kind());
     let in_prototype = |key: BuiltinKey| {
         prototype.is_some_and(|prototype| {
             prototype
@@ -71,7 +69,7 @@ fn effective_components(
                 .any(|component| component.key() == key)
         })
     };
-    stack
+    view.template()
         .patch()
         .iter()
         .fold(prototype_components, |count, entry| {

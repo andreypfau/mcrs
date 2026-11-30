@@ -3,6 +3,7 @@ use bevy_ecs::prelude::*;
 use bevy_ecs::query::QueryData;
 use bevy_ecs::system::SystemParam;
 use bevy_math::DVec3;
+use bevy_window::PrimaryWindow;
 use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_chat::MAX_INPUT;
 use mcrs_minecraft_chat_client::Outgoing;
@@ -13,9 +14,8 @@ use mcrs_minecraft_client_world::block_breaking::Targets;
 use mcrs_minecraft_client_world::block_target;
 use mcrs_minecraft_client_world::block_target::Reach;
 use mcrs_minecraft_client_world::chat::SendChat;
-use mcrs_minecraft_client_world::columns::ColumnStore;
+use mcrs_minecraft_client_world::column_store::ColumnStore;
 use mcrs_minecraft_client_world::food_level::FoodLevel;
-use mcrs_minecraft_client_world::game_mode::LocalGameMode;
 use mcrs_minecraft_client_world::joined_game::JoinedGame;
 use mcrs_minecraft_client_world::local_motion;
 use mcrs_minecraft_client_world::local_motion::LocalMotion;
@@ -25,13 +25,13 @@ use mcrs_minecraft_client_world::player_load::PlayerLoad;
 use mcrs_minecraft_client_world::scripted_input::ScriptedInput;
 use mcrs_minecraft_damage::Vitals;
 use mcrs_minecraft_engine_item::Selected;
-use mcrs_minecraft_engine_world::entity::physics::OldTransform;
 use mcrs_minecraft_engine_world::entity::physics::Rotation;
 use mcrs_minecraft_engine_world::entity::physics::Transform;
 use mcrs_minecraft_entity_attribute::AttributeInstances;
 use mcrs_minecraft_entity_visual::ClientEntity;
 use mcrs_minecraft_entity_visual::Motion;
 use mcrs_minecraft_entity_visual::dimensions;
+use mcrs_minecraft_game_mode::PlayerGameMode;
 use mcrs_minecraft_network::ConnectionState;
 use mcrs_minecraft_volume::BlockVolume;
 use mcrs_voxel::BlockPos;
@@ -48,12 +48,11 @@ pub(crate) const MAX_ENTITIES: usize = 32;
 #[query_data(mutable)]
 pub(crate) struct OwnPlayer {
     transform: &'static mut Transform,
-    old: &'static mut OldTransform,
     motion: Option<&'static LocalMotion>,
     attributes: Option<&'static AttributeInstances>,
     vitals: Option<&'static Vitals>,
     food: Option<&'static FoodLevel>,
-    mode: Option<&'static LocalGameMode>,
+    mode: Option<&'static PlayerGameMode>,
     slot: Option<&'static mut Selected>,
     load: Option<&'static PlayerLoad>,
 }
@@ -68,6 +67,7 @@ pub(crate) struct ControlledClient<'w, 's> {
     meshed: Option<Res<'w, Meshed>>,
     scripted: Option<ResMut<'w, ScriptedInput>>,
     chat: Option<ResMut<'w, Messages<SendChat>>>,
+    window: Query<'w, 's, (), With<PrimaryWindow>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,6 +79,7 @@ pub(crate) enum Missing {
     Chat,
     EmptyMessage,
     LongMessage,
+    Window,
 }
 
 impl Missing {
@@ -91,6 +92,7 @@ impl Missing {
             Self::Chat => "this client has no chat",
             Self::EmptyMessage => "the message is empty",
             Self::LongMessage => "the message is longer than 256 characters",
+            Self::Window => "this client has no window to take keys and pointer input",
         }
     }
 }
@@ -151,7 +153,7 @@ impl ControlledClient<'_, '_> {
             pitch: player.transform.rotation.pitch(),
             health: player.vitals.map(|vitals| vitals.health),
             food: player.food.map(|food| food.food),
-            game_mode: player.mode.map(|mode| mode.current.name().to_owned()),
+            game_mode: player.mode.map(|mode| mode.0.name().to_owned()),
             on_ground: player
                 .motion
                 .is_some_and(|motion| motion.0.body.flags.on_ground),
@@ -234,11 +236,6 @@ impl ControlledClient<'_, '_> {
             .reborrow()
             .map_unchanged(|transform| &mut transform.rotation)
             .set_if_neq(rotation);
-        player
-            .old
-            .reborrow()
-            .map_unchanged(|old| &mut old.0.rotation)
-            .set_if_neq(rotation);
         Ok(())
     }
 
@@ -270,6 +267,10 @@ impl ControlledClient<'_, '_> {
         let mut selected = player.slot.ok_or(Missing::Slot)?;
         selected.set_if_neq(Selected(slot));
         Ok(())
+    }
+
+    pub(crate) fn has_window(&self) -> bool {
+        !self.window.is_empty()
     }
 
     pub(crate) fn hold(&mut self, keys: MovementInput) {

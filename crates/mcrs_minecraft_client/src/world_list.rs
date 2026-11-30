@@ -35,7 +35,8 @@ enum DataPackRegistries {
 
 #[derive(Resource)]
 struct WorldStore {
-    plugin: WorldListPlugin,
+    saves: PathBuf,
+    server: LocalServerPlugin,
     pending: VecDeque<Job>,
     running: Option<Task<Done>>,
 }
@@ -71,7 +72,8 @@ enum Done {
 impl Plugin for WorldListPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(WorldStore {
-            plugin: self.clone(),
+            saves: self.saves.clone(),
+            server: self.server.clone(),
             pending: VecDeque::new(),
             running: None,
         })
@@ -174,7 +176,8 @@ fn start_job(
     let Some(job) = store.pending.pop_front() else {
         return;
     };
-    let plugin = store.plugin.clone();
+    let saves = store.saves.clone();
+    let server = store.server.clone();
     if matches!(job, Job::Read | Job::Delete(_)) {
         list.set_if_neq(WorldList::Reading);
     }
@@ -183,18 +186,19 @@ fn start_job(
         (_, DataPackRegistries::Failed(error)) => Err(*error),
         _ => Err(WorldStoreError::DataPack),
     };
-    store.running = Some(IoTaskPool::get().spawn(async move { run(job, registries, &plugin) }));
+    store.running =
+        Some(IoTaskPool::get().spawn(async move { run(job, registries, &saves, &server) }));
 }
 
 fn run(
     job: Job,
     registries: Result<Registries, WorldStoreError>,
-    plugin: &WorldListPlugin,
+    saves: &Path,
+    server: &LocalServerPlugin,
 ) -> Done {
-    let saves = &plugin.saves;
     match job {
         Job::Read => Done::Read(read(saves)),
-        Job::LoadRegistries => Done::Registries(load(plugin)),
+        Job::LoadRegistries => Done::Registries(load(server)),
         Job::Create(world) => {
             Done::Created(registries.and_then(|registries| create(&world, &registries, saves)))
         }
@@ -213,9 +217,9 @@ fn run(
     }
 }
 
-fn load(plugin: &WorldListPlugin) -> Result<Registries, WorldStoreError> {
+fn load(server: &LocalServerPlugin) -> Result<Registries, WorldStoreError> {
     let started = Instant::now();
-    let registries = data_pack_registries(&plugin.server)?;
+    let registries = data_pack_registries(server)?;
     info!(elapsed = ?started.elapsed(), "loaded the registries of the world types");
     Ok(registries)
 }
@@ -255,6 +259,14 @@ fn create(
     })
 }
 
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::alloc_in_tick,
+        reason = "builds the world type table only on the run that collects a finished registry job"
+    )
+)]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(2))]
 fn finish_job(
     mut store: ResMut<WorldStore>,
     mut list: ResMut<WorldList>,

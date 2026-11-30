@@ -7,16 +7,15 @@ use bevy_time::{TimePlugin, TimeUpdateStrategy};
 use bytes::Bytes;
 use mcrs_minecraft_core::Direction;
 use mcrs_minecraft_damage::Vitals;
-use mcrs_minecraft_engine::loaded_client::{LoadedClientPlugin, UnloadedClient};
-use mcrs_minecraft_engine::player_state::PlayerFileState;
-use mcrs_minecraft_engine::swing::{PlayerSwing, PlayerSwingPlugin};
 use mcrs_minecraft_engine_item::{ItemCommandsExt, ItemPlugin, Selected, Slots, StackCommandsExt};
+use mcrs_minecraft_engine_player::PlayerFileState;
+use mcrs_minecraft_engine_player::{LoadedClientPlugin, UnloadedClient};
+use mcrs_minecraft_engine_player::{PlayerSwing, PlayerSwingPlugin};
 use mcrs_minecraft_engine_world::birth_clock::BirthClock;
 use mcrs_minecraft_engine_world::session::{Owner, PlayerSession};
 use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
-use mcrs_minecraft_item_stack::{
-    AttackAnimation, Count, ItemStack, Kind, SwingAnimation, SwingKind,
-};
+use mcrs_minecraft_item_component::{AttackAnimation, Count, Kind, SwingAnimation, SwingKind};
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_table::{DefinitionFile, ItemTable, bake};
 use mcrs_minecraft_network::event::Received;
 use mcrs_minecraft_protocol::{Encode, VarInt};
@@ -135,11 +134,13 @@ fn punch_requires_loaded_alive_non_spectator_and_reads_attack_animation() {
     );
 
     let alive = spawn_player(app.world_mut(), true, GameMode::Survival);
-    let custom =
-        ItemStack::new(STICK, Count::new(1).unwrap()).set(AttackAnimation(SwingAnimation {
+    let custom = ItemStack::new(STICK, Count::new(1).unwrap()).set(
+        AttackAnimation(SwingAnimation {
             kind: SwingKind::Stab,
             duration: 10,
-        }));
+        }),
+        app.world().resource::<ItemTable>(),
+    );
     app.world_mut()
         .commands()
         .spawn_stack(custom)

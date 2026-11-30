@@ -5,10 +5,10 @@ use mcrs_minecraft_block::block_keys::Block;
 use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_block_support::BlockSupport;
 use mcrs_minecraft_core::Direction;
-use mcrs_minecraft_engine::block_simulation::{
-    BlockSimulationPlugin, DimensionBlockRules, InertBlocks,
+use mcrs_minecraft_engine_block::WorldKinds;
+use mcrs_minecraft_engine_block::{
+    BlockSimulationConfig, BlockSimulationPlugin, DimensionBlockRules, InertBlocks,
 };
-use mcrs_minecraft_engine::world_kinds::WorldKinds;
 use mcrs_minecraft_engine_world::block_drops::{BlockDrops, DroppingBlock};
 use mcrs_minecraft_item_key::item_keys::Item;
 use mcrs_minecraft_item_stack::ItemStack;
@@ -19,13 +19,29 @@ use mcrs_minecraft_loot_table::{KeyedSeed, LootScratch, LootTables};
 use mcrs_minecraft_predicate::BlockHost;
 use mcrs_minecraft_registries::CurrentRegistries;
 use mcrs_minecraft_resource::Id;
-use mcrs_minecraft_simulation::{BlockBehaviour, BlockFacts, Cx, SimulationVolume};
+use mcrs_minecraft_simulation::{
+    BlockBehaviour, BlockFacts, ChainLimit, Cx, KernelConfig, SimulationVolume,
+};
 use mcrs_voxel::{BlockPos, BlockStateId};
 
-pub struct VanillaBlocksPlugin;
+pub struct VanillaBlocksPlugin {
+    pub chain_limit: ChainLimit,
+}
+
+impl Default for VanillaBlocksPlugin {
+    fn default() -> Self {
+        Self {
+            chain_limit: KernelConfig::default().chain_limit,
+        }
+    }
+}
 
 impl Plugin for VanillaBlocksPlugin {
     fn build(&self, app: &mut App) {
+        app.insert_resource(BlockSimulationConfig(KernelConfig {
+            chain_limit: self.chain_limit,
+            ..KernelConfig::default()
+        }));
         app.insert_resource(DimensionBlockRules(add_loot_rules));
     }
 }
@@ -116,11 +132,9 @@ impl BlockDrops for VanillaBlocks {
             tracing::warn!("a block table did not roll: {error}");
             return;
         }
-        drops.extend(
-            stacks.into_iter().flatten().filter_map(|stack| {
-                Id::<Item>::checked(stack.kind.0, self.item_count).map(|_| stack)
-            }),
-        );
+        drops.extend(stacks.into_iter().flatten().filter_map(|stack| {
+            Id::<Item>::checked(stack.kind().0, self.item_count).map(|_| stack)
+        }));
     }
 }
 

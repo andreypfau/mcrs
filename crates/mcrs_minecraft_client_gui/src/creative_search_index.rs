@@ -15,9 +15,9 @@ use mcrs_minecraft_resource::Id;
 use mcrs_minecraft_resource::ResourceLocationBuf;
 use mcrs_minecraft_text::Text;
 
-use crate::language::ClientLanguage;
 use crate::menu_item_tooltip;
 use crate::menu_item_tooltip::prototype_components;
+use mcrs_minecraft_font::ClientLanguage;
 
 #[derive(Clone, Debug, Default)]
 pub struct CreativeSearchIndex {
@@ -70,7 +70,7 @@ impl CreativeSearchIndex {
                 index.push_parts(stack, &sources, &mut tooltip);
             }
             let tags_start = index.tags.len();
-            if let (Some(tags), Some(id)) = (&item_tags, Id::checked(stack.kind.0, item_count)) {
+            if let (Some(tags), Some(id)) = (&item_tags, Id::checked(stack.kind().0, item_count)) {
                 let held = tag_ids.iter().enumerate();
                 index.tags.extend(
                     held.filter(|(_, tag)| tags.contains(**tag, id))
@@ -79,7 +79,7 @@ impl CreativeSearchIndex {
             }
             index.entries.push(SearchEntry {
                 item: items
-                    .name(NameTable::Item, stack.kind.0)
+                    .name(NameTable::Item, stack.kind().0)
                     .map(|name| name.to_buf()),
                 parts: parts_start..index.parts.len(),
                 tags: tags_start..index.tags.len(),

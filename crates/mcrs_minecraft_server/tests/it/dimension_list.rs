@@ -2,7 +2,7 @@ use bevy_app::{App, AppExit};
 use bevy_state::state::State;
 use mcrs_minecraft_assets::AppState;
 use mcrs_minecraft_dimension::Dimension;
-use mcrs_minecraft_engine::heightmap::BlockHeightmapPredicates;
+use mcrs_minecraft_engine_columns::BlockHeightmapPredicates;
 use mcrs_minecraft_engine_server::DimensionWorldsPlugin;
 use mcrs_minecraft_engine_world::world::sub_app::DimSpawnQueue;
 use mcrs_minecraft_environment::{WorldClock, WorldClocks};

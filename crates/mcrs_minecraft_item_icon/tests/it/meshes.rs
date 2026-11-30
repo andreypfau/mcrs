@@ -1,12 +1,13 @@
 use std::num::NonZeroU8;
 
 use glam::Vec3;
+use mcrs_minecraft_item_component::EnchantmentId;
+use mcrs_minecraft_item_component::EnchantmentLevel;
+use mcrs_minecraft_item_component::Enchantments;
 use mcrs_minecraft_item_icon::{GuiVertex, IconLayer, ItemIcon, light_directions};
-use mcrs_minecraft_item_stack::EnchantmentId;
-use mcrs_minecraft_item_stack::EnchantmentLevel;
-use mcrs_minecraft_item_stack::Enchantments;
 use mcrs_minecraft_model_file::model_file::GuiLight;
 
+use crate::corpus::TABLE;
 use crate::corpus::{MESHES, icon, stack};
 
 fn near(a: Vec3, b: [f32; 3]) -> bool {
@@ -112,7 +113,8 @@ fn a_flat_item_is_drawn_at_sprite_colour_and_glints_when_enchanted() {
         enchantment: EnchantmentId(0),
         level: NonZeroU8::MIN,
     };
-    let sharp = icon(&stack("stick", 1).set(Enchantments::new([level]).expect("one level")));
+    let sharp =
+        icon(&stack("stick", 1).set(Enchantments::new([level]).expect("one level"), &*TABLE));
     assert!(sharp.foil());
     assert_ne!(sharp, stick, "a glint draws differently");
 }

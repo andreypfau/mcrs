@@ -1,15 +1,14 @@
 use mcrs_minecraft_client_options::ClientOptions;
 use mcrs_minecraft_client_widget::{
     BUTTON_HEIGHT, BUTTON_WIDTH, GuiExtent, GuiRect, Slider, TooltipDelay, Widget, WidgetId,
-    WidgetKind,
+    WidgetKind, WidgetValue,
 };
 
-use crate::font::{Font, Span};
-use crate::item_decorations::WHITE;
-use crate::language::ClientLanguage;
 use crate::menu::WidgetTooltip;
 use crate::option_caption::option_caption;
 use crate::option_sub_screen::{OptionList, option_sub_screen};
+use mcrs_minecraft_font::{ClientLanguage, Font, Span};
+use mcrs_minecraft_gui_scene::WHITE;
 
 pub(crate) const FOV_EFFECTS: WidgetId = WidgetId(3);
 pub(crate) const CONTROLS: WidgetId = WidgetId(4);
@@ -58,9 +57,8 @@ pub(crate) fn fov_effects_tooltip(language: &ClientLanguage) -> WidgetTooltip {
 
 pub(crate) fn write_option(options: &mut ClientOptions, widget: &Widget) {
     if widget.id() == FOV_EFFECTS
-        && let WidgetKind::Slider(slider) = &widget.kind
+        && let Some(WidgetValue::Number(position)) = widget.value()
     {
-        let position = slider.position();
         options.fov_effect_scale = (position * position) as f32;
     }
 }

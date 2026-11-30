@@ -10,9 +10,9 @@ use mcrs_minecraft_engine_world::entity::player::Player;
 use mcrs_minecraft_inventory_file::PlayerItems;
 use mcrs_minecraft_inventory_minigame::OpenShop;
 use mcrs_minecraft_inventory_minigame::ShopPlugin;
-use mcrs_minecraft_item_stack::Count;
+use mcrs_minecraft_item_component::Count;
+use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_stack::ItemStack;
-use mcrs_minecraft_item_stack::Kind;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_vanilla_inventory::PlayerInventories;
 use mcrs_minecraft_vanilla_inventory::VanillaInventoryPlugin;
@@ -53,7 +53,11 @@ fn pressing_the_offer_in_the_shop_gives_the_player_the_offered_stack() {
         .unwrap();
     let offered = ItemStack::new(Kind(3), Count::new(1).unwrap());
     assert!(
-        items.slots.contains(&Some(offered)),
+        items
+            .slots
+            .iter()
+            .flatten()
+            .any(|held| held.exact(&offered)),
         "the player holds the offered stack"
     );
 

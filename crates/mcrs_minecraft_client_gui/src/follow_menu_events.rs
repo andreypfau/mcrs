@@ -14,12 +14,13 @@ use crate::delete_world_screen;
 use crate::disconnected_screen;
 use crate::menu::Menu;
 use crate::menu_event::MenuEvent;
-use crate::menu_screens_plugin::{next_screen, world_presence};
+use crate::next_screen::next_screen;
 use crate::pause_screen;
 use crate::select_world_screen::{self, selected_row, selected_world, world_at};
 use crate::title_draw::TitleScreenState;
 use crate::title_screen;
 use crate::world_list_error_screen;
+use crate::world_presence::world_presence;
 #[derive(Resource, Default, PartialEq)]
 pub(crate) struct DeleteTarget(pub(crate) Option<String>);
 
@@ -56,6 +57,7 @@ impl TitleActions<'_, '_> {
         reason = "allocates a world folder id only when the player plays or deletes a world"
     )
 )]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(4))]
 pub(crate) fn follow_menu_events(
     mut events: MessageReader<MenuEvent>,
     mut screen: ResMut<Screen>,
@@ -224,7 +226,7 @@ mod tests {
                 let Some(WidgetKind::SelectionList(list)) = menu
                     .widgets
                     .get(select_world_screen::LIST)
-                    .map(|widget| &widget.kind)
+                    .map(|widget| widget.kind())
                 else {
                     panic!("no world list");
                 };

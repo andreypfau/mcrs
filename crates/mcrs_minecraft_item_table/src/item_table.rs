@@ -1,17 +1,15 @@
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
-use mcrs_minecraft_item_stack::Builtin;
-use mcrs_minecraft_item_stack::ItemComponent;
-use mcrs_minecraft_item_stack::ItemStack;
-use mcrs_minecraft_item_stack::Kind;
+use mcrs_minecraft_item_component::Builtin;
+use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
-use mcrs_minecraft_item_stack::PatchEntry;
+use mcrs_minecraft_item_stack::Prototype;
+use mcrs_minecraft_item_stack::Prototypes;
 use mcrs_minecraft_resource::ResourceLocation;
 use mcrs_minecraft_resource::ResourceLocationBuf;
 
-use crate::Prototype;
 use crate::item_names::ItemNames;
 
 #[derive(Clone, Copy, Debug)]
@@ -45,24 +43,14 @@ impl ItemTable {
     }
 
     #[must_use]
-    pub fn prototype(&self, kind: Kind) -> Option<&'static Prototype> {
-        self.prototypes.get(usize::from(kind.0))
+    pub fn prototypes(&self) -> &'static [Prototype] {
+        self.prototypes
     }
+}
 
-    #[must_use]
-    pub fn effective<'stack, T: ItemComponent + 'static>(
-        &self,
-        stack: &'stack ItemStack,
-    ) -> Option<&'stack T> {
-        let entry = stack.patch().iter().find(|entry| T::is_entry_of(entry));
-        match entry {
-            Some(PatchEntry::Value(value)) => T::from_builtin(value),
-            Some(PatchEntry::Undecoded(_) | PatchEntry::UndecodedWire(_)) => None,
-            Some(
-                PatchEntry::Removal(_) | PatchEntry::UndecodedRemoval(_) | PatchEntry::Custom(_),
-            ) => None,
-            None => self.prototype(stack.kind)?.get().or_else(T::neutral),
-        }
+impl Prototypes for ItemTable {
+    fn prototype(&self, kind: Kind) -> Option<&Prototype> {
+        self.prototypes.prototype(kind)
     }
 }
 

@@ -16,14 +16,14 @@ use bevy_ecs::world::World;
 use bevy_state::prelude::State;
 use mcrs_minecraft_assets::AppState;
 use mcrs_minecraft_dimension::Dimension as DimensionKind;
-use mcrs_minecraft_engine::coordinator::dim::DimSubAppHandle;
-use mcrs_minecraft_engine::coordinator::dim_cells::DimCells;
-use mcrs_minecraft_engine::muxer::muxer_link::{self, Answers};
+use mcrs_minecraft_engine_edge::{Answers, deliver_answers};
+use mcrs_minecraft_engine_host::{DimCells, DimSubAppHandle};
 use mcrs_minecraft_engine_server::{Placement, WorldCells, runner};
+use mcrs_minecraft_engine_world::loading_rings::LOADING_RINGS;
 use mcrs_minecraft_engine_world::world::dimension::{Dimension, DimensionTypeConfig};
-use mcrs_minecraft_engine_world::world::lifecycle::column_loading::{ColumnLoading, LOADING_RINGS};
-use mcrs_minecraft_engine_world::world::lifecycle::stage::SectionStage;
+use mcrs_minecraft_engine_world::world::lifecycle::column_loading::ColumnLoading;
 use mcrs_minecraft_engine_world::world::storage::section::SectionIndex;
+use mcrs_minecraft_engine_world::world::storage::section_stage::SectionStage;
 use mcrs_minecraft_resource::ResourceKeyBuf;
 use mcrs_minecraft_server::MinecraftServerPlugins;
 use mcrs_minecraft_worldgen_generator::stages::FillContext;
@@ -161,7 +161,7 @@ fn process_cpu() -> Duration {
 fn tick(app: &mut App) {
     app.update();
     runner::between_ticks(app);
-    muxer_link::deliver(app.world_mut(), Answers::All);
+    deliver_answers(app.world_mut(), Answers::All);
 }
 
 fn label_of(app: &App) -> Entity {

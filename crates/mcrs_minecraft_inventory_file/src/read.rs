@@ -1,6 +1,8 @@
 use mcrs_minecraft_inventory_player::HOTBAR;
 use mcrs_minecraft_inventory_player::MAIN;
+use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_stack::NameLookup;
+use mcrs_minecraft_item_stack::Prototypes;
 use mcrs_minecraft_item_stack::read_saved;
 use mcrs_minecraft_item_stack::read_saved_with_slot;
 use mcrs_minecraft_nbt::compound::NbtCompound;
@@ -17,7 +19,7 @@ use crate::equipment_key::INVENTORY_KEY;
 use crate::equipment_key::is_slot_key;
 use crate::player_file::PlayerFile;
 
-pub fn read<L: NameLookup>(
+pub fn read<L: NameLookup + Prototypes>(
     player: &NbtCompound,
     names: &L,
 ) -> Result<PlayerInventoryFile, FileError> {
@@ -33,17 +35,18 @@ pub fn read<L: NameLookup>(
             continue;
         }
         if let Some(slot) = items.slots.get_mut(usize::from(slotted.slot)) {
-            *slot = Some(slotted.stack);
+            *slot = Some(ItemStack::normalize(slotted.stack, names));
         }
     }
     for EquipmentKey { key, index } in EQUIPMENT {
         if let Some(saved) = file.equipment.get_compound(key)
             && let Some(slot) = items.slots.get_mut(usize::from(index))
         {
-            *slot = Some(read_saved(saved, names).map_err(|cause| FileError::Stack {
+            let template = read_saved(saved, names).map_err(|cause| FileError::Stack {
                 key: EQUIPMENT_KEY,
                 cause,
-            })?);
+            })?;
+            *slot = Some(ItemStack::normalize(template, names));
         }
     }
     items.selected = u8::try_from(file.selected_item_slot)

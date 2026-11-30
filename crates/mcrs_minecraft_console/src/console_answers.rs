@@ -1,5 +1,5 @@
 use bevy_ecs::prelude::*;
-use mcrs_minecraft_engine::bus::{OutboundPlayerPacket, PacketPayload, PacketTarget};
+use mcrs_minecraft_engine_shared::{OutboundPlayerPacket, PacketPayload, PacketTarget};
 use mcrs_minecraft_engine_world::session::PlayerSession;
 
 use crate::console_plugin::Console;

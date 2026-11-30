@@ -3,16 +3,16 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::system::EntityCommands;
 use bevy_ecs::world::EntityWorldMut;
 use bevy_math::DVec3;
-use mcrs_minecraft_item_stack::ItemComponent;
+use mcrs_minecraft_item_component::ItemComponent;
 
 use crate::Dropped;
 use crate::consume::consume;
 use crate::give::Overflow;
 use crate::give::put_in;
+use crate::in_slot::touch;
 use crate::placement::Placement;
 use crate::placement::put_at;
 use crate::placement::swap;
-use crate::slot_changed::touch;
 use crate::store::Target;
 use crate::store::store;
 

@@ -3,45 +3,43 @@ use std::num::NonZeroU8;
 
 use mcrs_minecraft_entity_attribute::ModifierOperation;
 use mcrs_minecraft_fixtures::fixture;
-use mcrs_minecraft_item_stack::AttributeId;
-use mcrs_minecraft_item_stack::AttributeModifier;
-use mcrs_minecraft_item_stack::AttributeModifiers;
-use mcrs_minecraft_item_stack::BlockId;
-use mcrs_minecraft_item_stack::BlockSet;
-use mcrs_minecraft_item_stack::BlockTagId;
-use mcrs_minecraft_item_stack::BuiltinKey;
-use mcrs_minecraft_item_stack::ComponentType;
-use mcrs_minecraft_item_stack::CustomName;
-use mcrs_minecraft_item_stack::Damage;
-use mcrs_minecraft_item_stack::DimensionPos;
-use mcrs_minecraft_item_stack::EnchantmentId;
-use mcrs_minecraft_item_stack::EnchantmentLevel;
-use mcrs_minecraft_item_stack::Enchantments;
-use mcrs_minecraft_item_stack::EntityTypeId;
-use mcrs_minecraft_item_stack::EntityTypeSet;
-use mcrs_minecraft_item_stack::Equippable;
-use mcrs_minecraft_item_stack::EquippableSlot;
-use mcrs_minecraft_item_stack::Food;
-use mcrs_minecraft_item_stack::InlineSoundEvent;
-use mcrs_minecraft_item_stack::ItemModel;
-use mcrs_minecraft_item_stack::ItemStack;
-use mcrs_minecraft_item_stack::LodestoneTracker;
-use mcrs_minecraft_item_stack::MaxDamage;
-use mcrs_minecraft_item_stack::MaxStackSize;
-use mcrs_minecraft_item_stack::ModifierDisplay;
+use mcrs_minecraft_item_component::AttributeId;
+use mcrs_minecraft_item_component::AttributeModifier;
+use mcrs_minecraft_item_component::AttributeModifiers;
+use mcrs_minecraft_item_component::BlockId;
+use mcrs_minecraft_item_component::BlockSet;
+use mcrs_minecraft_item_component::BlockTagId;
+use mcrs_minecraft_item_component::BuiltinKey;
+use mcrs_minecraft_item_component::ComponentType;
+use mcrs_minecraft_item_component::CustomName;
+use mcrs_minecraft_item_component::Damage;
+use mcrs_minecraft_item_component::DimensionPos;
+use mcrs_minecraft_item_component::EnchantmentId;
+use mcrs_minecraft_item_component::EnchantmentLevel;
+use mcrs_minecraft_item_component::Enchantments;
+use mcrs_minecraft_item_component::EntityTypeId;
+use mcrs_minecraft_item_component::EntityTypeSet;
+use mcrs_minecraft_item_component::Equippable;
+use mcrs_minecraft_item_component::EquippableSlot;
+use mcrs_minecraft_item_component::Food;
+use mcrs_minecraft_item_component::ItemModel;
+use mcrs_minecraft_item_component::ItemTemplate;
+use mcrs_minecraft_item_component::LodestoneTracker;
+use mcrs_minecraft_item_component::MaxDamage;
+use mcrs_minecraft_item_component::MaxStackSize;
+use mcrs_minecraft_item_component::ModifierDisplay;
+use mcrs_minecraft_item_component::PatchEntry;
+use mcrs_minecraft_item_component::Rarity;
+use mcrs_minecraft_item_component::RepairCost;
+use mcrs_minecraft_item_component::SlotGroup;
+use mcrs_minecraft_item_component::SoundEventRef;
+use mcrs_minecraft_item_component::Tool;
+use mcrs_minecraft_item_component::ToolRule;
+use mcrs_minecraft_item_component::TooltipDisplay;
+use mcrs_minecraft_item_component::Unbreakable;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
-use mcrs_minecraft_item_stack::PatchEntry;
-use mcrs_minecraft_item_stack::Rarity;
-use mcrs_minecraft_item_stack::RepairCost;
 use mcrs_minecraft_item_stack::SavedError;
-use mcrs_minecraft_item_stack::SlotGroup;
-use mcrs_minecraft_item_stack::SlotStack;
-use mcrs_minecraft_item_stack::SoundEventRef;
-use mcrs_minecraft_item_stack::Tool;
-use mcrs_minecraft_item_stack::ToolRule;
-use mcrs_minecraft_item_stack::TooltipDisplay;
-use mcrs_minecraft_item_stack::Unbreakable;
 use mcrs_minecraft_item_stack::read_saved;
 use mcrs_minecraft_item_stack::read_saved_optional;
 use mcrs_minecraft_item_stack::read_saved_with_slot;
@@ -61,6 +59,7 @@ use mcrs_minecraft_resource::ResourceLocationBuf;
 use mcrs_minecraft_snbt::parse_compound;
 use mcrs_minecraft_snbt::parse_tag;
 use mcrs_minecraft_snbt::write_compound;
+use mcrs_minecraft_sound::SoundEventValue;
 use mcrs_minecraft_text::Text;
 use mcrs_voxel::BlockPos;
 use serde::Deserialize;
@@ -202,11 +201,13 @@ fn a_saved_stack_with_each_decoded_type_reads_to_its_value_and_writes_back() {
     base.slot = SlotGroup::Mainhand;
     let mut hidden = modifier("test:hidden", -2.5, ModifierOperation::AddMultipliedTotal);
     hidden.display = ModifierDisplay::Hidden;
-    let mut tooltip = TooltipDisplay::hiding([
-        ComponentType(DAMAGE_TYPE),
-        ComponentType(MAX_STACK_SIZE_TYPE),
-    ]);
-    tooltip.hide_tooltip = true;
+    let tooltip = TooltipDisplay::new(
+        true,
+        [
+            ComponentType(DAMAGE_TYPE),
+            ComponentType(MAX_STACK_SIZE_TYPE),
+        ],
+    );
     let mut tag_rule = ToolRule::new(BlockSet::Tag(BlockTagId(MINEABLE_PICKAXE)))
         .with_speed(8.0)
         .expect("8 is a valid speed");
@@ -299,9 +300,10 @@ fn an_equippable_takes_its_defaults_and_keeps_an_empty_entity_list_apart_from_no
     let mut pig = body.clone();
     pig.allowed_entities = Some(EntityTypeSet::EntityTypes(vec![EntityTypeId(0)].into()));
     let mut snip = Equippable::new(EquippableSlot::Feet);
-    snip.shearing_sound = Some(SoundEventRef::Inline(InlineSoundEvent::new(
-        ResourceLocationBuf::read("mcrs:snip").expect("an identifier"),
-    )));
+    snip.shearing_sound = Some(SoundEventRef::Inline(SoundEventValue {
+        sound_id: ResourceLocationBuf::read("mcrs:snip").expect("an identifier"),
+        range: None,
+    }));
     let cases = [
         (
             r#"{slot:"head",dispensable:1b,swappable:1b,damage_on_hurt:1b,equip_on_interact:0b,can_be_sheared:0b}"#,
@@ -634,7 +636,7 @@ fn the_writer_names_the_rule_that_a_stack_breaks() {
         level: NonZeroU8::MIN,
     }])
     .expect("one enchantment");
-    let cases: [(ItemStack, SavedError); 5] = [
+    let cases: [(ItemTemplate, SavedError); 5] = [
         (stack(999, 1), SavedError::UnnamedId(NameTable::Item)),
         (stack(AIR, 1), SavedError::AirItem),
         (
@@ -676,11 +678,7 @@ fn the_optional_form_is_an_empty_map_and_the_slot_is_an_unsigned_byte() {
         let read = read_saved_with_slot(&saved(input), &Names).map(|slotted| slotted.slot);
         assert_eq!(read, expected, "{input}");
     }
-    let slotted = SlotStack {
-        slot: 255,
-        stack: stone,
-    };
-    let written = write_saved_with_slot(&slotted, &Names).expect("a stone has a saved form");
+    let written = write_saved_with_slot(255, &stone, &Names).expect("a stone has a saved form");
     assert_same(
         &written,
         &saved(r#"{id:"minecraft:stone",count:3,Slot:-1b}"#),

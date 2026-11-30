@@ -173,10 +173,13 @@ pub fn client(
             .username
             .map(|name| ("MCRS_USERNAME".to_owned(), name.to_owned())),
     );
+    if let ClientDisplay::Offscreen(size) = options.display {
+        env.push(("MCRS_OFFSCREEN".to_owned(), size.to_owned()));
+    }
     env.extend(options.env);
     let control = run.path().join("control.sock");
     let mut args = vec!["--control".to_owned(), control.display().to_string()];
-    if options.headless {
+    if let ClientDisplay::Headless = options.display {
         args.push("--headless".to_owned());
     }
     supervisor.spawn(Launch {
@@ -193,8 +196,14 @@ pub fn client(
 
 pub struct ClientOptions<'a> {
     pub username: Option<&'a str>,
-    pub headless: bool,
+    pub display: ClientDisplay<'a>,
     pub env: Vec<(String, String)>,
+}
+
+pub enum ClientDisplay<'a> {
+    Window,
+    Offscreen(&'a str),
+    Headless,
 }
 
 pub fn env_of(value: &Value) -> Vec<(String, String)> {

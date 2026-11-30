@@ -15,7 +15,7 @@ pub struct ResourceLocation<'a> {
     path: &'a str,
 }
 
-const DEFAULT_NAMESPACE: &str = "minecraft";
+pub const DEFAULT_NAMESPACE: &str = "minecraft";
 
 fn split_namespace(text: &str) -> (&str, &str) {
     match text.split_once(':') {
@@ -211,7 +211,7 @@ impl fmt::Debug for ResourceLocation<'_> {
     }
 }
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("Not a valid resource location: {input} {reason}")]
 pub struct InvalidResourceLocation {
     pub input: String,

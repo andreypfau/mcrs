@@ -34,9 +34,10 @@ mcrs_minecraft_network = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_player_holders.workspace = true
 
 [dev-dependencies]
+mcrs_minecraft_item_stack.workspace = true
 mcrs_minecraft_client = { workspace = true, features = ["singleplayer", "test-support"] }
 mcrs_minecraft_fixtures.workspace = true
-mcrs_minecraft_item_stack.workspace = true
+mcrs_minecraft_item_component.workspace = true
 mcrs_minecraft_save.workspace = true
 mcrs_minecraft_server_settings.workspace = true
 

@@ -158,10 +158,8 @@ impl Widgets {
             | WidgetKind::WidgetList(_)
             | WidgetKind::ScrollPanel(_)
             | WidgetKind::SectionLabel
-            | WidgetKind::TabBar(_) => None,
-            WidgetKind::EditBox(ref edit) => edit.border.then_some(WidgetSprite::TextField {
-                highlighted: edit.editing || highlighted,
-            }),
+            | WidgetKind::TabBar(_)
+            | WidgetKind::EditBox(_) => None,
         }
     }
 
@@ -186,7 +184,7 @@ impl Widgets {
                 && self.is_focused(widget)
                 && matches!(widget.kind, WidgetKind::Slider(_));
             shape = if let WidgetKind::EditBox(edit) = &widget.kind {
-                if edit.editable {
+                if edit.is_editable() {
                     PointerShape::Text
                 } else {
                     PointerShape::NotAllowed
@@ -200,6 +198,35 @@ impl Widgets {
             };
         }
         shape
+    }
+
+    #[must_use]
+    pub fn next_tooltip_ms(&self, now_ms: u64) -> Option<u64> {
+        self.widgets
+            .iter()
+            .filter_map(|widget| {
+                let start = widget.tooltip_start_ms?;
+                let tooltip = widget.tooltip?;
+                Some(
+                    start
+                        .saturating_add(u64::from(tooltip.delay_ms))
+                        .saturating_add(1),
+                )
+            })
+            .filter(|&at| at > now_ms)
+            .min()
+    }
+
+    #[must_use]
+    pub fn next_redraw_ms(&self, now_ms: u64) -> Option<u64> {
+        let blink = self
+            .focused
+            .and_then(|index| self.edit_box(index))
+            .and_then(|edit| edit.next_blink_ms(now_ms));
+        [self.next_tooltip_ms(now_ms), blink]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     pub fn tooltip(&mut self, now_ms: u64) -> Option<TooltipRequest> {

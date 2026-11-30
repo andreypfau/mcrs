@@ -2,7 +2,8 @@ use bevy_app::{App, FixedUpdate, Plugin, PostUpdate, Update};
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::SystemCondition;
 use mcrs_minecraft_block::definition::Blocks;
-use mcrs_minecraft_client_world::columns::{ColumnChange, ColumnStore};
+use mcrs_minecraft_client_world::column_change::ColumnChange;
+use mcrs_minecraft_client_world::column_store::ColumnStore;
 use mcrs_minecraft_client_world::registries::SessionSet;
 use mcrs_minecraft_client_world::session::session_boundary;
 use mcrs_minecraft_engine_entity_motion::{

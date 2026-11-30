@@ -1,9 +1,11 @@
+use bevy::ecs::system::SystemParam;
 use bevy::input::mouse::{AccumulatedMouseMotion, MouseWheel};
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use mcrs_minecraft_engine_item::Selected;
-use mcrs_minecraft_engine_world::entity::physics::{OldTransform, Transform as PhysicsTransform};
+use mcrs_minecraft_engine_world::entity::physics::Transform as PhysicsTransform;
 use mcrs_minecraft_game_mode::GameMode;
+use mcrs_minecraft_game_mode::PlayerGameMode;
 use mcrs_minecraft_item::LAST_HOTBAR_SLOT;
 
 use mcrs_minecraft_client_gui::item_key_codes;
@@ -11,12 +13,12 @@ use mcrs_minecraft_client_gui::menu_screens_plugin::MenuScreensPlugin;
 use mcrs_minecraft_client_gui::wheel_notches;
 use mcrs_minecraft_client_options::ClientOptions;
 use mcrs_minecraft_client_world::attack_input::AttackInput;
-use mcrs_minecraft_client_world::game_mode::LocalGameMode;
 use mcrs_minecraft_client_world::local_player::LocalPlayerTick;
 use mcrs_minecraft_client_world::movement_input::MovementInput;
 use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_game_mode::Abilities;
+use mcrs_minecraft_gui_screen::ScreenStack;
 
 const FLY_SPEED_PER_NOTCH: f32 = 0.005;
 const FLY_SPEED_MIN: f32 = 0.0;
@@ -83,11 +85,11 @@ fn pressed(keys: &ButtonInput<KeyCode>, cursor: &CursorOptions) -> MovementInput
 
 fn read_attack_input(
     buttons: Res<ButtonInput<MouseButton>>,
-    screen: Option<Res<Screen>>,
+    screens: OpenScreens,
     cursor: Single<&CursorOptions, With<PrimaryWindow>>,
     mut input: ResMut<AttackInput>,
 ) {
-    let screen_open = cursor.grab_mode == CursorGrabMode::None || !screen_is_none(screen);
+    let screen_open = cursor.grab_mode == CursorGrabMode::None || !screens.none();
     let presses = if !screen_open && buttons.just_pressed(MouseButton::Left) {
         input.presses.saturating_add(1)
     } else {
@@ -147,12 +149,12 @@ fn fly_speed_after(speed: f32, vertical_notches: i32) -> f32 {
 fn read_wheel(
     mut wheel: MessageReader<MouseWheel>,
     mut sums: Local<WheelSums>,
-    screen: Option<Res<Screen>>,
+    screens: OpenScreens,
     window: Single<(&CursorOptions, &Window), With<PrimaryWindow>>,
-    mut player: Query<(&mut Abilities, &mut Selected, Option<&LocalGameMode>), With<Player>>,
+    mut player: Query<(&mut Abilities, &mut Selected, Option<&PlayerGameMode>), With<Player>>,
 ) {
     let (cursor, window) = *window;
-    let screen_open = cursor.grab_mode == CursorGrabMode::None || !screen_is_none(screen);
+    let screen_open = cursor.grab_mode == CursorGrabMode::None || !screens.none();
     let Ok((mut abilities, mut selected, game_mode)) = player.single_mut() else {
         wheel.clear();
         return;
@@ -161,7 +163,7 @@ fn read_wheel(
         wheel.clear();
         return;
     }
-    let spectator = game_mode.is_some_and(|mode| mode.current == GameMode::Spectator);
+    let spectator = game_mode.is_some_and(|mode| mode.0 == GameMode::Spectator);
     let mut speed = abilities.flying_speed;
     let mut slot = selected.0;
     for event in wheel.read() {
@@ -188,7 +190,7 @@ fn read_wheel(
 
 fn read_hotbar_keys(
     keys: Res<ButtonInput<KeyCode>>,
-    mut player: Query<(&mut Selected, Option<&Abilities>, Option<&LocalGameMode>), With<Player>>,
+    mut player: Query<(&mut Selected, Option<&Abilities>, Option<&PlayerGameMode>), With<Player>>,
 ) {
     let Some(slot) = (0..=LAST_HOTBAR_SLOT)
         .zip(item_key_codes::HOTBAR)
@@ -199,7 +201,7 @@ fn read_hotbar_keys(
     let Ok((mut selected, abilities, game_mode)) = player.single_mut() else {
         return;
     };
-    if game_mode.is_some_and(|mode| mode.current == GameMode::Spectator) {
+    if game_mode.is_some_and(|mode| mode.0 == GameMode::Spectator) {
         return;
     }
     if abilities.is_some_and(|abilities| abilities.instant_build)
@@ -212,11 +214,11 @@ fn read_hotbar_keys(
 
 fn grab_cursor_on_click(
     buttons: Res<ButtonInput<MouseButton>>,
-    screen: Option<Res<Screen>>,
+    screens: OpenScreens,
     players: Query<(), With<Player>>,
     mut window: Single<&mut CursorOptions, With<PrimaryWindow>>,
 ) {
-    if buttons.just_pressed(MouseButton::Left) && !players.is_empty() && screen_is_none(screen) {
+    if buttons.just_pressed(MouseButton::Left) && !players.is_empty() && screens.none() {
         window.grab_mode = CursorGrabMode::Locked;
         window.visible = false;
     }
@@ -224,24 +226,35 @@ fn grab_cursor_on_click(
 
 fn release_cursor_on_escape(
     keys: Res<ButtonInput<KeyCode>>,
-    screen: Option<Res<Screen>>,
+    screens: OpenScreens,
     mut window: Single<&mut CursorOptions, With<PrimaryWindow>>,
 ) {
-    if keys.just_pressed(KeyCode::Escape) && screen_is_none(screen) {
+    if keys.just_pressed(KeyCode::Escape) && screens.none() {
         window.grab_mode = CursorGrabMode::None;
         window.visible = true;
     }
 }
 
-fn screen_is_none(screen: Option<Res<Screen>>) -> bool {
-    screen.is_none_or(|screen| *screen == Screen::None)
+#[derive(SystemParam)]
+pub(crate) struct OpenScreens<'w> {
+    screen: Option<Res<'w, Screen>>,
+    stack: Option<Res<'w, ScreenStack>>,
+}
+
+impl OpenScreens<'_> {
+    fn none(&self) -> bool {
+        self.screen
+            .as_deref()
+            .is_none_or(|screen| *screen == Screen::None)
+            && self.stack.as_deref().is_none_or(ScreenStack::is_empty)
+    }
 }
 
 pub(crate) fn cursor_grabbed_without_screen(
-    screen: Option<Res<Screen>>,
+    screens: OpenScreens,
     cursor: Single<&CursorOptions, With<PrimaryWindow>>,
 ) -> bool {
-    cursor.grab_mode != CursorGrabMode::None && screen_is_none(screen)
+    cursor.grab_mode != CursorGrabMode::None && screens.none()
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -260,20 +273,16 @@ pub(crate) fn apply_mouse_look(
     motion: Res<AccumulatedMouseMotion>,
     options: Res<ClientOptions>,
     window: Single<&CursorOptions, With<PrimaryWindow>>,
-    player: Single<(&mut PhysicsTransform, &mut OldTransform), With<Player>>,
+    transform: Single<&mut PhysicsTransform, With<Player>>,
 ) {
     if window.grab_mode == CursorGrabMode::None || motion.delta == Vec2::ZERO {
         return;
     }
-    let (transform, previous) = player.into_inner();
     let turn = motion.delta * degrees_per_motion_unit(options.sensitivity);
     let rotation = transform.rotation.turn(turn.x, turn.y);
     transform
+        .into_inner()
         .map_unchanged(|transform| &mut transform.rotation)
-        .set_if_neq(rotation);
-    let rotation = previous.rotation.turn(turn.x, turn.y);
-    previous
-        .map_unchanged(|previous| &mut previous.0.rotation)
         .set_if_neq(rotation);
 }
 

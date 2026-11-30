@@ -32,6 +32,7 @@ serde_path_to_error = "0.1.20"
 bevy_ecs = { version = "0.20.1", features = ["debug"] }
 bevy_app = { version = "0.20.1" }
 bevy_math = "0.20.1"
+bevy_input = { version = "0.20.1", default-features = false }
 glam = { version = "0.33.12", default-features = false, features = ["all-types"] }
 bevy_time = "0.20.1"
 bevy_tasks = "0.20.1"
@@ -42,6 +43,7 @@ bevy_log = { version = "0.20.1" }
 bevy_reflect = "0.20.1"
 bevy_platform = "0.20.1"
 bevy_state = "0.20.1"
+bevy_window = "0.20.1"
 piper = "0.2.5"
 proc-macro2 = "1.0.103"
 ra_ap_rustc_lexer = { package = "ra-ap-rustc_lexer", version = "0.185.0" }
@@ -85,6 +87,7 @@ bytemuck = "1"
 futures-lite = "2"
 naga = "30"
 wgpu = "30"
+wgpu-types = "30"
 wesl = "0.6"
 wgsl-parse = "0.6"
 
@@ -101,6 +104,12 @@ mcrs_minecraft_snbt = { path = "crates/mcrs_minecraft_snbt" }
 mcrs_minecraft_nbt_path = { path = "crates/mcrs_minecraft_nbt_path" }
 mcrs_minecraft_network = { path = "crates/mcrs_minecraft_network", default-features = false }
 mcrs_minecraft_engine_world = { path = "crates/mcrs_minecraft_engine_world" }
+mcrs_minecraft_engine_shared = { path = "crates/mcrs_minecraft_engine_shared" }
+mcrs_minecraft_engine_columns = { path = "crates/mcrs_minecraft_engine_columns" }
+mcrs_minecraft_engine_player = { path = "crates/mcrs_minecraft_engine_player" }
+mcrs_minecraft_engine_block = { path = "crates/mcrs_minecraft_engine_block" }
+mcrs_minecraft_engine_host = { path = "crates/mcrs_minecraft_engine_host" }
+mcrs_minecraft_engine_edge = { path = "crates/mcrs_minecraft_engine_edge" }
 mcrs_minecraft_engine = { path = "crates/mcrs_minecraft_engine" }
 mcrs_minecraft_engine_server = { path = "crates/mcrs_minecraft_engine_server", default-features = false }
 mcrs_voxel = { path = "crates/mcrs_voxel" }
@@ -166,6 +175,7 @@ mcrs_minecraft_banner_pattern = { path = "crates/mcrs_minecraft_banner_pattern" 
 mcrs_minecraft_map_decoration = { path = "crates/mcrs_minecraft_map_decoration" }
 mcrs_minecraft_inventory_menu = { path = "crates/mcrs_minecraft_inventory_menu" }
 mcrs_minecraft_container_click = { path = "crates/mcrs_minecraft_container_click" }
+mcrs_minecraft_container_gesture = { path = "crates/mcrs_minecraft_container_gesture" }
 mcrs_minecraft_menu_geometry = { path = "crates/mcrs_minecraft_menu_geometry" }
 mcrs_minecraft_instrument = { path = "crates/mcrs_minecraft_instrument" }
 mcrs_minecraft_jukebox_song = { path = "crates/mcrs_minecraft_jukebox_song" }
@@ -230,6 +240,7 @@ mcrs_minecraft_inventory_client = { path = "crates/mcrs_minecraft_inventory_clie
 mcrs_minecraft_inventory_click = { path = "crates/mcrs_minecraft_inventory_click" }
 mcrs_minecraft_creative_report = { path = "crates/mcrs_minecraft_creative_report" }
 mcrs_minecraft_creative_content = { path = "crates/mcrs_minecraft_creative_content" }
+mcrs_minecraft_item_component = { path = "crates/mcrs_minecraft_item_component" }
 mcrs_minecraft_item_stack = { path = "crates/mcrs_minecraft_item_stack" }
 mcrs_minecraft_item_table = { path = "crates/mcrs_minecraft_item_table" }
 mcrs_minecraft_item_tooltip = { path = "crates/mcrs_minecraft_item_tooltip" }
@@ -251,6 +262,13 @@ mcrs_minecraft_mesh = { path = "crates/mcrs_minecraft_mesh" }
 mcrs_minecraft_model = { path = "crates/mcrs_minecraft_model" }
 mcrs_minecraft_item_icon = { path = "crates/mcrs_minecraft_item_icon" }
 mcrs_minecraft_model_file = { path = "crates/mcrs_minecraft_model_file" }
+mcrs_minecraft_resource_pack = { path = "crates/mcrs_minecraft_resource_pack" }
+mcrs_minecraft_font = { path = "crates/mcrs_minecraft_font" }
+mcrs_minecraft_gui_atlas = { path = "crates/mcrs_minecraft_gui_atlas" }
+mcrs_minecraft_gui_scene = { path = "crates/mcrs_minecraft_gui_scene" }
+mcrs_minecraft_gui_primitives = { path = "crates/mcrs_minecraft_gui_primitives" }
+mcrs_minecraft_gui_render = { path = "crates/mcrs_minecraft_gui_render" }
+mcrs_minecraft_gui_screen = { path = "crates/mcrs_minecraft_gui_screen" }
 mcrs_minecraft_block_entity_oracle = { path = "tools/mcrs_minecraft_block_entity_oracle" }
 mcrs_minecraft_render = { path = "crates/mcrs_minecraft_render" }
 mcrs_minecraft_light_render = { path = "crates/mcrs_minecraft_light_render" }
@@ -319,7 +337,7 @@ mcrs_minecraft_console.workspace = true
 mcrs_minecraft_lang.workspace = true
 mcrs_minecraft_server_settings.workspace = true
 mcrs_minecraft_engine_server.workspace = true
-mcrs_minecraft_engine.workspace = true
+mcrs_minecraft_engine_shared.workspace = true
 mcrs_minecraft_engine_world.workspace = true
 mcrs_minecraft_vanilla_worldgen.workspace = true
 bevy_diagnostic = { version = "0.20.1", optional = true }
@@ -336,6 +354,7 @@ mcrs_minecraft_game_registries = { workspace = true, features = ["test-support"]
 mcrs_minecraft_dimension.workspace = true
 mcrs_minecraft_engine_world.workspace = true
 mcrs_minecraft_engine = { workspace = true, features = ["world-access"] }
+mcrs_minecraft_engine_host.workspace = true
 mcrs_minecraft_network = { workspace = true, features = ["bevy"] }
 bevy_asset.workspace = true
 mcrs_minecraft_biome_file.workspace = true

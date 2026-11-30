@@ -1,6 +1,8 @@
 use fixedbitset::FixedBitSet;
 use mcrs_minecraft_item_key::item_keys::Item;
-use mcrs_minecraft_item_stack::{ItemStack, NameLookup};
+use mcrs_minecraft_item_stack::ItemStack;
+use mcrs_minecraft_item_stack::NameLookup;
+use mcrs_minecraft_item_stack::StackWithTable;
 use mcrs_minecraft_item_table::ItemTable;
 use mcrs_minecraft_registries::Registries;
 
@@ -58,7 +60,7 @@ impl BakedItemPredicate {
     pub fn matches(&self, subject: ItemSubject<'_>, table: &ItemTable) -> bool {
         match subject {
             ItemSubject::Stack(stack) => {
-                self.matches_count(stack, i32::from(stack.count.get()), table)
+                self.matches_count(stack, i32::from(stack.count().get()), table)
             }
             ItemSubject::Empty => self.test(Item::Air.id().number(), 0, ComponentHolder::Empty),
         }
@@ -66,7 +68,11 @@ impl BakedItemPredicate {
 
     #[must_use]
     pub fn matches_count(&self, stack: &ItemStack, count: i32, table: &ItemTable) -> bool {
-        self.test(stack.kind.0, count, ComponentHolder::Stack { stack, table })
+        self.test(
+            stack.kind().0,
+            count,
+            ComponentHolder::Stack(StackWithTable::new(stack, table)),
+        )
     }
 
     fn test(&self, item: u16, count: i32, holder: ComponentHolder<'_>) -> bool {

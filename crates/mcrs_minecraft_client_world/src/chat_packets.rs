@@ -1,4 +1,6 @@
+use crate::GuiTick;
 use bevy::prelude::*;
+use mcrs_minecraft_chat_client::ChatScreen;
 use mcrs_minecraft_chat_client::Tag;
 use mcrs_minecraft_command::Source;
 use mcrs_minecraft_game_registries::chat_type::{ChatParameter, ChatType};
@@ -16,8 +18,7 @@ use mcrs_minecraft_registries::{CurrentRegistries, Registries};
 use mcrs_minecraft_resource::ResourceLocation;
 
 use crate::chat::{
-    self, Chat, ChatInput, ChatMessage, CommandTree, CommandWorld, MessageOrigin, OnlinePlayer,
-    OnlinePlayers,
+    Chat, ChatMessage, CommandTree, CommandWorld, MessageOrigin, OnlinePlayer, OnlinePlayers,
 };
 
 const STATIC_REGISTRIES: [ResourceLocation<'static>; 5] = [
@@ -53,27 +54,29 @@ pub(crate) fn on_commands(
 pub(crate) fn on_suggestions(
     event: On<Received<ClientboundCommandSuggestions<'static>>>,
     world: CommandWorld,
-    chat: Res<Chat>,
-    mut input: ResMut<ChatInput>,
+    mut chat: ResMut<Chat>,
+    mut screens: Query<&mut ChatScreen>,
 ) {
     let Some(reply) = event.packet() else {
         return;
     };
+    let Ok(mut screen) = screens.single_mut() else {
+        return;
+    };
+    let chat = &mut *chat;
     let lookup = world.lookup();
     let source = Source::new(world.level(), &lookup);
-    let cx = chat::context(
-        &world,
-        &source,
-        chat.abilities,
-        chat.options,
-        &chat.completions,
-    );
+    let cx = world.context(&source, chat.abilities, chat.options, &chat.completions);
     let start = usize::try_from(reply.start.0).unwrap_or_default();
     let length = usize::try_from(reply.length.0).unwrap_or_default();
-    input
-        .0
-        .commands
-        .reply(reply.id.0, start, length, &reply.suggestions, &cx);
+    screen.reply_suggestions(
+        reply.id.0,
+        start,
+        length,
+        &reply.suggestions,
+        &cx,
+        &mut chat.request_ids,
+    );
 }
 
 pub(crate) fn server_text(raw: &RawText<'_>) -> Option<Text> {
@@ -83,6 +86,7 @@ pub(crate) fn server_text(raw: &RawText<'_>) -> Option<Text> {
 pub(crate) fn on_system_chat(
     event: On<Received<ClientboundSystemChatPacket<'static>>>,
     mut chat: ResMut<Chat>,
+    tick: Res<GuiTick>,
     mut messages: MessageWriter<ChatMessage>,
 ) {
     let Some(packet) = event.packet() else {
@@ -92,7 +96,7 @@ pub(crate) fn on_system_chat(
         return;
     };
     if packet.overlay {
-        chat.overlay.set(content);
+        chat.overlay.set(content, tick.0);
     } else {
         messages.write(ChatMessage {
             text: content,
@@ -105,9 +109,10 @@ pub(crate) fn on_system_chat(
 pub(crate) fn on_action_bar(
     event: On<Received<ClientboundSetActionBarText<'static>>>,
     mut chat: ResMut<Chat>,
+    tick: Res<GuiTick>,
 ) {
     if let Some(text) = event.packet().and_then(|packet| server_text(&packet.text)) {
-        chat.overlay.set(text);
+        chat.overlay.set(text, tick.0);
     }
 }
 
@@ -135,13 +140,7 @@ fn decorate(
         })
         .collect::<Vec<_>>();
     let mut text = Text::translate(decoration.translation_key.clone(), arguments);
-    let style = &decoration.style;
-    text.style.color = style.color;
-    text.style.bold = style.bold;
-    text.style.italic = style.italic;
-    text.style.underlined = style.underlined;
-    text.style.strikethrough = style.strikethrough;
-    text.style.obfuscated = style.obfuscated;
+    text.style = decoration.style.formatting();
     text
 }
 

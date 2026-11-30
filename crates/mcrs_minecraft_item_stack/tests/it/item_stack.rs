@@ -1,203 +1,110 @@
-use mcrs_minecraft_item_stack::BeeOccupant;
-use mcrs_minecraft_item_stack::Bees;
-use mcrs_minecraft_item_stack::Count;
-use mcrs_minecraft_item_stack::CustomComponent;
-use mcrs_minecraft_item_stack::CustomData;
-use mcrs_minecraft_item_stack::Damage;
-use mcrs_minecraft_item_stack::EntityData;
-use mcrs_minecraft_item_stack::EntityTypeId;
+use std::sync::LazyLock;
+
+use mcrs_minecraft_item_component::Builtin;
+use mcrs_minecraft_item_component::Count;
+use mcrs_minecraft_item_component::Damage;
+use mcrs_minecraft_item_component::ItemTemplate;
+use mcrs_minecraft_item_component::Kind;
+use mcrs_minecraft_item_component::Rarity;
+use mcrs_minecraft_item_component::RepairCost;
 use mcrs_minecraft_item_stack::ItemStack;
-use mcrs_minecraft_item_stack::Kind;
-use mcrs_minecraft_item_stack::Rarity;
-use mcrs_minecraft_item_stack::RepairCost;
-use mcrs_minecraft_item_stack::Unbreakable;
-use mcrs_minecraft_nbt::compound::NbtCompound;
-use mcrs_minecraft_nbt::tag::NbtTag;
+use mcrs_minecraft_item_stack::Prototype;
+use mcrs_test_alloc::allocations;
 
-#[derive(Clone, PartialEq, Hash)]
-struct Owner(u8);
+static TABLE: LazyLock<[Prototype; 2]> = LazyLock::new(|| {
+    [
+        Prototype::new(Box::new([
+            Builtin::Rarity(Rarity::Rare),
+            Builtin::Damage(Damage(0)),
+        ])),
+        Prototype::new(Box::new([])),
+    ]
+});
 
-impl CustomComponent for Owner {
-    const KEY: &'static str = "test:owner";
-
-    fn encode(&self, bytes: &mut Vec<u8>) {
-        bytes.push(self.0);
-    }
-
-    fn decode(bytes: &[u8]) -> Option<Self> {
-        match bytes {
-            [owner] => Some(Self(*owner)),
-            _ => None,
-        }
-    }
+fn count(count: u8) -> Count {
+    Count::new(count).expect("the test counts are not zero")
 }
 
-#[derive(Clone, PartialEq, Hash)]
-struct Batch(u8);
-
-impl CustomComponent for Batch {
-    const KEY: &'static str = "test:batch";
-
-    fn encode(&self, bytes: &mut Vec<u8>) {
-        bytes.push(self.0);
-    }
-
-    fn decode(bytes: &[u8]) -> Option<Self> {
-        match bytes {
-            [batch] => Some(Self(*batch)),
-            _ => None,
-        }
-    }
-}
-
-fn compound(entries: &[(&str, NbtTag)]) -> NbtCompound {
-    entries
-        .iter()
-        .map(|(key, value)| ((*key).to_owned(), value.clone()))
-        .collect()
-}
-
-fn bee(data: NbtCompound) -> Bees {
-    Bees(vec![BeeOccupant {
-        entity_data: EntityData::new(EntityTypeId(4), data),
-        ticks_in_hive: 0,
-        min_ticks_in_hive: 0,
-    }])
-}
-
-fn stack(kind: u16, count: u8) -> ItemStack {
-    let count = Count::new(count).expect("the test counts are not zero");
-    ItemStack::new(Kind(kind), count)
+fn stack(kind: u16, items: u8) -> ItemStack {
+    ItemStack::new(Kind(kind), count(items))
 }
 
 #[test]
-fn stacks_are_equal_when_item_count_and_patch_entries_are_equal() {
-    let plain = || stack(7, 1);
-    let one = NbtTag::Int(1);
-    let half = NbtTag::Float(0.5);
-    let xy = NbtTag::Compound(compound(&[("x", one.clone()), ("y", half.clone())]));
-    let yx = NbtTag::Compound(compound(&[("y", half), ("x", one.clone())]));
-    let cases: [(&str, ItemStack, ItemStack, bool); 14] = [
+fn stk_eq_001_a_patch_that_restates_the_prototype_has_the_same_components_as_no_patch() {
+    let restated = ItemTemplate::new(Kind(0), count(1)).set(Rarity::Rare);
+    let restated = ItemStack::normalize(restated, &TABLE[..]);
+    assert!(restated.same_components(&stack(0, 1)));
+}
+
+#[test]
+fn stacks_compare_by_item_then_components_then_count() {
+    let table = &TABLE[..];
+    let cases: [(&str, ItemStack, ItemStack, [bool; 3]); 8] = [
         (
-            "the order of two built-in values has no effect",
-            plain().set(Damage(12)).set(Rarity::Epic),
-            plain().set(Rarity::Epic).set(Damage(12)),
-            true,
+            "a set of the prototype value",
+            stack(0, 1).set(Rarity::Rare, table),
+            stack(0, 1),
+            [true, true, true],
         ),
         (
-            "the order of a value and a removal has no effect",
-            plain().unset::<RepairCost>().set(Unbreakable),
-            plain().set(Unbreakable).unset::<RepairCost>(),
-            true,
+            "a removal of a type that the prototype does not have",
+            stack(0, 1).unset::<RepairCost>(table),
+            stack(0, 1),
+            [true, true, true],
         ),
         (
-            "the order of built-in and custom values has no effect",
-            plain().set(Owner(3)).set(Damage(1)).set(Batch(9)),
-            plain().set(Batch(9)).set(Owner(3)).set(Damage(1)),
-            true,
+            "a removal of a prototype component",
+            stack(0, 1).unset::<Rarity>(table),
+            stack(0, 1),
+            [true, false, false],
         ),
         (
-            "the last value of a type replaces the earlier one",
-            plain().set(Damage(1)).set(Damage(2)),
-            plain().set(Damage(2)),
-            true,
-        ),
-        (
-            "a removal replaces the value of the type",
-            plain().set(Damage(1)).unset::<Damage>(),
-            plain().unset::<Damage>(),
-            true,
-        ),
-        (
-            "the removal of a custom component leaves no entry",
-            plain().set(Owner(3)).unset::<Owner>(),
-            plain(),
-            true,
-        ),
-        (
-            "the key order of custom data has no effect at any depth",
-            plain().set(CustomData(compound(&[
-                ("a", one.clone()),
-                ("b", xy.clone()),
-            ]))),
-            plain().set(CustomData(compound(&[
-                ("b", yx.clone()),
-                ("a", one.clone()),
-            ]))),
-            true,
-        ),
-        (
-            "the key order of bee entity data has no effect at any depth",
-            plain().set(bee(compound(&[("a", one.clone()), ("b", xy)]))),
-            plain().set(bee(compound(&[("b", yx), ("a", one)]))),
-            true,
+            "a set back to the prototype value after a change",
+            stack(0, 1).set(Damage(3), table).set(Damage(0), table),
+            stack(0, 1),
+            [true, true, true],
         ),
         (
             "different values of one type",
-            plain().set(Damage(1)),
-            plain().set(Damage(2)),
-            false,
+            stack(0, 1).set(Damage(1), table),
+            stack(0, 1).set(Damage(2), table),
+            [true, false, false],
         ),
         (
-            "different values of one custom type",
-            plain().set(Owner(1)),
-            plain().set(Owner(2)),
-            false,
+            "a value against a removal of one type",
+            stack(1, 1).set(Damage(0), table),
+            stack(1, 1).unset::<Damage>(table),
+            [true, false, false],
         ),
         (
-            "a removal entry against no entry",
-            plain().unset::<Damage>(),
-            plain(),
-            false,
-        ),
-        (
-            "a removal entry against a value entry",
-            plain().unset::<Damage>(),
-            plain().set(Damage(0)),
-            false,
+            "different counts",
+            stack(0, 1),
+            stack(0, 64),
+            [true, true, false],
         ),
         (
             "different items",
-            stack(7, 1).set(Damage(1)),
-            stack(8, 1).set(Damage(1)),
-            false,
-        ),
-        (
-            "different counts",
-            stack(7, 1).set(Damage(1)),
-            stack(7, 2).set(Damage(1)),
-            false,
+            stack(0, 1),
+            stack(1, 1),
+            [false, false, false],
         ),
     ];
-    for (name, left, right, equal) in cases {
-        assert_eq!(left == right, equal, "{name}");
+    for (name, left, right, expected) in cases {
+        let compared = [
+            left.same_item(&right),
+            left.same_components(&right),
+            left.exact(&right),
+        ];
+        assert_eq!(compared, expected, "{name}");
     }
 }
 
 #[test]
-fn stacks_are_mergeable_when_item_and_patch_are_equal() {
-    let cases: [(&str, ItemStack, ItemStack, bool); 4] = [
-        (
-            "different counts",
-            stack(7, 1).set(Rarity::Rare).unset::<Damage>(),
-            stack(7, 64).unset::<Damage>().set(Rarity::Rare),
-            true,
-        ),
-        ("different items", stack(7, 1), stack(8, 1), false),
-        (
-            "different values of one type",
-            stack(7, 1).set(Damage(1)),
-            stack(7, 1).set(Damage(2)),
-            false,
-        ),
-        (
-            "a custom value against no entry",
-            stack(7, 1).set(Owner(3)),
-            stack(7, 1),
-            false,
-        ),
-    ];
-    for (name, left, right, mergeable) in cases {
-        assert_eq!(left.mergeable(&right), mergeable, "{name}");
-    }
+fn a_copy_of_a_stack_with_an_empty_patch_allocates_nothing() {
+    let held = stack(0, 1);
+    let before = allocations();
+    let copy = held.clone();
+    let allocated = allocations() - before;
+    assert!(copy.exact(&held), "a copy is the same stack");
+    assert_eq!(allocated, 0);
 }

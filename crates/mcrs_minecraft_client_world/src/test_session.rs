@@ -47,16 +47,19 @@ use std::thread;
 use std::time::Duration;
 
 use crate::collision_tables::ClientPhysicsTables;
-use crate::columns::{AIR, Column, ColumnStore, Extent, Section};
+use crate::column::Column;
+use crate::column_store::ColumnStore;
+use crate::extent::Extent;
 use crate::game_mode::GameModePlugin;
 use crate::game_packets::GAME_CLIENTBOUND;
 use crate::health_packets::{NEW_PLAYER_FOOD, NEW_PLAYER_VITALS};
 use crate::joined_game::JoinedGame;
 use crate::local_motion::LocalMotion;
-use crate::local_player::LocalPlayerPlugin;
+use crate::local_player_plugin::LocalPlayerPlugin;
 use crate::movement_input::MovementInput;
-use crate::player::player_at;
+use crate::player_at::player_at;
 use crate::player_load::PlayerLoad;
+use crate::section::{AIR, Section};
 
 pub(crate) const FLOOR_TOP: f64 = 16.0;
 pub(crate) const OWN_PLAYER: i32 = 7;
@@ -78,6 +81,13 @@ pub(crate) fn stone_floor(blocks: &TestBlocks) -> ColumnStore {
         Column::unlit(extent.min_section_y, vec![Some(ground), None]),
     );
     columns
+}
+
+pub(crate) fn take_column(app: &mut App, pos: ColumnPos) -> Column {
+    let mut columns = app.world_mut().resource_mut::<ColumnStore>();
+    let column = columns.get(pos).unwrap().as_ref().clone();
+    columns.remove(pos);
+    column
 }
 
 pub(crate) fn receive<P: Packet + Encode>(app: &mut App, connection: Entity, packet: P) {

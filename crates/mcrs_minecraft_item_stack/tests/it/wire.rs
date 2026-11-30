@@ -3,57 +3,57 @@ use std::num::NonZeroU8;
 
 use mcrs_minecraft_entity_attribute::ModifierOperation;
 use mcrs_minecraft_fixtures::fixture;
-use mcrs_minecraft_item_stack::AttackAnimation;
-use mcrs_minecraft_item_stack::AttributeId;
-use mcrs_minecraft_item_stack::AttributeModifier;
-use mcrs_minecraft_item_stack::AttributeModifiers;
-use mcrs_minecraft_item_stack::BlockId;
-use mcrs_minecraft_item_stack::BlockSet;
-use mcrs_minecraft_item_stack::BlockTagId;
-use mcrs_minecraft_item_stack::Builtin;
-use mcrs_minecraft_item_stack::BuiltinKey;
-use mcrs_minecraft_item_stack::ComponentType;
-use mcrs_minecraft_item_stack::Container;
-use mcrs_minecraft_item_stack::CustomData;
-use mcrs_minecraft_item_stack::CustomName;
-use mcrs_minecraft_item_stack::Damage;
-use mcrs_minecraft_item_stack::EnchantmentId;
-use mcrs_minecraft_item_stack::EnchantmentLevel;
-use mcrs_minecraft_item_stack::Enchantments;
-use mcrs_minecraft_item_stack::Food;
+use mcrs_minecraft_item_component::AttackAnimation;
+use mcrs_minecraft_item_component::AttributeId;
+use mcrs_minecraft_item_component::AttributeModifier;
+use mcrs_minecraft_item_component::AttributeModifiers;
+use mcrs_minecraft_item_component::BlockId;
+use mcrs_minecraft_item_component::BlockSet;
+use mcrs_minecraft_item_component::BlockTagId;
+use mcrs_minecraft_item_component::Builtin;
+use mcrs_minecraft_item_component::BuiltinKey;
+use mcrs_minecraft_item_component::ComponentType;
+use mcrs_minecraft_item_component::Container;
+use mcrs_minecraft_item_component::CustomData;
+use mcrs_minecraft_item_component::CustomName;
+use mcrs_minecraft_item_component::Damage;
+use mcrs_minecraft_item_component::EnchantmentId;
+use mcrs_minecraft_item_component::EnchantmentLevel;
+use mcrs_minecraft_item_component::Enchantments;
+use mcrs_minecraft_item_component::Food;
+use mcrs_minecraft_item_component::ItemModel;
+use mcrs_minecraft_item_component::ItemTemplate;
+use mcrs_minecraft_item_component::Lore;
+use mcrs_minecraft_item_component::MapDecorations;
+use mcrs_minecraft_item_component::MaxDamage;
+use mcrs_minecraft_item_component::MaxStackSize;
+use mcrs_minecraft_item_component::ModifierDisplay;
+use mcrs_minecraft_item_component::PatchEntry;
+use mcrs_minecraft_item_component::Rarity;
+use mcrs_minecraft_item_component::RepairCost;
+use mcrs_minecraft_item_component::SlotGroup;
+use mcrs_minecraft_item_component::SwingAnimation;
+use mcrs_minecraft_item_component::SwingKind;
+use mcrs_minecraft_item_component::Tool;
+use mcrs_minecraft_item_component::ToolRule;
+use mcrs_minecraft_item_component::TooltipDisplay;
+use mcrs_minecraft_item_component::Unbreakable;
 use mcrs_minecraft_item_stack::HashError;
 use mcrs_minecraft_item_stack::HashScratch;
 use mcrs_minecraft_item_stack::HashedStack;
-use mcrs_minecraft_item_stack::ItemModel;
-use mcrs_minecraft_item_stack::ItemStack;
-use mcrs_minecraft_item_stack::Lore;
-use mcrs_minecraft_item_stack::MapDecorations;
-use mcrs_minecraft_item_stack::MaxDamage;
-use mcrs_minecraft_item_stack::MaxStackSize;
-use mcrs_minecraft_item_stack::ModifierDisplay;
 use mcrs_minecraft_item_stack::NameLookup;
 use mcrs_minecraft_item_stack::NameTable;
-use mcrs_minecraft_item_stack::PatchEntry;
-use mcrs_minecraft_item_stack::Rarity;
-use mcrs_minecraft_item_stack::RepairCost;
 use mcrs_minecraft_item_stack::SavedError;
-use mcrs_minecraft_item_stack::SlotGroup;
-use mcrs_minecraft_item_stack::SwingAnimation;
-use mcrs_minecraft_item_stack::SwingKind;
-use mcrs_minecraft_item_stack::Tool;
-use mcrs_minecraft_item_stack::ToolRule;
-use mcrs_minecraft_item_stack::TooltipDisplay;
-use mcrs_minecraft_item_stack::Unbreakable;
 use mcrs_minecraft_item_stack::WireError;
+use mcrs_minecraft_item_stack::WireStack;
+use mcrs_minecraft_item_stack::WireStackWithLength;
 use mcrs_minecraft_item_stack::hash_stack;
 use mcrs_minecraft_item_stack::read_saved;
 use mcrs_minecraft_item_stack::read_wire;
 use mcrs_minecraft_item_stack::read_wire_not_empty;
-use mcrs_minecraft_item_stack::read_wire_with_length;
 use mcrs_minecraft_item_stack::write_saved;
 use mcrs_minecraft_item_stack::write_wire;
 use mcrs_minecraft_item_stack::write_wire_not_empty;
-use mcrs_minecraft_item_stack::write_wire_with_length;
 use mcrs_minecraft_nbt::NbtBudget;
 use mcrs_minecraft_nbt::NbtQuotaExceeded;
 use mcrs_minecraft_nbt::compound::NbtCompound;
@@ -66,6 +66,8 @@ use mcrs_minecraft_snbt::parse_compound;
 use mcrs_minecraft_text::Color;
 use mcrs_minecraft_text::IntoText;
 use mcrs_minecraft_text::Text;
+use mcrs_minecraft_wire::Decode;
+use mcrs_minecraft_wire::ErrorKind;
 use serde::Deserialize;
 
 use crate::common::COMPONENT_TYPES;
@@ -161,16 +163,41 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn wire(stack: Option<&ItemStack>) -> Vec<u8> {
+fn wire(stack: Option<&ItemTemplate>) -> Vec<u8> {
     let mut output = Vec::new();
     write_wire(stack, &Names, &mut output).expect("the test stack has a wire form");
     output
 }
 
-fn wire_with_length(stack: Option<&ItemStack>) -> Vec<u8> {
-    let mut output = Vec::new();
-    write_wire_with_length(stack, &Names, &mut output).expect("the test stack has a wire form");
-    output
+fn wire_with_length(stack: Option<&ItemTemplate>) -> Vec<u8> {
+    WireStackWithLength::write(stack, &Names)
+        .expect("the test stack has a wire form")
+        .bytes()
+        .to_vec()
+}
+
+fn read_wire_with_length(
+    input: &mut &[u8],
+    names: &Names,
+) -> Result<Option<ItemTemplate>, WireError> {
+    WireStackWithLength::decode(input)
+        .map_err(|error| frame_error(&error))?
+        .read(names)
+}
+
+fn frame_error(error: &mcrs_minecraft_wire::Error) -> WireError {
+    match error.kind() {
+        ErrorKind::Other(other) => *other
+            .downcast_ref::<WireError>()
+            .expect("the frame gives a wire error"),
+        kind => {
+            assert!(
+                matches!(kind, ErrorKind::UnexpectedEnd),
+                "the frame gives {kind:?}"
+            );
+            WireError::UnexpectedEnd
+        }
+    }
 }
 
 fn read_all<T>(
@@ -201,9 +228,7 @@ fn modifiers() -> AttributeModifiers {
 }
 
 fn tooltip() -> TooltipDisplay {
-    let mut display = TooltipDisplay::hiding([ComponentType(3), ComponentType(1)]);
-    display.hide_tooltip = true;
-    display
+    TooltipDisplay::new(true, [ComponentType(3), ComponentType(1)])
 }
 
 fn tool() -> Tool {
@@ -219,7 +244,7 @@ fn tool() -> Tool {
     tool
 }
 
-fn one_entry_cases() -> Vec<(&'static str, ItemStack, &'static str, &'static str)> {
+fn one_entry_cases() -> Vec<(&'static str, ItemTemplate, &'static str, &'static str)> {
     let stone = || stack(STONE, 1);
     let model = ResourceLocationBuf::read("minecraft:stone").expect("an identifier");
     vec![
@@ -351,7 +376,7 @@ fn removals_follow_the_values_and_the_empty_stack_is_one_byte() {
 
 #[test]
 fn a_repeated_enchantment_on_the_wire_keeps_the_last_level() {
-    type Read = fn(&mut &[u8], &Names) -> Result<Option<ItemStack>, WireError>;
+    type Read = fn(&mut &[u8], &Names) -> Result<Option<ItemTemplate>, WireError>;
     let cases: [(&str, Read); 2] = [
         ("01 01 01 00 0d 02 21 01 21 03", read_wire),
         ("01 01 01 00 0d 05 02 21 01 21 03", read_wire_with_length),
@@ -370,19 +395,29 @@ fn a_repeated_enchantment_on_the_wire_keeps_the_last_level() {
 fn the_count_of_each_wire_form_follows_the_table_of_the_count_rules() {
     let empty = Err(WireError::EmptyStack);
     let over = Err(WireError::CountOutOfRange);
-    let cases: [(&str, Result<Option<u8>, WireError>); 8] = [
-        ("00", Ok(None)),
-        ("ffffffff0f", Ok(None)),
-        ("01", Ok(Some(1))),
-        ("63", Ok(Some(99))),
-        ("64", over),
-        ("ff01", over),
-        ("8002", over),
-        ("ffffffff07", over),
+    let cases: [(&str, i32, Result<Option<u8>, WireError>); 8] = [
+        ("00", 0, Ok(None)),
+        ("ffffffff0f", -1, Ok(None)),
+        ("01", 1, Ok(Some(1))),
+        ("63", 99, Ok(Some(99))),
+        ("64", 100, over),
+        ("ff01", 255, over),
+        ("8002", 256, over),
+        ("ffffffff07", i32::MAX, over),
     ];
-    for (count, expected) in cases {
+    for (count, raw, expected) in cases {
         let bytes = [unhex(count), unhex("01 00 00")].concat();
-        let count_of = |stack: Option<ItemStack>| stack.map(|stack| stack.count.get());
+        let mut input = bytes.as_slice();
+        let frame = WireStack::decode(&mut input).expect("a count does not change the bounds");
+        let end = if raw > 0 {
+            bytes.len()
+        } else {
+            count.len() / 2
+        };
+        assert_eq!(frame.bytes(), &bytes[..end], "{count}");
+        assert_eq!(frame.count(), raw, "{count}");
+        let count_of = |stack: Option<ItemTemplate>| stack.map(|stack| stack.count.get());
+        assert_eq!(frame.read(&Names).map(count_of), expected, "{count}");
         let mut input = bytes.as_slice();
         assert_eq!(
             read_wire(&mut input, &Names).map(count_of),
@@ -404,6 +439,18 @@ fn the_count_of_each_wire_form_follows_the_table_of_the_count_rules() {
         write_wire_not_empty(&stack(AIR, 1), &Names, &mut output),
         empty
     );
+
+    let written = WireStack::write(Some(&stack(STONE, 7)), &Names).expect("stone has a name");
+    assert_eq!(written.bytes(), unhex("07 01 00 00"));
+    assert_eq!(written.count(), 7);
+    assert_eq!(
+        written
+            .read_not_empty(&Names)
+            .map(|stack| stack.count.get()),
+        Ok(7)
+    );
+    let air = WireStack::write(Some(&stack(AIR, 1)), &Names).expect("air has a name");
+    assert_eq!(air, WireStack::EMPTY);
 }
 
 #[test]
@@ -568,7 +615,7 @@ struct Row {
     expect: Expect,
 }
 
-fn read_json(json: &str) -> Result<ItemStack, SavedError> {
+fn read_json(json: &str) -> Result<ItemTemplate, SavedError> {
     let mut deserializer = serde_json::Deserializer::from_str(json);
     deserializer.disable_recursion_limit();
     let compound = NbtCompound::deserialize(&mut deserializer).expect("the chain is valid JSON");
@@ -719,7 +766,7 @@ fn each_reader_refuses_a_stack_deeper_than_512_nbt_levels() {
         assert_eq!(read_saved(&written, &Names).as_ref(), Ok(&read), "{label}");
         assert!(hash(&read).is_ok_and(|hashed| hashed.is_some()), "{label}");
 
-        let deeper = Container::new(vec![Some(read)]).expect("one slot");
+        let deeper = Container::new(vec![Some(template(read))]).expect("one slot");
         let deeper = stack(STONE, 1).set(deeper);
         assert_eq!(
             write_wire(Some(&deeper), &Names, &mut Vec::new()),
@@ -772,7 +819,7 @@ fn nested_compound(levels: usize) -> NbtCompound {
     compound
 }
 
-type Read = fn(&mut &[u8], &Names) -> Result<Option<ItemStack>, WireError>;
+type Read = fn(&mut &[u8], &Names) -> Result<Option<ItemTemplate>, WireError>;
 
 fn error_reads() -> [(&'static str, Read, WireError); 15] {
     let bare: Read = read_wire;
@@ -861,7 +908,7 @@ fn each_error_names_the_rule_that_the_input_breaks() {
     }
 
     let with_entity_data = saved(r#"{id:"stone",components:{"minecraft:entity_data":{x:1}}}"#);
-    let writes: [(ItemStack, WireError); 2] = [
+    let writes: [(ItemTemplate, WireError); 2] = [
         (stack(999, 1), WireError::UnnamedId(NameTable::Item)),
         (
             read_saved(&with_entity_data, &Names).expect("a saved stack with entity data"),
@@ -878,7 +925,7 @@ fn each_error_names_the_rule_that_the_input_breaks() {
         Err(WireError::UnregisteredType)
     );
 
-    let wire_only = read_all(&unhex("01 01 01 00 3c 02 0a00"), read_wire_with_length)
+    let wire_only = read_all(&unhex("01 01 01 00 3c 03 0a 0a00"), read_wire_with_length)
         .expect("entity data with a length prefix")
         .expect("a stone");
     assert_eq!(
@@ -1321,7 +1368,7 @@ fn the_stacks_of_the_inventory_packets_read_and_write_back() {
     assert_eq!(decoded, 117);
 }
 
-fn hash(stack: &ItemStack) -> Result<Option<HashedStack>, HashError> {
+fn hash(stack: &ItemTemplate) -> Result<Option<HashedStack>, HashError> {
     hash_stack(Some(stack), &Names, &mut HashScratch::default())
 }
 
@@ -1355,7 +1402,7 @@ fn a_lore_has_at_most_256_lines_in_each_form() {
 
 #[test]
 fn a_writer_measures_the_depth_past_a_component_that_only_the_wire_form_holds() {
-    let wire_only = read_all(&unhex("01 01 01 00 3c 02 0a00"), read_wire_with_length)
+    let wire_only = read_all(&unhex("01 01 01 00 3c 03 0a 0a00"), read_wire_with_length)
         .expect("entity data with a length prefix")
         .expect("a stone");
     let deepest = Chain {
@@ -1366,7 +1413,8 @@ fn a_writer_measures_the_depth_past_a_component_that_only_the_wire_form_holds() 
     let deepest = read_all(&deepest.wire().0, read_wire)
         .expect("a stack of 512 levels")
         .expect("a stone");
-    let slots = Container::new(vec![Some(wire_only), Some(deepest)]).expect("two slots");
+    let slots = Container::new(vec![Some(template(wire_only)), Some(template(deepest))])
+        .expect("two slots");
     let outer = stack(STONE, 1).set(slots);
     assert_eq!(
         write_wire(Some(&outer), &Names, &mut Vec::new()),
@@ -1447,6 +1495,103 @@ fn one_wire_stack_shares_one_nbt_budget_with_the_stacks_inside_it() {
     }
 }
 
+fn decode_with_length(bytes: &[u8]) -> Result<Vec<u8>, WireError> {
+    let mut input = bytes;
+    let frame = WireStackWithLength::decode(&mut input).map_err(|error| frame_error(&error))?;
+    assert!(input.is_empty(), "{} bytes are left", input.len());
+    Ok(frame.bytes().to_vec())
+}
+
+#[test]
+fn a_length_prefixed_frame_checks_each_value_against_the_shape_of_its_type() {
+    let charge = ComponentType(7);
+    let cases = [
+        (
+            with_one_component("minimum_attack_charge", "04 3f800000"),
+            None,
+        ),
+        (
+            with_one_component("minimum_attack_charge", "05 3f800000 00"),
+            Some(WireError::BadLength(charge)),
+        ),
+        (
+            with_one_component("minimum_attack_charge", "03 3f8000"),
+            Some(WireError::BadLength(charge)),
+        ),
+        (
+            with_one_component("damage", "01 8001"),
+            Some(WireError::BadLength(ComponentType(3))),
+        ),
+        (
+            with_one_component("use_effects", "06 02 00 3f800000"),
+            Some(WireError::BadShape(ComponentType(5))),
+        ),
+        (
+            unhex("01 01 01 00 7a 00"),
+            Some(WireError::UnknownComponentType(122)),
+        ),
+        (
+            with_one_component("max_stack_size", "03 10 aa bb"),
+            Some(WireError::BadLength(ComponentType(1))),
+        ),
+        (unhex("01 00 00 00"), None),
+    ];
+    for (index, (bytes, error)) in cases.iter().enumerate() {
+        let expected = error.map_or_else(|| Ok(bytes.clone()), Err);
+        assert_eq!(decode_with_length(bytes), expected, "{index}");
+    }
+}
+
+#[test]
+fn a_length_prefixed_frame_reads_a_value_out_of_range_as_an_error() {
+    let cases = [
+        (
+            with_one_component("max_stack_size", "01 00"),
+            Err(WireError::OutOfRange(BuiltinKey::MaxStackSize)),
+        ),
+        (
+            with_one_component("max_stack_size", "01 64"),
+            Err(WireError::OutOfRange(BuiltinKey::MaxStackSize)),
+        ),
+        (
+            with_one_component("max_damage", "01 00"),
+            Err(WireError::OutOfRange(BuiltinKey::MaxDamage)),
+        ),
+        (
+            with_one_component("max_damage", "01 05"),
+            Ok(Some(stack(STONE, 1).set(MaxDamage(5)))),
+        ),
+        (unhex("01 00 00 00"), Ok(None)),
+    ];
+    for (index, (bytes, expected)) in cases.into_iter().enumerate() {
+        let frame = WireStackWithLength::decode(&mut bytes.as_slice())
+            .expect("the frame checks only the shape");
+        assert_eq!(frame.read(&Names), expected, "{index}");
+    }
+}
+
+#[test]
+fn a_length_prefixed_frame_charges_its_values_to_the_nbt_budget_in_force() {
+    let mut nbt = vec![10, 7, 0, 1, b'a', 0, 0, 0, 100];
+    nbt.resize(nbt.len() + 100, 0);
+    nbt.push(0);
+    let length = u8::try_from(nbt.len()).expect("the value is shorter than 128 bytes");
+    let bytes = stone_with("custom_data", &[vec![length], nbt].concat());
+    let cases = [(1_024, true), (64, false)];
+    for (limit, passes) in cases {
+        let budget = NbtBudget {
+            bytes: limit,
+            tags: 262_144,
+        };
+        let decoded = with_nbt_budget(budget, || decode_with_length(&bytes));
+        if passes {
+            assert_eq!(decoded, Ok(Ok(bytes.clone())), "{limit}");
+        } else {
+            assert_eq!(decoded, Err(NbtQuotaExceeded), "{limit}");
+        }
+    }
+}
+
 #[test]
 fn swing_animation_rejects_invalid_kind_and_negative_duration_on_wire() {
     let invalid_kind = with_one_component("attack_animation", "0306");
@@ -1469,4 +1614,13 @@ fn swing_animation_rejects_invalid_kind_and_negative_duration_on_wire() {
         write_wire(Some(&negative_stack), &Names, &mut Vec::new()),
         Err(WireError::OutOfRange(BuiltinKey::AttackAnimation))
     );
+}
+
+fn template(stack: ItemTemplate) -> ItemTemplate {
+    let empty = ItemTemplate::new(stack.kind, stack.count);
+    stack
+        .patch()
+        .iter()
+        .cloned()
+        .fold(empty, ItemTemplate::with_entry)
 }

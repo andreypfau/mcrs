@@ -1,13 +1,14 @@
 use bevy::math::{IRect, IVec2};
-use mcrs_minecraft_chat_client::{ChatScreen, Hint, LIST_ROWS, SuggestionMenu};
+use mcrs_minecraft_chat_client::{ChatScreen, Hint, LIST_ROWS};
 use mcrs_minecraft_item::ItemHoverMap;
 
-use crate::chat::{GRAY, RED};
-use crate::font::{self, Font, Span};
-use crate::item_decorations::WHITE;
-use crate::language::ClientLanguage;
-use crate::scene::{GuiQuad, GuiSize};
-use crate::text;
+use crate::chat_view::{GRAY, RED};
+use mcrs_minecraft_font::text_spans;
+use mcrs_minecraft_font::{ClientLanguage, Font, Span};
+use mcrs_minecraft_gui_primitives::{draw_str, draw_text};
+use mcrs_minecraft_gui_scene::GuiQuad;
+use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::WHITE;
 
 const ROW: i32 = 12;
 const ROW_FILL: u32 = 0xD000_0000;
@@ -38,30 +39,37 @@ pub(crate) struct ListRows {
 }
 
 pub(crate) fn list_rows(size: GuiSize, font: &Font, screen: &ChatScreen) -> Option<ListRows> {
-    let list = screen.commands.list()?;
-    let entries = list.entries();
-    let width = entries.iter().map(|text| font.str_width(text)).max()?;
-    let rows = entries.len().min(LIST_ROWS) as i32;
-    let x = column(size, font, screen.input(), entries.range().start, width);
+    let width = screen
+        .suggestion_texts()
+        .map(|text| font.str_width(text))
+        .max()?;
+    let rows = screen.suggestion_len().min(LIST_ROWS) as i32;
+    let x = column(
+        size,
+        font,
+        screen.input(),
+        screen.suggestion_start()?,
+        width,
+    );
     let top = size.height - 15 - ROW * rows;
     Some(ListRows {
         rect: IRect::new(x - 1, top, x + width, top + ROW * rows),
-        first: list.offset(),
+        first: screen.suggestion_offset(),
     })
 }
 
 pub(super) fn suggestion_list(
     font: &Font,
-    list: &SuggestionMenu,
+    screen: &ChatScreen,
     rows: &ListRows,
     out: &mut Vec<GuiQuad>,
 ) {
-    let count = list.entries().len();
+    let count = screen.suggestion_len();
     let rect = rows.rect;
     if count > LIST_ROWS {
         for (y, dotted) in [
-            (rect.min.y - 1, list.offset() > 0),
-            (rect.max.y, list.offset() + LIST_ROWS < count),
+            (rect.min.y - 1, screen.suggestion_offset() > 0),
+            (rect.max.y, screen.suggestion_offset() + LIST_ROWS < count),
         ] {
             out.push(GuiQuad::Fill {
                 rect: IRect::new(rect.min.x, y, rect.max.x, y + 1),
@@ -77,18 +85,18 @@ pub(super) fn suggestion_list(
             }
         }
     }
-    for (row, (index, text)) in list.rows().enumerate() {
+    for (row, (index, text)) in screen.suggestion_rows().enumerate() {
         let top = rect.min.y + ROW * row as i32;
         out.push(GuiQuad::Fill {
             rect: IRect::new(rect.min.x, top, rect.max.x, top + ROW),
             color: ROW_FILL,
         });
-        let colour = if index == list.selected() {
+        let colour = if Some(index) == screen.selected_suggestion() {
             SELECTED
         } else {
             GRAY
         };
-        font::draw_text(
+        draw_text(
             font,
             IVec2::new(rect.min.x + 1, top + 2),
             &[Span::new(text, colour)],
@@ -104,27 +112,18 @@ pub(super) fn hint_lines(
     screen: &ChatScreen,
     out: &mut Vec<GuiQuad>,
 ) {
-    let commands = &screen.commands;
-    let hints = commands.hints();
+    let hints = screen.hints();
     let width = |hint: &Hint| match hint {
-        Hint::Error(_) => font.width(&error_spans(commands.input(), hint, language)),
-        Hint::Usage(range) => font.str_width(commands.usage_text(range.clone())),
+        Hint::Error(_) => font.width(&error_spans(screen.hinted_input(), hint, language)),
+        Hint::Usage(range) => font.str_width(screen.usage_text(range.clone())),
         Hint::Restriction(key) => font.str_width(language.get(key)),
     };
     let Some(width) = hints.iter().map(width).max() else {
         return;
     };
-    let x = if !commands.is_command() {
-        0
-    } else {
-        column(
-            size,
-            font,
-            commands.input(),
-            commands.suggestions().range().start,
-            width,
-        )
-    };
+    let x = screen.hint_start().map_or(0, |start| {
+        column(size, font, screen.hinted_input(), start, width)
+    });
     for (index, hint) in hints.iter().enumerate() {
         let top = size.height - 27 - ROW * index as i32;
         out.push(GuiQuad::Fill {
@@ -134,25 +133,25 @@ pub(super) fn hint_lines(
         let at = IVec2::new(x, top + 2);
         match hint {
             Hint::Error(_) => {
-                font::draw_text(
+                draw_text(
                     font,
                     at,
-                    &error_spans(commands.input(), hint, language),
+                    &error_spans(screen.hinted_input(), hint, language),
                     out,
                 );
             }
             Hint::Usage(range) => {
-                font::draw_str(
+                draw_str(
                     font,
                     at.as_vec2(),
-                    commands.usage_text(range.clone()),
+                    screen.usage_text(range.clone()),
                     GRAY,
                     false,
                     out,
                 );
             }
             Hint::Restriction(key) => {
-                font::draw_str(font, at.as_vec2(), language.get(key), RED, false, out);
+                draw_str(font, at.as_vec2(), language.get(key), RED, false, out);
             }
         }
     }
@@ -165,7 +164,7 @@ fn error_spans(input: &str, hint: &Hint, language: &ClientLanguage) -> Vec<Span>
     let Ok(line) = mcrs_minecraft_command::parse_error_line(input, error).map(&ItemHoverMap) else {
         return Vec::new();
     };
-    text::text_spans(&line, language, ERROR_LINE)
+    text_spans(&line, language, ERROR_LINE)
 }
 
 #[cfg(test)]

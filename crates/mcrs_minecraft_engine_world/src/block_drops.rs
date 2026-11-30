@@ -13,7 +13,7 @@ pub trait BlockDrops {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct DroppingBlock {
     pub at: BlockPos,
     pub state: BlockStateId,
@@ -23,7 +23,7 @@ pub struct DroppingBlock {
     pub world_seed: u64,
 }
 
-#[derive(Message, Clone, Debug, PartialEq)]
+#[derive(Message, Clone, Debug)]
 pub struct ItemDropped {
     pub at: BlockPos,
     pub stack: ItemStack,

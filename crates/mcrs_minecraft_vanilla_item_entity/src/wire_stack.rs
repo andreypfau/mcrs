@@ -24,7 +24,7 @@ fn wire_stack(
     bytes: &mut Vec<u8>,
 ) -> Option<ProtoStack<Wire>> {
     bytes.clear();
-    if let Err(error) = write_wire(Some(stack), table, bytes) {
+    if let Err(error) = write_wire(Some(stack.as_template()), table, bytes) {
         tracing::warn!("the stack of an item entity has no wire form: {error:?}");
         return None;
     }

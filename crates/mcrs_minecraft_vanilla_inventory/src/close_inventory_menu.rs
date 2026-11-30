@@ -1,5 +1,5 @@
 use mcrs_minecraft_inventory_file::PlayerItems;
-use mcrs_minecraft_item_stack::Count;
+use mcrs_minecraft_item_component::Count;
 use mcrs_minecraft_item_stack::ItemStack;
 use mcrs_minecraft_item_table::ItemTable;
 
@@ -75,14 +75,15 @@ pub(crate) fn apply_close_moves(stacks: &mut PlayerItems, moves: &[CloseMove]) -
         let Some(Some(source)) = carried(stacks, from) else {
             continue;
         };
-        let (Some(moved), Some(left)) = (Count::new(count), source.count.get().checked_sub(count))
+        let (Some(moved), Some(left)) =
+            (Count::new(count), source.count().get().checked_sub(count))
         else {
             continue;
         };
         let mut part = source.clone();
-        part.count = moved;
+        part.set_count(moved);
         match Count::new(left) {
-            Some(left) => source.count = left,
+            Some(left) => source.set_count(left),
             None => {
                 if let Some(slot) = carried(stacks, from) {
                     *slot = None;
@@ -96,10 +97,12 @@ pub(crate) fn apply_close_moves(stacks: &mut PlayerItems, moves: &[CloseMove]) -
                 };
                 match slot {
                     None => *slot = Some(part),
-                    Some(held) => match held.count.get().checked_add(count).and_then(Count::new) {
-                        Some(sum) => held.count = sum,
-                        None => drops.push(part),
-                    },
+                    Some(held) => {
+                        match held.count().get().checked_add(count).and_then(Count::new) {
+                            Some(sum) => held.set_count(sum),
+                            None => drops.push(part),
+                        }
+                    }
                 }
             }
             Destination::Drop => drops.push(part),

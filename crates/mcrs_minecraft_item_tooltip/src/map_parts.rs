@@ -1,9 +1,10 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-use mcrs_minecraft_item_stack::CustomName;
-use mcrs_minecraft_item_stack::MapId;
+use mcrs_minecraft_item_component::CustomName;
+use mcrs_minecraft_item_component::MapId;
 use mcrs_minecraft_item_stack::NameLookup;
+use mcrs_minecraft_item_stack::StackView;
 use mcrs_minecraft_text::Color;
 use mcrs_minecraft_text::IntoText;
 use mcrs_minecraft_text::ItemHover;
@@ -24,11 +25,7 @@ pub(crate) fn map_parts<N: NameLookup>(
         parts.push(Text::translate("filled_map.unknown", Vec::new()).color(Color::GRAY));
         return;
     };
-    if visible
-        .items
-        .effective::<CustomName>(visible.stack)
-        .is_none()
-    {
+    if visible.view.get::<CustomName>().is_none() {
         parts.push(gray("filled_map.id", vec![TranslateArg::from(map_id.0)]));
     }
     if map.locked {

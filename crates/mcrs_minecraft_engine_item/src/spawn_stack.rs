@@ -1,31 +1,32 @@
 use alloc::vec::Vec;
 
 use bevy_ecs::world::EntityWorldMut;
+use mcrs_minecraft_item_component::PatchEntry;
 use mcrs_minecraft_item_stack::ItemStack;
-use mcrs_minecraft_item_stack::PatchEntry;
+use mcrs_minecraft_item_stack::Prototypes;
 use mcrs_minecraft_item_table::ItemTable;
 
 use crate::Removed;
 use crate::item_components::ItemComponents;
 use crate::row::Row;
-use crate::row::bit;
+use crate::row_mask::RowMask;
 use crate::undecoded::Undecoded;
 
 pub(crate) fn spawn_stack(mut entity: EntityWorldMut, value: ItemStack) {
-    let prototype =
-        (entity.world().get_resource::<ItemTable>()).and_then(|table| table.prototype(value.kind));
+    let prototype = (entity.world().get_resource::<ItemTable>())
+        .and_then(|table| table.prototypes().prototype(value.kind()));
     let Some(prototype) = prototype else {
         entity.despawn();
         return;
     };
-    entity.insert((value.kind, value.count));
-    let mut patched = 0;
+    entity.insert((value.kind(), value.count()));
+    let mut patched = RowMask::EMPTY;
     let mut removed: Option<Removed> = None;
     let mut leftovers = Vec::new();
     for entry in value.patch() {
         let key = entry.builtin_key();
         if let Some(key) = key {
-            patched |= bit(key.index());
+            patched = patched.with(key.index());
         }
         let row = match (entry, key) {
             (PatchEntry::Custom(custom), _) => row_of(&entity, |rows| rows.custom(custom.key)),
@@ -48,7 +49,7 @@ pub(crate) fn spawn_stack(mut entity: EntityWorldMut, value: ItemStack) {
     }
     for component in prototype.components() {
         let key = component.key();
-        if patched & bit(key.index()) == 0
+        if !patched.contains(key.index())
             && let Some(row) = row_of(&entity, |rows| rows.builtin(key))
         {
             row.insert_static(&mut entity, component);
