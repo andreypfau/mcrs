@@ -1,7 +1,5 @@
 use rustc_hash::FxHashMap;
 
-use std::sync::OnceLock;
-
 use bevy_tasks::{AsyncComputeTaskPool, Task, TaskPool};
 use mcrs_engine_link::{InFlight, Stage, Step, TaskOutcome};
 use mcrs_minecraft_core::BoundingBox;
@@ -23,9 +21,10 @@ pub(crate) struct LightStage {
     world: LightWorld,
     pending: PendingEdits,
     queue: LightQueue,
-    epochs: InFlight<Epoch, Task<()>>,
+    epochs: InFlight<Epoch, Option<Task<()>>>,
     dispatched: u64,
     budget: LightBudget,
+    light_pool: Option<LightPool>,
     awaiting: FxHashMap<ColumnPos, Settle>,
     settle_due: bool,
     relit: Vec<PublishedLight>,
@@ -138,6 +137,7 @@ impl LightStage {
             epochs: InFlight::default(),
             dispatched: 0,
             budget: LightBudget::default(),
+            light_pool: None,
             awaiting: FxHashMap::default(),
             settle_due: false,
             relit: Vec::new(),
@@ -207,6 +207,7 @@ impl LightStage {
             return;
         }
         let occupied: Vec<BoundingBox> = self.epochs.iter().map(|epoch| epoch.area).collect();
+        let light_pool = LightPool::for_threads(&mut self.light_pool, self.budget.threads);
         for batch in self
             .queue
             .drain_batches(self.budget.cells_per_epoch, &occupied, free)
@@ -222,13 +223,13 @@ impl LightStage {
                 seq: self.dispatched,
             };
             self.dispatched = self.dispatched.wrapping_add(1);
-            let light_pool = light_pool(self.budget.threads);
-            let task = pool.spawn(async move {
-                match light_pool {
-                    Some(light_pool) => light_pool.install(|| end.finish(job.run())),
-                    None => end.finish(job.run()),
+            let task = match light_pool {
+                Some(light_pool) => {
+                    light_pool.spawn(move || end.finish(job.run()));
+                    None
                 }
-            });
+                None => Some(pool.spawn(async move { end.finish(job.run()) })),
+            };
             self.epochs.push(id, epoch, task);
         }
     }
@@ -289,7 +290,7 @@ struct Owed<'a> {
     world: &'a LightWorld,
     pending: &'a PendingEdits,
     queue: &'a LightQueue,
-    epochs: &'a InFlight<Epoch, Task<()>>,
+    epochs: &'a InFlight<Epoch, Option<Task<()>>>,
     dispatched: u64,
 }
 
@@ -358,19 +359,31 @@ impl Owed<'_> {
     }
 }
 
-static LIGHT_POOL: OnceLock<Option<rayon::ThreadPool>> = OnceLock::new();
+struct LightPool {
+    threads: usize,
+    pool: Option<rayon::ThreadPool>,
+}
 
-fn light_pool(threads: usize) -> Option<&'static rayon::ThreadPool> {
-    LIGHT_POOL
-        .get_or_init(|| {
-            rayon::ThreadPoolBuilder::new()
-                .num_threads(threads)
-                .thread_name(|index| format!("Light ({index})"))
-                .build()
-                .map_err(|error| tracing::warn!(%error, "the light runs on the global rayon pool"))
-                .ok()
-        })
-        .as_ref()
+impl LightPool {
+    fn new(threads: usize) -> Self {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .thread_name(|index| format!("Light ({index})"))
+            .build()
+            .map_err(|error| tracing::warn!(%error, "the light runs on the async compute pool"))
+            .ok();
+        Self { threads, pool }
+    }
+
+    fn for_threads(slot: &mut Option<Self>, threads: usize) -> Option<&rayon::ThreadPool> {
+        if slot
+            .as_ref()
+            .is_none_or(|light_pool| light_pool.threads != threads)
+        {
+            *slot = Some(Self::new(threads));
+        }
+        slot.as_ref()?.pool.as_ref()
+    }
 }
 
 #[cfg(test)]
