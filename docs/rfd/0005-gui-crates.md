@@ -448,11 +448,12 @@ Three kinds reuse a type that exists.
 | `ScreenEntry` | Every kind component requires it. It holds `replace`: `None`, `Top`, `All` or `At(Entity)`. Its add and remove observers keep the stack. |
 | `ScreenStack` | A resource, `ScreenStack(Vec<Entity>)`. The last entity is the top. |
 | `TopScreen` | A marker on the entity at the top. The observers of `ScreenEntry` move it. |
-| `WorldPause` | An enum component, `Pause` or `Run`. `ScreenEntry` requires it with `Pause`. |
+| `WorldPause` | An enum component, `Pause` or `Run`. `ScreenEntry` requires it with `Run`. |
 | `EscapeRule` | An enum component, `Close` or `Refuse`. `ScreenEntry` requires it with `Close`. A kind requires `Refuse` when Escape must not close the screen. A kind may change the value while the screen is open. |
 | `CHAT_KEY` | The default key of the binding `key.chat` (`docs/spec/client-chat.md`). No key binding exists yet; a later binding replaces this one item. `gui_chat` opens the chat with it, and `gui_creative` selects the search tab with it. |
 | `Backdrop` | An enum component. `ScreenEntry` requires it with `Default`. |
 | `WorldShown` | A resource, an enum `Hidden` or `Shown`. `Hidden` is the default. The client app writes it. |
+| `BackdropInset` | A component, `BackdropInset(i32)`: the top edge of the background quad in GUI units. A screen with a tab bar sets it to the bottom of the tab bar (TAB-AREA-001). With no `BackdropInset`, the quad starts at 0. |
 | `ShowsFigure` | A component, `ShowsFigure(Option<FigurePlacement>)`: the rect of the inventory figure in GUI units and the GUI units for each block. |
 | `close_top_screen` | The one Escape system. |
 
@@ -580,8 +581,9 @@ carries each one in a step, with a check.
 |---|---|---|---|---|
 | The survival inventory tab of the creative screen shows the figure | CCI-LAY-007 in `docs/spec/client-creative-inventory.md` | `inventory_figure`, then `gui_figure` and `gui_creative` | 2 | A test that selects the survival inventory tab and reads the figure view: the rect (73, 6) to (105, 49) from the window corner and 20 GUI units for each block. Another tab shows no figure. |
 | Each `Default` screen in a world blurs the world and the HUD | WID-SCR-004, WID-SCR-005, WID-SCR-008 | The blur node and `BackdropBlur` in `mcrs_minecraft_render`; the split of the draw and `project_backdrop` in `gui_render` | 12 | A pixel test of the blur with the radius 5 against the postconditions of WID-SCR-005, and a test that the radius 0 runs no pass. A screenshot of the pause screen in a world. |
-| The death screen and the confirmation of its title button draw a gradient | WID-SCR-008, PLD-SCR-004 | `gui_session` | 10 | A test that opens the death screen and reads the background layer: one gradient quad of the colours of the spec, no texture quad, `BackdropBlur` 0. |
-| The pause with no menu | WID-SCR-008, MENU-PAUSE-007 to 010 | `gui_session` | 10 | A test that sends the chord in a local world with no screen: the stack holds the kind, its menu holds only the title "Game Paused", the background layer is empty, `BackdropBlur` is 0 and the local server runs no tick. |
+| The death screen draws a gradient | WID-SCR-008, PLD-SCR-004 | `gui_session` | 10 | A test that opens the death screen and reads the background layer: one gradient quad of the colours of the spec, no texture quad, `BackdropBlur` 0. |
+| The pause with no menu | WID-SCR-008, MENU-PAUSE-007 to 010 | `gui_session` | 10 | A test that sends the chord in a local world with no screen: the stack holds the kind, its menu holds only the title "Game Paused", the background layer is empty and `BackdropBlur` is 0. |
+| The pause of a local world | MENU-PAUSE-009, DLG-KEY-003 | The reader of `WorldPause` in the client app | The pull request after step 10 | A test that sends the chord in a local world with no screen: the local server runs no tick while the pause with no menu is open. |
 
 The pause with no menu is a second kind, `PauseOverlay`, in `gui_session`. It requires
 `Backdrop = None`, and the pause opener spawns it (MENU-PAUSE-007 to 010).
@@ -1004,7 +1006,7 @@ dialog crate needs ready, so that crate adds only its own kind, layout and actio
 | An Escape refusal that changes while the screen is open | DLG-WAIT-001 | `EscapeRule` | 9 |
 | A screen that builds its widgets again on a return loses its focus | WID-SCR-003, MENU-PROP-001 | The layout system of the kind runs on the insert of `TopScreen` | 10 |
 | A caption is styled text | DLG-DATA-006, DLG-IN-002 | `Widget` loses `caption`; `Menu` keeps styled text for each widget | 14 |
-| The pause of a local world | MENU-PAUSE-009, DLG-KEY-003 | `WorldPause` and the reader in the client app | 10 |
+| The pause of a local world | MENU-PAUSE-009, DLG-KEY-003 | `WorldPause` (10) and the reader in the client app (the pull request after 10) | 10, after 10 |
 | A focusable message | DLG-BODY-001, DLG-SCR-010, DLG-CLK-007 | `WidgetKind::Message` | 14 |
 | A focusable item box | DLG-BODY-002, DLG-SCR-011 | `WidgetKind::ItemBox` | 14 |
 | A scroll container in a scroll panel | DLG-CTL-008, DLG-DEV-003 | `ScrollPanel` and the wheel route | 14 |
@@ -1037,10 +1039,12 @@ step follows WID-MLE-001 to WID-MLE-023 of `docs/spec/client-widget.md` and the 
 WID-DEV-003 to WID-DEV-011.
 
 **The pause of a local world.** MENU-PAUSE-009 and DLG-KEY-003 state it: every screen pauses
-a local world that is not open to LAN, unless its kind opts out. Chat, container, creative, sign,
-death, level loading, title, the game mode switcher and the waiting screen require `Run`. A dialog
-writes its `pause` field at spawn. The client app is the one reader: it pauses the tick of its
-local server while the top screen has `Pause`. Step 10 adds the reader with the pause screens.
+a local world that is not open to LAN. The client has no LAN state yet, so each local world is
+not open to LAN. A screen runs the world unless its kind opts in: the pause screen, the pause
+with no menu, the options screens and the title require `Pause`. A dialog writes its `pause`
+field at spawn. The client app is the one reader: it pauses the tick of its local server while
+the top screen has `Pause`. Step 10 adds `WorldPause` as data. The reader needs a pause channel
+to the local server thread, so it comes in a separate pull request after step 10.
 
 ## Migration
 
@@ -1258,10 +1262,10 @@ These steps must also dissolve the three central modules (839 lines), because th
   screens, the title, the pause screen and the options screens. `WorldPresence` and
   `MenuBackground` end. `Backdrop` and `WorldShown` join `gui_screen`, and the client app writes
   `WorldShown`. `project_backdrop` lands in `gui_render`, and the table of `panorama_view` ends.
-  The death screen and its confirmation require `Backdrop::Gradient`. `PauseOverlay` arrives
-  with the chord F3 and Escape. `WorldPause` and its reader arrive. The disconnect, level loading
-  and death screens spawn with `All`. The pause screen builds its `Menu` again on a return. The
-  central modules lose the arms of these screens.
+  The death screen requires `Backdrop::Gradient`. `PauseOverlay` arrives with the chord F3 and
+  Escape. `WorldPause` arrives as data; its reader follows in a separate pull request. The
+  disconnect, level loading and death screens spawn with `All`. The pause screen builds its
+  `Menu` again on a return. The central modules lose the arms of these screens.
 - **11** moves the world screens, deletes the central modules, and deletes `Screen` and its three
   parent enums from `client_world`. `ScreenMessage` leaves `screen.rs` of `client_world` and
   becomes the data of `MessageScreen` in `message_screen`. The title opens the world list through
