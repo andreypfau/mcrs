@@ -1,5 +1,6 @@
 use bevy::math::DVec3;
 use bevy::prelude::*;
+use mcrs_minecraft_damage::Vitals;
 use mcrs_minecraft_engine_world::entity::physics::{Transform as PhysicsTransform, Velocity};
 use mcrs_minecraft_entity_visual::SyncedData;
 use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
@@ -37,16 +38,17 @@ pub(crate) fn walk(
             &mut Sprint,
             Option<&PlayerGameMode>,
             &SyncedData,
+            Option<&Vitals>,
         ),
         With<Player>,
     >,
 ) {
-    let (mut motion, mut transform, mut velocity, mut sprint, game_mode, synced) =
+    let (mut motion, mut transform, mut velocity, mut sprint, game_mode, synced, vitals) =
         player.into_inner();
     let tables = tables.tables();
     let world = ClientBlocks::new(&*columns, tables);
     let player_input = PlayerInput {
-        keys: keys(input.or(scripted.movement)),
+        keys: keys(held(input.or(scripted.movement), vitals)),
         rotation: Orientation::facing(transform.rotation.yaw(), transform.rotation.pitch()),
         facts: PlayerFacts {
             spectator: game_mode.is_some_and(|mode| mode.0 == GameMode::Spectator),
@@ -82,6 +84,17 @@ pub(crate) fn walk(
     });
 }
 
+fn held(input: MovementInput, vitals: Option<&Vitals>) -> MovementInput {
+    if vitals.is_none_or(|vitals| vitals.health > 0.0) {
+        return input;
+    }
+    MovementInput {
+        shift: input.shift,
+        sprint: input.sprint,
+        ..MovementInput::EMPTY
+    }
+}
+
 fn keys(input: MovementInput) -> Keys {
     Keys {
         forward: input.forward,
@@ -102,7 +115,8 @@ mod tests {
     use mcrs_minecraft_entity_attribute::attribute_keys::Attribute;
     use mcrs_minecraft_protocol::VarInt;
     use mcrs_minecraft_protocol_game::clientbound::{
-        AttributeSnapshot, ClientboundPlayerAbilities, ClientboundUpdateAttributes,
+        AttributeSnapshot, ClientboundPlayerAbilities, ClientboundSetHealth,
+        ClientboundUpdateAttributes,
     };
 
     fn logged_in(position: DVec3, game_mode: GameMode) -> TestSession {
@@ -162,6 +176,52 @@ mod tests {
         let step = session.position().z - start.z;
         let expected = f64::from(0.98_f32) * f64::from(0.1_f32);
         assert_eq!(step.to_bits(), expected.to_bits(), "{step} != {expected}");
+    }
+
+    #[test]
+    fn a_player_with_no_health_ignores_the_move_and_jump_keys_until_it_heals() {
+        let mut session = logged_in(DVec3::new(8.5, FLOOR_TOP, 2.5), GameMode::Survival);
+        session.ticks(MovementInput::EMPTY, 3);
+        let health = |health| ClientboundSetHealth {
+            health,
+            food: VarInt(20),
+            saturation: 5.0,
+        };
+        let held = MovementInput {
+            jump: true,
+            ..FORWARD
+        };
+        session.receive(health(0.0));
+        let start = session.position();
+        session.ticks(held, 10);
+        assert_eq!(session.position(), start, "a dead player stays in place");
+
+        session.receive(health(20.0));
+        session.ticks(FORWARD, 1);
+        assert!(
+            session.position().z > start.z,
+            "a healed player walks: {}",
+            session.position()
+        );
+    }
+
+    #[test]
+    fn a_player_without_vitals_walks() {
+        let mut session = logged_in(DVec3::new(8.5, FLOOR_TOP, 2.5), GameMode::Survival);
+        session.ticks(MovementInput::EMPTY, 3);
+        session
+            .app
+            .world_mut()
+            .entity_mut(session.player)
+            .remove::<Vitals>();
+        let start = session.position();
+        session.ticks(FORWARD, 1);
+        assert!(
+            session.position().z > start.z,
+            "{} > {}",
+            session.position().z,
+            start.z
+        );
     }
 
     #[test]
