@@ -656,7 +656,7 @@ mod tests {
 
         open_chat(&mut app);
         assert_eq!(chat_screens(&mut app).len(), 1);
-        *app.world_mut().resource_mut::<Screen>() = Screen::Pause;
+        *app.world_mut().resource_mut::<Screen>() = Screen::Disconnected;
         app.update();
         assert!(chat_screens(&mut app).is_empty());
         assert!(app.world().resource::<ScreenStack>().is_empty());

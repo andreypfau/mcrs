@@ -5,7 +5,6 @@ use bevy::window::{CursorOptions, PrimaryWindow};
 use mcrs_minecraft_client_widget::{WidgetEvent, Widgets};
 use mcrs_minecraft_client_world::screen::{CreateWorldParent, Screen, ScreenMessage};
 use mcrs_minecraft_client_world::world_list::{DeleteWorld, PlayWorld, ReadWorldList, WorldList};
-use mcrs_minecraft_network::client::LeaveRequest;
 
 use crate::accessibility_settings_screen::AccessibilitySettingsScreen;
 use crate::create_world_screen::NewWorldForm;
@@ -17,7 +16,6 @@ use crate::menu_event::MenuEvent;
 use crate::menu_event_kind::MenuEventKind;
 use crate::next_screen::next_screen;
 use crate::options_screen::OptionsScreen;
-use crate::pause_screen;
 use crate::screen_bridge::ScreenBridge;
 use crate::select_world_screen::{self, selected_row, selected_world, world_at};
 use crate::title_draw::TitleScreenState;
@@ -62,35 +60,25 @@ impl TitleActions<'_> {
 pub(crate) fn follow_menu_events(
     mut events: MessageReader<MenuEvent>,
     mut screen: ResMut<Screen>,
-    bridge: Single<(Entity, &mut Menu), With<ScreenBridge>>,
+    bridge: Single<(Entity, &Menu), With<ScreenBridge>>,
     mut buttons: ResMut<ButtonInput<MouseButton>>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
-    (mut exit, mut leave, mut commands): (
-        MessageWriter<AppExit>,
-        MessageWriter<LeaveRequest>,
-        Commands,
-    ),
+    (mut exit, mut commands): (MessageWriter<AppExit>, Commands),
     mut title: TitleActions,
 ) {
     let shown = *screen;
-    let (bridge, mut menu) = bridge.into_inner();
+    let (bridge, menu) = bridge.into_inner();
     for event in events.read() {
         if *screen != shown || event.screen != bridge {
             continue;
         }
         if let MenuEventKind::Widget(WidgetEvent::Activated { widget, .. }) = event.kind {
             match (shown, widget) {
-                (Screen::Pause, pause_screen::LAST) => {
-                    if let Some(last) = menu.widgets.get_mut(widget) {
-                        last.active = false;
-                    }
-                    leave.write(LeaveRequest);
-                }
                 (Screen::Disconnected, disconnected_screen::BACK)
                 | (Screen::WorldListError, world_list_error_screen::CANCEL) => {
                     title.state.end_fade();
                 }
-                (Screen::Pause, pause_screen::OPTIONS) | (Screen::Title, title_screen::OPTIONS) => {
+                (Screen::Title, title_screen::OPTIONS) => {
                     commands.spawn(OptionsScreen);
                 }
                 (Screen::Title, title_screen::ACCESSIBILITY) => {

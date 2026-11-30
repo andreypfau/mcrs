@@ -37,7 +37,6 @@ fn bridge_backdrop(screen: Screen) -> Backdrop {
             bottom: ERROR_GRADIENT_BOTTOM,
         },
         Screen::None
-        | Screen::Pause
         | Screen::Death
         | Screen::SelectWorld
         | Screen::DeleteWorldConfirmation

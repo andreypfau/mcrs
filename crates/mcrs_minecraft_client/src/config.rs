@@ -352,6 +352,11 @@ impl Knobs {
     }
 
     #[must_use]
+    pub fn opens_pause(&self) -> bool {
+        self.knob("SCREEN") == Some("pause")
+    }
+
+    #[must_use]
     pub fn start_option_screens(&self) -> Option<StartOptions> {
         match self.knob("SCREEN") {
             Some("options") => Some(StartOptions::Options),
@@ -364,8 +369,7 @@ impl Knobs {
     pub fn start_screen(&self) -> Screen {
         match self.knob("SCREEN") {
             None | Some("title") => Screen::Title,
-            Some("none" | "inventory") => Screen::None,
-            Some("pause") => Screen::Pause,
+            Some("none" | "inventory" | "pause") => Screen::None,
             Some("options" | "video" | "accessibility") => Screen::Title,
             Some(other) => reject(
                 "SCREEN",

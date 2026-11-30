@@ -26,6 +26,8 @@ use crate::menu_plugin::MenuPlugin;
 use crate::menu_screens_plugin::MenuScreensPlugin;
 use crate::mouse_settings_screen::MouseSettingsScreen;
 use crate::options_screen::OptionsScreen;
+use crate::pause_overlay::PauseOverlay;
+use crate::pause_screen::PauseScreen;
 use crate::screen_bridge::ScreenBridge;
 use crate::video_settings_screen::VideoSettingsScreen;
 use mcrs_minecraft_font::ClientLanguage;
@@ -126,6 +128,8 @@ pub(crate) fn screen(app: &App) -> Screen {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Stacked {
     Bridge(Screen),
+    Pause,
+    PauseOverlay,
     Options,
     VideoSettings,
     AccessibilitySettings,
@@ -140,6 +144,10 @@ pub(crate) fn stacked(app: &App) -> Vec<Stacked> {
         let entity = world.entity(entity);
         if entity.contains::<ScreenBridge>() {
             Stacked::Bridge(*world.resource::<Screen>())
+        } else if entity.contains::<PauseScreen>() {
+            Stacked::Pause
+        } else if entity.contains::<PauseOverlay>() {
+            Stacked::PauseOverlay
         } else if entity.contains::<OptionsScreen>() {
             Stacked::Options
         } else if entity.contains::<VideoSettingsScreen>() {

@@ -5,7 +5,6 @@ use crate::create_world_screen;
 use crate::delete_world_screen;
 use crate::disconnected_screen;
 use crate::menu_event_kind::MenuEventKind;
-use crate::pause_screen;
 use crate::select_world_screen;
 use crate::title_screen;
 use crate::world_list_error_screen;
@@ -18,7 +17,6 @@ fn parent(screen: Screen) -> Screen {
         }
         Screen::None
         | Screen::Title
-        | Screen::Pause
         | Screen::Death
         | Screen::Message(_)
         | Screen::LevelLoading
@@ -41,8 +39,7 @@ fn target(shown: Screen, widget: WidgetId) -> Option<Screen> {
             Screen::DeleteWorldConfirmation,
             delete_world_screen::DELETE | delete_world_screen::CANCEL,
         ) => Some(Screen::SelectWorld),
-        (Screen::Pause, pause_screen::BACK_TO_GAME)
-        | (Screen::CreateWorld(_), create_world_screen::CANCEL) => Some(parent(shown)),
+        (Screen::CreateWorld(_), create_world_screen::CANCEL) => Some(parent(shown)),
         _ => None,
     }
 }

@@ -1,3 +1,4 @@
+use bevy::prelude::*;
 use mcrs_minecraft_client_widget::{
     Alignment, BUTTON_HEIGHT, Child, Grid, GuiExtent, GuiRect, LayoutCell, Overflow, Padding,
     RowFill, Widget, WidgetId, WidgetKind, text_line_extent,
@@ -5,6 +6,10 @@ use mcrs_minecraft_client_widget::{
 
 use mcrs_minecraft_font::ClientLanguage;
 use mcrs_minecraft_font::Font;
+use mcrs_minecraft_gui_screen::ScreenEntry;
+use mcrs_minecraft_gui_screen::WorldPause;
+
+use crate::menu_draw::MenuLayer;
 
 pub(crate) const TITLE: WidgetId = WidgetId(0);
 pub(crate) const BACK_TO_GAME: WidgetId = WidgetId(1);
@@ -15,6 +20,10 @@ const TITLE_TOP: i32 = 40;
 const FIRST_ROW_PADDING_TOP: i32 = 50;
 const FULL_WIDTH: i32 = 204;
 const HALF_WIDTH: i32 = 98;
+
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[require(ScreenEntry, MenuLayer, WorldPause = WorldPause::Pause)]
+pub(crate) struct PauseScreen;
 
 pub(crate) fn pause_screen(
     screen: GuiExtent,

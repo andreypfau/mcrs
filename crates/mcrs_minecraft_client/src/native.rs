@@ -332,6 +332,12 @@ pub fn run() -> AppExit {
     if knobs.opens_inventory() {
         app.add_observer(mcrs_minecraft_client_gui::open_start_inventory::open_start_inventory);
     }
+    if knobs.opens_pause() {
+        app.add_systems(
+            Startup,
+            mcrs_minecraft_client_gui::open_start_pause::open_start_pause,
+        );
+    }
     if let Some(start) = knobs.start_option_screens() {
         app.insert_resource(start);
     }

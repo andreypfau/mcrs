@@ -1,9 +1,6 @@
 use bevy::input::InputSystems;
-use bevy::input::common_conditions::input_just_pressed;
 use bevy::prelude::*;
-use bevy::window::{CursorOptions, PrimaryWindow};
 use mcrs_minecraft_client_options::ClientOptions;
-use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_client_world::session::{LocalServerStopped, OpenLocalWorld};
 use mcrs_minecraft_client_world::world_list::{
@@ -13,7 +10,6 @@ use mcrs_minecraft_network::client::{ConnectionEnded, LeaveRequest};
 use time::UtcOffset;
 
 use crate::create_world_screen::NewWorldForm;
-use crate::cursor_grab::grab;
 use crate::follow_create_world::{follow_create_world, on_create_world};
 use crate::follow_list_answer::follow_list_answer;
 use crate::follow_menu_events::{DeleteTarget, follow_menu_events};
@@ -22,6 +18,7 @@ use crate::menu_draw::MenuLayer;
 use crate::menu_input_systems::MenuInputSystems;
 use crate::message_screen::MessageLayer;
 use crate::options_plugin::OptionsPlugin;
+use crate::pause_plugin::PausePlugin;
 use crate::project_menu::{SingleplayerActive, menu_pending, project_menu};
 use crate::screen_bridge::{ScreenBridge, close_screen_bridge, project_bridge_backdrop};
 use crate::session_screens::{DisconnectReason, follow_session, show_failed_start};
@@ -65,16 +62,12 @@ impl Plugin for MenuScreensPlugin {
             .add_message::<DeleteWorld>()
             .add_message::<CreateWorld>()
             .add_message::<WorldStoreFailed>()
-            .add_plugins(OptionsPlugin)
+            .add_plugins((OptionsPlugin, PausePlugin))
             .add_observer(despawn_without_entry::<ScreenBridge>)
             .add_systems(
                 PreUpdate,
                 (
                     (
-                        open_pause_screen.run_if(
-                            input_just_pressed(KeyCode::Escape)
-                                .and_then(any_with_component::<Player>),
-                        ),
                         follow_session.run_if(
                             not(resource_equals(Screen::None))
                                 .or_else(|stack: Res<ScreenStack>| !stack.is_empty())
@@ -168,17 +161,6 @@ fn add_screen_draws(app: &mut App) {
     );
 }
 
-fn open_pause_screen(
-    mut screen: ResMut<Screen>,
-    stack: Res<ScreenStack>,
-    mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
-) {
-    if *screen == Screen::None && stack.is_empty() {
-        *screen = Screen::Pause;
-        grab(&mut cursor, false);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     mod jar {
@@ -188,7 +170,7 @@ mod tests {
         use bevy::input::touch::TouchPhase;
         use bevy::input::{ButtonState, InputPlugin};
         use bevy::time::Real;
-        use bevy::window::CursorGrabMode;
+        use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
         use mcrs_minecraft_client_widget::{GuiRect, Widget};
         use mcrs_minecraft_client_world::session::{
             LocalServer, LocalServerPhase, LocalWorldOrigin,
@@ -197,6 +179,7 @@ mod tests {
         use time::UtcOffset;
 
         use mcrs_minecraft_client_widget::WidgetId;
+        use mcrs_minecraft_client_world::player::Player;
 
         use super::super::*;
         use crate::accessibility_settings_screen::{self, accessibility_settings_screen};
@@ -225,12 +208,12 @@ mod tests {
         fn escape_opens_the_pause_screen_and_back_to_game_takes_the_mouse_again() {
             let mut app = game_app();
             tap_escape(&mut app);
-            assert_eq!(screen(&app), Screen::Pause);
+            assert_eq!(stacked(&app), [Stacked::Pause]);
             assert_eq!(grab_mode(&mut app), CursorGrabMode::None);
             assert!(shown_menu(app.world()).is_some());
 
             click(&mut app, 150, 90);
-            assert_eq!(screen(&app), Screen::None);
+            assert!(stacked(&app).is_empty());
             assert_eq!(grab_mode(&mut app), CursorGrabMode::Locked);
             assert!(shown_menu(app.world()).is_none());
         }
@@ -258,7 +241,7 @@ mod tests {
                 );
                 press(&mut app);
                 app.update();
-                assert_eq!(screen(&app), Screen::None, "{case}");
+                assert_eq!(grab_mode(&mut app), CursorGrabMode::Locked, "{case}");
                 assert!(
                     app.world().resource::<ScreenStack>().is_empty(),
                     "{case}: the stack after one frame"
@@ -316,7 +299,7 @@ mod tests {
             app.update();
             let language = ClientLanguage::load(ResourceSet::corpus().files()).unwrap();
             tap_escape(&mut app);
-            assert_eq!(screen(&app), Screen::Pause);
+            assert_eq!(stacked(&app), [Stacked::Pause]);
             assert!(shown_menu(app.world()).is_none());
 
             insert_gui_assets(app.world_mut());
@@ -330,7 +313,7 @@ mod tests {
             let mut app = game_app();
             tap_escape(&mut app);
             click(&mut app, 150, 110);
-            let pause = Stacked::Bridge(Screen::Pause);
+            let pause = Stacked::Pause;
             assert_eq!(stacked(&app), [pause, Stacked::Options]);
             click(&mut app, 200, 220);
             assert_eq!(stacked(&app), [pause]);
@@ -746,14 +729,14 @@ mod tests {
             let cases: [(&[(i32, i32)], &[Stacked], _, Step); 2] = [
                 (
                     &[CONTROLS_BUTTON],
-                    &[Stacked::Bridge(Screen::Pause), Stacked::Options],
+                    &[Stacked::Pause, Stacked::Options],
                     options_screen::CONTROLS,
                     tap_escape,
                 ),
                 (
                     &[ACCESSIBILITY_BUTTON, FIRST_ROW_BUTTON],
                     &[
-                        Stacked::Bridge(Screen::Pause),
+                        Stacked::Pause,
                         Stacked::Options,
                         Stacked::AccessibilitySettings,
                     ],

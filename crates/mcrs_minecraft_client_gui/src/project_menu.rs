@@ -6,7 +6,6 @@ use mcrs_minecraft_client_widget::{GuiExtent, GuiInput, WidgetEvent, WidgetId};
 use mcrs_minecraft_client_world::hardcore_mode::HardcoreMode;
 use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_client_world::screen::Screen;
-use mcrs_minecraft_client_world::session::LocalServer;
 use mcrs_minecraft_client_world::world_list::{WorldList, WorldTypes};
 
 use crate::create_world_screen::{self, NewWorldForm, create_world_menu};
@@ -17,7 +16,6 @@ use crate::follow_menu_events::DeleteTarget;
 use crate::level_loading_screen::level_loading_screen;
 use crate::menu::Menu;
 use crate::message_screen::MessageLayer;
-use crate::pause_screen::pause_screen;
 use crate::screen_bridge::ScreenBridge;
 use crate::select_world_screen::{self, select_world_screen};
 use crate::session_screens::{DisconnectReason, Reason};
@@ -58,7 +56,6 @@ pub(crate) struct MenuSource<'w, 's> {
     options: Res<'w, ClientOptions>,
     language: Res<'w, ClientLanguage>,
     font: Res<'w, Font>,
-    local_server: Option<Res<'w, LocalServer>>,
     singleplayer: Res<'w, SingleplayerActive>,
     reason: Res<'w, DisconnectReason>,
     worlds: Res<'w, WorldList>,
@@ -99,14 +96,6 @@ fn screen_menu(
                 extent,
                 input,
                 delete_world_screen(extent, language, font, delete_name(source))?,
-            )?,
-            Vec::new(),
-        ),
-        Screen::Pause => (
-            widgets_of(
-                extent,
-                input,
-                pause_screen(extent, language, font, last_button_key(source))?,
             )?,
             Vec::new(),
         ),
@@ -190,14 +179,6 @@ fn create_world_screen_menu(
         WorldTypes::Loading | WorldTypes::Failed(_) => {
             Some(Menu::new(widgets_of(extent, input, [])?))
         }
-    }
-}
-
-fn last_button_key(source: &MenuSource) -> &'static str {
-    if source.local_server.is_some() {
-        "menu.returnToMenu"
-    } else {
-        "menu.disconnect"
     }
 }
 
