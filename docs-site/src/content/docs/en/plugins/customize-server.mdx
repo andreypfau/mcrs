@@ -117,7 +117,7 @@ In your own program, skip `ServerSettings` and fill the plugin fields yourself. 
 
 `MinecraftServerPlugins::with_local_packs(extra)` adds local data pack names to the built-in `mcrs` and `beta` names. They name folders under `mcrs/datapacks`. Local packs are layered by folder name, so the order passed to the method does not decide precedence. `DimensionWorldsPlugin.spawn` takes an optional `[x, y, z]` join position. It overrides the saved position and level spawn, puts the player in the level's first dimension and keeps the saved or level rotation. The binary and the client's integrated server pass both settings through these APIs.[^pr1089]
 
-The neighbour-update chain limit is another plugin field, `VanillaBlocksPlugin.chain_limit`. [Block placing, breaking and drops](/docs/en/plugins/blocks/#drops-come-from-the-loot-tables-of-the-data-pack) describes its bounded and unlimited forms.
+The neighbour-update chain limit is another plugin field, `VanillaBlocksPlugin.chain_limit`. [Block placing, breaking and drops](/docs/en/plugins/blocks/#bound-the-neighbour-update-chain) describes its bounded and unlimited forms.
 
 ## You cannot supply your own chunks yet
 

@@ -110,6 +110,8 @@ The rules reach the dimension worlds through the resource `DimensionBlockRules`,
 
 That function adds `BlockSimulationPlugin` with one rules value, a type that implements `BlockBehaviour` and `BlockDrops`. To drop something else, disable `VanillaBlocksPlugin` and insert your own `DimensionBlockRules`. Your rules then replace the vanilla rules whole, support included, because a dimension world runs one set of block rules. Without any rules, a dimension world runs inert blocks, which drop nothing and keep a block that loses its support. The dropped stacks travel as the public message `ItemDropped`, which the item entity plugin turns into item entities and your system can read as well.
 
+## Bound the neighbour-update chain
+
 `VanillaBlocksPlugin.chain_limit` sets the maximum number of requests in one neighbour-update chain. Its type is `mcrs_minecraft_simulation::ChainLimit`: `Limited(n)` sets a bound, and `Unlimited` removes it. The default is 1 000 000. Set the member through the plugin group builder with `.set(VanillaBlocksPlugin { chain_limit })`. A server regression checks a support cascade with a small bound and with no bound.[^pr1080]
 
 ## Falling blocks: a request and two review sets

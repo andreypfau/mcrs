@@ -127,7 +127,7 @@ The Cargo workspace wrapper in `.cargo/config.toml` uses the built ECS lint driv
 
 ## Client and experiment tools
 
-The [MCP launcher](https://github.com/andreypfau/mcrs/blob/main/tools/mcrs_minecraft_mcp/README.md) builds, starts and stops the server and clients, waits for log output and drives client input. The native client enables its Unix-socket control API with the optional `control` feature. MCP starts a rendered off-screen client at 1280x720 by default; `window: true` requests an OS window. This differs from headless mode, which has no renderer. The off-screen frame interval is 50 ms, so scripted frame waits use that duration; this is a scheduling interval, not a measured frame rate. This docs run checked the source and did not launch these tools.
+The [MCP launcher](https://github.com/andreypfau/mcrs/blob/main/tools/mcrs_minecraft_mcp/README.md) builds, starts and stops the server and clients, waits for log output and drives client input. The native client enables its Unix-socket control API with the optional `control` feature. MCP starts a rendered off-screen client at 1280x720 by default; `window: true` requests an OS window. This differs from headless mode, which has no renderer. The off-screen frame interval is 50 ms, so scripted frame waits use that duration; this is a scheduling interval, not a measured frame rate.
 
 ## Rewrite a stale blessed file with MCRS_BLESS
 

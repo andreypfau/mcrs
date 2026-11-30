@@ -30,6 +30,7 @@ sources:
   - crates/mcrs_minecraft_engine_player/src/consume_inbound_player_spawn.rs
   - crates/mcrs_minecraft_vanilla_respawn/src/place_held_joins.rs
   - crates/mcrs_minecraft_vanilla_respawn/src/spawn_site.rs
+  - crates/mcrs_minecraft_vanilla_worldgen/src/dimension_plans.rs
   - crates/mcrs_minecraft_worldgen_generator/src/world_tables.rs
   - crates/mcrs_minecraft_worldgen_generator/src/dimension_plan.rs
   - crates/mcrs_minecraft_worldgen_generator/src/generate_area.rs
@@ -117,7 +118,7 @@ The same generator can run without a server or Bevy. `WorldTables::build` resolv
 
 A player without a saved position is placed by the spawn rules. When the join needs a surface search in a generated world, it waits for heightmaps from every column in the search square before choosing the position.[^1106]
 
-`MCRS_SPAWN` sets a join position as `x,y,z` in blocks. It overrides both the saved player position and the level spawn, and the player joins the first dimension of the level, normally the overworld, even if the player file names another dimension. The rotation still comes from the player file, or from the level spawn when the file has none. The player starts flying when the saved game mode permits flight, falling back to the default mode when the file has no game mode. An embedded server sets the same override through `DimensionWorldsPlugin::spawn`.[^1089]
+`MCRS_SPAWN` sets a join position as `x,y,z` in blocks. It overrides both the saved player position and the level spawn, and the player joins the first dimension of the level, normally the overworld, even if the player file names another dimension. The rotation still comes from the player file, or from the level spawn when the file has none. The player starts flying when the saved game mode permits flight, falling back to the default mode when the file has no game mode. An embedded server sets the same override through the `spawn` field of `DimensionWorldsPlugin`.[^1089]
 
 ## The server saves the world
 
@@ -140,7 +141,7 @@ A short test checks the clean stop.
 
 ## Data packs load once, at start
 
-The server loads the vanilla data pack and the local packs selected by `ServerCorePlugin::local_packs` into the registries at start. The bundled server selects `mcrs` and `beta`; `MCRS_LOCAL_PACKS` adds comma-separated folder names to that list. An embedded server adds them with `MinecraftServerPlugins::with_local_packs`. The vanilla pack comes from the game jar. Local packs live under `mcrs/datapacks/` in the assets root of the build, with namespace folders directly beneath each pack root and no `data/` wrapper. Other directories are not enabled automatically.
+The server loads the vanilla data pack and the local packs selected by the `local_packs` field of `ServerCorePlugin` into the registries at start. If the world generation data of the selected packs does not resolve, the server logs the error and exits before it accepts players.[^pr1091] The bundled server selects `mcrs` and `beta`; `MCRS_LOCAL_PACKS` adds comma-separated folder names to that list. An embedded server adds them with `MinecraftServerPlugins::with_local_packs`. The vanilla pack comes from the game jar. Local packs live under `mcrs/datapacks/` in the assets root of the build, with namespace folders directly beneath each pack root and no `data/` wrapper. Other directories are not enabled automatically.
 
 Local packs are layered by folder name in ascending order, and a later name wins when files overlap. The order in `MCRS_LOCAL_PACKS` does not set precedence. Names containing `/` or `\`, and the names `.` and `..`, are rejected; the binary logs the bad setting and keeps the built-in selection.[^1089]
 
@@ -161,3 +162,4 @@ There is no source yet for how the server treats a `datapacks` folder inside a w
 [^1089]: <Status pr={1089} state="works" /> Adds extra local packs and a join position through server settings.
 [^1097]: <Status pr={1097} state="works" /> Adds server-free area generation and previews, and stacks extra standard packs.
 [^1106]: <Status pr={1106} state="works" /> Places new joins on a surface after the search columns have heightmaps.
+[^pr1091]: <Status pr={1091} state="works" /> Builds the generator of a dimension without Bevy and exits with an error on world generation data that does not resolve.

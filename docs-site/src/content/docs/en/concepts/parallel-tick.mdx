@@ -142,7 +142,7 @@ The project's direction is work proportional to change.[^365] The motion query s
 
 Two costs are not measured yet: an idle server tick and the memory per section.[^320][^324]
 
-The repository's ECS lint driver checks run conditions, blocking calls and allocations in tick systems. It also follows calls into dependency crates and checks the allocation count attached to an exception. The [lint design note](https://github.com/andreypfau/mcrs/blob/main/docs/ecs-lint.md) lists its checks and limits; [Build and test](/docs/en/contributing/build-and-test/) explains how it runs.
+The repository's ECS lint driver checks run conditions, blocking calls and allocations in tick systems. It also follows calls into dependency crates that use Bevy and checks the allocation count attached to an exception. It does not yet follow calls into crates without Bevy, where the kernels live.[^1183] The [lint design note](https://github.com/andreypfau/mcrs/blob/main/docs/ecs-lint.md) lists its checks and limits; [Build and test](/docs/en/contributing/build-and-test/) explains how it runs.
 
 ## Acknowledgements belong to each connection
 
@@ -158,3 +158,4 @@ Next: [Cells and the road to many nodes](/docs/en/concepts/scaling/).
 [^324]: <Status issue={324} /> Tracks fixed component sizes and a count of section memory.
 [^pr1078]: <Status pr={1078} state="works" /> Adds the sorted damage step, mob defence and health replication for resting mobs.
 [^pr1106]: <Status pr={1106} state="works" /> Adds pre-motion packet damage, arrival-order tests and per-connection acknowledgements.
+[^1183]: <Status issue={1183} /> Tracks the ECS lint following calls into crates without Bevy.

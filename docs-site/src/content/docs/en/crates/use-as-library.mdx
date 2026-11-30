@@ -91,6 +91,16 @@ CI checks {fact('crates_no_bevy')} package names with `cargo check --no-default-
 
 Layer 4 uses Bevy to schedule the rules. The higher layers contain both pure behavior crates and Bevy plugins, so check the crate's manifest. Below the engine, `mcrs_minecraft_assets` still requires Bevy even with default features off.
 
+## 4. Check what you pulled in
+
+Run this in your project to see whether Bevy or tokio reached your dependency tree:
+
+```bash
+cargo tree -e normal --prefix none | grep -i -E "bevy|tokio" || echo "no bevy, no tokio"
+```
+
+If Bevy shows up for a crate from the no-Bevy list, that is a bug in mcrs, so please open an issue. The same command shows tokio, which is an optional feature below layer 2.
+
 ## Library entry points
 
 For a terrain tool, build `WorldTables` from parsed registries, blocks and templates, then a `DimensionPlan` for a seed and dimension. Its `fill_context` feeds `generate_area`, which returns the filled columns of a rectangle. The library reads no files; [worldgen_preview](https://github.com/andreypfau/mcrs/blob/main/examples/worldgen_preview/README.md) loads packs and writes PNG views. `DirectoryPacks::with_pack` stacks extra standard packs in caller order.
@@ -102,16 +112,6 @@ For client column ingestion, `Column::decode` in `mcrs_minecraft_client_world` r
 For text, `mcrs_minecraft_text_flatten::flatten` takes `Projection::Drawn` or `Projection::Plain` and a `TextHost`; `NoHost` supplies the empty host. `mcrs_minecraft_lang::template_pieces` returns a `Result` for translation templates.
 
 Several lower-layer APIs are usable before their engine integration: `mcrs_raknet` has a sans-I/O transport and an optional `tokio` UDP driver; `GameRulePreset` and `McrsGameRule` provide game-rule values; `VerticalWindow` and `VerticalGridPolicy` translate coordinates and select a window; `mcrs_minecraft_pathfind` provides path-type tables and queries. The server does not yet use these for Bedrock transport, rule presets, vertical rebasing or path search.
-
-## 4. Check what you pulled in
-
-Run this in your project to see whether Bevy or tokio reached your dependency tree:
-
-```bash
-cargo tree -e normal --prefix none | grep -i -E "bevy|tokio" || echo "no bevy, no tokio"
-```
-
-If Bevy shows up for a crate from the no-Bevy list, that is a bug in mcrs, so please open an issue. The same command shows tokio, which is an optional feature below layer 2.
 
 ## What does not work yet
 
