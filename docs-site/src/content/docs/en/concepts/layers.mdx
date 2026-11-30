@@ -55,15 +55,15 @@ mcrs is a repository of {fact('crates')} crates, sorted into seven layers. Each 
 | 6 | Rendering | meshing and pipelines over layer 3 data; no network, client or server |
 | 7 | Applications | the server binary, the client, the examples and the tools |
 
-Every crate lives under [`crates/`](https://github.com/andreypfau/mcrs/tree/main/crates). A crate specific to the game is named `mcrs_minecraft_<name>`. A crate for a concept that does not depend on the game is named `mcrs_<name>`, such as the engine core crates `mcrs_engine_cell`, `mcrs_engine_link`, `mcrs_engine_muxer` and `mcrs_engine_store`, or `mcrs_molang` and `mcrs_voxel`. The [crate map](/docs/en/crates/overview/) lists every crate with its layer.
+Every crate lives under [`crates/`](https://github.com/andreypfau/mcrs/tree/main/crates). A crate specific to the game is named `mcrs_minecraft_<name>`. A crate for a concept that does not depend on the game is named `mcrs_<name>`, such as `mcrs_molang` and `mcrs_voxel`. The [crate map](/docs/en/crates/overview/) lists every crate with its layer.
 
 Bevy is an optional feature below layer 4, and tokio is optional below layer 2, because only the network layer talks to tokio. CI checks some boundaries through `layers` in `xtask/src/checks.rs`. The check keeps game data out of `mcrs_minecraft_protocol` and `mcrs_minecraft_network`, and keeps the network, client and server out of model baking, item icons and entity rendering. It also rejects inventory layout or rules in `mcrs_minecraft_protocol_game`, and server crates in the inventory crates a client uses, such as `mcrs_minecraft_inventory_client`.
 
 `mcrs_raknet` is a separate transport library without Bevy. Its core takes packets, buffers and timestamps from the caller; an optional `tokio` feature adds a UDP driver. It is not connected to the Minecraft server's login path, so this transport alone does not give the server Bedrock support.
 
-The engine is split by ownership. `mcrs_minecraft_engine_shared` holds the shared vocabulary, `engine_columns` the column flow, `engine_player` the player flow, `engine_block` block simulation, `engine_host` the dimension host and `engine_edge` the packet edge; the abbreviated names have the same `mcrs_minecraft_` prefix. `mcrs_minecraft_engine` keeps `EnginePlugin` and glue between ticks. The [crate map](/docs/en/crates/overview/) gives the current boundaries.
+The engine is split by data ownership; the [crate map](/docs/en/crates/overview/) gives the current boundaries.
 
-The GUI also has separate crates for resource packs, fonts, the atlas, the retained scene, draw primitives, rendering and the screen stack. Client GUI code connects them to game screens. This split does not make every GUI crate independent of Bevy: for example, the font crate still uses `bevy_math`.
+The [crate map](/docs/en/crates/overview/) also describes the GUI boundaries and Bevy requirements.
 
 ## Kernels hold the rules, drivers run them
 
@@ -75,7 +75,7 @@ A driver runs a kernel. In layer 4 the driver is a Bevy plugin that reads the wo
 
 For example, `mcrs_minecraft_swing` decides whether an arm swing can start, and `mcrs_minecraft_damage` calculates a hit. Both build without std or Bevy. Their engine plugins connect these rules to components, tick phases and packets.
 
-World generation has the same boundary. `WorldTables::build` and `DimensionPlan::build` in `mcrs_minecraft_worldgen_generator` assemble a dimension generator from parsed data and return typed errors, without Bevy or file access. The vanilla plugin and the standalone preview both use this library.
+World generation uses the same kernel and driver boundary, with the standalone API described in [Use the crates in your project](/docs/en/crates/use-as-library/#library-entry-points).
 
 If you come from Paper, think of a kernel as the logic of a vanilla system with the server object removed, so you can call it from any place. The driver is the part that knows about ticks.
 

@@ -132,10 +132,6 @@ The project's direction is work proportional to change.[^365] The motion query s
 
 Two costs are not measured yet: an idle server tick and the memory per section.[^320][^324]
 
-## Acknowledgements belong to each connection
-
-`PlayPings` in `mcrs_minecraft_network` owns the tick acknowledged by one client. Its counter advances at the connection's play flushes, so it is not the server tick and cannot be compared across connections. Each inbound packet carries the acknowledgement and arrival time captured when it arrived. This supplies movement validation with acknowledgement data; reach against the positions the client saw remains unfinished.[^pr1106]
-
 Next: [Cells and the road to many nodes](/docs/en/concepts/scaling/).
 
 [^364]: <Status issue={364} /> The decision that the tick runs in phases with few sync points.
@@ -145,4 +141,4 @@ Next: [Cells and the road to many nodes](/docs/en/concepts/scaling/).
 [^320]: <Status issue={320} /> Tracks the measurement of the idle server tick.
 [^324]: <Status issue={324} /> Tracks fixed component sizes and a count of section memory.
 [^pr1078]: <Status pr={1078} state="works" /> Adds the sorted damage step, mob defence and health replication for resting mobs.
-[^pr1106]: <Status pr={1106} state="works" /> Adds pre-motion packet damage, arrival-order tests and per-connection acknowledgements.
+[^pr1106]: <Status pr={1106} state="works" /> Adds [pre-motion packet damage](/docs/en/plugins/damage-and-death/).

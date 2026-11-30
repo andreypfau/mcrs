@@ -80,7 +80,7 @@ A variable that is on or off accepts `on`, `1`, `true` or `yes` for on, and `off
 | `MCRS_FORWARDING_SECRET` | empty | The secret that the server shares with Velocity. The server uses the value exactly as it is and does not trim whitespace. |
 | `MCRS_PROXY_UPSTREAMS` | empty | Exact IP addresses of trusted proxies, separated by commas. A connection from one of them must start with a PROXY protocol header, version 1 or 2, and the server takes the client address from that header. Leave the variable unset to turn the feature off. An empty value stops the server. |
 | `MCRS_LOCAL_PACKS` | none | Comma-separated names of extra local data pack folders; see [Add and check data packs](/docs/en/server/data-packs/) for selection, precedence and validation. |
-| `MCRS_SPAWN` | none | Where a joining player stands, as `x,y,z` in blocks, over the saved position and the level spawn. The player starts in flight where the game mode allows it. A client reads it for its own integrated server. |
+| `MCRS_SPAWN` | none | Join position as `x,y,z` in blocks, also read by the integrated server; see [join-position rules](/docs/en/server/worlds/#where-a-player-joins). |
 
 <Aside type="caution" title="No authentication">
 The server has no online mode yet.[^82] It listens on `0.0.0.0:25565`, and anyone who connects can use any player name. Do not open the port to the internet.

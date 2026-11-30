@@ -103,9 +103,9 @@ If Bevy shows up for a crate from the no-Bevy list, that is a bug in mcrs, so pl
 
 ## Library entry points
 
-For a terrain tool, build `WorldTables` from parsed registries, blocks and templates, then a `DimensionPlan` for a seed and dimension. Its `fill_context` feeds `generate_area`, which returns the filled columns of a rectangle. The library reads no files; [worldgen_preview](https://github.com/andreypfau/mcrs/blob/main/examples/worldgen_preview/README.md) loads packs and writes PNG views. `DirectoryPacks::with_pack` stacks extra standard packs in caller order.
+For a terrain tool, call `WorldTables::build` with parsed registries, blocks and templates, then `DimensionPlan::build` for a seed and dimension. Its `fill_context` feeds `generate_area`, which returns the filled columns of a rectangle. The library reads no files; [worldgen_preview](https://github.com/andreypfau/mcrs/blob/main/examples/worldgen_preview/README.md) loads packs and writes PNG views. `DirectoryPacks::with_pack` stacks extra standard packs in caller order.
 
-For items, `mcrs_minecraft_item_component` owns `Count` (1 through 99), `Kind`, component values, component type ids and `ItemTemplate`. `mcrs_minecraft_item_stack` owns saved, wire and hashed codecs, plus `ItemStack` in normal form against the prototypes. `ItemStack::normalize` removes patch entries that have no effect against the prototype, and `StackView` reads effective components. A `WireStack` or `WireStackWithLength` bounds one frame without registries; its name-aware `read` returns an `ItemTemplate` and can refuse its values. `HashedStack` also has a registry-free codec. The old `ProtoStack` model still exists in `mcrs_minecraft_item`; [RFD 8](https://github.com/andreypfau/mcrs/blob/main/docs/rfd/0008-item-stack-model.md) records the remaining migration.
+For the item stack model and its codecs, see [Inventory](/docs/en/plugins/inventory/#stacks-at-the-packet-boundary) and the remaining migration in [RFD 8](https://github.com/andreypfau/mcrs/blob/main/docs/rfd/0008-item-stack-model.md).
 
 For client column ingestion, `Column::decode` in `mcrs_minecraft_client_world` returns a typed `ColumnDecodeError`, so a host can match section, light and unknown-biome failures.
 
