@@ -107,7 +107,23 @@ fn drop_held(
     holder_slots: &Query<&Slots>,
     mut commands: Commands<'_, '_>,
 ) {
-    let launch = Launch {
+    let launch = menu_rest_launch(transform, body, uuid);
+    for holder in [holders.cursor, holders.craft_grid] {
+        let Ok(slots) = holder_slots.get(holder) else {
+            continue;
+        };
+        for stack in slots.occupied() {
+            commands.entity(stack).launch(launch);
+        }
+    }
+}
+
+pub(crate) fn menu_rest_launch(
+    transform: &Transform,
+    body: &PlayerBodyItem,
+    uuid: Option<&EntityUuid>,
+) -> Launch {
+    Launch {
         source: BirthSource::Entity(uuid.copied().unwrap_or_default()),
         form: Form::Hand {
             feet: transform.translation,
@@ -118,13 +134,5 @@ fn drop_held(
             },
         },
         values: ItemEntity::with_pickup_delay(Cause::MenuRest.pickup_delay()),
-    };
-    for holder in [holders.cursor, holders.craft_grid] {
-        let Ok(slots) = holder_slots.get(holder) else {
-            continue;
-        };
-        for stack in slots.occupied() {
-            commands.entity(stack).launch(launch);
-        }
     }
 }
