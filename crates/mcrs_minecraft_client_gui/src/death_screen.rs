@@ -1,4 +1,4 @@
-use bevy::prelude::Resource;
+use bevy::prelude::Component;
 use mcrs_minecraft_client_widget::{
     BUTTON_HEIGHT, GuiExtent, GuiRect, Overflow, Widget, WidgetId, WidgetKind, text_line_extent,
 };
@@ -7,6 +7,12 @@ use mcrs_minecraft_protocol_game::text::Text;
 
 use mcrs_minecraft_font::ClientLanguage;
 use mcrs_minecraft_font::Font;
+use mcrs_minecraft_gui_screen::Backdrop;
+use mcrs_minecraft_gui_screen::EscapeRule;
+use mcrs_minecraft_gui_screen::ScreenEntry;
+use mcrs_minecraft_gui_screen::ScreenReplace;
+
+use crate::menu_draw::MenuLayer;
 
 pub(crate) const TITLE: WidgetId = WidgetId(0);
 pub(crate) const MESSAGE: WidgetId = WidgetId(1);
@@ -19,8 +25,16 @@ const MESSAGE_TOP: i32 = 85;
 const BUTTON_WIDTH: i32 = 200;
 const FIRST_BUTTON_BELOW_QUARTER: i32 = 72;
 const BUTTON_STEP: i32 = 24;
+const GRADIENT_TOP: u32 = 0x6050_0000;
+const GRADIENT_BOTTOM: u32 = 0xA080_3030;
 
-#[derive(Resource, Clone, Debug)]
+#[derive(Component, Clone, Debug)]
+#[require(
+    ScreenEntry = ScreenEntry { replace: ScreenReplace::All },
+    MenuLayer,
+    Backdrop = Backdrop::Gradient { top: GRADIENT_TOP, bottom: GRADIENT_BOTTOM },
+    EscapeRule = EscapeRule::Refuse
+)]
 pub(crate) struct DeathScreen {
     message: Text,
     ticks: u32,

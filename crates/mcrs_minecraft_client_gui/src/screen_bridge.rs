@@ -30,17 +30,15 @@ pub(crate) fn close_screen_bridge(
 
 fn bridge_backdrop(screen: Screen) -> Backdrop {
     match screen {
-        Screen::Message(_) | Screen::LevelLoading => Backdrop::PanoramaOverWorld,
+        Screen::Message(_) => Backdrop::PanoramaOverWorld,
         Screen::WorldListError => Backdrop::Gradient {
             top: ERROR_GRADIENT_TOP,
             bottom: ERROR_GRADIENT_BOTTOM,
         },
         Screen::None
-        | Screen::Death
         | Screen::SelectWorld
         | Screen::DeleteWorldConfirmation
-        | Screen::CreateWorld(_)
-        | Screen::Disconnected => Backdrop::Default,
+        | Screen::CreateWorld(_) => Backdrop::Default,
     }
 }
 

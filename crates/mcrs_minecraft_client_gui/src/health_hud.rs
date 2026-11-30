@@ -4,7 +4,6 @@ use mcrs_minecraft_client_world::GuiTick;
 use mcrs_minecraft_client_world::food_level::FoodLevel;
 use mcrs_minecraft_client_world::hardcore_mode::HardcoreMode;
 use mcrs_minecraft_client_world::player::Player;
-use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_damage::Vitals;
 use mcrs_minecraft_entity_attribute::AttributeInstances;
 use mcrs_minecraft_entity_attribute::attribute_keys::Attribute;
@@ -16,6 +15,8 @@ use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::layer_stale;
 use mcrs_minecraft_gui_scene::{GuiLayer, spawn_layer};
 use mcrs_minecraft_gui_scene::{GuiQuad, sprite};
+
+use crate::level_loading_screen::LevelLoadingScreen;
 
 const ICON: IVec2 = IVec2::splat(9);
 const HALF_HOTBAR_WIDTH: i32 = 91;
@@ -37,7 +38,8 @@ impl Plugin for HealthHudPlugin {
                 draw_health_hud
                     .run_if(
                         layer_stale::<HealthLayer>()
-                            .or_else(resource_changed_or_removed::<Screen>)
+                            .or_else(any_match_filter::<Added<LevelLoadingScreen>>)
+                            .or_else(any_component_removed::<LevelLoadingScreen>)
                             .or_else(resource_changed::<GuiTick>.and_then(hearts_shaking))
                             .or_else(
                                 any_match_filter::<(
@@ -104,7 +106,7 @@ fn draw_health_hud(
         ),
         With<Player>,
     >,
-    screen: Option<Res<Screen>>,
+    level_loading: Query<(), With<LevelLoadingScreen>>,
     ticks: Res<GuiTick>,
     size: Res<GuiSize>,
     mut layer: Single<&mut GuiLayer, With<HealthLayer>>,
@@ -113,9 +115,7 @@ fn draw_health_hud(
     let Ok((mode, vitals, food, attributes, hardcore)) = player.single() else {
         return;
     };
-    if !matches!(mode.0, GameMode::Survival | GameMode::Adventure)
-        || screen.is_some_and(|screen| *screen == Screen::LevelLoading)
-    {
+    if !matches!(mode.0, GameMode::Survival | GameMode::Adventure) || !level_loading.is_empty() {
         return;
     }
     let hearts = Hearts {

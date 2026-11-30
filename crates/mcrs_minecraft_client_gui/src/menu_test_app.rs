@@ -20,7 +20,10 @@ use time::UtcOffset;
 use crate::accessibility_settings_screen::AccessibilitySettingsScreen;
 use crate::controls_screen::ControlsScreen;
 use crate::creative_screen_plugin::CreativeScreenPlugin;
+use crate::death_screen::DeathScreen;
+use crate::disconnected_screen::DisconnectedScreen;
 use crate::inventory_clicks::InventoryClicksPlugin;
+use crate::level_loading_screen::LevelLoadingScreen;
 use crate::menu::Menu;
 use crate::menu_plugin::MenuPlugin;
 use crate::menu_screens_plugin::MenuScreensPlugin;
@@ -130,6 +133,9 @@ pub(crate) fn screen(app: &App) -> Screen {
 pub(crate) enum Stacked {
     Bridge(Screen),
     Title,
+    LevelLoading,
+    Disconnected,
+    Death,
     Pause,
     PauseOverlay,
     Options,
@@ -148,6 +154,12 @@ pub(crate) fn stacked(app: &App) -> Vec<Stacked> {
             Stacked::Bridge(*world.resource::<Screen>())
         } else if entity.contains::<TitleScreen>() {
             Stacked::Title
+        } else if entity.contains::<LevelLoadingScreen>() {
+            Stacked::LevelLoading
+        } else if entity.contains::<DisconnectedScreen>() {
+            Stacked::Disconnected
+        } else if entity.contains::<DeathScreen>() {
+            Stacked::Death
         } else if entity.contains::<PauseScreen>() {
             Stacked::Pause
         } else if entity.contains::<PauseOverlay>() {

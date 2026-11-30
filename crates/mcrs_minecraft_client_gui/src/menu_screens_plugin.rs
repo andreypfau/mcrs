@@ -22,6 +22,7 @@ use crate::pause_plugin::PausePlugin;
 use crate::project_menu::{SingleplayerActive, menu_pending, project_menu};
 use crate::screen_bridge::{ScreenBridge, close_screen_bridge, project_bridge_backdrop};
 use crate::session_screens::{DisconnectReason, follow_session, show_failed_start};
+use crate::session_screens_plugin::SessionScreensPlugin;
 use crate::title_draw::TitleLayer;
 use crate::title_plugin::TitlePlugin;
 use crate::title_screen::TitleScreen;
@@ -63,7 +64,12 @@ impl Plugin for MenuScreensPlugin {
             .add_message::<DeleteWorld>()
             .add_message::<CreateWorld>()
             .add_message::<WorldStoreFailed>()
-            .add_plugins((OptionsPlugin, PausePlugin, TitlePlugin))
+            .add_plugins((
+                OptionsPlugin,
+                PausePlugin,
+                TitlePlugin,
+                SessionScreensPlugin,
+            ))
             .add_observer(despawn_without_entry::<ScreenBridge>)
             .add_systems(
                 PreUpdate,
@@ -179,6 +185,7 @@ mod tests {
 
         use mcrs_minecraft_client_widget::WidgetId;
         use mcrs_minecraft_client_world::player::Player;
+        use mcrs_minecraft_client_world::screen::ScreenMessage;
 
         use super::super::*;
         use crate::accessibility_settings_screen::{self, accessibility_settings_screen};
@@ -323,9 +330,10 @@ mod tests {
         fn a_new_screen_under_the_options_closes_them() {
             let mut app = game_app();
             open_sub_screen(&mut app, &[CONTROLS_BUTTON]);
-            *app.world_mut().resource_mut::<Screen>() = Screen::Disconnected;
+            let saving = Screen::Message(ScreenMessage::SavingWorld);
+            *app.world_mut().resource_mut::<Screen>() = saving;
             app.update();
-            assert_eq!(stacked(&app), [Stacked::Bridge(Screen::Disconnected)]);
+            assert_eq!(stacked(&app), [Stacked::Bridge(saving)]);
             assert!(shown_menu(app.world()).is_some());
         }
 

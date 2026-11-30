@@ -3,28 +3,21 @@ use bevy::prelude::*;
 use bevy::time::Real;
 use mcrs_minecraft_client_options::ClientOptions;
 use mcrs_minecraft_client_widget::{GuiExtent, GuiInput, WidgetEvent, WidgetId};
-use mcrs_minecraft_client_world::hardcore_mode::HardcoreMode;
-use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_client_world::world_list::{WorldList, WorldTypes};
 
 use crate::create_world_screen::{self, NewWorldForm, create_world_menu};
-use crate::death_screen::DeathScreen;
 use crate::delete_world_screen::delete_world_screen;
-use crate::disconnected_screen::disconnected_screen;
 use crate::follow_menu_events::DeleteTarget;
-use crate::level_loading_screen::level_loading_screen;
 use crate::menu::Menu;
 use crate::message_screen::MessageLayer;
 use crate::screen_bridge::ScreenBridge;
 use crate::select_world_screen::{self, select_world_screen};
-use crate::session_screens::{DisconnectReason, Reason};
 use crate::widgets_of::widgets_of;
 use crate::world_list_error_screen::world_list_error_screen;
-use mcrs_minecraft_font::{ClientLanguage, Font, Span};
+use mcrs_minecraft_font::{ClientLanguage, Font};
 use mcrs_minecraft_gui_scene::GuiPointer;
 use mcrs_minecraft_gui_scene::GuiSize;
-use mcrs_minecraft_gui_scene::WHITE;
 use mcrs_minecraft_gui_scene::gui_clock;
 use mcrs_minecraft_gui_screen::ScreenEntry;
 use mcrs_minecraft_gui_screen::ScreenStack;
@@ -46,21 +39,18 @@ fn kept_focus(screen: Screen) -> Option<WidgetId> {
 }
 
 #[derive(SystemParam)]
-pub(crate) struct MenuSource<'w, 's> {
+pub(crate) struct MenuSource<'w> {
     screen: Res<'w, Screen>,
     size: Res<'w, GuiSize>,
     pointer: Res<'w, GuiPointer>,
     options: Res<'w, ClientOptions>,
     language: Res<'w, ClientLanguage>,
     font: Res<'w, Font>,
-    reason: Res<'w, DisconnectReason>,
     worlds: Res<'w, WorldList>,
     types: Res<'w, WorldTypes>,
     form: Res<'w, NewWorldForm>,
     delete_target: Res<'w, DeleteTarget>,
     time: Res<'w, Time<Real>>,
-    death: Option<Res<'w, DeathScreen>>,
-    hardcore: Query<'w, 's, &'static HardcoreMode, With<Player>>,
     world: Res<'w, WorldShown>,
 }
 
@@ -83,46 +73,7 @@ fn screen_menu(
             )?,
             Vec::new(),
         ),
-        Screen::Death => (
-            widgets_of(
-                extent,
-                input,
-                source.death.as_deref()?.widgets(
-                    extent,
-                    language,
-                    font,
-                    source.hardcore.single().copied().unwrap_or_default(),
-                ),
-            )?,
-            Vec::new(),
-        ),
         Screen::Message(_) => (widgets_of(extent, input, [])?, Vec::new()),
-        Screen::LevelLoading => (
-            widgets_of(
-                extent,
-                input,
-                [level_loading_screen(extent, language, font)],
-            )?,
-            Vec::new(),
-        ),
-        Screen::Disconnected => (
-            widgets_of(
-                extent,
-                input,
-                disconnected_screen(
-                    extent,
-                    language,
-                    font,
-                    source
-                        .reason
-                        .0
-                        .as_ref()
-                        .map_or("disconnect.lost", Reason::title_key),
-                    &reason_spans(source),
-                )?,
-            )?,
-            Vec::new(),
-        ),
         Screen::WorldListError => {
             return Some(Menu::new(widgets_of(
                 extent,
@@ -178,15 +129,6 @@ fn delete_name<'a>(source: &'a MenuSource) -> &'a str {
         .iter()
         .find(|world| world.folder_id == folder)
         .map_or(folder, |world| world.name())
-}
-
-fn reason_spans(source: &MenuSource) -> Vec<Span> {
-    source
-        .reason
-        .0
-        .as_ref()
-        .map(|reason| vec![Span::new(reason.text(&source.language), WHITE)])
-        .unwrap_or_default()
 }
 
 #[cfg_attr(mcrs_lint, mcrs::event_condition)]

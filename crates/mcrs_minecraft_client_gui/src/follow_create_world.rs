@@ -5,6 +5,7 @@ use mcrs_minecraft_client_world::screen::{Screen, ScreenMessage};
 use mcrs_minecraft_client_world::world_list::{CreateWorld, WorldTypes};
 
 use crate::create_world_screen::{self, NewWorldForm, edit_text, show_tab};
+use crate::disconnected_screen::DisconnectedScreen;
 use crate::menu::Menu;
 use crate::menu_event::MenuEvent;
 use crate::menu_event_kind::MenuEventKind;
@@ -30,13 +31,15 @@ pub(crate) fn follow_create_world(
     (types, time): (Res<WorldTypes>, Res<Time<Real>>),
     mut creates: MessageWriter<CreateWorld>,
     mut changes: Local<Vec<WidgetEvent>>,
+    mut commands: Commands,
 ) {
     let types = match &*types {
         WorldTypes::Ready(types) => types.as_slice(),
         WorldTypes::Loading => &[],
         WorldTypes::Failed(error) => {
             reason.0 = Some(Reason::WorldStore(*error));
-            screen.set_if_neq(Screen::Disconnected);
+            screen.set_if_neq(Screen::None);
+            commands.spawn(DisconnectedScreen);
             return;
         }
     };
@@ -168,8 +171,11 @@ mod tests {
             app.update();
             app.update();
             assert_eq!(
-                (screen(&app), caption(&app, disconnected_screen::TITLE)),
-                (Screen::Disconnected, "Failed to access world".to_owned())
+                (stacked(&app), caption(&app, disconnected_screen::TITLE)),
+                (
+                    vec![Stacked::Disconnected],
+                    "Failed to access world".to_owned()
+                )
             );
         }
     }

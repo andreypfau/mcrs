@@ -1,3 +1,4 @@
+use bevy::input::InputSystems;
 use bevy::prelude::*;
 use bevy::window::{CursorOptions, PrimaryWindow};
 use mcrs_minecraft_client_widget::WidgetEvent;
@@ -7,16 +8,17 @@ use mcrs_minecraft_client_world::request_respawn::RequestRespawn;
 use mcrs_minecraft_client_world::respawn_screen::RespawnScreen;
 use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_damage::Vitals;
+use mcrs_minecraft_gui_screen::despawn_without_entry;
 use mcrs_minecraft_network::client::LeaveRequest;
 
 use crate::cursor_grab::grab;
 use crate::death_screen::{self, DeathScreen};
+use crate::lay_out_death_screen::lay_out_death_screen;
+use crate::lays_out::lays_out;
 use crate::menu::Menu;
 use crate::menu_event::MenuEvent;
 use crate::menu_event_kind::MenuEventKind;
 use crate::menu_input_systems::MenuInputSystems;
-use crate::screen_bridge::{ScreenBridge, close_screen_bridge};
-use mcrs_minecraft_gui_screen::TopScreen;
 
 pub struct DeathScreenPlugin;
 
@@ -25,11 +27,18 @@ impl Plugin for DeathScreenPlugin {
         app.add_message::<PlayerKilled>()
             .add_message::<RequestRespawn>()
             .add_message::<LeaveRequest>()
+            .add_observer(despawn_without_entry::<DeathScreen>)
             .add_systems(
                 PreUpdate,
-                follow_death_screen_buttons
-                    .after(MenuInputSystems)
-                    .run_if(on_message::<MenuEvent>),
+                (
+                    lay_out_death_screen
+                        .run_if(lays_out::<DeathScreen>())
+                        .after(InputSystems)
+                        .before(MenuInputSystems),
+                    follow_death_screen_buttons
+                        .after(MenuInputSystems)
+                        .run_if(on_message::<MenuEvent>),
+                ),
             )
             .add_systems(
                 Update,
@@ -37,19 +46,14 @@ impl Plugin for DeathScreenPlugin {
                     open_death_screen.run_if(on_message::<PlayerKilled>),
                     close_death_screen.run_if(
                         any_match_filter::<(With<Player>, Changed<Vitals>)>
-                            .and_then(resource_equals(Screen::Death)),
-                    ),
-                    close_screen_bridge.run_if(
-                        resource_equals(Screen::None).and_then(any_with_component::<ScreenBridge>),
+                            .and_then(any_with_component::<DeathScreen>),
                     ),
                 )
                     .chain(),
             )
             .add_systems(
                 FixedUpdate,
-                count_death_screen_ticks.run_if(
-                    resource_exists::<DeathScreen>.and_then(resource_equals(Screen::Death)),
-                ),
+                count_death_screen_ticks.run_if(any_with_component::<DeathScreen>),
             );
     }
 }
@@ -66,8 +70,8 @@ fn open_death_screen(
     if killed.respawn_screen != RespawnScreen::Shown {
         return;
     }
-    commands.insert_resource(DeathScreen::new(killed.message.clone()));
-    *screen = Screen::Death;
+    commands.spawn(DeathScreen::new(killed.message.clone()));
+    screen.set_if_neq(Screen::None);
     if let Some(mut cursor) = cursor {
         grab(&mut cursor, false);
     }
@@ -75,48 +79,49 @@ fn open_death_screen(
 
 fn close_death_screen(
     player: Query<&Vitals, With<Player>>,
-    mut screen: ResMut<Screen>,
+    screens: Query<Entity, With<DeathScreen>>,
     cursor: Option<Single<&mut CursorOptions, With<PrimaryWindow>>>,
+    mut commands: Commands,
 ) {
     if !player.single().is_ok_and(Vitals::is_alive) {
         return;
     }
-    *screen = Screen::None;
+    for screen in &screens {
+        commands.entity(screen).try_despawn();
+    }
     if let Some(mut cursor) = cursor {
         grab(&mut cursor, true);
     }
 }
 
-fn count_death_screen_ticks(
-    mut death: ResMut<DeathScreen>,
-    menu: Option<Single<&mut Menu, With<TopScreen>>>,
-) {
-    let was_active = death.buttons_active();
-    death.tick();
-    if was_active || !death.buttons_active() {
-        return;
-    }
-    let Some(mut menu) = menu else {
-        return;
-    };
-    for id in [death_screen::RESPAWN, death_screen::TITLE_SCREEN] {
-        if let Some(button) = menu.widgets.get_mut(id) {
-            button.active = true;
+fn count_death_screen_ticks(mut screens: Query<(&mut DeathScreen, Option<&mut Menu>)>) {
+    for (mut death, menu) in &mut screens {
+        let was_active = death.buttons_active();
+        death.tick();
+        if was_active || !death.buttons_active() {
+            continue;
+        }
+        let Some(mut menu) = menu else {
+            continue;
+        };
+        for id in [death_screen::RESPAWN, death_screen::TITLE_SCREEN] {
+            if let Some(button) = menu.widgets.get_mut(id) {
+                button.active = true;
+            }
         }
     }
 }
 
 fn follow_death_screen_buttons(
     mut events: MessageReader<MenuEvent>,
-    screen: Res<Screen>,
+    mut screens: Query<&mut Menu, With<DeathScreen>>,
     mut respawn: MessageWriter<RequestRespawn>,
     mut leave: MessageWriter<LeaveRequest>,
-    mut menu: Option<Single<&mut Menu, With<TopScreen>>>,
 ) {
     for event in events.read() {
-        if *screen != Screen::Death {
+        let Ok(mut menu) = screens.get_mut(event.screen) else {
             continue;
-        }
+        };
         let MenuEventKind::Widget(WidgetEvent::Activated { widget, .. }) = event.kind else {
             continue;
         };
@@ -125,7 +130,7 @@ fn follow_death_screen_buttons(
                 respawn.write(RequestRespawn);
             }
             death_screen::TITLE_SCREEN => {
-                if let Some(button) = menu.as_mut().and_then(|menu| menu.widgets.get_mut(widget)) {
+                if let Some(button) = menu.widgets.get_mut(widget) {
                     button.active = false;
                 }
                 leave.write(LeaveRequest);
@@ -140,7 +145,8 @@ mod tests {
     use mcrs_minecraft_protocol_game::text::Text;
 
     use super::*;
-    use crate::menu_test_app::{caption, click, drained, game_app, screen, tap_escape};
+    use crate::menu_test_app::{Stacked, caption, click, drained, game_app, stacked, tap_escape};
+    use mcrs_minecraft_gui_screen::Backdrop;
     use mcrs_minecraft_gui_screen::ScreenStack;
 
     const RESPAWN_BUTTON: (i32, i32) = (200, 140);
@@ -165,7 +171,15 @@ mod tests {
         });
         app.update();
         app.update();
-        assert_eq!(screen(&app), Screen::Death);
+        assert_eq!(stacked(&app), [Stacked::Death]);
+        let top = app.world().resource::<ScreenStack>().top().unwrap();
+        assert_eq!(
+            app.world().get::<Backdrop>(top),
+            Some(&Backdrop::Gradient {
+                top: 0x6050_0000,
+                bottom: 0xA080_3030
+            })
+        );
         assert_eq!(
             caption(&app, death_screen::MESSAGE),
             "Steve fell from a high place"
@@ -183,13 +197,12 @@ mod tests {
         );
 
         tap_escape(&mut app);
-        assert_eq!(screen(&app), Screen::Death);
+        assert_eq!(stacked(&app), [Stacked::Death]);
         app.world_mut().entity_mut(player).insert(Vitals {
             health: 20.0,
             ..Vitals::default()
         });
         app.update();
-        assert_eq!(screen(&app), Screen::None);
         assert!(
             app.world().resource::<ScreenStack>().is_empty(),
             "the death screen leaves the stack in the frame it closes"
@@ -212,6 +225,6 @@ mod tests {
         app.world_mut().entity_mut(player).insert(Vitals::new(20.0));
         app.update();
         app.update();
-        assert_eq!(screen(&app), Screen::None);
+        assert!(stacked(&app).is_empty());
     }
 }

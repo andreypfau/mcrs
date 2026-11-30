@@ -4,14 +4,11 @@ use bevy::prelude::*;
 pub enum Screen {
     #[default]
     None,
-    Death,
     SelectWorld,
     WorldListError,
     DeleteWorldConfirmation,
     CreateWorld(CreateWorldParent),
     Message(ScreenMessage),
-    LevelLoading,
-    Disconnected,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
