@@ -6278,6 +6278,7 @@ dependencies = [
  "mcrs_minecraft_engine_inventory_click",
  "mcrs_minecraft_engine_inventory_menu",
  "mcrs_minecraft_engine_item",
+ "mcrs_minecraft_engine_player",
  "mcrs_minecraft_engine_registries",
  "mcrs_minecraft_engine_shared",
  "mcrs_minecraft_engine_world",

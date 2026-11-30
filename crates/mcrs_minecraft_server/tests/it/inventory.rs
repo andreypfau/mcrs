@@ -119,6 +119,8 @@ fn join(server: &mut PlayServer, uuid: Uuid, dat: &PlayerDat) -> Entity {
     };
     let anchor = host_app::admit_with_file(&mut server.app, server.dim, &arrival, &file);
     server.ticks(anchor, 3);
+    server.load(anchor);
+    server.ticks(anchor, 1);
     anchor
 }
 
