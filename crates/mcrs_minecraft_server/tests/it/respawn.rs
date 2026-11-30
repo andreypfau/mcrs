@@ -12,6 +12,7 @@ use mcrs_minecraft_core::{Direction, Look};
 use mcrs_minecraft_damage::Vitals;
 use mcrs_minecraft_engine_columns::ColumnStoreLink;
 use mcrs_minecraft_engine_player::TeleportState;
+use mcrs_minecraft_engine_player::UnloadedClient;
 use mcrs_minecraft_engine_player::{PlayerSprinting, ShiftKey, player_network_id};
 use mcrs_minecraft_engine_shared::{
     BlockActionAck, PacketPayload, PersistedRegistry, PersistedSnapshot, SavedSpawn,
@@ -297,6 +298,7 @@ fn capture_acks(mut acks: MessageReader<BlockActionAck>, mut captured: ResMut<Ac
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Dying {
     Killed,
+    KilledInJoinWindow,
     JoinsWithNoHealth,
 }
 
@@ -375,7 +377,7 @@ fn act(server: &mut PlayServer, anchor: Entity) -> Acted {
 
 fn join_dying(server: &mut PlayServer, dying: Dying) -> Entity {
     let anchor = match dying {
-        Dying::Killed => server.join(PLAYER, "player").0,
+        Dying::Killed | Dying::KilledInJoinWindow => server.join(PLAYER, "player").0,
         Dying::JoinsWithNoHealth => {
             let mut dat = PlayerDat::default();
             dat.root.put_float("Health", 0.0);
@@ -393,10 +395,12 @@ fn join_dying(server: &mut PlayServer, dying: Dying) -> Entity {
             anchor
         }
     };
-    server.load(anchor);
+    if dying != Dying::KilledInJoinWindow {
+        server.load(anchor);
+    }
     let _ = server.ticks_all(2);
     accept_pending(server, anchor);
-    if let Dying::Killed = dying {
+    if let Dying::Killed | Dying::KilledInJoinWindow = dying {
         server.queue(
             anchor,
             &ServerboundChatCommand {
@@ -410,7 +414,11 @@ fn join_dying(server: &mut PlayServer, dying: Dying) -> Entity {
 
 #[test]
 fn a_dead_player_cannot_act_until_its_respawn_and_the_load_window_after_it() {
-    let rows = [Dying::Killed, Dying::JoinsWithNoHealth];
+    let rows = [
+        Dying::Killed,
+        Dying::KilledInJoinWindow,
+        Dying::JoinsWithNoHealth,
+    ];
     let mut seen = Vec::new();
     for dying in rows {
         let mut app = host_app::make_host_app();
@@ -538,5 +546,84 @@ fn the_respawn_ends_a_sprint_and_a_sneak_whose_release_came_while_dead() {
             (PlayerSprinting(false), ShiftKey(false))
         ],
         "PLD-DTH-003 drops the releases of a dead player, so the accepted respawn ends the sprint and the sneak"
+    );
+}
+
+fn loaded_alive(server: &mut PlayServer, dims: [Entity; 2], anchor: Entity) -> bool {
+    dims.into_iter().any(|dim| {
+        let Some(player) = server.player_in(dim, anchor) else {
+            return false;
+        };
+        let world = server.world_in(dim);
+        world.get::<Vitals>(player).is_some_and(Vitals::is_alive)
+            && world.get::<UnloadedClient>(player).is_none()
+    })
+}
+
+#[test]
+fn the_load_window_after_a_respawn_ends_60_ticks_after_the_accepted_request() {
+    let mut seen = Vec::new();
+    let rows = [
+        ("minecraft:overworld", Dying::Killed),
+        ("minecraft:overworld", Dying::KilledInJoinWindow),
+        ("minecraft:the_end", Dying::Killed),
+    ];
+    for (died_in, dying) in rows {
+        let mut app = host_app::make_host_app();
+        app.add_plugins(CommandPlugin::<VanillaCommands>::new());
+        app.add_plugins(VanillaCommandsPlugin);
+        app.add_plugins((
+            VanillaEntityPhysicsPlugin,
+            VanillaEntityAttributesPlugin,
+            VanillaRespawnPlugin,
+        ));
+        let mut server = PlayServer::start_in(
+            app,
+            &[
+                ("minecraft:overworld", "minecraft:overworld"),
+                ("minecraft:the_end", "minecraft:the_end"),
+            ],
+            &[(PLAYER, 2)],
+            0,
+        );
+        load_stone_column(&mut server);
+        let dims = [
+            server.dim,
+            host_app::label_of(&server.app, "minecraft:the_end"),
+        ];
+        server
+            .world_in(dims[0])
+            .resource_mut::<GameRules>()
+            .set(GameRule::RespawnRadius, 0);
+        let death_dim = host_app::label_of(&server.app, died_in);
+        let (anchor, _) = server.join_in(death_dim, PLAYER, "player");
+        if dying != Dying::KilledInJoinWindow {
+            server.load(anchor);
+        }
+        let _ = server.ticks_all(10);
+        server.queue(
+            anchor,
+            &ServerboundChatCommand {
+                command: Bounded("kill @s"),
+            },
+        );
+        let _ = server.ticks_all(2);
+        server.queue(
+            anchor,
+            &ServerboundClientCommand {
+                action: ClientCommandAction::PerformRespawn,
+            },
+        );
+
+        let loaded_at = (0..80).find(|_| {
+            let _ = server.ticks_all(1);
+            loaded_alive(&mut server, dims, anchor)
+        });
+        seen.push((died_in, dying, loaded_at));
+    }
+    assert_eq!(
+        seen,
+        rows.map(|(died_in, dying)| (died_in, dying, Some(60))),
+        "PLD-DTH-003: a respawn in the same or in another dimension opens a fresh load window, and without player_loaded the window ends 60 ticks after the tick of the request"
     );
 }
