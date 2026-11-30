@@ -79,6 +79,7 @@ translated_from: 51d45c26a   # только в ru-файлах
 ```mdx
 import Status from '~/components/Status.astro';
 import StatusRows from '~/components/StatusRows.astro';
+import News from '~/components/News.astro';
 import Example from '~/components/Example.astro';
 import Demo from '~/components/Demo.astro';
 import { Aside, Tabs, TabItem, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
@@ -88,11 +89,14 @@ import { Aside, Tabs, TabItem, Card, CardGrid, LinkCard } from '@astrojs/starlig
 |---|---|
 | `<Status issue={78} />` | Бейдж состояния со ссылкой на issue, pull request или документ. |
 | `<StatusRows areas="network,persistence" />` | Строки из `docs-site/src/data/status.yml` для перечисленных id. |
+| `<News id="2026-11-29" />` | Запись из `docs-site/src/data/news.yml`; `kind="breaking" since="v0.5.8"` собирает несовместимые изменения после тега. Написанную запись больше не редактируют; последующие изменения описывают в новой записи. Исправить можно только утверждение, ошибочное уже при написании, указав дату исправления в `corrected`. |
 | `<Example file="path" from="fn run" to="..." title="..." />` | Фрагмент файла репозитория, который вырезается при сборке по текстовым якорям. |
 | `<Demo src="/docs/demos/cows.html" title="..." />` | Интерактивная страница в iframe. |
 | `Tabs` с `syncKey="jvm"` | Paper и mcrs рядом. |
 
 Каждая issue и каждый pull request на сайте идут через `Status`. Не пишите `#78` текстом и не дописывайте состояние словами рядом с бейджем. Состояние issue берется из `docs-site/src/data/issues.yml`, и это одно из значений `works`, `partial`, `wip`, `undecided` или `declined`. Поэтому `state` рядом с `issue` ломает сборку, как и issue, которой нет в реестре. У pull request состояние свое, потому что оно относится к одному утверждению, и влитый pull request пишется как `<Status pr={636} state="works" />`. Бейдж может вести и на документ: `doc="docs/spec/login.md"`.
+
+`News` использует короткие ссылки `Status`: только номер для `works`, а для другого состояния номер и бейдж после него. Последние восемь записей находятся в [новостях](/docs/ru/project/news/), более старые переходят в [архив](/docs/ru/project/news-archive/). На странице [несовместимых изменений](/docs/ru/project/breaking/) собраны шаги перехода с диапазонами дат.
 
 Код из репозитория никогда не вставляйте в MDX руками. Берите `Example`: он вырезает код из файла при сборке, поэтому страница не покажет код, которого уже нет. Код, которого в репозитории нет, например сниппет для Paper, идет в обычный блок с меткой `java`.
 

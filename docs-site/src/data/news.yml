@@ -1,0 +1,1620 @@
+- id: '2026-11-29'
+  date: '2026-11-29'
+  from_date: '2026-11-23'
+  from: 9eac02a81
+  to: 1cf84286c
+  commits: 58
+  prs: 58
+  authors: 6
+  highlights:
+  - en: Removable `VanillaPlayerAttackPlugin` applies player hits with strength, baseline reach and server knockback through `DamageSet::PacketFilter`; sweep and critical hits, sounds, exhaustion, client-view reach, own-player knockback and camera hurt tilt remain unfinished.
+    ru: Съемный `VanillaPlayerAttackPlugin` проводит удары игрока с силой атаки, базовой досягаемостью и серверным отбрасыванием через `DamageSet::PacketFilter`; размашистые и критические удары, звуки, истощение, досягаемость по виду клиента, отбрасывание своего игрока и наклон камеры при уроне пока не готовы.
+    prs:
+    - 1106
+    issues:
+    - 106
+    - 1100
+    - 95
+    states:
+      '1106': partial
+  - en: '`attribute`, `list`, `data get` and `tick` are registered, packet hits apply in arrival order before motion, and joining players wait for spawn-area heightmaps; command semantics and freeze coverage still have follow-ups.'
+    ru: Зарегистрированы `attribute`, `list`, `data get` и `tick`, удары из пакетов применяются до движения в порядке прихода, а при входе игроки ждут карты высот области спавна; семантика команд и полнота заморозки еще требуют доработки.
+    prs:
+    - 1106
+    issues:
+    - 1101
+    - 1104
+    - 1105
+  - en: '`PlayPings` owns connection-local acknowledged ticks, and the MCP launcher builds and drives servers and clients through optional Unix client control; complete client-world history and several tool follow-ups remain unfinished.'
+    ru: '`PlayPings` хранит подтвержденные тики каждого соединения, а Лаунчер MCP собирает и управляет серверами и клиентами через необязательный Unix-канал управления клиентом; полная история мира клиента и часть доработок инструментов пока не готовы.'
+    prs:
+    - 1106
+    issues:
+    - 93
+    - 1087
+    - 1099
+    - 1102
+    - 1103
+    states:
+      '1106': partial
+  - en: Swing APIs support self-included command requests and stationary mob swings with shared cooldowns and no replay to late viewers, but `/swing` is not registered.
+    ru: API взмахов поддерживает запросы команд со взмахом для самого игрока и взмахи неподвижных мобов с общей задержкой и без повтора новым наблюдателям, но `/swing` не зарегистрирована.
+    prs:
+    - 1079
+    issues:
+    - 1072
+    states:
+      '1079': partial
+  - en: '`WorldTables::build`, `DimensionPlan::build`, `fill_context` and `generate_area` build and run world generation without Bevy or a server, and `worldgen_preview` writes top views and vertical slices as PNGs with extra standard data packs.'
+    ru: '`WorldTables::build`, `DimensionPlan::build`, `fill_context` и `generate_area` собирают и запускают генерацию мира без Bevy и сервера, а `worldgen_preview` пишет вид сверху и вертикальные срезы в PNG с дополнительными стандартными датапаками.'
+    prs:
+    - 1091
+    - 1097
+    issues:
+    - 299
+  - en: '`MinecraftServerPlugins::with_local_packs` adds local packs with folder-name precedence, `DimensionWorldsPlugin.spawn` overrides the saved position and level spawn, and `DirectoryPacks::with_pack` layers standard packs in caller order.'
+    ru: '`MinecraftServerPlugins::with_local_packs` добавляет локальные паки с приоритетом по именам папок, `DimensionWorldsPlugin.spawn` заменяет сохраненную позицию и спавн уровня, а `DirectoryPacks::with_pack` накладывает стандартные паки в порядке вызывающего кода.'
+    prs:
+    - 1089
+    - 1097
+    issues:
+    - 1098
+  - en: '`VanillaBlocksPlugin.chain_limit` accepts `ChainLimit::Limited` or `Unlimited`, defaults to `Limited(1_000_000)`, and stops support cascades at the configured bound; connected-block rules remain unimplemented.'
+    ru: '`VanillaBlocksPlugin.chain_limit` принимает `ChainLimit::Limited` или `Unlimited`, по умолчанию задан `Limited(1_000_000)`, и останавливает цепочки потери опоры на заданном пределе; правила соединения блоков пока не реализованы.'
+    prs:
+    - 1080
+    issues:
+    - 185
+    states:
+      '1080': partial
+  - en: The native client renders without an OS window at a 50 ms frame interval, and the MCP launcher defaults to 1280x720 with keys, pointer movement, clicks, scrolling and text input through the optional `control` feature.
+    ru: Нативный клиент рисует без окна с интервалом 50 мс между фреймами, а Лаунчер MCP по умолчанию выбирает 1280x720 и передает клавиши, движения указателя, клики, прокрутку и текст через необязательный feature-флаг `control`.
+    prs:
+    - 1184
+    - 1193
+    issues:
+    - 1185
+    - 1192
+  - en: Drawn and plain text share one walk, malformed translation templates fall back to the whole template, server keybind text keeps its key name, shadow colour is inherited, and incoming chat preserves the scrolled-back position.
+    ru: Нарисованный и обычный текст используют один обход, неверные шаблоны перевода показываются целиком, сервер сохраняет имя клавиши, цвет тени наследуется, а новые сообщения не сдвигают прокрученный назад чат.
+    prs:
+    - 1149
+    - 1157
+    issues:
+    - 1146
+  - en: Standalone libraries add sans-IO RakNet with optional Tokio, Java and Bedrock rule presets, vertical coordinates and path-type queries, without server Bedrock login, gameplay preset selection, network rebasing or mob path search.
+    ru: Отдельные библиотеки добавляют sans-IO RakNet с необязательным Tokio, наборы правил Java и Bedrock, вертикальные координаты и запросы типов пути, но сервер пока не использует их для входа Bedrock, выбора правил, сдвига координат или поиска пути мобов.
+    prs:
+    - 716
+    - 725
+    - 722
+    - 1120
+    issues:
+    - 663
+    - 669
+    - 677
+    - 231
+    states:
+      '722': partial
+      '725': partial
+      '1120': partial
+  - en: Specifications describe connected blocks, server dialogs, the crosshair and text content, with some rules confirmed by fixtures and unresolved experiments remaining; connected-block and dialog runtime behavior and the crosshair are unimplemented.
+    ru: Спецификации описывают соединения блоков, серверные диалоги, прицел и содержимое текста, часть правил подтверждена фикстурами, но остались эксперименты; поведение соединенных блоков и диалогов и прицел пока не реализованы.
+    prs:
+    - 1081
+    - 1152
+    - 1154
+    - 1197
+    issues:
+    - 185
+    - 1151
+    - 1196
+    states:
+      '1081': wip
+      '1152': wip
+      '1154': partial
+      '1197': wip
+  - en: The rustc ECS lint driver checks scheduling, blocking calls and tick allocations when built, counts allocation expectations and follows dependency calls where lint facts exist, with further coverage and scheduling gaps tracked.
+    ru: После сборки rustc-драйвер ECS проверяет расписания, блокирующие вызовы и аллокации в тике, считает разрешенные места аллокаций и следует вызовам зависимостей с доступными lint-данными; оставшиеся пробелы проверок и расписаний вынесены в тикеты.
+    prs:
+    - 1092
+    - 1156
+    - 1157
+    - 1186
+    issues:
+    - 1155
+    - 1180
+    - 1181
+    - 1182
+    - 1183
+    states:
+      '1092': partial
+      '1186': partial
+  - en: A published RFD must precede a new crate, dependency or subsystem, the repository publishes its mission and language-model responsibilities, and the two-open-PR limit is removed.
+    ru: Перед новым крейтом, зависимостью или подсистемой требуется опубликованный RFD, репозиторий описывает свою цель и ответственность при работе с языковыми моделями, а предел в два открытых PR отменен.
+    prs:
+    - 1144
+    issues: []
+  - en: The GUI split adds a container gesture kernel without Bevy, `PackFiles` resource-pack loading, typed font errors and a player figure in creative survival inventory; changing creative ability replaces the open inventory and clears gestures.
+    ru: Разделение GUI добавляет ядро жестов контейнера без Bevy, загрузку ресурспака через `PackFiles`, типизированные ошибки шрифтов и фигурку игрока на вкладке выживания творческого инвентаря; изменение творческой способности заменяет открытый инвентарь и сбрасывает жесты.
+    prs:
+    - 1159
+    - 1177
+    - 1179
+    - 1187
+    issues:
+    - 1043
+    - 1160
+    states:
+      '1159': partial
+      '1187': partial
+  - en: '`BlockHost` and default world-view methods replace repeated empty predicate hosts, while world-generation resolvers and call-site callbacks use generics; stored callbacks remain migration work.'
+    ru: '`BlockHost` и методы представлений мира с реализацией по умолчанию заменяют повторяющиеся пустые хосты предикатов, а резолверы генерации мира и колбэки отдельных вызовов используют дженерики; хранимые колбэки еще требуют миграции.'
+    prs:
+    - 1117
+    - 1124
+    issues:
+    - 566
+    - 1108
+    states:
+      '1124': partial
+  - en: Client refactors give terrain-stream, column-cache and creative-click scratch state their own owners, add stream regression coverage and correct the workspace input dependency declaration.
+    ru: Рефакторинг клиента закрепляет состояние загрузки мира, кеша колонок и черновика творческих кликов за их владельцами, добавляет проверки загрузки мира и исправляет объявление зависимости ввода в workspace.
+    prs:
+    - 1201
+    - 1199
+    - 1195
+    - 1141
+    - 1191
+    issues:
+    - 1107
+    - 1190
+    - 1194
+    - 1198
+    - 1200
+  - en: '`ClientCorePlugins` supplies the non-render plugin group, and headless clients read `Vitals`, `FoodLevel`, `PlayerKilled` and `EntityDamaged` and write `RequestRespawn`, while `HealthHudPlugin` and `DeathScreenPlugin` add the GUI separately.'
+    ru: '`ClientCorePlugins` задает группу плагинов без рендера, а клиенты без окна читают `Vitals`, `FoodLevel`, `PlayerKilled` и `EntityDamaged` и отправляют `RequestRespawn`; `HealthHudPlugin` и `DeathScreenPlugin` отдельно добавляют GUI.'
+    prs:
+    - 1106
+    - 1085
+    issues: []
+  - en: World-server determinism tests reset autosave cadence during warm-up so variable generation time cannot shift saves into only one compared run; production autosave remains tick-based.
+    ru: В тестах детерминизма сервера мира прогрев сбрасывает счетчик автосохранения, чтобы разное время генерации не сдвигало сохранение внутрь только одного из сравниваемых запусков; рабочее автосохранение по-прежнему зависит от тиков.
+    prs:
+    - 1140
+    issues:
+    - 1139
+  breaking:
+  - en: '`RootPacks::available` and `unavailable` are removed; use `RootPacks::stack` to select the pack stack and handle `PackConflict`.'
+    ru: '`RootPacks::available` и `unavailable` удалены; выбирайте стек паков через `RootPacks::stack` и обрабатывайте `PackConflict`.'
+    prs:
+    - 1173
+    issues: []
+  - en: Send codec input through `Muxer::receive` instead of mutating the codec through the removed public `Muxer::codec_mut`.
+    ru: Передавайте входные данные кодека через `Muxer::receive` вместо изменения кодека через удаленный публичный `Muxer::codec_mut`.
+    prs:
+    - 1173
+    issues: []
+  - en: Replace `TooltipDisplay::hiding(hidden)` with `TooltipDisplay::new(false, hidden)` to keep the same visibility behavior.
+    ru: Замените `TooltipDisplay::hiding(hidden)` на `TooltipDisplay::new(false, hidden)`, чтобы сохранить прежнее поведение видимости.
+    prs:
+    - 1173
+    issues: []
+  - en: Import engine types from their owning `mcrs_minecraft_engine_shared`, `mcrs_minecraft_engine_columns`, `mcrs_minecraft_engine_player`, `mcrs_minecraft_engine_block`, `mcrs_minecraft_engine_host` or `mcrs_minecraft_engine_edge` crate; `mcrs_minecraft_engine::EnginePlugin` keeps the between-tick wiring.
+    ru: Типы движка импортируются из владельцев `mcrs_minecraft_engine_shared`, `mcrs_minecraft_engine_columns`, `mcrs_minecraft_engine_player`, `mcrs_minecraft_engine_block`, `mcrs_minecraft_engine_host` или `mcrs_minecraft_engine_edge`; `mcrs_minecraft_engine::EnginePlugin` сохраняет связи между тиками.
+    prs:
+    - 1173
+    - 1174
+    - 1186
+    issues:
+    - 1115
+    - 1188
+  - en: '`mcrs_minecraft_item_component` owns component values, `Count`, `Kind` and `ItemTemplate`, while `mcrs_minecraft_item_stack` owns prototype-aware stacks, views and codecs.'
+    ru: '`mcrs_minecraft_item_component` хранит значения компонентов, `Count`, `Kind` и `ItemTemplate`, а `mcrs_minecraft_item_stack` хранит стеки с прототипами, представления и кодеки.'
+    prs:
+    - 1178
+    - 1186
+    issues:
+    - 1114
+    - 1112
+  - en: '`Count` accepts only 1..=99, the old two-field item stack and `CountTooLarge` are removed, and `DroppingBlock` and `ItemDropped` lose `Copy`.'
+    ru: '`Count` принимает только 1..=99, прежний стек из двух полей и `CountTooLarge` удалены, а `DroppingBlock` и `ItemDropped` потеряли `Copy`.'
+    prs:
+    - 1118
+    issues:
+    - 1114
+  - en: Normalize `ItemTemplate` with `ItemStack::normalize` and the item table, and use `StackView` in place of removed `mcrs_minecraft_item_component::ItemStack::mergeable` and `ItemTable::effective`; the older `ProtoStack` model still remains.
+    ru: '`ItemTemplate` нормализуется через `ItemStack::normalize` с таблицей предметов, а вместо удаленных `mcrs_minecraft_item_component::ItemStack::mergeable` и `ItemTable::effective` используется `StackView`; старая модель `ProtoStack` еще остается.'
+    prs:
+    - 1186
+    issues:
+    - 1114
+    states:
+      '1186': partial
+  - en: Component predicates no longer treat an absent prototype component as present through a neutral fallback.
+    ru: Предикаты компонентов больше не считают отсутствующий в прототипе компонент присутствующим из-за нейтрального значения по умолчанию.
+    prs:
+    - 1186
+    issues:
+    - 1114
+  - en: Packet stacks use `WireStack`, `WireStackWithLength` and registry-free `HashedStack`, and reading a bare or length-prefixed frame returns `Result<Option<ItemTemplate>, WireError>`.
+    ru: Стеки в пакетах используют `WireStack`, `WireStackWithLength` и не требующий реестров `HashedStack`, а чтение обычного фрейма или фрейма с длинами возвращает `Result<Option<ItemTemplate>, WireError>`.
+    prs:
+    - 1133
+    - 1135
+    - 1137
+    issues:
+    - 1114
+  - en: Creative packet frames reject malformed shapes and trailing value bytes during decode, semantic read failures still drop requests, and unknown hashed item ids reach slot matching and resync.
+    ru: Фреймы творческих пакетов при декодировании отвергают неверную структуру и лишние байты значения, семантические ошибки чтения по-прежнему отбрасывают запрос, а неизвестные id хешированных предметов доходят до сравнения слота и повторной синхронизации.
+    prs:
+    - 1133
+    - 1135
+    - 1137
+    issues:
+    - 1114
+  - en: Client systems write shared `Selected` directly, replacing `SelectedHotbarSlot` and its projection.
+    ru: Системы клиента пишут прямо в общий `Selected`, заменив `SelectedHotbarSlot` и его проекцию.
+    prs:
+    - 1119
+    issues:
+    - 1107
+  - en: Client systems write shared `PlayerGameMode` directly, replacing `LocalGameMode` and its projection, and `PreviousGameMode` moves to the shared game-mode crate.
+    ru: Системы клиента пишут прямо в общий `PlayerGameMode`, заменив `LocalGameMode` и его проекцию, а `PreviousGameMode` перенесен в общий крейт игровых режимов.
+    prs:
+    - 1122
+    issues:
+    - 1107
+  - en: Client-owned `PreviousPosition` replaces shared `OldTransform` and intermediate `PreviousTransform`; the camera takes the current rotation and interpolates only position.
+    ru: Клиентский `PreviousPosition` заменяет общий `OldTransform` и промежуточный `PreviousTransform`; камера берет текущий поворот и интерполирует только позицию.
+    prs:
+    - 1128
+    - 1131
+    issues:
+    - 1107
+  - en: '`Column::decode` returns the typed `ColumnDecodeError`.'
+    ru: '`Column::decode` возвращает типизированную ошибку `ColumnDecodeError`.'
+    prs:
+    - 1129
+    issues:
+    - 1107
+  - en: '`ColumnStore::enter` returns `DimensionSwitch`.'
+    ru: '`ColumnStore::enter` возвращает `DimensionSwitch`.'
+    prs:
+    - 1199
+    issues:
+    - 1198
+  - en: '`GuiScenePlugin` and `GuiRenderPlugin` replace `GuiPlugin`.'
+    ru: '`GuiScenePlugin` и `GuiRenderPlugin` заменяют `GuiPlugin`.'
+    prs:
+    - 1159
+    - 1179
+    issues:
+    - 1160
+  - en: Import `Font` from `mcrs_minecraft_font` instead of `mcrs_minecraft_client_gui::font`; `Font::load` takes `&PackFiles`, options and an inflate callback, returns `Result<LoadedFont, FontLoadFailure>`, and the font is in `LoadedFont.font`.
+    ru: Импортируйте `Font` из `mcrs_minecraft_font` вместо `mcrs_minecraft_client_gui::font`; `Font::load` принимает `&PackFiles`, настройки и колбэк распаковки, возвращает `Result<LoadedFont, FontLoadFailure>`, а сам шрифт находится в `LoadedFont.font`.
+    prs:
+    - 1159
+    issues:
+    - 1160
+  - en: Import `ClientLanguage` from `mcrs_minecraft_font` instead of `mcrs_minecraft_client_gui::language`; `ClientLanguage::load` takes `&PackFiles` and returns `Result<ClientLanguage, LanguageError>` instead of a string error.
+    ru: Импортируйте `ClientLanguage` из `mcrs_minecraft_font` вместо `mcrs_minecraft_client_gui::language`; `ClientLanguage::load` принимает `&PackFiles` и возвращает `Result<ClientLanguage, LanguageError>` вместо ошибки строкой.
+    prs:
+    - 1159
+    issues:
+    - 1160
+  - en: GUI draw helpers and `SlotIcon` move to `mcrs_minecraft_gui_primitives`, while `SlotIconPlugin` stays in `client_gui`.
+    ru: Функции рисования GUI и `SlotIcon` перенесены в `mcrs_minecraft_gui_primitives`, а `SlotIconPlugin` остается в `client_gui`.
+    prs:
+    - 1177
+    issues:
+    - 1160
+  - en: Menus, chat, creative inventory and the game-mode switcher use screen entities on `ScreenStack`, with `ScreenEntry`, `EscapeRule` and `ShowsFigure`; title, pause and options still use `Screen`.
+    ru: Меню, чат, творческий инвентарь и переключатель режимов игры используют сущности экранов в `ScreenStack` с `ScreenEntry`, `EscapeRule` и `ShowsFigure`; титульный экран, пауза и настройки пока используют `Screen`.
+    prs:
+    - 1187
+    issues:
+    - 1160
+    states:
+      '1187': partial
+  - en: '`legacy_text` and `fill_pattern` are removed; use `plain_text` or `flatten` with `Projection` and `TextHost` or `NoHost`, and parse translations through fallible `template_pieces`.'
+    ru: '`legacy_text` и `fill_pattern` удалены; используются `plain_text` или `flatten` с `Projection` и `TextHost` либо `NoHost`, а переводы разбираются через `template_pieces`, который может вернуть ошибку.'
+    prs:
+    - 1149
+    issues:
+    - 1146
+  - en: '`mcrs_minecraft_vanilla_inventory::InventoryPersistencePlugin` replaces the old `PlayerItemFilePlugin` path and uses the persisted-component registry.'
+    ru: '`mcrs_minecraft_vanilla_inventory::InventoryPersistencePlugin` заменяет прежний путь `PlayerItemFilePlugin` и использует реестр сохраняемых компонентов.'
+    prs:
+    - 1116
+    issues:
+    - 1115
+  - en: The unused `server_bench` tool is removed.
+    ru: Неиспользуемый инструмент `server_bench` удален.
+    prs:
+    - 1116
+    issues:
+    - 1115
+  - en: The client `dev` feature is opt-in instead of enabled by default.
+    ru: Feature-флаг `dev` клиента включается явно и больше не включен по умолчанию.
+    prs:
+    - 1116
+    issues:
+    - 1115
+  all:
+  - pr: 1201
+    title: 'refactor(client): keep the stream, sky and camera fields private, split stream.rs and flatten dev/'
+  - pr: 1199
+    title: 'refactor(client-world): break the module cycle, split the column cache and keep its fields private'
+  - pr: 1197
+    title: 'docs(spec): add the crosshair of the client HUD'
+  - pr: 1195
+    title: 'refactor(inventory-client): give the creative click scratch its own resource'
+  - pr: 1193
+    title: 'feat(client): run the off-screen client at 20 frames per second'
+  - pr: 1191
+    title: 'fix: declare bevy_input once in the workspace manifest'
+  - pr: 1184
+    title: 'feat(client): run the client off screen and drive it with keys and the pointer over MCP'
+  - pr: 1187
+    title: 'refactor(client-gui): open the screens of the game as entities on a screen stack'
+  - pr: 1189
+    title: 'fix(docs): point the page sources at the files of the split engine crates'
+  - pr: 1186
+    title: 'refactor: split the engine into six crates, keep item stacks in normal form, follow lint calls across crates'
+  - pr: 1179
+    title: 'refactor(gui-render): move the GUI batch and pipeline into a crate'
+  - pr: 1178
+    title: 'refactor: hand column ticks over by message, split the snapshot accessors, extract the item component crate'
+  - pr: 1177
+    title: 'refactor(gui-primitives): move the GUI draw primitives into a crate'
+  - pr: 1159
+    title: 'feat(client-gui): split the client GUI into crates (RFD 0005)'
+  - pr: 1174
+    title: 'refactor(engine): read registry keys from their type, cut wrong-way engine imports, settle the shared crates'
+  - pr: 716
+    title: 'feat(raknet): sans-io raknet with a tokio udp driver'
+  - pr: 722
+    title: 'feat(voxel): vertical window and grid policy data models (#677)'
+  - pr: 725
+    title: 'feat(game-rule): world rule presets and mcrs custom rules (#669)'
+  - pr: 1080
+    title: 'feat(engine): configure the chain limit on the vanilla blocks plugin'
+  - pr: 1089
+    title: 'feat(server): set the extra data packs and the join position through the plugin settings'
+  - pr: 1173
+    title: 'refactor(engine): own state in its types and break module cycles across layers 3 and 4'
+  - pr: 1079
+    title: 'feat(swing): add self-included player swings, swing orders, and ECS mob swing replication'
+  - pr: 1081
+    title: 'docs(spec): the connections of fences, panes, bars, walls and gates'
+  - pr: 1140
+    title: 'fix(server): keep autosave out of the warm-up of world server tests'
+  - pr: 1120
+    title: 'feat(pathfind): add the path type table and the path type queries'
+  - pr: 1154
+    title: 'docs(spec): state and confirm what each text content kind shows'
+  - pr: 1152
+    title: 'docs(spec): specify server dialogs'
+  - pr: 1157
+    title: 'fix(text): store each text event once and keep keybind names on a server'
+  - pr: 1156
+    title: 'fix(lints): catch a grown collection in a tick and count each expectation'
+  - pr: 1149
+    title: 'fix(text): one walk over a text and one edit box model'
+  - pr: 1144
+    title: 'docs(rfd): add the RFD process, the mission and the use of language models'
+  - pr: 1141
+    title: 'test(client): pin the stream behaviour that the one-writer split must keep'
+  - pr: 1138
+    title: 'test(item): check the recorded creative slot capture byte for byte and entry for entry'
+  - pr: 1137
+    title: 'feat(item): carry the creative slot packet as a length-prefixed wire frame'
+  - pr: 1136
+    title: 'refactor(client): hold the stream focus in a resource and tell the cave of drawn sections by message'
+  - pr: 1134
+    title: 'test(item): refuse a wire stack nested past the depth limit'
+  - pr: 1132
+    title: 'refactor(client): adopt columns straight from the column change messages'
+  - pr: 1135
+    title: 'feat(item): decode the hashed stack of a click with no registries'
+  - pr: 1133
+    title: 'feat(item): carry a wire stack as a frame with checked bounds'
+  - pr: 1131
+    title: 'refactor(client): keep only the previous position of the local player'
+  - pr: 1130
+    title: 'refactor(item): own the component type enum in the item stack crate'
+  - pr: 1129
+    title: 'refactor(client): refuse a column that fails to decode with a typed error'
+  - pr: 1128
+    title: 'refactor(client): hold the previous tick transform in one client component'
+  - pr: 1127
+    title: 'docs(item): carry an item stack in packets as a wire frame'
+  - pr: 1126
+    title: 'fix(ci): lint the client dev feature with the workspace feature set'
+  - pr: 1125
+    title: 'fix(worldgen): pass the variant table callbacks by value'
+  - pr: 1123
+    title: 'refactor(item): hold sound, trim and banner pattern values of their registry crates'
+  - pr: 1124
+    title: 'refactor(worldgen): take world, resolver and callback seams as generics'
+  - pr: 1122
+    title: 'refactor(client): hold the game mode of the local player in the shared PlayerGameMode component'
+  - pr: 1118
+    title: 'refactor(item): drop the two-field item stack and bound the stack count to 99'
+  - pr: 1119
+    title: 'refactor(client): hold the selected hotbar slot in the shared Selected component'
+  - pr: 1117
+    title: 'refactor(predicate): default bodies for the world views and one standard block host'
+  - pr: 1116
+    title: 'refactor(workspace): remove dead code and give each shared mechanism one documented way'
+  - pr: 1106
+    title: 'feat(attack): player attack with knockback, acknowledged ticks, operator commands and the developer launcher'
+  - pr: 1055
+    title: 'docs(site): bring the docs site up to main at 485b34f36'
+  - pr: 1092
+    title: 'feat(lints): check the ECS rules in a rustc driver that runs in cargo check'
+  - pr: 1097
+    title: 'feat(worldgen): generate and preview an area of the world without a server'
+  - pr: 1091
+    title: 'feat(worldgen): build the generator of a dimension without Bevy'
+- id: '2026-11-23'
+  date: '2026-11-23'
+  from_date: '2026-10-14'
+  from: bf147fb2c
+  to: 9eac02a81
+  commits: 1134
+  prs: 381
+  authors: 14
+  summary:
+    en: Several documentation updates since v0.5.8 are collected here; the items describe the checked state at `1cf84286c`, not the range end, because earlier news was rewritten during each update.
+    ru: Здесь собраны несколько обновлений документации после v0.5.8; пункты описывают проверенное состояние на `1cf84286c`, а не конец периода, поскольку прежние новости переписывались при каждом обновлении.
+  highlights:
+  - en: Worlds tick as parallel cells behind a muxer thread and a shared data layer.
+    ru: Миры тикают параллельными ячейками за потоком мультиплексора и общим слоем данных.
+    prs:
+    - 646
+    issues: []
+  - en: Mobs use ECS components for motion, attributes and supported brains, and cows, sheep and chickens share the pig's goals.
+    ru: Движение, атрибуты и поддерживаемый мозг моба хранятся в ECS-компонентах, а коровы, овцы и куры получили цели свиньи.
+    prs:
+    - 651
+    - 773
+    - 783
+    - 788
+    - 793
+    - 1069
+    - 1073
+    - 1075
+    - 1077
+    issues: []
+  - en: '`DamagePlugin` exposes sorted hit phases, `PendingHits`, `DamageRequest`, `Damaged` and `Died`, with armour, immunities and health updates for resting mobs.'
+    ru: '`DamagePlugin` открывает упорядоченные фазы ударов, `PendingHits`, `DamageRequest`, `Damaged` и `Died`, с броней, иммунитетами и обновлением здоровья неподвижных мобов.'
+    prs:
+    - 1078
+    issues: []
+  - en: Players have health, death drops, death messages and spawn respawn, while the native client adds health and food bars and a death screen; respawn resets, beds and anchors remain incomplete.
+    ru: У игроков есть здоровье, дроп, сообщения о смерти и возрождение на спавне, у нативного клиента есть полосы здоровья и еды и экран смерти, но сброс состояния, кровати и якоря пока не готовы.
+    prs:
+    - 1082
+    - 1084
+    - 1085
+    issues:
+    - 1083
+  - en: Shared kernels provide entity physics, movement checks and block tick/event queues; `UseItemOnRequest` and `BlockBreakSet` expose placement and breaking, with creative and empty-hand survival breaking, support loss and falling blocks.
+    ru: Общие ядра обеспечивают физику сущностей, проверки движения и очереди тиков и событий блоков; `UseItemOnRequest` и `BlockBreakSet` открывают установку и ломание, включая творчество и пустую руку в выживании, потерю опоры и падающие блоки.
+    prs:
+    - 477
+    - 648
+    - 643
+    - 735
+    - 770
+    - 774
+    - 798
+    issues: []
+  - en: Changed chunks, structures and player components survive restarts through `register_persisted` and `add_persistence_plugin`, with autosave every 6000 ticks, quarantine for unreadable regions and saving on clean shutdown.
+    ru: Измененные чанки, структуры и компоненты игрока сохраняются через `register_persisted` и `add_persistence_plugin`, с автосохранением каждые 6000 тиков, карантином нечитаемых регионов и сохранением при штатной остановке.
+    prs:
+    - 624
+    - 744
+    - 851
+    issues:
+    - 78
+  - en: '`ServerThread` hosts a server App on its own thread, and the server locks world folders through `session.lock` and creates a world when `level.dat` is missing.'
+    ru: '`ServerThread` запускает серверный App в отдельном потоке, а сервер блокирует папку мира через `session.lock` и создает мир, если нет `level.dat`.'
+    prs:
+    - 969
+    issues: []
+  - en: The vanilla inventory plugin handles clicks, drops, selection, creative slots and persistence, exposes packets as `InventoryInput`, and checks slot policies before applying requests.
+    ru: Ванильный плагин инвентаря обрабатывает клики, выбрасывание, выбор слота, творческие слоты и сохранение, передает пакеты как `InventoryInput` и проверяет политики слотов перед применением запросов.
+    prs:
+    - 759
+    - 767
+    - 846
+    - 954
+    issues: []
+  - en: '`MenuCommandsExt` opens titled menus over any holder, `MenuLayout::of` builds generic containers, and `EntryPressed` reports button presses; equipment clicks and quick moves obey armour slots and locking enchantments outside creative mode.'
+    ru: '`MenuCommandsExt` открывает меню с заголовком поверх любого держателя, `MenuLayout::of` строит типовые контейнеры, а `EntryPressed` сообщает о кнопках; экипировка кликом и быстрым перемещением учитывает слоты брони и запрещающие снятие зачарования вне творческого режима.'
+    prs:
+    - 977
+    - 986
+    - 988
+    - 1003
+    issues: []
+  - en: Clients and bots predict menu clicks through `MenuInput` and `Click::from_input`, use `HandInput` for drops and hand swaps, and extend an integrated server through `LocalServerPlugin.extend_server`.
+    ru: Клиенты и боты предсказывают клики меню через `MenuInput` и `Click::from_input`, выбрасывают предметы и меняют руки через `HandInput`, а плагины встроенного сервера добавляются через `LocalServerPlugin.extend_server`.
+    prs:
+    - 994
+    - 1003
+    - 1004
+    issues: []
+  - en: Container screens support drag previews, double clicks, Shift variants and tooltips, while creative inventory adds tabs, scrolling and text or tag search; saved hotbars remain missing.
+    ru: Экраны контейнеров показывают предпросмотр перетаскивания, поддерживают двойные клики и варианты с Shift и подсказки, а творческий инвентарь добавляет вкладки, прокрутку и поиск по тексту или тегу; сохраненных хотбаров пока нет.
+    prs:
+    - 1016
+    - 1024
+    - 1025
+    - 1029
+    - 1046
+    issues:
+    - 1032
+  - en: Creative tab content, item tooltips and item icons have reusable crates without client or server dependencies, including `models_over_caps` diagnostics, potion colours, glint and registry-driven icon refresh.
+    ru: Содержимое творческих вкладок, подсказки и значки предметов вынесены в крейты без зависимости от клиента или сервера, с диагностикой `models_over_caps`, цветами зелий, блеском зачарований и обновлением значков при изменении реестров.
+    prs:
+    - 1008
+    - 1020
+    - 1024
+    - 1030
+    - 1038
+    - 1040
+    issues: []
+  - en: The native client lists, creates, deletes and opens worlds from its title screen, saves on returning to title, and changes render distance, frame limit, vsync and fullscreen from its options.
+    ru: Нативный клиент показывает, создает, удаляет и открывает миры с титульного экрана, сохраняет мир при возврате туда и меняет дальность прорисовки, предел кадров, vsync и полноэкранный режим через настройки.
+    prs:
+    - 747
+    - 748
+    - 757
+    - 760
+    - 974
+    issues: []
+  - en: Player pose controls hitbox and eye height on the server and client, and the client draws remote poses while hotbar selection follows the wheel and number keys.
+    ru: Поза игрока задает хитбокс и высоту глаз на сервере и клиенте, клиент рисует позы других игроков, а колесо мыши и цифровые клавиши выбирают слот хотбара.
+    prs:
+    - 970
+    - 945
+    issues: []
+  - en: The client draws player skins, name tags, sign text and every glyph of the default font, with back faces of sign text culled.
+    ru: Клиент рисует скины игроков, имена, текст табличек и все глифы шрифта по умолчанию, скрывая обратную сторону текста табличек.
+    prs:
+    - 758
+    - 1062
+    - 698
+    - 701
+    - 1056
+    issues: []
+  - en: The native window opens while block definitions load in the background, selected through `ClientRegistriesPlugin.defer_definitions`; data-pack preparation still precedes the window.
+    ru: Нативное окно открывается во время фоновой загрузки определений блоков через `ClientRegistriesPlugin.defer_definitions`, но подготовка датапака по-прежнему идет до открытия окна.
+    prs:
+    - 1057
+    issues: []
+  - en: Player swings replicate punches, piercing stabs, accepted placement and hand drops through a shared cooldown kernel and typed item animation data.
+    ru: Взмахи игроков при ударах, колющих атаках, принятой установке блока и выбрасывании из руки реплицируются через общее ядро задержек и типизированные данные анимации предмета.
+    prs:
+    - 1012
+    - 1063
+    - 1064
+    issues: []
+    states:
+      '1012': partial
+  - en: World generation reuses climate searches and density work without changing the checked block and biome hashes, and End columns use their biome source.
+    ru: Генерация мира переиспользует поиск климата и вычисления плотности без изменения проверенных хешей блоков и биомов, а колонки Края используют свой источник биомов.
+    prs:
+    - 717
+    - 718
+    - 721
+    - 732
+    - 1065
+    issues: []
+  - en: '`ServerNetworkPlugin` configures Velocity forwarding, trusted PROXY upstreams, join and packet limits, profiles and NBT budgets, while online mode remains missing.'
+    ru: '`ServerNetworkPlugin` настраивает перенаправление Velocity, доверенные узлы PROXY, пределы входов и пакетов, профили и бюджеты NBT, но онлайн-режима пока нет.'
+    prs:
+    - 855
+    - 927
+    - 939
+    - 933
+    - 1006
+    issues:
+    - 82
+  - en: Player bans, whitelisting and teleport confirmation follow their specifications, including resending a pending teleport while the client moves.
+    ru: Баны игроков, белый список и подтверждение телепорта следуют спецификациям, включая повторную отправку неподтвержденного телепорта при движении клиента.
+    prs:
+    - 637
+    - 635
+    - 683
+    issues:
+    - 623
+  - en: Loot evaluates all conditions and number providers, weighted entries and supported item modifiers, while typed item, block, entity and location predicates match through caller-supplied views.
+    ru: Лут вычисляет все условия и провайдеры чисел, взвешенные записи и поддерживаемые модификаторы предметов, а типизированные предикаты предмета, блока, сущности и позиции проверяются через представления вызывающего кода.
+    prs:
+    - 841
+    - 850
+    - 857
+    - 862
+    - 866
+    - 838
+    - 843
+    - 847
+    - 854
+    - 858
+    issues: []
+  - en: Item stacks add typed data components for containers, bundles, potions, trims, fireworks, banner patterns, bees, enchanted books and painting variants, with saved, wire and hashed forms.
+    ru: Стеки предметов получили типизированные компоненты контейнеров, мешков, зелий, отделки брони, фейерверков, узоров баннеров, пчел, зачарованных книг и вариантов картин, с сохраняемой, сетевой и хешированной формами.
+    prs:
+    - 992
+    - 993
+    - 1018
+    issues: []
+  - en: Packet and stack NBT budgets, saved-NBT checks at 512 levels and strict VarInt/VarLong bounds reject oversized input, while `depth_of`, `NbtTag::depth` and `NbtCompound::depth` expose NBT depth.
+    ru: Бюджеты NBT пакетов и стеков, проверка сохраняемого NBT на глубину 512 уровней и границы VarInt/VarLong отвергают превышения, а `depth_of`, `NbtTag::depth` и `NbtCompound::depth` возвращают глубину NBT.
+    prs:
+    - 1006
+    - 1018
+    - 653
+    issues: []
+  - en: Bedrock crates encode wire values, batches, handshake and some game packets, text and player identity, and NBT supports Java, little-endian and network-varint encodings.
+    ru: Крейты Bedrock кодируют сетевые значения, батчи, рукопожатие, часть игровых пакетов, текст и данные игрока, а NBT поддерживает Java, little-endian и сетевую кодировку varint.
+    prs:
+    - 690
+    - 689
+    - 719
+    - 679
+    issues: []
+  - en: The browser client draws terrain with WebGL2 or WebGPU and mobs and signs with WebGPU, while Linux supports both Wayland and X11.
+    ru: Браузерный клиент рисует мир через WebGL2 или WebGPU, мобов и таблички через WebGPU, а клиент для Linux поддерживает Wayland и X11.
+    prs:
+    - 731
+    - 769
+    - 799
+    - 826
+    issues: []
+  - en: '`add_dimension_plugin` and `add_dimension_plugin_to` extend dimension worlds, while a cancellable chat event changes or stops broadcasts; join, leave, movement and block events remain incomplete.'
+    ru: '`add_dimension_plugin` и `add_dimension_plugin_to` добавляют плагины в миры измерений, а отменяемое событие чата меняет или останавливает рассылку; события входа, выхода, движения и блоков пока не готовы.'
+    prs:
+    - 552
+    - 636
+    issues:
+    - 283
+    states:
+      '636': partial
+  - en: Examples ping servers, edit player attributes and click inventories without rendering, while viewers use `host_living_entity`, `PlayerModel` and `PlayerSkin` without a server; crates remain unpublished after v0.5.8.
+    ru: Примеры опрашивают серверы, правят атрибуты игрока и кликают инвентарь без рендера, а просмотрщики используют `host_living_entity`, `PlayerModel` и `PlayerSkin` без сервера; после v0.5.8 крейты по-прежнему не опубликованы.
+    prs:
+    - 821
+    - 853
+    - 994
+    - 758
+    issues:
+    - 299
+    - 321
+  - en: Client knowledge and reach now have specifications and a lag compensation design note, but applied-world history and reach against the client's view remain unfinished.
+    ru: Для знаний клиента и досягаемости появились спецификации и описание компенсации задержки, но история примененных изменений мира и проверка досягаемости по виду клиента пока не готовы.
+    prs:
+    - 1086
+    issues:
+    - 93
+    - 95
+    states:
+      '1086': partial
+  - en: Developer documentation, contributor rules, model disclosures and agent instructions are published, and CI checks the browser client, feature resolution and generated assets.
+    ru: Опубликованы документация разработчика, правила вклада, сведения об использованных моделях и инструкции агентов, а CI проверяет браузерный клиент, разрешение feature-флагов и сгенерированные ресурсы.
+    prs:
+    - 693
+    - 1070
+    - 1071
+    - 687
+    - 622
+    - 685
+    - 691
+    - 629
+    - 633
+    - 684
+    - 958
+    issues: []
+  - en: '`DragSplit`, `DragEntry` and `EntryPreview` expose drag preview counts, `shift_double_click_moves` selects matching entries, and `Slots` implementations supply `same_holder`.'
+    ru: '`DragSplit`, `DragEntry` и `EntryPreview` возвращают количества для предпросмотра перетаскивания, `shift_double_click_moves` выбирает подходящие записи, а реализации `Slots` предоставляют `same_holder`.'
+    prs:
+    - 1025
+    issues: []
+  breaking:
+  - en: '`MinecraftServerPlugin` becomes the removable plugin group `MinecraftServerPlugins`, whose members can be disabled or replaced.'
+    ru: '`MinecraftServerPlugin` заменен группой `MinecraftServerPlugins`, в которой можно отключить или заменить любой плагин.'
+    prs:
+    - 551
+    issues: []
+  - en: Engine server plugins move to `mcrs_minecraft_engine_server`, while `mcrs_minecraft_server` keeps the vanilla group.
+    ru: Серверные плагины движка перенесены в `mcrs_minecraft_engine_server`, а `mcrs_minecraft_server` хранит ванильную группу.
+    prs:
+    - 592
+    issues: []
+  - en: Server operators are configured through the plugin's `ops` field, and client tuning uses `Knobs`.
+    ru: Операторы сервера задаются полем `ops` плагина, а настройки клиента хранятся в `Knobs`.
+    prs:
+    - 548
+    issues: []
+  - en: '`Text::to_legacy_lossy` is removed; `mcrs_minecraft_text_flatten` expands translations so disconnect reasons show their fallback or key.'
+    ru: '`Text::to_legacy_lossy` удален; `mcrs_minecraft_text_flatten` раскрывает переводы, поэтому причины отключения показывают fallback или ключ.'
+    prs:
+    - 680
+    issues: []
+  - en: NBT reader and writer methods lose the `_be` suffix, so `get_u8_be` becomes `get_u8`.
+    ru: Методы чтения и записи NBT потеряли суффикс `_be`, поэтому `get_u8_be` стал `get_u8`.
+    prs:
+    - 679
+    issues: []
+  - en: Plugins move to Bevy 0.20.1, and observers use `On<Remove<X>>` instead of `On<Remove, X>`, likewise for `Add`, `Insert` and `Discard`.
+    ru: Плагины переходят на Bevy 0.20.1, а наблюдатели используют `On<Remove<X>>` вместо `On<Remove, X>`, как и для `Add`, `Insert` и `Discard`.
+    prs:
+    - 709
+    issues: []
+  - en: Loot registries move to `mcrs_minecraft_loot`, damage and effect registries to `mcrs_minecraft_entity`, recipes to `mcrs_minecraft_recipe`, and menu keys ultimately to `mcrs_minecraft_menu_key` after the menu-crate rename.
+    ru: Реестры лута перенесены в `mcrs_minecraft_loot`, урона и эффектов в `mcrs_minecraft_entity`, рецептов в `mcrs_minecraft_recipe`, а ключи меню после переименования крейта оказались в `mcrs_minecraft_menu_key`.
+    prs:
+    - 703
+    - 810
+    - 1037
+    issues: []
+  - en: '`PlayerDat` holds the player file''s NBT root and exposes `pos`, `rotation` and `dimension` methods instead of typed fields.'
+    ru: '`PlayerDat` хранит корень NBT файла игрока и предоставляет методы `pos`, `rotation` и `dimension` вместо типизированных полей.'
+    prs:
+    - 744
+    issues: []
+  - en: '`EntityKey` becomes `EntityUuid` over `uuid::Uuid`, preserving numeric ordering and replacing the separate engine-world UUID component.'
+    ru: '`EntityKey` заменен `EntityUuid` поверх `uuid::Uuid` с прежним числовым порядком, а отдельный UUID-компонент engine-world удален.'
+    prs:
+    - 1068
+    issues: []
+  - en: '`mcrs_minecraft_entity_rows` and `mcrs_minecraft_engine_mob_replication` are removed; query mob components and use moving-entity replication.'
+    ru: '`mcrs_minecraft_entity_rows` и `mcrs_minecraft_engine_mob_replication` удалены; мобы доступны через запросы компонентов и общий путь репликации движущихся сущностей.'
+    prs:
+    - 1077
+    issues: []
+  - en: Player health fields leave `PlayerFileState` and are persisted as `Vitals` through the component registry.
+    ru: Поля здоровья игрока удалены из `PlayerFileState` и сохраняются как `Vitals` через реестр компонентов.
+    prs:
+    - 1082
+    issues: []
+  - en: '`PlayerHolders`, player-holder slot policy and restore systems move to `mcrs_minecraft_player_holders`.'
+    ru: '`PlayerHolders`, политика слотов держателей игрока и системы восстановления перенесены в `mcrs_minecraft_player_holders`.'
+    prs:
+    - 983
+    issues: []
+  - en: '`Click`, `ClickKind` and `Clicked` move to `mcrs_minecraft_container_click`, and `ServerboundContainerClick` carries them in one `click` field.'
+    ru: '`Click`, `ClickKind` и `Clicked` перенесены в `mcrs_minecraft_container_click`, а `ServerboundContainerClick` передает их одним полем `click`.'
+    prs:
+    - 985
+    issues: []
+  - en: '`PlayerGameMode` moves to `mcrs_minecraft_game_mode`.'
+    ru: '`PlayerGameMode` перенесен в `mcrs_minecraft_game_mode`.'
+    prs:
+    - 988
+    issues: []
+  - en: '`MenuLayout` replaces `InventoryMenu` and `MenuSlot`, and `MenuCommandsExt::close_menu` replaces `PlayerInventoryCommandsExt::close_menu`.'
+    ru: '`MenuLayout` заменяет `InventoryMenu` и `MenuSlot`, а `MenuCommandsExt::close_menu` заменяет `PlayerInventoryCommandsExt::close_menu`.'
+    prs:
+    - 977
+    issues: []
+  - en: '`PlayerItemsRestored` is removed.'
+    ru: '`PlayerItemsRestored` удален.'
+    prs:
+    - 986
+    issues: []
+  - en: '`RequestSource` has a private field and comes from `allocate_request_source`, while `RequestId` is `{ source, serial }` and denials identify the denying plugin''s source.'
+    ru: '`RequestSource` имеет приватное поле и выдается через `allocate_request_source`, `RequestId` содержит `{ source, serial }`, а отказ указывает источник запретившего плагина.'
+    prs:
+    - 988
+    issues: []
+  - en: '`MenuType` and menu registry keys move from `mcrs_minecraft_inventory_menu` to `mcrs_minecraft_menu_key`, removing the play packet crate''s dependency on inventory layout and rules.'
+    ru: '`MenuType` и ключи реестра меню перенесены из `mcrs_minecraft_inventory_menu` в `mcrs_minecraft_menu_key`, поэтому крейт игровых пакетов больше не зависит от раскладки и правил инвентаря.'
+    prs:
+    - 1037
+    issues: []
+  - en: '`RequestPurpose` and `serial()` replace the five `*_REQUEST` constants of `mcrs_minecraft_vanilla_inventory`.'
+    ru: '`RequestPurpose` и `serial()` заменяют пять констант `*_REQUEST` из `mcrs_minecraft_vanilla_inventory`.'
+    prs:
+    - 1037
+    issues: []
+  - en: Baked item model nodes hold `ModelId`, and `Evaluator` takes an `ItemModelContext` value.
+    ru: Узлы запеченных моделей предметов хранят `ModelId`, а `Evaluator` принимает значение `ItemModelContext`.
+    prs:
+    - 1015
+    issues: []
+  - en: '`MenuAction::Creative` carries a stack, so `MenuAction` and `MenuInput` no longer implement `Copy` or `Eq`.'
+    ru: '`MenuAction::Creative` содержит стек, поэтому `MenuAction` и `MenuInput` больше не реализуют `Copy` и `Eq`.'
+    prs:
+    - 1008
+    issues: []
+  - en: The earlier `Screen::Inventory` to `Screen::Menu` migration is superseded by screen entities on `ScreenStack`.
+    ru: Прежний переход с `Screen::Inventory` на `Screen::Menu` заменен сущностями экранов в `ScreenStack`.
+    prs:
+    - 1016
+    - 1030
+    - 1187
+    issues: []
+  - en: '`ItemPlugin` no longer takes an item table, and `ItemTable` must exist as a resource while stacks can be created.'
+    ru: '`ItemPlugin` больше не принимает таблицу предметов, а ресурс `ItemTable` должен существовать, пока можно создавать стеки.'
+    prs:
+    - 991
+    issues: []
+  - en: '`mcrs_minecraft_item` removes its stack-as-entity model and `Held`, `Holds`, `SlotTable`, `StackRevision`, `DroppedItem` and `Thrower`.'
+    ru: Из `mcrs_minecraft_item` удалена модель стека как сущности и типы `Held`, `Holds`, `SlotTable`, `StackRevision`, `DroppedItem` и `Thrower`.
+    prs:
+    - 996
+    issues: []
+  - en: Fixed player width, height and eye-height constants are removed; read dimensions from the pose.
+    ru: Константы ширины, высоты и высоты глаз игрока удалены; размеры берутся из позы.
+    prs:
+    - 970
+    issues: []
+  all:
+  - pr: 1086
+    title: 'docs(movement): specify client knowledge and reach, with the design note for lag compensation'
+  - pr: 1085
+    title: 'feat(client): show the health HUD and the death screen of the own player'
+  - pr: 1084
+    title: 'feat(death): drop the inventory and send the death message of a dying player'
+  - pr: 1082
+    title: 'feat(damage): give a player health, death and respawn on the server'
+  - pr: 1078
+    title: 'feat(damage): apply each hit of a mob through a sorted queue in the engine'
+  - pr: 1077
+    title: 'feat(entity): run mobs as ECS entities and delete the entity rows crate'
+  - pr: 1075
+    title: 'feat(entity): spawn, hit, think and replicate mobs as ECS entities'
+  - pr: 1069
+    title: 'docs(damage): decide mobs on ECS and specify the hit pipeline'
+  - pr: 1073
+    title: 'feat(entity): push, body grid and mob intent in the motion pass'
+  - pr: 1065
+    title: 'perf(worldgen): generate an overworld column in about 1.1 ms with identical output'
+  - pr: 1071
+    title: 'docs(repo): ask outside pull requests to list the models they used'
+  - pr: 1064
+    title: 'feat(swing): replicate player arm swings across tracking observers'
+  - pr: 1070
+    title: 'docs(repo): add contribution rules for outside pull requests'
+  - pr: 1068
+    title: 'refactor(entity): rename EntityKey to EntityUuid over uuid::Uuid'
+  - pr: 1056
+    title: 'fix(render): cull the back faces of sign text'
+  - pr: 1063
+    title: 'feat(swing): add pure arm-swing kernel and item animation components'
+  - pr: 1057
+    title: 'perf(client): open the native window before the block definitions load'
+  - pr: 1012
+    title: 'docs(spec): specify arm swing replication and /swing command'
+  - pr: 1062
+    title: 'feat(client): name tags over players and named mobs'
+  - pr: 1040
+    title: 'fix(item-icon): potion colour by potion id and the GUI glint'
+  - pr: 1051
+    title: 'test(client): empty the cursor before a row closes the creative screen in the screen clicks test'
+  - pr: 1049
+    title: 'fix(server): send no configuration keep-alive after the finish of the configuration, and let the local-world tests wait for their condition'
+  - pr: 1046
+    title: 'feat(client-gui): open the creative inventory screen and click, scroll and search in it'
+  - pr: 1047
+    title: 'test(client): discard thrown items in the menu and creative click tests'
+  - pr: 1044
+    title: 'test(client): discard thrown items in the screen clicks test'
+  - pr: 1029
+    title: 'feat(client-gui): hold the creative tab content and the creative screen state, lay out the creative screen as data'
+  - pr: 1038
+    title: 'fix(inventory): defects found by the audit of the inventory and item crates'
+  - pr: 1037
+    title: 'refactor(inventory): keep the play-state packets free of inventory rules, and state request purposes once'
+  - pr: 1030
+    title: 'feat(client): draw the slot icons through the item icon path'
+  - pr: 1024
+    title: 'feat(client): show the item tooltip of the hovered entry in a menu screen'
+  - pr: 1025
+    title: 'feat(client): paint a drag with its preview and collect with a double click in a menu screen'
+  - pr: 1020
+    title: 'feat(item-icon): item icon as a GUI value, drawn by the game mode switcher'
+  - pr: 1018
+    title: 'feat(item): type stored enchantments and the painting variant, limit the NBT depth of a stack'
+  - pr: 1016
+    title: 'feat(client): draw and click the generic container screens'
+  - pr: 1015
+    title: 'refactor(model): address baked item models by ModelId and pass the evaluator context as a value'
+  - pr: 1008
+    title: 'feat(creative): build the creative tab content and send the creative clicks of the client'
+  - pr: 1004
+    title: 'feat(client): click in the inventory screen with the mouse and the keys'
+  - pr: 1006
+    title: 'feat(nbt): total NBT budget per serverbound packet and per stack (#903)'
+  - pr: 1003
+    title: 'feat(inventory): hold, click and close generic container menus in the headless client'
+  - pr: 1002
+    title: 'feat(creative): generate the creative report and read it with a typed reader'
+  - pr: 996
+    title: 'feat(client): draw the GUI item icons from the item holders'
+  - pr: 993
+    title: 'feat(item): type the bundle, container, firework, banner and bee components of the item stack'
+  - pr: 994
+    title: 'feat(inventory): predict and send the menu clicks of a headless client'
+  - pr: 992
+    title: 'feat(item): type the dyed colour, model data, trim, potion and other flat components of the item stack'
+  - pr: 991
+    title: 'feat(inventory): apply the client inventory packets to item holders'
+  - pr: 988
+    title: 'feat(inventory): request sources for each plugin and the armour take rule'
+  - pr: 986
+    title: 'feat(inventory): equippable armour slots and the sent selected slot'
+  - pr: 985
+    title: 'refactor(inventory): share one click value and a click driver that a client can use'
+  - pr: 974
+    title: 'feat(client): open the title screen at start and list, create, delete and enter local worlds'
+  - pr: 983
+    title: 'refactor(inventory): make the item holders and the player slot policy usable without the server engine'
+  - pr: 976
+    title: 'docs(spec): confirm the client changes of a drop and a hand swap with E17'
+  - pr: 977
+    title: 'feat(inventory): describe a menu as data and open it with button entries over any holder'
+  - pr: 978
+    title: 'docs(spec): specify the client container screens and the creative inventory'
+  - pr: 975
+    title: 'docs(spec): specify the clicks and the inventory menu of the client'
+  - pr: 970
+    title: 'feat: track the pose and eye height of players on the server and the client'
+  - pr: 962
+    title: 'feat(item): type the map_id and map_decorations components of the item stack'
+  - pr: 969
+    title: 'feat(save): lock, create and list local world folders, run their server on a thread and draw the menu panorama'
+  - pr: 971
+    title: 'docs(spec): specify the pose and eye height of a player with recordings and the dimension oracle'
+  - pr: 972
+    title: 'feat(physics): select the pose of a player with a public kernel over one Pose type'
+  - pr: 963
+    title: 'docs: delete documentation that goes stale'
+  - pr: 961
+    title: 'build: compile dev member crates with Cranelift and run four frontend threads'
+  - pr: 960
+    title: 'fix(docs): anchor the game mode example on code instead of a doc comment'
+  - pr: 959
+    title: 'chore(agents): remove the context-size prompt hook'
+  - pr: 958
+    title: 'build(workspace): ban comments outside examples'
+  - pr: 957
+    title: 'perf(datapack): read only the pack files a registry load uses'
+  - pr: 955
+    title: 'test: speed up the default test tier'
+  - pr: 954
+    title: 'feat(inventory): drop the off-hand restriction and skip a refused slot in each insert'
+  - pr: 844
+    title: 'docs(command): specify give behavior'
+  - pr: 946
+    title: 'build: skip test harnesses for targets without tests'
+  - pr: 952
+    title: 'build: optimize the resource, data pack and test allocator crates in dev builds'
+  - pr: 926
+    title: 'build: drop unused dependencies and add a dist profile for published binaries'
+  - pr: 836
+    title: 'fix(client): handle chat editing shortcuts and selection'
+  - pr: 936
+    title: 'test(server): move world cell sweeps to the full tier'
+  - pr: 941
+    title: 'fix(worldgen): save pool elements with inline processor lists'
+  - pr: 942
+    title: 'refactor(render): declare layouts shared by Rust and WGSL once'
+  - pr: 934
+    title: 'test(molang): one integration test binary in mcrs_molang and mcrs_molang_wgsl'
+  - pr: 943
+    title: 'fix(model): put a sprite past the last texture array into a coarser one'
+  - pr: 945
+    title: 'feat(client): select the hotbar slot with the wheel and the keys and hide the hotbar in spectator mode'
+  - pr: 937
+    title: 'test(goals): move determinism and stroll sweeps to the full tier'
+  - pr: 939
+    title: 'feat(network): connection limits: player limit, per-IP cap, join rate, packet rate (#915)'
+  - pr: 933
+    title: 'feat(server): grant operator rights to a loopback join only on the local profile'
+  - pr: 927
+    title: 'feat(network): accept the PROXY protocol from trusted upstreams'
+  - pr: 928
+    title: 'perf(registry): cut the cost of the block and item corpus bake in tests'
+  - pr: 922
+    title: 'test: one integration binary per crate and gpu tests only in the gpu profile'
+  - pr: 902
+    title: 'docs(spec): record five inventory experiments and settle the insert filter'
+  - pr: 866
+    title: 'feat(loot): resolve named item modifiers and evaluate filtered, enchanted_count_increase and set_attributes'
+  - pr: 859
+    title: 'fix(render): cover shared terrain edges without neighbour or atlas bleed'
+  - pr: 864
+    title: 'feat(tools): send inventory packets from the probe and record the menu packets'
+  - pr: 862
+    title: 'feat(loot): evaluate every loot condition'
+  - pr: 833
+    title: 'docs(skills): give pull requests one path to merge'
+  - pr: 828
+    title: 'build(agents): route subagent calls, warn before a context overflow and gate merges on the review bot'
+  - pr: 861
+    title: 'docs(spec): name the dimension, its random source and the weather strength without the word level'
+  - pr: 830
+    title: 'docs(spec): give each rule a kind against the reference and gate implementation on a ready spec'
+  - pr: 832
+    title: 'ci(github): require a linked issue and run the full tier for generation crates'
+  - pr: 860
+    title: 'feat(loot): decode every loot condition strictly and test the shared predicates'
+  - pr: 846
+    title: 'feat(inventory): add the slot policy and the request check'
+  - pr: 858
+    title: 'feat(predicate): match a block predicate against a state and apply the null, nesting and durability rules'
+  - pr: 857
+    title: 'feat(loot): evaluate every context number provider'
+  - pr: 855
+    title: 'feat(network): accept players forwarded by Velocity modern forwarding'
+  - pr: 856
+    title: 'docs(spec): state tag tests, slot and number forms and list bounds of the loot rules'
+  - pr: 854
+    title: 'feat(predicate): match equipment and slots through the item predicate and add the damage source predicate'
+  - pr: 852
+    title: 'docs(spec): Velocity modern forwarding on the backend'
+  - pr: 853
+    title: 'feat(examples): add a player attribute tool that reads and edits a player file'
+  - pr: 850
+    title: 'feat(loot): decode every item modifier and evaluate the count, item, damage and enchantment modifiers'
+  - pr: 851
+    title: 'feat(save): keep the attributes of a player in the player file'
+  - pr: 847
+    title: 'feat(predicate): decode the entity predicate and match its core fields through an entity view'
+  - pr: 849
+    title: 'docs(spec): state how the attributes list loads when a compound is not well formed'
+  - pr: 845
+    title: 'docs(spec): state the nesting limits and close gaps of the loot and predicate rules'
+  - pr: 843
+    title: 'feat(predicate): match an item predicate against a value-form stack'
+  - pr: 841
+    title: 'feat(loot): evaluate the tag, nested table and dynamic entries with weight, quality and luck'
+  - pr: 842
+    title: 'docs(spec): state what the slot filters do to the moves of a close'
+  - pr: 840
+    title: 'refactor(engine): keep player attributes in the instances component and sync from its dirty bits'
+  - pr: 839
+    title: 'test(loot): replay the captured loot fixture and add a data pack validator example'
+  - pr: 838
+    title: 'feat(predicate): match location, block, fluid, light and distance predicates through a world view'
+  - pr: 837
+    title: 'feat(entity): give the attribute crate the wire snapshot and move the client to its instances'
+  - pr: 826
+    title: 'feat(client): enable wayland on linux'
+  - pr: 835
+    title: 'refactor(inventory): split the packet edge and the player file codec from the gameplay crate'
+  - pr: 834
+    title: 'refactor(loot): bake every loot table by id and roll value-form stacks'
+  - pr: 829
+    title: 'refactor(entity): move the attribute instance types to the attribute crate'
+  - pr: 831
+    title: 'docs(spec): settle the open questions of the loot and predicate documents'
+  - pr: 827
+    title: 'fix(xtask): state the length of the list of crates without bevy'
+  - pr: 825
+    title: 'fix(inventory): keep the component patch of a stack in the player file and the creative set'
+  - pr: 822
+    title: 'refactor(loot): move the context, conditions and number providers into a crate of their own'
+  - pr: 824
+    title: 'docs(inventory): state the examples that prove the crate boundaries'
+  - pr: 823
+    title: 'feat(nbt-path): parse an NBT path and select, create and set tags'
+  - pr: 815
+    title: 'refactor(entity): move the attribute registry enum to the attribute crate'
+  - pr: 821
+    title: 'feat(network): add a standalone status ping example'
+  - pr: 820
+    title: 'fix(inventory): send a stack with a component patch to the client'
+  - pr: 818
+    title: 'docs(spec): state block experience, explosion drops and held items of a removed block'
+  - pr: 819
+    title: 'docs(spec): state when a container with a saved loot table gets its contents'
+  - pr: 816
+    title: 'feat(inventory): send each slot change in the sync of the same tick'
+  - pr: 817
+    title: 'docs(spec): state loot evaluation, conditions, item modifiers and shared predicates'
+  - pr: 814
+    title: 'docs(item): state the order and the types of the migration from the old stack crate'
+  - pr: 813
+    title: 'docs(spec): state the result of a denied inventory request'
+  - pr: 812
+    title: 'refactor(registry): move the static registry macro to its own crate'
+  - pr: 811
+    title: 'feat(oracle): dump loot rolls, container fills and condition samples with the generator state'
+  - pr: 810
+    title: 'refactor(inventory): give the inventory crates names by role'
+  - pr: 809
+    title: 'docs(inventory): state the design of the modular player inventory'
+  - pr: 808
+    title: 'docs(spec): close the attribute order question, ignore an unknown attribute id on the client, record the end of mob rows'
+  - pr: 795
+    title: 'build(workspace): check example dependency boundaries'
+  - pr: 807
+    title: 'feat(client): move the local player with the shared movement kernel'
+  - pr: 805
+    title: 'feat(client): move tracked entities between server updates'
+  - pr: 804
+    title: 'docs(spec): state the scroll wheel that changes the flying speed of a spectator'
+  - pr: 710
+    title: 'docs(spec): state the brain of a mob: memories, sensors, activities and behaviours'
+  - pr: 802
+    title: 'docs(spec): state the load, the start state and the speed of a new local player, and list the attribute order of a player subject as a deviation'
+  - pr: 801
+    title: 'refactor(engine-attributes): split the attribute instances of mobs into their own crate'
+  - pr: 803
+    title: 'test(engine): drop the copies of the failed atomic write test that count a shared folder'
+  - pr: 800
+    title: 'fix(workspace): fall back to py launcher in cargo-guard hook'
+  - pr: 799
+    title: 'fix(web): draw the sign text and the entities in the browser'
+  - pr: 798
+    title: 'feat(falling-block): add the falling block rules and the vanilla plugin'
+  - pr: 797
+    title: 'feat(engine): step moving entities that are not living as components'
+  - pr: 794
+    title: 'docs(spec): close the open point on the local sprint modifier and state the kind of a received modifier'
+  - pr: 793
+    title: 'feat(attributes): attribute instances on the client with the sprint modifier and the reach of the local player'
+  - pr: 790
+    title: 'feat(loot): resolve predicate tags in the terms of any_of and all_of'
+  - pr: 775
+    title: 'feat(block): capture the support predicates, support shapes and solid values'
+  - pr: 789
+    title: 'feat(client-gui): draw the local player''s figure in the inventory screen'
+  - pr: 791
+    title: 'refactor(workspace): write the constants that the game holds as f32 as widened f32 literals'
+  - pr: 788
+    title: 'feat(attributes): attribute instances on the server with sources, sync and reach'
+  - pr: 786
+    title: 'docs(spec): state that a column record with entities is unreadable'
+  - pr: 774
+    title: 'feat(block): remove a block that loses its support'
+  - pr: 783
+    title: 'feat(entity): one fold, one operation type and a sparse set of attribute instances'
+  - pr: 782
+    title: 'docs(spec): specify entity attributes, their modifiers and their sync'
+  - pr: 758
+    title: 'feat(entity-render): draw players with skins from a profile or a host'
+  - pr: 781
+    title: 'fix(fog): end the render-distance fog at the render distance'
+  - pr: 780
+    title: 'feat(client): open the inventory screen on E and show the stacks the server sends'
+  - pr: 779
+    title: 'docs(skills): merge pull requests with a squash in the ship skill'
+  - pr: 778
+    title: 'test(server): prove the player inventory through the server'
+  - pr: 777
+    title: 'feat(client): follow the Render Distance slider at once'
+  - pr: 701
+    title: 'feat(client-gui): draw every glyph of the default font'
+  - pr: 767
+    title: 'feat(inventory): add the vanilla inventory plugin for the player inventory menu'
+  - pr: 765
+    title: 'fix(network): bound inbound queues by decoded payload bytes'
+  - pr: 771
+    title: 'feat(client): draw the fog of the world and add Improved Transparency'
+  - pr: 763
+    title: 'fix(mob-control): preserve timers for repeated walk targets'
+  - pr: 769
+    title: 'feat(entity-render): fit the entity passes in the limits of browser WebGPU'
+  - pr: 766
+    title: 'fix(client-options): take serde and thiserror as the workspace states them'
+  - pr: 700
+    title: 'docs(spec): state the client font'
+  - pr: 698
+    title: 'feat(client): draw the text of signs'
+  - pr: 770
+    title: 'feat(world): place a block item on the face of a block'
+  - pr: 773
+    title: 'feat(goals): give cows, sheep and chickens the goals of the pig'
+  - pr: 768
+    title: 'feat(loot): drop the items of the block tables when a block breaks'
+  - pr: 750
+    title: 'feat(command): summon an item entity with the saved form of its stack'
+  - pr: 762
+    title: 'feat(render): draw the sections of a column only inside the render distance'
+  - pr: 757
+    title: 'feat(client): change the framerate, vsync, fullscreen and sensitivity options from the menus'
+  - pr: 746
+    title: 'docs(spec): specify the loot tables of blocks'
+  - pr: 743
+    title: 'refactor(anvil): type every key of the chunk and level files'
+  - pr: 759
+    title: 'feat(inventory): add the rules crates of the player inventory'
+  - pr: 756
+    title: 'docs(spec): specify the player inventory'
+  - pr: 751
+    title: 'docs(spec): state where torches, plants, carpets, snow, plates and signs can stay'
+  - pr: 755
+    title: 'ci: let CodeRabbit review pull requests on its own'
+  - pr: 753
+    title: 'chore(agents): set the model and the effort of each agent role'
+  - pr: 752
+    title: 'fix(client): retry a failed save of the options when the client stops'
+  - pr: 749
+    title: 'feat(item): drop stacks into the world as item entities and replicate them'
+  - pr: 742
+    title: 'docs(spec): specify health and combat, and the save format'
+  - pr: 748
+    title: 'feat(client-gui): add the pause menu and the options screens'
+  - pr: 747
+    title: 'feat(client-widget): add the widgets of the client GUI and their specifications'
+  - pr: 741
+    title: 'docs(site): describe the milestones as a timeline'
+  - pr: 736
+    title: 'fix(text): order colors by their rgb values'
+  - pr: 735
+    title: 'feat(engine): dig blocks in survival mode with an empty hand'
+  - pr: 737
+    title: 'fix(profile): size collision suffixes per candidate'
+  - pr: 733
+    title: 'fix(entity): spread a stack at one point and hurt a crowd past max_entity_cramming'
+  - pr: 732
+    title: 'perf(worldgen): fill the owed columns of a 4 x 4 square in one pool task'
+  - pr: 731
+    title: 'feat(render): draw the world on WebGL2 through a minimal render path'
+  - pr: 729
+    title: 'ci: request a CodeRabbit review once the checks of a pull request pass'
+  - pr: 728
+    title: 'fix(client): register the unsettled message where a capture reads it'
+  - pr: 721
+    title: 'perf(worldgen): share the lattice node columns between the height probes of a view'
+  - pr: 696
+    title: 'docs(spec): state sign text and move signs into block entity models'
+  - pr: 708
+    title: 'docs(spec): specify item entities from a vanilla server'
+  - pr: 718
+    title: 'perf(worldgen): sample a fluid field''s surface levels on first read and keep them per worker'
+  - pr: 719
+    title: 'feat(profile): bedrock player identity and xuid to uuid schemes (#676)'
+  - pr: 714
+    title: 'build(workspace): state the glam version once for std and no_std crates'
+  - pr: 713
+    title: 'docs(spec): correct the stuck window of the path follower'
+  - pr: 712
+    title: 'fix(engine): deliver every queued clientbound packet'
+  - pr: 720
+    title: 'docs(spec): require an observer for each rule and questions before the reference'
+  - pr: 723
+    title: 'feat(tools): probe a server with scripted clients and compare mcrs with a vanilla trace'
+  - pr: 717
+    title: 'fix(worldgen): fill end columns with the biomes of the end source'
+  - pr: 690
+    title: 'feat(bedrock): wire, protocol and game packet crates'
+  - pr: 706
+    title: 'docs(spec): teleport confirmation for both editions, riding stacks and the collision check'
+  - pr: 709
+    title: 'build(workspace): move the workspace to Bevy 0.20.1'
+  - pr: 705
+    title: 'feat(item): add the item codecs, the item table and item stacks as entities'
+  - pr: 704
+    title: 'feat(item): add the item stack value types and the planner of an inventory request'
+  - pr: 703
+    title: 'refactor(item): move the loot, entity, recipe and menu registries out of the item crate'
+  - pr: 702
+    title: 'docs(site): explain the query example on the mental model page'
+  - pr: 697
+    title: 'feat(client): light columns that arrive without light'
+  - pr: 699
+    title: 'feat(simulation): complete the chain update order'
+  - pr: 693
+    title: 'docs: developer documentation at mc.rs/docs, linked from the README and the landing page'
+  - pr: 689
+    title: 'feat(text-bedrock): convert canonical text components to Bedrock strings and rawtext'
+  - pr: 683
+    title: 'feat(engine): finish the teleport confirmation of TP-CONFIRM with scripted-client tests'
+  - pr: 692
+    title: 'docs(spec): scope block placing rules to the cases their results show'
+  - pr: 645
+    title: 'docs(spec): state block placing in creative mode from a vanilla server'
+  - pr: 682
+    title: 'refactor(worldgen): compute structure starts by tile beside the memo'
+  - pr: 681
+    title: 'docs(readme): name 26.4-snapshot-7 as the current version'
+  - pr: 691
+    title: 'ci(checks): run own pull requests in one self-hosted job and fork pull requests from the caches of main'
+  - pr: 680
+    title: 'fix(text): fill translations in flattened text, in one crate above the text and language crates'
+  - pr: 679
+    title: 'feat(nbt): generic encoding for big-endian, little-endian and network varint'
+  - pr: 686
+    title: 'docs(spec): survival block breaking'
+  - pr: 687
+    title: 'docs(workspace): add AGENTS.md, agent skills, roles and path rules for every coding agent'
+  - pr: 685
+    title: 'build(cargo): resolve features once for the whole workspace'
+  - pr: 684
+    title: 'feat(site): add search engine metadata, robots.txt and sitemap'
+  - pr: 651
+    title: Mob rendering, server mobs with a parallel AI stage, and a 50,000-pig benchmark
+  - pr: 678
+    title: 'fix(client-world): send ServerboundClientTickEnd each client movement tick'
+  - pr: 653
+    title: 'fix(wire): reject out-of-range bits in the final byte of VarInt and VarLong'
+  - pr: 650
+    title: 'fix(client): apply relative teleport flags against current player state'
+  - pr: 649
+    title: Vanilla experiments for the gold farm specs
+  - pr: 636
+    title: 'feat(chat): raise a cancellable event for a chat line before its broadcast'
+  - pr: 648
+    title: Entity physics, movement checks and block simulation
+  - pr: 637
+    title: 'feat(server): player bans from the specification'
+  - pr: 635
+    title: 'feat(server): whitelist from the specification'
+  - pr: 643
+    title: 'feat: break blocks in creative mode'
+  - pr: 646
+    title: 'feat(engine): tick worlds as parallel cells behind a muxer and a shared data layer'
+  - pr: 642
+    title: 'docs(spec): state block breaking in creative mode from a vanilla server'
+  - pr: 644
+    title: 'feat(network): send the mc.rs icon in the status response'
+  - pr: 634
+    title: 'docs(spec): answer the whitelist questions from the implementation'
+  - pr: 640
+    title: 'fix(client-gui): let the terrain render without the debug screen plugins'
+  - pr: 639
+    title: 'feat(environment): compose attribute modifiers beyond override'
+  - pr: 641
+    title: 'feat(model): bake the blocks the game draws in code'
+  - pr: 638
+    title: 'fix(client): time the item bake with the platform clock'
+  - pr: 633
+    title: 'feat(site): add a language switcher and a Russian translation'
+  - pr: 631
+    title: 'fix(site): show the tick stages as tabs above the stage on mobile'
+  - pr: 624
+    title: 'feat(server): disconnect and save every player before a shutdown exits'
+  - pr: 627
+    title: 'docs(spec): state the whitelist from a vanilla server'
+  - pr: 625
+    title: 'docs(spec): state the confirmation of a teleport from a vanilla server'
+  - pr: 628
+    title: 'docs(spec): state player bans and address bans from a vanilla server'
+  - pr: 629
+    title: 'feat(site): add the mc.rs landing page and publish it with GitHub Pages'
+  - pr: 621
+    title: 'test(movement): ignore moves until the client confirms a teleport'
+  - pr: 622
+    title: 'ci(client): check that the client compiles for wasm32'
+  - pr: 602
+    title: 'feat(network): send one status response document for 5 seconds'
+  - pr: 595
+    title: 'feat(network): hide the online players from the status response or disable it'
+  - pr: 620
+    title: 'test(protocol): check layer-1 wire code in the protocol crate, and drop unused dependencies'
+  - pr: 619
+    title: 'refactor(protocol): split the play packets with game data into mcrs_minecraft_protocol_game'
+  - pr: 617
+    title: 'refactor(enchantment): keep enchantment definitions out of the item crate'
+  - pr: 618
+    title: 'refactor(network): move the client''s play handling with game data into the client world'
+  - pr: 616
+    title: 'refactor(keys): write each registry''s keys as a flat module of its owner'
+  - pr: 615
+    title: 'fix(model): bake blocks and mip sprites without panicking indexing'
+  - pr: 614
+    title: 'refactor(gui): move the client GUI into mcrs_minecraft_client_gui'
+  - pr: 613
+    title: 'refactor(model): move model baking into mcrs_minecraft_model'
+  - pr: 611
+    title: 'fix(client): build the chat input for the browser'
+  - pr: 612
+    title: 'feat(protocol): carry the text of chat packets as raw text'
+  - pr: 610
+    title: 'refactor(client): move the client world state into mcrs_minecraft_client_world'
+  - pr: 609
+    title: 'feat(text): carry show_item hovers as opaque items below the item crate'
+  - pr: 608
+    title: 'refactor(client): drive the local player from a movement input resource'
+  - pr: 607
+    title: 'docs(spec): state item hovers in data-pack text'
+  - pr: 606
+    title: 'refactor(client): keep render types out of the client''s world state'
+  - pr: 605
+    title: 'refactor(registries): rename mcrs_minecraft_world to mcrs_minecraft_game_registries'
+  - pr: 604
+    title: 'refactor(resource): split ResourceLocation into a borrowed and an owned type'
+  - pr: 603
+    title: 'refactor(resource): make the owned resource location a Box, named ResourceLocationBuf'
+  - pr: 599
+    title: 'refactor(save): move the world save files out of mcrs_minecraft_world'
+  - pr: 598
+    title: 'refactor(engine): move the registry host out of mcrs_minecraft_world'
+  - pr: 601
+    title: 'docs(resource): plan the split of ResourceLocation into a borrowed and an owned type'
+  - pr: 600
+    title: 'refactor(core): move resource locations and keys into mcrs_minecraft_resource'
+  - pr: 597
+    title: 'refactor(core): move positions and the block state id into mcrs_voxel'
+  - pr: 596
+    title: 'refactor(assets): layer only the local packs the server names'
+  - pr: 593
+    title: 'refactor(engine): rename mcrs_minecraft_level to mcrs_minecraft_engine_world'
+  - pr: 592
+    title: 'refactor(server): split the engine''s server plugins from the vanilla group'
+  - pr: 588
+    title: 'refactor(engine): move the dimension world engine out of the server'
+  - pr: 587
+    title: 'refactor(engine): let commands and chat plug into the dimension worlds'
+  - pr: 594
+    title: 'refactor(value_provider): move code out of lib.rs in value_provider and nbt'
+  - pr: 591
+    title: 'refactor(text): move code out of lib.rs'
+  - pr: 590
+    title: 'refactor(light): name the light crates by role'
+  - pr: 589
+    title: 'refactor(light): move the light plugins out of the light kernels'
+  - pr: 586
+    title: 'refactor(light): gate columns on settled light through the engine, not the light crate'
+  - pr: 585
+    title: 'refactor(worldgen): use glam instead of bevy_math in placement and the generator'
+  - pr: 584
+    title: 'refactor(worldgen): move world generation wiring into mcrs_minecraft_vanilla_worldgen'
+  - pr: 583
+    title: 'refactor(worldgen): use glam instead of bevy_math'
+  - pr: 582
+    title: 'refactor(workspace): use glam instead of bevy_math below the engine'
+  - pr: 581
+    title: 'refactor(network): leave registry and dimension data to the client'
+  - pr: 580
+    title: 'refactor(light): move the light glue out of the server into its own crate'
+  - pr: 576
+    title: 'feat(network): accept or refuse connections that arrive by transfer'
+  - pr: 572
+    title: 'build(workspace): keep the bevy feature off by default below the engine'
+  - pr: 577
+    title: 'docs(spec): state the STATUS response from captured vanilla responses'
+  - pr: 579
+    title: 'feat(command): typed command tree, vanilla commands and the client chat screen'
+  - pr: 578
+    title: 'feat(network): typed status response with the MOTD, max players and online players'
+  - pr: 575
+    title: 'fix(engine): disconnect a session whose held packets find the channel full'
+  - pr: 571
+    title: 'docs(readme): explain what sets mcrs apart and match the layers to the design'
+  - pr: 570
+    title: 'feat(network): one typed receive path for packets'
+  - pr: 569
+    title: 'refactor(engine): move the heightmaps into their own crate and the host bridge wiring into the engine'
+  - pr: 568
+    title: 'refactor(worldgen_generator): build without Bevy, the engine and the protocol'
+  - pr: 558
+    title: Deny the panic lints in every library crate
+  - pr: 565
+    title: 'feat(network): join a server without the engine'
+  - pr: 564
+    title: 'refactor(engine): move the bus, the bridge and sessions into an engine crate'
+  - pr: 563
+    title: 'refactor(wire): move the codec traits and primitive codecs into their own crate'
+  - pr: 557
+    title: 'fix(server): keep heightmaps per dimension through the volume API'
+  - pr: 556
+    title: 'fix(network): evict refilled per-IP buckets and keep fractional refill'
+  - pr: 553
+    title: 'refactor(protocol): carry registry ids in a wire form that one step checks'
+  - pr: 555
+    title: 'build(light): turn the bevy feature off by default in the light crates'
+  - pr: 550
+    title: 'feat(network): compress a connection from the end of login in both switch modes'
+  - pr: 554
+    title: 'feat(volume): move every consumer of world data onto the volume API'
+  - pr: 552
+    title: 'feat(world): let a plugin add plugins to every dimension world or to one'
+  - pr: 551
+    title: 'refactor(server): split the server plugin into a group of removable plugins'
+  - pr: 549
+    title: 'refactor(world): add the world generation registries from a plugin of the worldgen crate'
+  - pr: 548
+    title: 'refactor: configure the server and the client only through their plugins'
+  - pr: 547
+    title: 'refactor(update): move the update tool and the fixtures loader into tools/'
+  - pr: 536
+    title: 'refactor(registries): load every registry through one stage cycle over a data pack layer'
+  - pr: 535
+    title: 'refactor(registries): remove the scoped registry set'
+  - pr: 534
+    title: 'refactor(registries): rebuild the client registries through the loader'
+  - pr: 533
+    title: 'refactor(registries): encode the synced registries and tags once per load'
+  - pr: 532
+    title: 'refactor(item): read item stacks, recipes and text in the named form'
+  - pr: 519
+    title: 'docs(spec): replace the block simulation specification and add a style guide'
+  - pr: 531
+    title: 'refactor(entity): read the spawn conditions of mob variants in the named form'
+  - pr: 530
+    title: 'refactor(worldgen): read block predicates and block state providers in the named form'
+  - pr: 529
+    title: 'refactor(registries): read references through a named form resolved by the loader'
+  - pr: 527
+    title: 'chore: shorten the build and test loop'
+  - pr: 526
+    title: 'refactor(registries): read tags and registry values from the current registries'
+  - pr: 525
+    title: Clean-room rules, and removal of gameplay written from the game's code
+  - pr: 520
+    title: Share one registry set with every dimension
+  - pr: 518
+    title: Run the block-simulation step and update chain inside the simulation crate
+  - pr: 517
+    title: Generate the built-in registry keys against the new registry crate
+  - pr: 516
+    title: Mark the generated key sources and regenerate them in CI
+  - pr: 515
+    title: Check crate layers, Bevy reach and tokio reach in xtask
+  - pr: 512
+    title: 'refactor(core): move dense ids into core'
+  - pr: 511
+    title: 'fix(snapshot-4): finish the move to 26.4-snapshot-4'
+  - pr: 510
+    title: 'build(assets): target 26.4-snapshot-4'
+  - pr: 503
+    title: 'perf(workspace): cut build time and keep build directories from growing without bound'
+  - pr: 509
+    title: 'docs(simulation): keep machine load out of shard formation'
+  - pr: 508
+    title: 'docs(simulation): describe the sharding architecture and correct the block simulation specification'
+  - pr: 504
+    title: 'build(assets): read the vanilla data pack from the game jar'
+  - pr: 502
+    title: 'build(oracle): build the oracles against 26.4-snapshot-4'
+  - pr: 501
+    title: 'build(xtask): reject unknown tables in the lints file'
+  - pr: 500
+    title: 'build(quality): remove configuration no check reads'
+  - pr: 499
+    title: 'ci(checks): run lint and clippy on hosted runners'
+  - pr: 498
+    title: 'refactor(registry): declare each registry in its value crate and drop the old loader'
+  - pr: 496
+    title: 'feat(registry): load the server''s registries through the pack stack'
+  - pr: 497
+    title: 'test(engine): merge redundant boots, tier the slow sweeps and drop restated tests'
+  - pr: 495
+    title: 'test(wire): tier the slow sweeps, pin NBT bytes and drop restated tests'
+  - pr: 494
+    title: 'test(worldgen): split the slow bundles, tier the sweeps and drop restated tests'
+  - pr: 492
+    title: 'build(checks): delete unused checks and run CI as parallel jobs'
+  - pr: 493
+    title: 'build(mutants): remove the cargo-mutants configuration'
+  - pr: 472
+    title: 'feat(registry): share loaded values and let any pack own built-in entries'
+  - pr: 490
+    title: 'feat(volume): add the volume crate with block access'
+  - pr: 491
+    title: 'fix(simulation): count only delivered block events against the drain bound'
+  - pr: 477
+    title: 'feat(simulation): add block tick and block event queues with ordering policies'
+  - pr: 489
+    title: 'build(xtask): keep the local hooks to checks that finish in seconds'
+  - pr: 475
+    title: 'test(engine): fail on unordered conflicting systems in simulation schedules'
+  - pr: 478
+    title: 'build(workspace): enforce complexity limits and library bans and switch on the lint and clone gates'
+  - pr: 476
+    title: 'build(checks): add suppression, bypass and clone checks and hold the engine and application crates to the lint set'
+  - pr: 467
+    title: 'refactor(workspace): hold the protocol, game and worldgen crates to the workspace lint set'
+  - pr: 463
+    title: 'feat(registry): add a data pack registry loader'
+  - pr: 466
+    title: 'refactor(workspace): hold the engine and worldgen crates to the workspace lint set'
+  - pr: 465
+    title: 'refactor(workspace): add a workspace lint table and hold the foundation crates to it'
+  - pr: 464
+    title: 'ci(checks): drop the hosted mutation sweep'
+  - pr: 462
+    title: 'ci(checks): keep the mutation tool out of CI and the hooks'
+  - pr: 459
+    title: 'perf(checks): test each mutant against its own crate first and keep mutants out of the push hook'

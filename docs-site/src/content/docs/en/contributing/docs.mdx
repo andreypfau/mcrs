@@ -13,6 +13,8 @@ sources:
   - docs/clean-room.md
   - docs-site/src/lib/anchor.mjs
   - docs-site/src/components/Status.astro
+  - docs-site/src/components/News.astro
+  - docs-site/src/data/news.yml
   - docs-site/src/components/Example.astro
   - docs-site/src/lib/meta.ts
   - docs-site/src/components/DocsFreshness.astro
@@ -103,6 +105,7 @@ Import the components you use right after the frontmatter:
 ```mdx
 import Status from '~/components/Status.astro';
 import StatusRows from '~/components/StatusRows.astro';
+import News from '~/components/News.astro';
 import Example from '~/components/Example.astro';
 import Demo from '~/components/Demo.astro';
 import { Aside, Tabs, TabItem, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
@@ -112,11 +115,14 @@ import { Aside, Tabs, TabItem, Card, CardGrid, LinkCard } from '@astrojs/starlig
 |---|---|
 | `<Status issue={78} />` | A state badge with a link to an issue, a pull request or a document. |
 | `<StatusRows areas="network,persistence" />` | Rows from `docs-site/src/data/status.yml` for the listed IDs. |
+| `<News id="2026-11-29" />` | An entry from `docs-site/src/data/news.yml`; `kind="breaking" since="v0.5.8"` collects breaking changes after a tag. An entry is not edited after it is written; a later change is an item in a newer entry. Only a statement that was wrong when written may be fixed, with `corrected` set to the correction date. |
 | `<Example file="path" from="fn run" to="..." title="..." />` | A fragment of a repository file, cut at build time by text anchors. |
 | `<Demo src="/docs/demos/cows.html" title="..." />` | An interactive page in an iframe. |
 | `Tabs` with `syncKey="jvm"` | Paper and mcrs side by side. |
 
 Every issue and pull request on the site goes through `Status`. Do not write `#78` as text, and do not put the state in words next to the badge. The state of an issue comes from `docs-site/src/data/issues.yml` and is one of `works`, `partial`, `wip`, `undecided` or `declined`. For that reason `state` next to `issue` fails the build, and so does an issue that is missing from the registry. A pull request carries its own state, because it belongs to one statement, so a merged pull request is `<Status pr={636} state="works" />`. A badge can also point to a document with `doc="docs/spec/login.md"`.
+
+`News` uses compact `Status` links: a number alone for `works`, or a number followed by its badge for another state. The newest eight entries belong on [News](/docs/en/project/news/); older entries move to the [archive](/docs/en/project/news-archive/). [Breaking changes](/docs/en/project/breaking/) collects the migration steps by date range.
 
 Never paste repository code into MDX by hand. Use `Example`, which cuts the code from the file at build time, so the page cannot show code that no longer exists. Code that is not in the repository, such as a Paper snippet, goes in an ordinary fenced block marked `java`.
 
