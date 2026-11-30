@@ -8,6 +8,7 @@ use mcrs_minecraft_command_engine::CommandPlugin;
 use mcrs_minecraft_command_vanilla::{VanillaCommands, VanillaCommandsPlugin};
 use mcrs_minecraft_container_click::{Click, ClickKind, Clicked};
 use mcrs_minecraft_damage::Vitals;
+use mcrs_minecraft_engine_entity_motion::MotionId;
 use mcrs_minecraft_engine_host::ToDim;
 use mcrs_minecraft_engine_inventory_menu::{MenuButtons, MenuCommandsExt, MenuParts, Menus};
 use mcrs_minecraft_engine_item::{Dropped, Slots};
@@ -233,6 +234,19 @@ const CASES: [Case; 10] = [
     },
 ];
 
+fn in_id_order(world: &mut World) -> Vec<Held> {
+    let mut stacks: Vec<(MotionId, Entity)> = world
+        .query_filtered::<(&MotionId, Entity), With<Dropped>>()
+        .iter(world)
+        .map(|(id, stack)| (*id, stack))
+        .collect();
+    stacks.sort_unstable();
+    stacks
+        .into_iter()
+        .map(|(_, stack)| read(world, stack))
+        .collect()
+}
+
 fn sorted(stacks: &[Held]) -> Vec<Held> {
     let mut stacks = stacks.to_vec();
     stacks.sort_unstable();
@@ -446,6 +460,12 @@ fn a_death_closes_the_open_menu_before_the_kill_and_drops_its_cursor_stack() {
             (held(world, player), dropped(world)),
             (case.held.to_vec(), sorted(case.dropped_at_death)),
             "{}: at the death",
+            case.name
+        );
+        assert_eq!(
+            in_id_order(world),
+            case.dropped_at_death,
+            "{}: the network ids follow the order of the drops",
             case.name
         );
         server.ticks(anchor, 22);
