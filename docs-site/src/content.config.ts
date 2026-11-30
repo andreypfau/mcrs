@@ -3,6 +3,7 @@ import { z } from "astro/zod";
 import { file } from "astro/loaders";
 import { docsLoader, i18nLoader } from "@astrojs/starlight/loaders";
 import { docsSchema, i18nSchema } from "@astrojs/starlight/schema";
+import { newsSchema } from "./lib/news";
 
 const ui = z.object({
   "mcrs.state.works": z.string(), "mcrs.state.partial": z.string(), "mcrs.state.wip": z.string(),
@@ -16,6 +17,8 @@ const ui = z.object({
   "mcrs.freshness.title": z.string(), "mcrs.freshness.text": z.string(), "mcrs.freshness.dateLocale": z.string(),
   "mcrs.freshness.current": z.string(), "mcrs.freshness.behind.one": z.string(), "mcrs.freshness.behind.few": z.string(),
   "mcrs.freshness.behind.many": z.string(), "mcrs.freshness.behind.other": z.string(),
+  "mcrs.news.counts": z.string(), "mcrs.news.compare": z.string(),
+  "mcrs.news.breaking": z.string(), "mcrs.news.all": z.string(), "mcrs.news.corrected": z.string(),
 });
 
 const loc = z.object({ en: z.string(), ru: z.string() });
@@ -40,6 +43,7 @@ export const collections = {
     }),
   }),
   i18n: defineCollection({ loader: i18nLoader(), schema: i18nSchema({ extend: ui }) }),
+  news: defineCollection({ loader: file("src/data/news.yml"), schema: newsSchema }),
   issues: defineCollection({
     loader: file("src/data/issues.yml"),
     schema: z.object({ state: z.enum(["works", "partial", "wip", "undecided", "declined"]) }),

@@ -23,5 +23,10 @@
   "mcrs.freshness.behind.one": "С тех пор в main {n} новый коммит.",
   "mcrs.freshness.behind.few": "С тех пор в main {n} новых коммита.",
   "mcrs.freshness.behind.many": "С тех пор в main {n} новых коммитов.",
-  "mcrs.freshness.behind.other": "С тех пор в main {n} новых коммитов."
+  "mcrs.freshness.behind.other": "С тех пор в main {n} новых коммитов.",
+  "mcrs.news.counts": "Коммиты: {commits}; PR: {prs}; авторы: {authors}.",
+  "mcrs.news.compare": "Сравнить",
+  "mcrs.news.breaking": "Несовместимые изменения",
+  "mcrs.news.all": "Все изменения",
+  "mcrs.news.corrected": "Исправлено:"
 }

@@ -23,5 +23,10 @@
   "mcrs.freshness.behind.one": "main has {n} commit since then.",
   "mcrs.freshness.behind.few": "main has {n} commits since then.",
   "mcrs.freshness.behind.many": "main has {n} commits since then.",
-  "mcrs.freshness.behind.other": "main has {n} commits since then."
+  "mcrs.freshness.behind.other": "main has {n} commits since then.",
+  "mcrs.news.counts": "Commits: {commits}; PRs: {prs}; authors: {authors}.",
+  "mcrs.news.compare": "Compare",
+  "mcrs.news.breaking": "Breaking changes",
+  "mcrs.news.all": "All changes",
+  "mcrs.news.corrected": "Corrected:"
 }
