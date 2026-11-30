@@ -3,6 +3,7 @@ use std::time::Duration;
 use bevy::camera::{ImageRenderTarget, RenderTarget};
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
+use bevy::ui::IsDefaultUiCamera;
 use bevy::window::PrimaryWindow;
 use mcrs_minecraft_gui_render::GuiCamera;
 
@@ -40,7 +41,9 @@ fn aim_at_offscreen_image(
     let size = window.physical_size().max(UVec2::ONE);
     let (entity, mut target) = camera.into_inner();
     aim_at_image(size, &mut target, &mut images);
-    commands.entity(entity).insert(GuiCamera);
+    commands
+        .entity(entity)
+        .insert((GuiCamera, IsDefaultUiCamera));
     info!(?size, "drawing the game off screen");
 }
 
