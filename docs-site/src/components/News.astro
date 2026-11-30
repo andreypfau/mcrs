@@ -3,6 +3,7 @@ import { getCollection } from "astro:content";
 import Status from "./Status.astro";
 import { breakingSince, inlineCode } from "~/lib/news";
 import { REPO } from "~/config.mjs";
+import { formatDate } from "~/lib/date";
 
 type Props = { id: string; kind?: never; since?: never } | { kind: "breaking"; since: string; id?: never };
 const props = Astro.props;
@@ -15,7 +16,7 @@ const t = Astro.locals.t;
 {selected.filter((entry) => props.kind !== "breaking" || entry.breaking.length > 0).map((entry) => (
   <section class="mcrs-news">
     <p class="mcrs-news-range">
-      <time datetime={entry.from_date}>{entry.from_date}</time> - <time datetime={entry.date}>{entry.date}</time>
+      <time datetime={entry.from_date}>{formatDate(entry.from_date, locale)}</time> - <time datetime={entry.date}>{formatDate(entry.date, locale)}</time>
       {" · "}<a href={`${REPO}/compare/${entry.from}...${entry.to}`}>{t("mcrs.news.compare")}</a>
       {props.kind !== "breaking" && <><br />{t("mcrs.news.counts").replace("{commits}", String(entry.commits)).replace("{prs}", String(entry.prs)).replace("{authors}", String(entry.authors))}</>}
     </p>
@@ -35,7 +36,7 @@ const t = Astro.locals.t;
         </li>)}
       </ul>
     </>)}
-    {entry.corrected && <p class="mcrs-news-range">{t("mcrs.news.corrected")} <time datetime={entry.corrected}>{entry.corrected}</time></p>}
+    {entry.corrected && <p class="mcrs-news-range">{t("mcrs.news.corrected")} <time datetime={entry.corrected}>{formatDate(entry.corrected, locale)}</time></p>}
     {props.kind !== "breaking" && <details>
       <summary>{t("mcrs.news.all")} ({entry.all.length})</summary>
       <ul>{entry.all.map(({ pr, title }) => <li><Status pr={pr} compact /> {title}</li>)}</ul>

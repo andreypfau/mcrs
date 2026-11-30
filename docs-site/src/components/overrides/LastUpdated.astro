@@ -1,0 +1,9 @@
+---
+import Default from "@astrojs/starlight/components/LastUpdated.astro";
+import { formatDate } from "~/lib/date";
+const { lastUpdated } = Astro.locals.starlightRoute;
+---
+{Astro.currentLocale === "ru" ? lastUpdated && <p>
+  {Astro.locals.t("page.lastUpdated")}{" "}
+  <time datetime={lastUpdated.toISOString()}>{formatDate(lastUpdated, "ru")}</time>
+</p> : <Default />}

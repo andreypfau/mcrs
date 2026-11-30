@@ -4,6 +4,7 @@ import { REPO } from "../../config.mjs";
 import { getEntry } from "astro:content";
 import Status from "../Status.astro";
 import { pageMeta } from "../../lib/meta";
+import { formatDate } from "../../lib/date";
 const d = await pageMeta(Astro.locals.starlightRoute.entry);
 const t = Astro.locals.t;
 const src = (s: string) => {
@@ -20,7 +21,7 @@ const show = d?.verified || sources.length || tracking.length;
     <h2>{t("mcrs.verify.heading")}</h2>
     {d?.verified && (
       <p>
-        {t("mcrs.verify.verified")}: {d.verified.snapshot}, <code>{d.verified.commit}</code>, {d.verified.date.toISOString().slice(0, 10)}
+        {t("mcrs.verify.verified")}: {d.verified.snapshot}, <code>{d.verified.commit}</code>, {formatDate(d.verified.date, Astro.currentLocale)}
       </p>
     )}
     {d?.translatedFrom && <p>{t("mcrs.verify.translatedFrom")} <code>{d.translatedFrom}</code></p>}

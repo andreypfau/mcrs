@@ -192,6 +192,7 @@ A closed issue without a test gets `partial`, not `works`, and goes into the rep
 - `stability` and `tracking`: when the tracked issue is closed and the text no longer changes, the page becomes `stable` and `tracking` becomes empty. A page that is not `stable` always has `tracking`.
 - The RU page is edited in the same commit as the EN page: the same structure, the same order, no content that EN does not have. `translated_from` gets the same hash as `verified.commit`.
 - A RU file carries only `title`, `description`, `sidebar` and `translated_from`. The rest is inherited from EN, and any other field fails the build.
+- Display Russian dates as `dd.MM.yyyy`, including news ranges and verification dates. Keep ISO dates in frontmatter, YAML data and identifiers.
 
 ## Step 7. Content and style
 
