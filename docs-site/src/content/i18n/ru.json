@@ -8,7 +8,7 @@
   "mcrs.banner.wip": "WIP: пока не реализовано или реализовано частично. Следите:",
   "mcrs.verify.heading": "Источники и проверка",
   "mcrs.verify.verified": "Проверено",
-  "mcrs.verify.tracking": "Следить",
+  "mcrs.verify.related": "Связанные открытые issue",
   "mcrs.verify.translatedFrom": "Переведено с версии",
   "mcrs.table.area": "Область",
   "mcrs.table.state": "Состояние",

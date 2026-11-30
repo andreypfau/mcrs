@@ -1,6 +1,8 @@
 ---
 import Default from "@astrojs/starlight/components/Footer.astro";
 import { REPO } from "../../config.mjs";
+import { getEntry } from "astro:content";
+import Status from "../Status.astro";
 import { pageMeta } from "../../lib/meta";
 const d = await pageMeta(Astro.locals.starlightRoute.entry);
 const t = Astro.locals.t;
@@ -10,7 +12,7 @@ const src = (s: string) => {
   return { text: s, href: `${REPO}/blob/main/${s}` };
 };
 const sources = (d?.sources ?? []).map(src);
-const tracking = d?.tracking ?? [];
+const tracking = await Promise.all((d?.tracking ?? []).map(async (n) => ({ n, title: (await getEntry("issues", String(n)))?.data.title })));
 const show = d?.verified || sources.length || tracking.length;
 ---
 {show && (
@@ -24,7 +26,10 @@ const show = d?.verified || sources.length || tracking.length;
     {d?.translatedFrom && <p>{t("mcrs.verify.translatedFrom")} <code>{d.translatedFrom}</code></p>}
     {sources.length > 0 && <ul>{sources.map((s) => <li><a href={s.href}>{s.text}</a></li>)}</ul>}
     {tracking.length > 0 && (
-      <p>{t("mcrs.verify.tracking")}: {tracking.map((n, i) => <>{i > 0 && ", "}<a href={`${REPO}/issues/${n}`}>#{n}</a></>)}</p>
+      <>
+        <p>{t("mcrs.verify.related")}:</p>
+        <ul>{tracking.map(({ n, title }) => <li><Status issue={n} compact /> {title}</li>)}</ul>
+      </>
     )}
   </section>
 )}

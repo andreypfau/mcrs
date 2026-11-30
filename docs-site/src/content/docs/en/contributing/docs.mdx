@@ -76,7 +76,7 @@ sidebar:
 kind: explanation        # tutorial | how-to | reference | explanation | landing
 audience: [jvm, rust]    # any of jvm, contributor, rust, admin, player, observer
 stability: changing      # stable | changing | wip
-tracking: [283, 636]     # issue or PR numbers, required unless stable
+tracking: [283, 636]     # open issues whose resolution changes the page, required unless stable
 sources:                 # repository paths, issue:N, pr:N
   - crates/mcrs_minecraft_chat_server/src/chat_plugin.rs
   - issue:283
@@ -91,6 +91,7 @@ translated_from: 51d45c26a   # only in ru files
 | Field | What to put there |
 |---|---|
 | `kind` | What the page is. A page has one kind. A tutorial leads a reader by the hand, a how-to solves one task, a reference lists facts, and an explanation answers "why". |
+| `tracking` | The open issues whose resolution would change the text of the page: a missing feature it names, a limit it states, an API it documents. Every number needs an entry with a `title` in `docs-site/src/data/issues.yml`. The footer lists them under "Related open issues" with their state. Remove an issue when it closes. |
 | `sources` | Every repository file the page relies on. A page without sources does not pass review. Take the paths from the files themselves and not from old issue text, because crates get renamed. |
 | `verified` | The snapshot, the commit and the date when you last checked the page against the code. Do not copy it from another page. |
 

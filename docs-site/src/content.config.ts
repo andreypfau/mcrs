@@ -10,7 +10,7 @@ const ui = z.object({
   "mcrs.state.undecided": z.string(), "mcrs.state.declined": z.string(),
   "mcrs.banner.changing": z.string(), "mcrs.banner.wip": z.string(),
   "mcrs.verify.heading": z.string(), "mcrs.verify.verified": z.string(),
-  "mcrs.verify.tracking": z.string(), "mcrs.verify.translatedFrom": z.string(),
+  "mcrs.verify.related": z.string(), "mcrs.verify.translatedFrom": z.string(),
   "mcrs.table.area": z.string(), "mcrs.table.state": z.string(),
   "mcrs.table.works": z.string(), "mcrs.table.missing": z.string(),
   "mcrs.demo.open": z.string(), "mcrs.sidebar.toggle": z.string(),
@@ -46,7 +46,7 @@ export const collections = {
   news: defineCollection({ loader: file("src/data/news.yml"), schema: newsSchema }),
   issues: defineCollection({
     loader: file("src/data/issues.yml"),
-    schema: z.object({ state: z.enum(["works", "partial", "wip", "undecided", "declined"]) }),
+    schema: z.object({ state: z.enum(["works", "partial", "wip", "undecided", "declined"]), title: z.string().optional() }),
   }),
   status: defineCollection({
     loader: file("src/data/status.yml"),

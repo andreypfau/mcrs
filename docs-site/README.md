@@ -18,6 +18,7 @@ Open http://localhost:4321/docs/. `npm run build` writes the static site to `doc
 - `src/content/docs/ru/` - Russian pages at the same paths.
 - `src/components/` - Status, StatusRows, News, Example (cuts code by text anchors with `src/lib/anchor.mjs`), Demo.
 - `src/data/status.yml` - data for the StatusRows component.
+- `src/data/issues.yml` - the issue registry: the state of every issue the site shows and, for every issue in a page `tracking`, its `title`. The footer lists the `tracking` of a page as "Related open issues": the number as a link, the state badge when it is not `works`, and the title.
 - `src/data/news.yml` - frozen bilingual entries for `News`, with ranges, highlights, breaking changes and every merged pull request. An entry is not edited after it is written; a later change is an item in a newer entry. Only a statement that was wrong when written may be fixed, with `corrected` set to the correction date.
 - `scripts/news-range.mjs FROM TO` - prints measured news counts and the complete pull request list as YAML using Git and `gh`; it is not part of the build.
 - `src/data/facts.yml` and `src/lib/facts.mjs` - counts and the snapshot id that several pages repeat, read with `fact('id')` in MDX and `{id}` in status.yml. `docs_commit` and `docs_commit_date` there feed the docs date banner on the home page (`src/components/DocsFreshness.astro`), which also counts the commits of main after it through the GitHub API.
