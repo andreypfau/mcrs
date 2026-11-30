@@ -7,183 +7,65 @@
   prs: 58
   authors: 6
   highlights:
-  - en: Removable `VanillaPlayerAttackPlugin` applies player hits with strength, baseline reach and server knockback through `DamageSet::PacketFilter`; sweep and critical hits, sounds, exhaustion, client-view reach, own-player knockback and camera hurt tilt remain unfinished.
-    ru: Съемный `VanillaPlayerAttackPlugin` проводит удары игрока с силой атаки, базовой досягаемостью и серверным отбрасыванием через `DamageSet::PacketFilter`; размашистые и критические удары, звуки, истощение, досягаемость по виду клиента, отбрасывание своего игрока и наклон камеры при уроне пока не готовы.
-    prs:
-    - 1106
-    issues:
-    - 106
-    - 1100
-    - 95
-    states:
-      '1106': partial
-  - en: '`attribute`, `list`, `data get` and `tick` are registered, packet hits apply in arrival order before motion, and joining players wait for spawn-area heightmaps; command semantics and freeze coverage still have follow-ups.'
-    ru: Зарегистрированы `attribute`, `list`, `data get` и `tick`, удары из пакетов применяются до движения в порядке прихода, а при входе игроки ждут карты высот области спавна; семантика команд и полнота заморозки еще требуют доработки.
-    prs:
-    - 1106
-    issues:
-    - 1101
-    - 1104
-    - 1105
-  - en: '`PlayPings` owns connection-local acknowledged ticks, and the MCP launcher builds and drives servers and clients through optional Unix client control; complete client-world history and several tool follow-ups remain unfinished.'
-    ru: '`PlayPings` хранит подтвержденные тики каждого соединения, а Лаунчер MCP собирает и управляет серверами и клиентами через необязательный Unix-канал управления клиентом; полная история мира клиента и часть доработок инструментов пока не готовы.'
-    prs:
-    - 1106
-    issues:
-    - 93
-    - 1087
-    - 1099
-    - 1102
-    - 1103
-    states:
-      '1106': partial
-  - en: Swing APIs support self-included command requests and stationary mob swings with shared cooldowns and no replay to late viewers, but `/swing` is not registered.
-    ru: API взмахов поддерживает запросы команд со взмахом для самого игрока и взмахи неподвижных мобов с общей задержкой и без повтора новым наблюдателям, но `/swing` не зарегистрирована.
-    prs:
-    - 1079
-    issues:
-    - 1072
-    states:
-      '1079': partial
-  - en: '`WorldTables::build`, `DimensionPlan::build`, `fill_context` and `generate_area` build and run world generation without Bevy or a server, and `worldgen_preview` writes top views and vertical slices as PNGs with extra standard data packs.'
-    ru: '`WorldTables::build`, `DimensionPlan::build`, `fill_context` и `generate_area` собирают и запускают генерацию мира без Bevy и сервера, а `worldgen_preview` пишет вид сверху и вертикальные срезы в PNG с дополнительными стандартными датапаками.'
-    prs:
-    - 1091
-    - 1097
-    issues:
-    - 299
-  - en: '`MinecraftServerPlugins::with_local_packs` adds local packs with folder-name precedence, `DimensionWorldsPlugin.spawn` overrides the saved position and level spawn, and `DirectoryPacks::with_pack` layers standard packs in caller order.'
-    ru: '`MinecraftServerPlugins::with_local_packs` добавляет локальные паки с приоритетом по именам папок, `DimensionWorldsPlugin.spawn` заменяет сохраненную позицию и спавн уровня, а `DirectoryPacks::with_pack` накладывает стандартные паки в порядке вызывающего кода.'
-    prs:
-    - 1089
-    - 1097
-    issues:
-    - 1098
-  - en: '`VanillaBlocksPlugin.chain_limit` accepts `ChainLimit::Limited` or `Unlimited`, defaults to `Limited(1_000_000)`, and stops support cascades at the configured bound; connected-block rules remain unimplemented.'
-    ru: '`VanillaBlocksPlugin.chain_limit` принимает `ChainLimit::Limited` или `Unlimited`, по умолчанию задан `Limited(1_000_000)`, и останавливает цепочки потери опоры на заданном пределе; правила соединения блоков пока не реализованы.'
-    prs:
-    - 1080
-    issues:
-    - 185
-    states:
-      '1080': partial
-  - en: The native client renders without an OS window at a 50 ms frame interval, and the MCP launcher defaults to 1280x720 with keys, pointer movement, clicks, scrolling and text input through the optional `control` feature.
-    ru: Нативный клиент рисует без окна с интервалом 50 мс между фреймами, а Лаунчер MCP по умолчанию выбирает 1280x720 и передает клавиши, движения указателя, клики, прокрутку и текст через необязательный feature-флаг `control`.
-    prs:
-    - 1184
-    - 1193
-    issues:
-    - 1185
-    - 1192
-  - en: Drawn and plain text share one walk, malformed translation templates fall back to the whole template, server keybind text keeps its key name, shadow colour is inherited, and incoming chat preserves the scrolled-back position.
-    ru: Нарисованный и обычный текст используют один обход, неверные шаблоны перевода показываются целиком, сервер сохраняет имя клавиши, цвет тени наследуется, а новые сообщения не сдвигают прокрученный назад чат.
-    prs:
-    - 1149
-    - 1157
-    issues:
-    - 1146
-  - en: Standalone libraries add sans-IO RakNet with optional Tokio, Java and Bedrock rule presets, vertical coordinates and path-type queries, without server Bedrock login, gameplay preset selection, network rebasing or mob path search.
-    ru: Отдельные библиотеки добавляют sans-IO RakNet с необязательным Tokio, наборы правил Java и Bedrock, вертикальные координаты и запросы типов пути, но сервер пока не использует их для входа Bedrock, выбора правил, сдвига координат или поиска пути мобов.
-    prs:
-    - 716
-    - 725
-    - 722
-    - 1120
-    issues:
-    - 663
-    - 669
-    - 677
-    - 231
-    states:
-      '722': partial
-      '725': partial
-      '1120': partial
-  - en: Specifications describe connected blocks, server dialogs, the crosshair and text content, with some rules confirmed by fixtures and unresolved experiments remaining; connected-block and dialog runtime behavior and the crosshair are unimplemented.
-    ru: Спецификации описывают соединения блоков, серверные диалоги, прицел и содержимое текста, часть правил подтверждена фикстурами, но остались эксперименты; поведение соединенных блоков и диалогов и прицел пока не реализованы.
-    prs:
-    - 1081
-    - 1152
-    - 1154
-    - 1197
-    issues:
-    - 185
-    - 1151
-    - 1196
-    states:
-      '1081': wip
-      '1152': wip
-      '1154': partial
-      '1197': wip
-  - en: The rustc ECS lint driver checks scheduling, blocking calls and tick allocations when built, counts allocation expectations and follows dependency calls where lint facts exist, with further coverage and scheduling gaps tracked.
-    ru: После сборки rustc-драйвер ECS проверяет расписания, блокирующие вызовы и аллокации в тике, считает разрешенные места аллокаций и следует вызовам зависимостей с доступными lint-данными; оставшиеся пробелы проверок и расписаний вынесены в тикеты.
-    prs:
-    - 1092
-    - 1156
-    - 1157
-    - 1186
-    issues:
-    - 1155
-    - 1180
-    - 1181
-    - 1182
-    - 1183
-    states:
-      '1092': partial
-      '1186': partial
-  - en: A published RFD must precede a new crate, dependency or subsystem, the repository publishes its mission and language-model responsibilities, and the two-open-PR limit is removed.
-    ru: Перед новым крейтом, зависимостью или подсистемой требуется опубликованный RFD, репозиторий описывает свою цель и ответственность при работе с языковыми моделями, а предел в два открытых PR отменен.
-    prs:
-    - 1144
+  - en: "Players can hit living entities; the server accounts for attack strength, checks baseline reach and applies knockback, while sweep and critical hits remain unfinished."
+    ru: "Игроки могут бить живых существ: сервер учитывает силу удара, проверяет базовую досягаемость и рассчитывает отбрасывание; размашистые и критические удары пока не готовы."
+    prs: [1106]
+    issues: [106, 1100, 95]
+  - en: "Joining players wait for the spawn area to load before being placed on the surface."
+    ru: "При входе игрок дожидается загрузки области спавна и появляется на поверхности."
+    prs: [1106]
     issues: []
-  - en: The GUI split adds a container gesture kernel without Bevy, `PackFiles` resource-pack loading, typed font errors and a player figure in creative survival inventory; changing creative ability replaces the open inventory and clears gestures.
-    ru: Разделение GUI добавляет ядро жестов контейнера без Bevy, загрузку ресурспака через `PackFiles`, типизированные ошибки шрифтов и фигурку игрока на вкладке выживания творческого инвентаря; изменение творческой способности заменяет открытый инвентарь и сбрасывает жесты.
-    prs:
-    - 1159
-    - 1177
-    - 1179
-    - 1187
-    issues:
-    - 1043
-    - 1160
-    states:
-      '1159': partial
-      '1187': partial
-  - en: '`BlockHost` and default world-view methods replace repeated empty predicate hosts, while world-generation resolvers and call-site callbacks use generics; stored callbacks remain migration work.'
-    ru: '`BlockHost` и методы представлений мира с реализацией по умолчанию заменяют повторяющиеся пустые хосты предикатов, а резолверы генерации мира и колбэки отдельных вызовов используют дженерики; хранимые колбэки еще требуют миграции.'
-    prs:
-    - 1117
-    - 1124
-    issues:
-    - 566
-    - 1108
-    states:
-      '1124': partial
-  - en: Client refactors give terrain-stream, column-cache and creative-click scratch state their own owners, add stream regression coverage and correct the workspace input dependency declaration.
-    ru: Рефакторинг клиента закрепляет состояние загрузки мира, кеша колонок и черновика творческих кликов за их владельцами, добавляет проверки загрузки мира и исправляет объявление зависимости ввода в workspace.
-    prs:
-    - 1201
-    - 1199
-    - 1195
-    - 1141
-    - 1191
-    issues:
-    - 1107
-    - 1190
-    - 1194
-    - 1198
-    - 1200
-  - en: '`ClientCorePlugins` supplies the non-render plugin group, and headless clients read `Vitals`, `FoodLevel`, `PlayerKilled` and `EntityDamaged` and write `RequestRespawn`, while `HealthHudPlugin` and `DeathScreenPlugin` add the GUI separately.'
-    ru: '`ClientCorePlugins` задает группу плагинов без рендера, а клиенты без окна читают `Vitals`, `FoodLevel`, `PlayerKilled` и `EntityDamaged` и отправляют `RequestRespawn`; `HealthHudPlugin` и `DeathScreenPlugin` отдельно добавляют GUI.'
-    prs:
-    - 1106
-    - 1085
+  - en: "Dedicated and integrated servers can load extra local data packs and override the spawn position; folder names determine which overlapping pack files win."
+    ru: "Сервер и встроенный сервер клиента загружают дополнительные локальные датапаки; в настройках можно задать точку спавна, а при совпадении файлов приоритет определяется именами папок."
+    prs: [1089, 1097]
+    issues: [1098]
+  - en: "Generate terrain without running a server and save top views or vertical slices as PNG images, including terrain from extra data packs."
+    ru: "Мир можно сгенерировать без запуска сервера и сохранить вид сверху или вертикальный срез в PNG, в том числе с дополнительными датапаками."
+    prs: [1091, 1097]
+    issues: [299]
+  - en: "The creative survival tab now shows the player figure; switching creative ability replaces the open inventory and cancels unfinished gestures."
+    ru: "На вкладке выживания творческого инвентаря появилась фигурка игрока; при включении или выключении творческого режима открытый инвентарь переключается вместе с ним, а незавершенные действия сбрасываются."
+    prs: [1159, 1177, 1179, 1187]
+    issues: [1043, 1160]
+  - en: "Text translation fallback and inherited shadows are fixed, and incoming messages keep your place when reading earlier chat."
+    ru: "Исправлены показ текста при ошибке в шаблоне перевода и наследование теней; новые сообщения больше не сбрасывают позицию при чтении старого чата."
+    prs: [1149, 1157]
+    issues: [1146]
+  - en: "Stationary mobs can swing their hands, and plugins can show a player their own requested swing; the swing command is not registered yet."
+    ru: "Неподвижные мобы могут взмахивать рукой, а плагин может показать запрошенный взмах самому игроку; команда взмаха пока не зарегистрирована."
+    prs: [1079]
+    issues: [1072]
+    states: {"1079": "partial"}
+  - en: "Chains of neighbouring block updates stop after one million updates by default; server developers can change or remove the limit, while connected-block rules remain unfinished."
+    ru: "Цепочки обновлений соседних блоков ограничены миллионом обновлений по умолчанию; разработчик сервера может изменить или снять предел, а правила соединения блоков пока не готовы."
+    prs: [1080]
+    issues: [185]
+  - en: "The client renders the world and GUI without an OS window; on Unix, scripts can drive keys, the pointer and text input through optional client control."
+    ru: "Клиент рисует мир и интерфейс без окна; на Unix через дополнительный канал управления можно передавать из сценария нажатия клавиш, движения мыши и текст."
+    prs: [1184, 1193]
+    issues: [1185, 1192]
+  - en: "Commands now inspect or change attributes, list players, read entity and block data, and control ticks; command semantics and freeze coverage still have follow-ups."
+    ru: "Добавлены команды для атрибутов, списка игроков, чтения данных сущностей и блоков и управления тиками; семантика команд и полнота заморозки еще требуют доработки."
+    prs: [1106]
+    issues: [1101]
+  - en: "Plugins can change or cancel player hits, while bots can read health and death notifications and request respawn without a GUI."
+    ru: "Плагины могут менять или отменять удары игроков, а боты без интерфейса получают здоровье и сообщения о смерти и могут запросить возрождение."
+    prs: [1106, 1085]
     issues: []
-  - en: World-server determinism tests reset autosave cadence during warm-up so variable generation time cannot shift saves into only one compared run; production autosave remains tick-based.
-    ru: В тестах детерминизма сервера мира прогрев сбрасывает счетчик автосохранения, чтобы разное время генерации не сдвигало сохранение внутрь только одного из сравниваемых запусков; рабочее автосохранение по-прежнему зависит от тиков.
-    prs:
-    - 1140
-    issues:
-    - 1139
+  - en: "Libraries now provide RakNet transport, Java and Bedrock rule presets, vertical coordinates and path-type queries; Bedrock server login and mob path search remain unavailable."
+    ru: "В библиотеках появились транспорт RakNet, наборы правил Java и Bedrock, вертикальные координаты и определение типов пути; вход игроков Bedrock на сервер и поиск пути мобов пока недоступны."
+    prs: [716, 725, 722, 1120]
+    issues: [663, 669, 677, 231]
+    states: {"722": "partial", "725": "partial", "1120": "partial"}
+  - en: "When built, the ECS lint driver checks blocking calls, scheduling and tick allocations during compilation; coverage still has gaps."
+    ru: "После сборки драйвер проверок ECS находит блокирующие вызовы, ошибки расписания и выделения памяти в тике; покрытие еще расширяется."
+    prs: [1092, 1156, 1157, 1186]
+    issues: [1155, 1180, 1181, 1182, 1183]
+    states: {"1092": "partial", "1186": "partial"}
+  - en: "A published design proposal is now required before adding a crate, dependency or subsystem; the limit of two open pull requests is removed."
+    ru: "Перед добавлением крейта, зависимости или подсистемы теперь нужно опубликовать предложение для обсуждения (RFD); ограничение в два открытых pull request снято."
+    prs: [1144]
+    issues: []
   breaking:
   - en: '`RootPacks::available` and `unavailable` are removed; use `RootPacks::stack` to select the pack stack and handle `PackConflict`.'
     ru: '`RootPacks::available` и `unavailable` удалены; выбирайте стек паков через `RootPacks::stack` и обрабатывайте `PackConflict`.'
@@ -470,261 +352,77 @@
     en: Several documentation updates since v0.5.8 are collected here; the items describe the checked state at `1cf84286c`, not the range end, because earlier news was rewritten during each update.
     ru: Здесь собраны несколько обновлений документации после v0.5.8; пункты описывают проверенное состояние на `1cf84286c`, а не конец периода, поскольку прежние новости переписывались при каждом обновлении.
   highlights:
-  - en: Worlds tick as parallel cells behind a muxer thread and a shared data layer.
-    ru: Миры тикают параллельными ячейками за потоком мультиплексора и общим слоем данных.
-    prs:
-    - 646
+  - en: "Cows, sheep and chickens now share the pig's behavior goals, with mob motion, attributes and supported brains handled through ECS."
+    ru: "Коровы, овцы и куры получили общие со свиньей цели поведения; движение, атрибуты и поддерживаемый мозг мобов обрабатываются через ECS."
+    prs: [651, 773, 783, 788, 793, 1069, 1073, 1075, 1077]
     issues: []
-  - en: Mobs use ECS components for motion, attributes and supported brains, and cows, sheep and chickens share the pig's goals.
-    ru: Движение, атрибуты и поддерживаемый мозг моба хранятся в ECS-компонентах, а коровы, овцы и куры получили цели свиньи.
-    prs:
-    - 651
-    - 773
-    - 783
-    - 788
-    - 793
-    - 1069
-    - 1073
-    - 1075
-    - 1077
+  - en: "Players have health, death drops, death messages and respawn at world spawn; the client shows health and food bars and a death screen, while beds, anchors and full respawn resets remain unfinished."
+    ru: "У игроков появились здоровье, дроп и сообщения о смерти и возрождение на спавне; клиент показывает здоровье, еду и экран смерти, но кровати, якоря и полный сброс состояния при возрождении пока не готовы."
+    prs: [1082, 1084, 1085]
+    issues: [1083]
+  - en: "Blocks can be placed and broken in creative mode or with an empty hand in survival; unsupported blocks can break or fall."
+    ru: "Блоки можно ставить и ломать в творчестве и пустой рукой в выживании; потерявшие опору блоки разрушаются или падают."
+    prs: [477, 648, 643, 735, 770, 774, 798]
     issues: []
-  - en: '`DamagePlugin` exposes sorted hit phases, `PendingHits`, `DamageRequest`, `Damaged` and `Died`, with armour, immunities and health updates for resting mobs.'
-    ru: '`DamagePlugin` открывает упорядоченные фазы ударов, `PendingHits`, `DamageRequest`, `Damaged` и `Died`, с броней, иммунитетами и обновлением здоровья неподвижных мобов.'
-    prs:
-    - 1078
+  - en: "Changed chunks, structures and player data survive restarts, with autosave every 6000 ticks, saving on clean shutdown and quarantine for unreadable regions."
+    ru: "Измененные чанки, структуры и данные игроков сохраняются между запусками; автосохранение работает каждые 6000 тиков, штатная остановка сохраняет мир, а нечитаемые регионы изолируются."
+    prs: [624, 744, 851]
+    issues: [78]
+  - en: "The native client creates, opens and deletes worlds from its title screen, saves when returning there, and exposes render distance, frame limit, vsync and fullscreen settings."
+    ru: "Нативный клиент создает, открывает и удаляет миры с главного экрана, сохраняет мир при возврате и позволяет менять дальность прорисовки, предел кадров, vsync и полноэкранный режим."
+    prs: [747, 748, 757, 760, 974]
     issues: []
-  - en: Players have health, death drops, death messages and spawn respawn, while the native client adds health and food bars and a death screen; respawn resets, beds and anchors remain incomplete.
-    ru: У игроков есть здоровье, дроп, сообщения о смерти и возрождение на спавне, у нативного клиента есть полосы здоровья и еды и экран смерти, но сброс состояния, кровати и якоря пока не готовы.
-    prs:
-    - 1082
-    - 1084
-    - 1085
-    issues:
-    - 1083
-  - en: Shared kernels provide entity physics, movement checks and block tick/event queues; `UseItemOnRequest` and `BlockBreakSet` expose placement and breaking, with creative and empty-hand survival breaking, support loss and falling blocks.
-    ru: Общие ядра обеспечивают физику сущностей, проверки движения и очереди тиков и событий блоков; `UseItemOnRequest` и `BlockBreakSet` открывают установку и ломание, включая творчество и пустую руку в выживании, потерю опоры и падающие блоки.
-    prs:
-    - 477
-    - 648
-    - 643
-    - 735
-    - 770
-    - 774
-    - 798
+  - en: "Container screens support drag previews, double clicks, Shift actions and tooltips; creative inventory has tabs, scrolling and text or tag search, while saved hotbars remain unavailable."
+    ru: "В контейнерах работают предпросмотр перетаскивания, двойные клики, действия с Shift и подсказки; в творческом инвентаре есть вкладки, прокрутка и поиск по тексту или тегу, но сохраненных хотбаров пока нет."
+    prs: [1016, 1024, 1025, 1029, 1046]
+    issues: [1032]
+  - en: "Player pose now sets hitbox and eye height on both sides, the client draws remote poses, and mouse wheel or number keys select the hotbar slot."
+    ru: "Поза игрока задает хитбокс и высоту глаз на сервере и клиенте; клиент показывает позы других игроков, а колесо мыши и цифровые клавиши выбирают слот хотбара."
+    prs: [970, 945]
     issues: []
-  - en: Changed chunks, structures and player components survive restarts through `register_persisted` and `add_persistence_plugin`, with autosave every 6000 ticks, quarantine for unreadable regions and saving on clean shutdown.
-    ru: Измененные чанки, структуры и компоненты игрока сохраняются через `register_persisted` и `add_persistence_plugin`, с автосохранением каждые 6000 тиков, карантином нечитаемых регионов и сохранением при штатной остановке.
-    prs:
-    - 624
-    - 744
-    - 851
-    issues:
-    - 78
-  - en: '`ServerThread` hosts a server App on its own thread, and the server locks world folders through `session.lock` and creates a world when `level.dat` is missing.'
-    ru: '`ServerThread` запускает серверный App в отдельном потоке, а сервер блокирует папку мира через `session.lock` и создает мир, если нет `level.dat`.'
-    prs:
-    - 969
+  - en: "The client draws player skins, name tags, sign text and every default-font glyph; the browser client draws terrain through WebGL2 or WebGPU and mobs and signs through WebGPU."
+    ru: "Клиент показывает скины, имена игроков, текст табличек и все символы шрифта по умолчанию; в браузере мир рисуется через WebGL2 или WebGPU, а мобы и таблички через WebGPU."
+    prs: [758, 1062, 698, 701, 1056, 731, 769, 799, 826]
     issues: []
-  - en: The vanilla inventory plugin handles clicks, drops, selection, creative slots and persistence, exposes packets as `InventoryInput`, and checks slot policies before applying requests.
-    ru: Ванильный плагин инвентаря обрабатывает клики, выбрасывание, выбор слота, творческие слоты и сохранение, передает пакеты как `InventoryInput` и проверяет политики слотов перед применением запросов.
-    prs:
-    - 759
-    - 767
-    - 846
-    - 954
+  - en: "Player swings are visible on punches, piercing attacks, accepted block placements and hand drops, with shared cooldown rules."
+    ru: "Другие игроки видят взмахи при ударах, колющих атаках, принятой установке блока и выбрасывании предметов из руки; для взмахов действуют общие задержки."
+    prs: [1012, 1063, 1064]
     issues: []
-  - en: '`MenuCommandsExt` opens titled menus over any holder, `MenuLayout::of` builds generic containers, and `EntryPressed` reports button presses; equipment clicks and quick moves obey armour slots and locking enchantments outside creative mode.'
-    ru: '`MenuCommandsExt` открывает меню с заголовком поверх любого держателя, `MenuLayout::of` строит типовые контейнеры, а `EntryPressed` сообщает о кнопках; экипировка кликом и быстрым перемещением учитывает слоты брони и запрещающие снятие зачарования вне творческого режима.'
-    prs:
-    - 977
-    - 986
-    - 988
-    - 1003
+    states: {"1012": "partial"}
+  - en: "World generation reuses climate searches and density calculations while preserving checked terrain and biome results; End columns now use their biome source."
+    ru: "Генерация мира переиспользует поиск климата и вычисления плотности, сохраняя проверенные результаты для блоков и биомов; колонки Края используют свой источник биомов."
+    prs: [717, 718, 721, 732, 1065]
     issues: []
-  - en: Clients and bots predict menu clicks through `MenuInput` and `Click::from_input`, use `HandInput` for drops and hand swaps, and extend an integrated server through `LocalServerPlugin.extend_server`.
-    ru: Клиенты и боты предсказывают клики меню через `MenuInput` и `Click::from_input`, выбрасывают предметы и меняют руки через `HandInput`, а плагины встроенного сервера добавляются через `LocalServerPlugin.extend_server`.
-    prs:
-    - 994
-    - 1003
-    - 1004
+  - en: "Servers support player bans, whitelisting and teleport confirmation, including resending a pending teleport while the client moves."
+    ru: "На сервере работают баны, белый список и подтверждение телепорта; неподтвержденный телепорт отправляется повторно, даже если клиент продолжает движение."
+    prs: [637, 635, 683]
+    issues: [623]
+  - en: "Inventory clicks, drops, selection and creative slots are handled by a removable plugin, which checks slot rules and saves inventory state."
+    ru: "Клики инвентаря, выбрасывание предметов, выбор слота и творческие слоты обрабатывает отключаемый плагин; он проверяет правила слотов и сохраняет инвентарь."
+    prs: [759, 767, 846, 954]
     issues: []
-  - en: Container screens support drag previews, double clicks, Shift variants and tooltips, while creative inventory adds tabs, scrolling and text or tag search; saved hotbars remain missing.
-    ru: Экраны контейнеров показывают предпросмотр перетаскивания, поддерживают двойные клики и варианты с Shift и подсказки, а творческий инвентарь добавляет вкладки, прокрутку и поиск по тексту или тегу; сохраненных хотбаров пока нет.
-    prs:
-    - 1016
-    - 1024
-    - 1025
-    - 1029
-    - 1046
-    issues:
-    - 1032
-  - en: Creative tab content, item tooltips and item icons have reusable crates without client or server dependencies, including `models_over_caps` diagnostics, potion colours, glint and registry-driven icon refresh.
-    ru: Содержимое творческих вкладок, подсказки и значки предметов вынесены в крейты без зависимости от клиента или сервера, с диагностикой `models_over_caps`, цветами зелий, блеском зачарований и обновлением значков при изменении реестров.
-    prs:
-    - 1008
-    - 1020
-    - 1024
-    - 1030
-    - 1038
-    - 1040
+  - en: "Plugins can open titled menus with buttons, change or cancel chat broadcasts, and extend dimension worlds; join, leave, movement and block events remain unfinished."
+    ru: "Плагины могут открывать меню с заголовками и кнопками, менять или отменять рассылку чата и дополнять миры измерений; события входа, выхода, движения и блоков пока не готовы."
+    prs: [977, 986, 988, 1003, 552, 636]
+    issues: [283]
+    states: {"636": "partial"}
+  - en: "The network plugin configures Velocity and trusted PROXY forwarding, join limits and packet budgets; online-mode authentication remains unavailable."
+    ru: "Сетевой плагин настраивает перенаправление Velocity и доверенные узлы PROXY, ограничения входа и бюджеты пакетов; аутентификации online mode пока нет."
+    prs: [855, 927, 939, 933, 1006]
+    issues: [82]
+  - en: "Plugins can inspect sorted damage batches, change hits and observe damage or death, with armour, immunities and health updates for resting mobs."
+    ru: "Плагины получают упорядоченные очереди урона, могут менять удары и отслеживать урон и смерть; для неподвижных мобов учитываются броня, иммунитеты и изменения здоровья."
+    prs: [1078]
     issues: []
-  - en: The native client lists, creates, deletes and opens worlds from its title screen, saves on returning to title, and changes render distance, frame limit, vsync and fullscreen from its options.
-    ru: Нативный клиент показывает, создает, удаляет и открывает миры с титульного экрана, сохраняет мир при возврате туда и меняет дальность прорисовки, предел кадров, vsync и полноэкранный режим через настройки.
-    prs:
-    - 747
-    - 748
-    - 757
-    - 760
-    - 974
-    issues: []
-  - en: Player pose controls hitbox and eye height on the server and client, and the client draws remote poses while hotbar selection follows the wheel and number keys.
-    ru: Поза игрока задает хитбокс и высоту глаз на сервере и клиенте, клиент рисует позы других игроков, а колесо мыши и цифровые клавиши выбирают слот хотбара.
-    prs:
-    - 970
-    - 945
-    issues: []
-  - en: The client draws player skins, name tags, sign text and every glyph of the default font, with back faces of sign text culled.
-    ru: Клиент рисует скины игроков, имена, текст табличек и все глифы шрифта по умолчанию, скрывая обратную сторону текста табличек.
-    prs:
-    - 758
-    - 1062
-    - 698
-    - 701
-    - 1056
-    issues: []
-  - en: The native window opens while block definitions load in the background, selected through `ClientRegistriesPlugin.defer_definitions`; data-pack preparation still precedes the window.
-    ru: Нативное окно открывается во время фоновой загрузки определений блоков через `ClientRegistriesPlugin.defer_definitions`, но подготовка датапака по-прежнему идет до открытия окна.
-    prs:
-    - 1057
-    issues: []
-  - en: Player swings replicate punches, piercing stabs, accepted placement and hand drops through a shared cooldown kernel and typed item animation data.
-    ru: Взмахи игроков при ударах, колющих атаках, принятой установке блока и выбрасывании из руки реплицируются через общее ядро задержек и типизированные данные анимации предмета.
-    prs:
-    - 1012
-    - 1063
-    - 1064
-    issues: []
-    states:
-      '1012': partial
-  - en: World generation reuses climate searches and density work without changing the checked block and biome hashes, and End columns use their biome source.
-    ru: Генерация мира переиспользует поиск климата и вычисления плотности без изменения проверенных хешей блоков и биомов, а колонки Края используют свой источник биомов.
-    prs:
-    - 717
-    - 718
-    - 721
-    - 732
-    - 1065
-    issues: []
-  - en: '`ServerNetworkPlugin` configures Velocity forwarding, trusted PROXY upstreams, join and packet limits, profiles and NBT budgets, while online mode remains missing.'
-    ru: '`ServerNetworkPlugin` настраивает перенаправление Velocity, доверенные узлы PROXY, пределы входов и пакетов, профили и бюджеты NBT, но онлайн-режима пока нет.'
-    prs:
-    - 855
-    - 927
-    - 939
-    - 933
-    - 1006
-    issues:
-    - 82
-  - en: Player bans, whitelisting and teleport confirmation follow their specifications, including resending a pending teleport while the client moves.
-    ru: Баны игроков, белый список и подтверждение телепорта следуют спецификациям, включая повторную отправку неподтвержденного телепорта при движении клиента.
-    prs:
-    - 637
-    - 635
-    - 683
-    issues:
-    - 623
-  - en: Loot evaluates all conditions and number providers, weighted entries and supported item modifiers, while typed item, block, entity and location predicates match through caller-supplied views.
-    ru: Лут вычисляет все условия и провайдеры чисел, взвешенные записи и поддерживаемые модификаторы предметов, а типизированные предикаты предмета, блока, сущности и позиции проверяются через представления вызывающего кода.
-    prs:
-    - 841
-    - 850
-    - 857
-    - 862
-    - 866
-    - 838
-    - 843
-    - 847
-    - 854
-    - 858
-    issues: []
-  - en: Item stacks add typed data components for containers, bundles, potions, trims, fireworks, banner patterns, bees, enchanted books and painting variants, with saved, wire and hashed forms.
-    ru: Стеки предметов получили типизированные компоненты контейнеров, мешков, зелий, отделки брони, фейерверков, узоров баннеров, пчел, зачарованных книг и вариантов картин, с сохраняемой, сетевой и хешированной формами.
-    prs:
-    - 992
-    - 993
-    - 1018
-    issues: []
-  - en: Packet and stack NBT budgets, saved-NBT checks at 512 levels and strict VarInt/VarLong bounds reject oversized input, while `depth_of`, `NbtTag::depth` and `NbtCompound::depth` expose NBT depth.
-    ru: Бюджеты NBT пакетов и стеков, проверка сохраняемого NBT на глубину 512 уровней и границы VarInt/VarLong отвергают превышения, а `depth_of`, `NbtTag::depth` и `NbtCompound::depth` возвращают глубину NBT.
-    prs:
-    - 1006
-    - 1018
-    - 653
-    issues: []
-  - en: Bedrock crates encode wire values, batches, handshake and some game packets, text and player identity, and NBT supports Java, little-endian and network-varint encodings.
-    ru: Крейты Bedrock кодируют сетевые значения, батчи, рукопожатие, часть игровых пакетов, текст и данные игрока, а NBT поддерживает Java, little-endian и сетевую кодировку varint.
-    prs:
-    - 690
-    - 689
-    - 719
-    - 679
-    issues: []
-  - en: The browser client draws terrain with WebGL2 or WebGPU and mobs and signs with WebGPU, while Linux supports both Wayland and X11.
-    ru: Браузерный клиент рисует мир через WebGL2 или WebGPU, мобов и таблички через WebGPU, а клиент для Linux поддерживает Wayland и X11.
-    prs:
-    - 731
-    - 769
-    - 799
-    - 826
-    issues: []
-  - en: '`add_dimension_plugin` and `add_dimension_plugin_to` extend dimension worlds, while a cancellable chat event changes or stops broadcasts; join, leave, movement and block events remain incomplete.'
-    ru: '`add_dimension_plugin` и `add_dimension_plugin_to` добавляют плагины в миры измерений, а отменяемое событие чата меняет или останавливает рассылку; события входа, выхода, движения и блоков пока не готовы.'
-    prs:
-    - 552
-    - 636
-    issues:
-    - 283
-    states:
-      '636': partial
-  - en: Examples ping servers, edit player attributes and click inventories without rendering, while viewers use `host_living_entity`, `PlayerModel` and `PlayerSkin` without a server; crates remain unpublished after v0.5.8.
-    ru: Примеры опрашивают серверы, правят атрибуты игрока и кликают инвентарь без рендера, а просмотрщики используют `host_living_entity`, `PlayerModel` и `PlayerSkin` без сервера; после v0.5.8 крейты по-прежнему не опубликованы.
-    prs:
-    - 821
-    - 853
-    - 994
-    - 758
-    issues:
-    - 299
-    - 321
-  - en: Client knowledge and reach now have specifications and a lag compensation design note, but applied-world history and reach against the client's view remain unfinished.
-    ru: Для знаний клиента и досягаемости появились спецификации и описание компенсации задержки, но история примененных изменений мира и проверка досягаемости по виду клиента пока не готовы.
-    prs:
-    - 1086
-    issues:
-    - 93
-    - 95
-    states:
-      '1086': partial
-  - en: Developer documentation, contributor rules, model disclosures and agent instructions are published, and CI checks the browser client, feature resolution and generated assets.
-    ru: Опубликованы документация разработчика, правила вклада, сведения об использованных моделях и инструкции агентов, а CI проверяет браузерный клиент, разрешение feature-флагов и сгенерированные ресурсы.
-    prs:
-    - 693
-    - 1070
-    - 1071
-    - 687
-    - 622
-    - 685
-    - 691
-    - 629
-    - 633
-    - 684
-    - 958
-    issues: []
-  - en: '`DragSplit`, `DragEntry` and `EntryPreview` expose drag preview counts, `shift_double_click_moves` selects matching entries, and `Slots` implementations supply `same_holder`.'
-    ru: '`DragSplit`, `DragEntry` и `EntryPreview` возвращают количества для предпросмотра перетаскивания, `shift_double_click_moves` выбирает подходящие записи, а реализации `Slots` предоставляют `same_holder`.'
-    prs:
-    - 1025
-    issues: []
+  - en: "Standalone libraries evaluate loot and predicates, provide creative-tab content, tooltips and item icons, and let examples inspect players or drive inventories without rendering; crates remain unpublished."
+    ru: "Отдельные библиотеки вычисляют лут и условия, собирают творческие вкладки, подсказки и значки предметов; примеры читают данные игроков и управляют инвентарем без рендера, но крейты пока не опубликованы."
+    prs: [841, 850, 857, 862, 866, 838, 843, 847, 854, 858, 1008, 1020, 1024, 1030, 1038, 1040]
+    issues: [288, 321]
+  - en: "Specifications now describe client knowledge and reach checks, but world-change history and reach validation against what the client saw remain unfinished."
+    ru: "Спецификации описывают знания клиента и проверку досягаемости, но история изменений мира и проверка расстояния по тому, что видел клиент, пока не готовы."
+    prs: [1086]
+    issues: [93, 95]
+    states: {"1086": "partial"}
   breaking:
   - en: '`MinecraftServerPlugin` becomes the removable plugin group `MinecraftServerPlugins`, whose members can be disabled or replaced.'
     ru: '`MinecraftServerPlugin` заменен группой `MinecraftServerPlugins`, в которой можно отключить или заменить любой плагин.'

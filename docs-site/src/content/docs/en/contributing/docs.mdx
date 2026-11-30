@@ -125,6 +125,8 @@ Every issue and pull request on the site goes through `Status`. Do not write `#7
 
 `News` uses compact `Status` links: a number alone for `works`, or a number followed by its badge for another state. Only the latest documentation update belongs on [News](/docs/en/project/news/); earlier updates go into collapsible date ranges in the [archive](/docs/en/project/news-archive/).
 
+Start an entry with up to about ten important changes for players, admins and library users, fewer if the update is mostly internal work. Say what changed in plain words, then describe important developer changes. Internal refactors, test-only work and minor details belong in "All changes", which keeps the original pull request titles. State performance gains only when measured.
+
 Never paste repository code into MDX by hand. Use `Example`, which cuts the code from the file at build time, so the page cannot show code that no longer exists. Code that is not in the repository, such as a Paper snippet, goes in an ordinary fenced block marked `java`.
 
 `Example` finds its fragment by two text anchors, `from` and `to`. An anchor that is missing or found twice breaks the build, so choose them with care:
