@@ -78,22 +78,11 @@ Players are Bevy entities too. The AI builds a player table from their component
 
 ## Hits have two apply points
 
-`DamagePlugin` has two chains in `FixedUpdate`. Both use `DamageRequest` values in `PendingHits`, with a filter before application and a report afterward:
-
-| Requests ready at this point | Sets in order | When and in what order hits apply |
-|---|---|---|
-| Client packet attacks and command hits queued in `FixedPreUpdate` | `PacketCollect`, `PacketFilter`, `PacketApply`, `PacketReport` | after `TickSet::ClientInput`, before `TickSet::Simulate`, in queue order; packet attacks preserve arrival order |
-| Hits queued after the early batch, including motion hits | `Collect`, `Filter`, `Apply`, `Report` | in `TickSet::WorldWrite`, after `MotionPass`, sorted by target `EntityUuid`, `WriterKey`, write tick and sequence |
-
-The names in the table are variants of `DamageSet`. A plugin can change or remove requests in `PacketFilter` for the early batch, including command hits, or `Filter` for the later batch. A packet attack's knockback takes effect before the target's motion in the same tick. All packets of the tick are handled before the packet damage batch applies.[^pr1106]
-
-Players and mobs share the same `Vitals` component and damage kernel. Accepted hits produce `Damaged`, and a death also produces `Died`. Hits applied before simulation have their hurt and damage cooldown counters advanced in the same tick; post-motion hits first advance on the next tick. [Read player data](/docs/en/plugins/players/#health-damage-and-death) describes the plugin hooks and the current limits.
-
-Mob defence includes armour, toughness and fire or fall immunities derived from attributes and entity data. A hit that lowers a resting mob's health is replicated even when the mob does not move. The kernel can calculate resistance, but no effect system fills it on the server yet.[^pr1078]
+Packet and command hits apply before simulation so knockback can affect the same tick's motion; hits produced by motion apply afterward. Each batch has its own ordering policy, filter and report sets, described in [Handle damage, death and respawn](/docs/en/plugins/damage-and-death/).[^pr1078][^pr1106]
 
 ## The result is the same on any thread count
 
-The post-motion batch uses the entity UUID, not a network id or the order in which worker threads finish. Packet attacks preserve arrival order instead. The checks below compare runs of the same scene with different thread counts; they do not prove that every subsystem is identical across architectures.
+The checks below compare runs of the same scene with different thread counts; they do not prove that every subsystem is identical across architectures.
 
 The project sorts determinism into three tiers:[^367]
 

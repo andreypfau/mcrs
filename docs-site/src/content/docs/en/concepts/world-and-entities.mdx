@@ -80,7 +80,7 @@ Mobs, items and falling blocks are Bevy entities. Their motion lives in the comp
 
 A player is also a Bevy entity, tagged `Player`, with components such as `Transform`, `PlayerGameMode` and `Vitals`. Its movement follows a separate path. The AI player table is built from these components, and `publish_player_tiles` queries them to emit replication events. Body-grid rows and AI table rows are projections used by those consumers. They do not replace the entity or own another copy of its health.
 
-Your systems can query mob components in the dimension world. Players and mobs share `Vitals`; the damage queue applies hits to both, as [Read player data](/docs/en/plugins/players/#health-damage-and-death) describes. The library API can still change. A complete accounting of memory per section and entity remains unfinished.[^324]
+Your systems can query mob components in the dimension world. Players and mobs share `Vitals`; the damage queue applies hits to both, as [Handle damage, death and respawn](/docs/en/plugins/damage-and-death/) describes. The library API can still change. A complete accounting of memory per section and entity remains unfinished.[^324]
 
 Next: [Cells and the road to many nodes](/docs/en/concepts/scaling/).
 

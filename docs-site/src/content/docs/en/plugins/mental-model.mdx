@@ -123,7 +123,7 @@ The demo below runs the same herd of cows twice, once in vanilla order and once 
 
 ## The same input gives the same result
 
-The tick is designed to give the same result regardless of thread order. For example, the post-motion damage batch is sorted by the target UUID, writer, write tick and sequence before it applies. Packet attacks apply before simulation in arrival order. A Bevy entity id is local to one world and is not that UUID. [How a tick runs in parallel](/docs/en/concepts/parallel-tick/) describes the implementation and the tests that check it.
+The tick is designed to give the same result regardless of thread order. [Handle damage, death and respawn](/docs/en/plugins/damage-and-death/) describes how this applies to damage batches, and [How a tick runs in parallel](/docs/en/concepts/parallel-tick/) covers the implementation and its tests.
 
 How strict the guarantee is depends on the part of the game. The project defines three tiers:[^367]
 

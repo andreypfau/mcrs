@@ -95,13 +95,11 @@ The group exposes these members separately:
 | `VanillaDeathDropsPlugin` | vanilla inventory, cursor and crafting-grid drops on death | read `Died` and choose your own drop policy |
 | `VanillaDeathMessagesPlugin` | vanilla death text and its chat broadcast | write `DeathMessage` in `PlayerDeathSet::Describe`; broadcast your text separately if needed |
 | `VanillaSwingPlugin` | punch and piercing-weapon stab inputs | write `SwingPlayer`; accepted placements and hand drops have their own producers |
-| `VanillaPlayerAttackPlugin` | attack packets becoming damage and knockback | supply your own attack policy; filter built-in hits in `DamageSet::PacketFilter` if you keep the plugin |
+| `VanillaPlayerAttackPlugin` | attack packets becoming damage and knockback | supply your own attack policy[^pr1106] |
 
 Player vitals remain in `VanillaEntityAttributesPlugin`, which installs `PlayerVitalsPlugin` alongside the attribute plugins. Replacing the respawn policy keeps health, death packets and the engine's restore mechanism.[^pr1082] Death drops and messages are independent members.[^pr1084] Swing requests use the engine cooldown and observer replication even when your own system writes them.[^pr1064]
 
-The attack filter runs before simulation. The later `DamageSet::Filter` handles the post-motion batch and does not intercept these packet attacks.[^pr1106]
-
-[Read player data](/docs/en/plugins/players/#health-damage-and-death) explains the damage filter and respawn limits. [Inventory](/docs/en/plugins/inventory/#inventory-on-death) lists what the drop policy does.
+[Handle damage, death and respawn](/docs/en/plugins/damage-and-death/) explains the damage filters and respawn limits. [Inventory](/docs/en/plugins/inventory/#inventory-on-death) lists what the drop policy does.
 
 ## Settings are plugin fields
 

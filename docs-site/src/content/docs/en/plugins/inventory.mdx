@@ -181,7 +181,7 @@ So the players, their slot policies, `RequestCheck` and `EntryPressed` live in t
 
 `VanillaDeathDropsPlugin` reads `Died` and drops the main inventory, then the off hand and armour from feet to head. Stacks with a vanishing enchantment effect are deleted. `keep_inventory` or spectator mode preserves these slots. The plugin reads the dimension's current game rules; disable it to replace this policy.[^pr1084]
 
-Cursor and crafting-grid stacks drop later, when the dead player is hidden after the death delay, leaves, or respawns, whichever happens first. This also happens with `keep_inventory` enabled. These drops do not go through an inventory click request, so `RequestCheck` is not their cancellation hook. [Read player data](/docs/en/plugins/players/#health-damage-and-death) covers the death and respawn messages.
+Cursor and crafting-grid stacks drop later, when the dead player is hidden after the death delay, leaves, or respawns, whichever happens first. This also happens with `keep_inventory` enabled. These drops do not go through an inventory click request, so `RequestCheck` is not their cancellation hook. [Handle damage, death and respawn](/docs/en/plugins/damage-and-death/) covers the death and respawn messages.
 
 ## Hand drops and arm swings
 

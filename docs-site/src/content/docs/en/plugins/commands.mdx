@@ -82,7 +82,7 @@ A handler does not change a player directly, because the player can be in anothe
 
 You can also stop a command before it runs. The server raises `CommandEvent` in the world of the source dimension before it runs a command line. An observer, which is a function that Bevy calls when the event fires, can set `cancelled`, and then the command does not run. This is the command side of the planned public, cancellable player events.[^283]
 
-The vanilla `/damage` and `/kill` effects enqueue hits for players and mobs. These commands enqueue in `FixedPreUpdate`, and `DamageSet::PacketApply` applies their hits before simulation in queue order, so the command reply is not a notification that health already changed. `/damage` builds its reply from the kernel's `preview`; consumers should read `Damaged` or `Died` in `DamageSet::PacketReport` for the applied result. `PacketFilter` is the cancellation hook for this early batch.[^pr1078][^pr1082] A command that selects several mobs enumerates mobs within one tile by network entity id, rather than by insertion order.[^pr1077]
+[Handle damage, death and respawn](/docs/en/plugins/damage-and-death/) explains when `/damage` and `/kill` take effect and how to observe or cancel their hits. A command that selects several mobs enumerates mobs within one tile by network entity id, rather than by insertion order.[^pr1077]
 
 ## What does not work yet
 
@@ -100,5 +100,3 @@ Next: [Intercept chat](/docs/en/plugins/chat-event/).
 [^285]: <Status issue={285} /> Tracks the command tree with permission levels and the commands packet.
 [^283]: <Status issue={283} /> Tracks public player events that a plugin can cancel.
 [^pr1077]: <Status pr={1077} state="works" /> Moves vanilla command targets to ECS mobs and changes their order within a tile.
-[^pr1078]: <Status pr={1078} state="works" /> Defers command hits to the sorted damage apply step.
-[^pr1082]: <Status pr={1082} state="works" /> Routes player targets through the same damage path as mobs.
