@@ -155,6 +155,8 @@ high.
 - First, the server resolves `<targets>` with `minecraft:entity` (`argument-entity.md`, `ARG-ENT-013`).
 - If zero entities match, it fails with `argument.entity.notfound.entity` (`ARG-ENT-016`). The run
   returns success false and value `0`.
+- Next, the server removes each dead player, as `player-death.md`, PLD-DTH-007, states. If zero
+  entities remain, it fails with `argument.entity.notfound.entity`.
 - Next, the server filters those entities in order and keeps only **living entities** (`section 0.1`).
   Items (`minecraft:item`) and other entities outside that class drop out of the list.
 - Kept targets can be players in `creative`, `survival`, `adventure`, or `spectator` mode, mobs, and
@@ -189,9 +191,10 @@ Provenance: `black_box_confirmed` (`tools/mcrs_minecraft_probe/traces/command_sw
     `CMD-SWG-007`.
 - **Delivery:**
   - Every **viewer** of `E` in range within the same dimension receives `swing_animation`.
-  - When `E` is an online player, `E` also receives the **swing packet** even in `spectator` mode,
-    unless `E` is past corpse removal (`SWG-DST-001`; in that state zero recipients receive a packet,
-    yet `E` still counts toward `N` in `CMD-SWG-007`).
+  - When `E` is an online player, `E` also receives the **swing packet** even in `spectator` mode.
+    A dead player is not a target (`CMD-SWG-005`). The reference keeps it: past corpse removal,
+    zero recipients receive a packet, yet `E` still counts toward `N` (`player-death.md`,
+    PLD-DEV-009).
   - Viewers in other dimensions receive no packet, even when the source stands there.
 
 Provenance: `black_box_confirmed` (`tools/mcrs_minecraft_probe/traces/command_swing.json`:

@@ -105,6 +105,7 @@ A world-limited `@s` selects the source entity if it is a player and passes all 
 The source entity can be in a different dimension (ARG-ENT-014 and ARG-ENT-018).
 
 Dead players whose respawn screen stays open (`immediate_respawn = false`) stay online and match `@a` or explicit name.
+`/give` then removes each dead player from the targets (`player-death.md`, PLD-DTH-007).
 If zero online players match `targets`, runtime fails with `argument.entity.notfound.player` and no `command.context.here`.
 Console execution with `@s` has no player source and fails with `argument.entity.notfound.player`, not `permissions.requires.player`.
 
@@ -210,9 +211,8 @@ Then `give GiveProbeA stone 100` fills `hotbar.0` to `64`, plays `1` sound, spaw
 
 Mixed multi-target commands evaluate each target separately with no rollback (`mixed_multi_target`).
 The captured spectator target receives items and overflow drops (`spectator_target`).
-A dead target follows the same insertion and overflow rules (`dead_target`, `dead_target_full`).
-Suppose the dead target keeps its inventory of 36 `dirt` stacks of `64`.
-Then `give GiveProbeA stone 10` inserts no `stone`, spawns one item entity with `10` stone, plays no sound, and succeeds with `Gave 10 [Stone] to GiveProbeA`.
+A dead target receives no items and gets no overflow drops (`player-death.md`, PLD-DTH-007).
+The captures `dead_target` and `dead_target_full` show the result of the reference (`player-death.md`, PLD-DEV-009).
 
 **Intentional deviation (`D6`)**: For a creative target with no room, `mcrs` drops the uninserted items.
 The reference and the reason are in [D6](item-entity.md#111-intentional-deviations).
@@ -290,7 +290,7 @@ A command that fails during target resolution, strict validation or the limit ch
 A parse error prevents the command run. It does not write the targets of `execute store`.
 When `/give` succeeds, the result is the resolved target count (`N >= 1`). The success is 1.
 This holds when inventories are full or the item is `minecraft:air`.
-It also holds for the captured dead and spectator targets.
+It also holds for the captured spectator targets. A dead player is not a target (`player-death.md`, PLD-DTH-007).
 
 - **Provenance**: `black_box_confirmed` (`give.json`: `default`, `multiple`, `limit`, `per_target_limit`, `limit_inclusive`, `air`, `invalid_component`, `partial_survival`, `full_survival`, `cross_dimension`, `mixed_multi_target`, `dead_target`, `dead_target_full` and `parse_error_store`).
 - **Kind**: `semantic`.

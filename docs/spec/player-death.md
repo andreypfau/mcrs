@@ -173,7 +173,7 @@ This rule does not change these parts of the dead state:
   `cookie_response`, `resource_pack`, `command_suggestion`, `debug_subscription_request`,
   `container_close`, `seen_advancements`, `recipe_book_change_settings` and
   `recipe_book_seen_recipe`;
-- the commands and the requests of an operator (section 12, U10).
+- the commands and the requests of an operator, except the targets of a command (PLD-DTH-007).
 
 The table states the result of each interaction. The provenance "parity" means
 `source_suggested`: the reference gives the same result. The provenance `design` marks a
@@ -201,14 +201,72 @@ step and the push step of DMG-DTH-004, EFX-TCK-001 and HNG-TICK-001.
 | An item entity and an experience orb | The dead player picks up no item entity and no orb (IEN-PCK-001, XP-PCK-001). No orb moves to the dead player (XP-ATT-001). | parity |
 | A spectator that spectates the dead player | In the next tick of the spectator, the camera of the spectator goes back to the spectator. | parity |
 | The viewers of the dead player | The viewers see the dead player until its removal from the world (PLD-DTH-002, PLD-NET-005). | parity |
-| A command that targets the dead player | The selectors `@a`, `@p` and `@r` and a player name select a dead player. `@e` and `@n` do not select it (ARG-ENT-002). The command then has the result of the reference. | open (U10) |
+| A command that targets the dead player | The selectors `@a`, `@p` and `@r` and a player name select a dead player. `@e` and `@n` do not select it (ARG-ENT-002). `/kill` and a command that only reads the dead player act on it. Each other command does not act on the dead player (PLD-DTH-007). | selection: parity; command: `design` (PLD-DEV-009) |
 | The requests of PLD-DTH-003: a move, a move of the vehicle, the input, an action, a use, a player command, an attack, an interaction and a spectator action | The server ignores the request (PLD-DTH-003, PLD-DTH-005). | parity; `design` after a join (PLD-DEV-002) |
 | A click in a menu (`container_click`) | The click changes nothing (PLD-DTH-003). | parity |
 | The push of other entities by the dead player | The dead player pushes no entity. | `design` (PLD-DEV-004) |
 | A block that detects an entity in its box, for example a pressure plate or a tripwire | The block does not count the dead player. | `design` (PLD-DEV-004) |
 | The other requests that change the world, the inventory, the held slot or what the viewers see: `punch`, `set_carried_item`, `set_creative_mode_slot`, `pick_item_from_block`, `pick_item_from_entity`, `bundle_item_selected`, `sign_update`, `paddle_boat`, `container_button_click`, `container_slot_state_changed`, `place_recipe`, `rename_item`, `select_trade`, `set_beacon`, `edit_book`, `player_abilities` and `teleport_to_entity` | The server ignores the request. It sends no packet back. | `design` (PLD-DEV-008) |
 | The chat: `chat`, `chat_ack` and `chat_session_update` | The server accepts the request, as for a live player. | parity |
-| The commands that the dead player runs, and the requests of an operator: `chat_command`, `chat_command_signed`, `change_game_mode`, `change_difficulty`, `lock_difficulty`, `set_game_rule`, `set_command_block`, `set_command_minecart`, `set_structure_block`, `set_jigsaw_block`, `jigsaw_generate`, `set_test_block`, `test_instance_block_action`, `entity_tag_query` and `block_entity_tag_query` | The server handles the request as for a live player. | open (U10) |
+| The commands that the dead player runs, and the requests of an operator: `chat_command`, `chat_command_signed`, `change_game_mode`, `change_difficulty`, `lock_difficulty`, `set_game_rule`, `set_command_block`, `set_command_minecart`, `set_structure_block`, `set_jigsaw_block`, `jigsaw_generate`, `set_test_block`, `test_instance_block_action`, `entity_tag_query` and `block_entity_tag_query` | The server handles the request as for a live player. The targets of a command obey PLD-DTH-007. This includes `@s` when the dead player runs the command. The result of `change_game_mode` is open (U11). | parity; `change_game_mode` open (U11) |
+
+**PLD-DTH-007** (`design`, deviation, confidence: medium). In the dead state, a command acts on
+the dead player only when the command does not change the dead player. These commands act on a
+dead player as on a live player:
+
+- `/kill`. The dead player rejects the hit and counts as a victim (`command-kill.md`, CMD-KILL-003).
+- A command that only reads the dead player. Examples are `/data get entity`, `/attribute ... get`,
+  `/experience query`, `/tag ... list`, `/clear` with a maximum count of 0, `/execute if entity`
+  and `/fetchprofile entity`.
+- A command that uses the dead player only as its source, as its position or as an entity that it
+  reads. Examples are `/execute as`, `/execute at`, the destination entity of `/tp`, the target of
+  `/spectate`, `/loot ... kill` and a source `from entity` of `/data modify` or `/item`.
+- A command that sends a text, a sound, a particle, a dialog or a post effect to the client of
+  the dead player: `/tellraw`, `/title`, `/msg`, `/teammsg`, `/playsound`, `/stopsound`,
+  `/particle`, `/dialog`, `/posteffect` and `/bossbar ... players`.
+- A command that acts on the connection or on the account of the player: `/kick`, `/transfer`,
+  `/op`, `/deop`, `/ban`, `/pardon`, `/whitelist` and `/debugconfig`.
+- A command that changes a score or a team of the name of the player: `/scoreboard`, `/team` and
+  `/trigger`. These commands change the scoreboard, not the dead player.
+
+Each other command that targets the dead player does not act on it. The table names these
+commands by group. For a command that neither the list nor the table names, the first sentence of
+this rule decides.
+
+| Group | Commands and the argument that the rule applies to |
+|-------|----------------------------------------------------|
+| The position, the rotation and the vehicle | the targets of `/tp` and of `/teleport`; `/rotate`; `/spreadplayers`; the target of `/ride`; the spectator of `/spectate` |
+| The inventory and the equipment | `/give`; `/clear`; `/item replace entity`; `/item modify entity`; `/loot give`; `/loot replace entity`; `/enchant` |
+| The effects, the attributes and the hits | `/effect give`; `/effect clear`; `/attribute ... base set`; `/attribute ... base reset`; `/attribute ... modifier add`; `/attribute ... modifier remove`; `/damage` |
+| The tags | `/tag ... add`; `/tag ... remove` |
+| The state of the player | `/gamemode`; `/experience add`; `/experience set`; `/advancement grant`; `/advancement revoke`; `/recipe give`; `/recipe take`; `/spawnpoint` |
+| What the viewers see | `/swing`; `/waypoint modify` |
+
+A command of the table does these steps for each argument that the table names:
+
+1. Select the entities as ARG-ENT-002 states. The selection includes the dead player. The limit of the selector applies in this step.
+2. Remove each dead player from the selected entities.
+3. If no entity remains, fail with the error of an empty selection. An argument that accepts only
+   players gives `argument.entity.notfound.player` ("No player was found"). Each other argument
+   gives `argument.entity.notfound.entity` ("No entity was found"). This choice of the error is
+   `design`.
+4. Else continue with the entities that remain. The result, the count and the feedback of the
+   command include only these entities.
+
+The rule applies before and after the removal of PLD-DTH-002. A dead player that runs
+`/give @s stone` gets `argument.entity.notfound.player`. `/tp @p ~ ~10 ~` fails when the nearest
+player is dead, also when a live player is farther away.
+
+Some commands never change a player, also a live player. This rule does not change them:
+
+- `/data merge entity`, `/data modify entity` and `/data remove entity` fail with
+  `commands.data.entity.invalid` ("Unable to modify player data").
+- `/execute store ... entity` writes nothing to a player and reports no error.
+- `/ride ... mount` fails for a player as the vehicle with
+  `commands.ride.mount.failure.cant_ride_players` ("Players can't be ridden").
+
+For a dead target, this rule replaces these statements: the dead targets of CMD-GIVE-003,
+CMD-GIVE-008 and CMD-GIVE-011, and the target past the removal of CMD-SWG-006. See PLD-DEV-009.
 
 ## 2. The death screen
 
@@ -980,6 +1038,26 @@ empty. A player that keeps its inventory (PLD-DRP-001) sends no such packet.
 - **Bug reference:** `none`.
 - **Test:** a differential test does not send these requests for a dead player.
 
+### PLD-DEV-009: A command does not change a dead player
+
+- **Rule:** PLD-DTH-007.
+- **Reference:** the game applies each command to a dead player as to a live player:
+  - Until the removal of PLD-DTH-002, `/tp` moves the dead player and sends the position to its
+    client. A `/tp` into another dimension sends `respawn` (DIM-CHG-004), and the vanilla client
+    closes the death screen.
+  - `/give` puts the stacks into the inventory (CMD-GIVE-008). `/effect` adds the effect, and
+    `/ride` puts the dead player on a vehicle. `/gamemode` changes the game mode.
+  - `/damage` makes a hit that the server rejects (DMG-HIT-001, step 6). The command then fails
+    with `commands.damage.invulnerable`.
+- **Reason:** a player expects that no command moves, equips or changes a dead player before its
+  respawn. A command must not close the death screen.
+- **Visible to the client:** yes. A command that targets only a dead player fails with
+  `argument.entity.notfound.entity` or `argument.entity.notfound.player`. The reference reports a
+  success, or the error of `/damage`.
+- **Bug reference:** `none`.
+- **Test:** a differential test does not compare a command of the table of PLD-DTH-007 on a dead
+  target.
+
 ## 12. Unresolved
 
 
@@ -1004,17 +1082,9 @@ empty. A player that keeps its inventory (PLD-DRP-001) sends no such packet.
   has a third search, below the bed and above the bed. A later bed specification states it.
 - **U9.** The exact floor-height test of PLD-RSP-003 for a block with a partial collision shape,
   for example a slab or a carpet.
-- **U10.** Do the commands and the requests of an operator obey PLD-DTH-006? The reference
-  handles them for a dead player as for a live player:
-  - Until the removal of PLD-DTH-002, `/tp` moves the dead player and sends the position to its
-    client. In that time, a `/tp` into another dimension sends `respawn` (DIM-CHG-004), and the
-    vanilla client closes the death screen.
-  - `/give` puts the stacks into the inventory (CMD-GIVE-003, CMD-GIVE-008).
-  - `/effect` adds the effect, and `/ride` puts the dead player on a vehicle.
-  - `/kill` and `/damage` make a hit that the server rejects (DMG-HIT-001, step 6).
-  - A dead operator can run each command, change the game mode and edit a command block.
-
-  With PLD-DTH-006, `/tp`, `/give`, `/effect` and `/ride` change. The owner must decide.
+- **U11.** Does the request `change_game_mode` of a dead operator change its game mode? The
+  reference changes it. `/gamemode` does not act on a dead player (PLD-DTH-007), but the request
+  has no target argument. The owner must decide.
 
 ## 13. Experiments
 
