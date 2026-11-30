@@ -1,7 +1,7 @@
 use crate::dimension_view::{DimensionView, unloaded};
 use crate::entity_view::EntityView;
 use crate::execute::{Branch, ExecuteCommand, Polarity, Test};
-use crate::select::{SelectionBuffers, select};
+use crate::select::{DeadPlayers, SelectionBuffers, select};
 use crate::set::VanillaContext;
 use bevy_ecs::system::SystemParam;
 use bevy_math::DVec3;
@@ -37,7 +37,13 @@ impl ExecuteView<'_, '_> {
         each: impl Fn(&SourceState, EntityView<'_>) -> SourceState,
     ) -> ModifyResult {
         found.with(|out| {
-            select(&self.context, &call.invocation, targets, out)?;
+            select(
+                &self.context,
+                &call.invocation,
+                targets,
+                DeadPlayers::Select,
+                out,
+            )?;
             for target in out.iter() {
                 output.fork(each(&call.invocation.source, target));
             }
@@ -57,7 +63,13 @@ impl ExecuteView<'_, '_> {
         let source = context.source(&call.invocation)?;
         match test {
             Test::Entity => found.with(|out| {
-                select(context, &call.invocation, args.entities, out)?;
+                select(
+                    context,
+                    &call.invocation,
+                    args.entities,
+                    DeadPlayers::Select,
+                    out,
+                )?;
                 Ok(Outcome::Count(i32::try_from(out.len()).unwrap_or(i32::MAX)))
             }),
             Test::Dimension => {

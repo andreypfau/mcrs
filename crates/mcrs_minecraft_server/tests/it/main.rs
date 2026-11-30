@@ -34,6 +34,7 @@ mod configuration_registries;
 mod configuration_start;
 mod configuration_tags;
 mod cross_player_isolation;
+mod dead_targets;
 mod death_drops;
 mod death_messages;
 mod dimension_change;
