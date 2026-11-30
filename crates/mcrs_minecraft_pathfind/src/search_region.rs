@@ -19,6 +19,7 @@ impl SearchRegion {
             chunks_z: (mob.z.saturating_sub(radius) >> 4)..=(mob.z.saturating_add(radius) >> 4),
         }
     }
+    #[inline]
     #[must_use]
     pub(crate) fn contains_section(&self, at: SectionPos) -> bool {
         self.chunks_x.contains(&at.x)
@@ -26,6 +27,7 @@ impl SearchRegion {
             && at.y >= self.min_y >> 4
             && at.y <= self.max_y >> 4
     }
+    #[inline]
     #[must_use]
     pub fn contains(&self, at: BlockPos) -> bool {
         (self.min_y..=self.max_y).contains(&at.y) && self.contains_section(SectionPos::from(at))
