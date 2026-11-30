@@ -50,7 +50,7 @@ The native binary collects `MCRS_*` variables and removes the prefix. If a name 
 
 Parsing depends on the setting. Invalid values for validated settings such as `VIEW`, `OPTIONS` or `RESOLUTION` stop the native client with a message on stderr. On/off settings accept lower-case `on`, `1`, `true`, `yes`, `off`, `0`, `false` and `no`; an invalid spelling logs a message and keeps the default. Numeric budgets such as `ASYNC`, `MESH`, `MESH_FLIGHT` and `UPLOAD` fall back to their defaults when parsing fails. A bad `STATS` or `CENSUS` interval becomes one second.
 
-A native client built with `singleplayer` has an integrated server. It applies `MCRS_WORLD_SEED`, `MCRS_WORLD_PRESET`, `MCRS_DEFAULT_GAMEMODE`, `MCRS_LOCAL_PACKS` and `MCRS_SPAWN` from the [server settings](/docs/en/reference/env-vars/#server); the other server variables are not applied by this entry point. `MCRS_OPEN_TO_LAN` controls its bind address, and the operating system chooses its port. Use `MCRS_SPAWN` to set the server's join position; `MCRS_POS` only overrides the local client position, which the server can correct.
+A native client built with `singleplayer` has an integrated server. It applies `MCRS_WORLD_SEED`, `MCRS_WORLD_PRESET`, `MCRS_DEFAULT_GAMEMODE`, [`MCRS_LOCAL_PACKS`](/docs/en/server/data-packs/) and `MCRS_SPAWN` from the [server settings](/docs/en/reference/env-vars/#server); the other server variables are not applied by this entry point. `MCRS_OPEN_TO_LAN` controls its bind address, and the operating system chooses its port. Use `MCRS_SPAWN` to set the server's join position; `MCRS_POS` only overrides the local client position, which the server can correct.
 
 | Variable | Default | What it does | File |
 |---|---|---|---|

@@ -79,7 +79,7 @@ A variable that is on or off accepts `on`, `1`, `true` or `yes` for on, and `off
 | `MCRS_FORWARDING` | off | Whether the server takes the player's UUID, name, profile properties and address from a Velocity proxy (modern forwarding). When it is on, every login must come through the proxy. |
 | `MCRS_FORWARDING_SECRET` | empty | The secret that the server shares with Velocity. The server uses the value exactly as it is and does not trim whitespace. |
 | `MCRS_PROXY_UPSTREAMS` | empty | Exact IP addresses of trusted proxies, separated by commas. A connection from one of them must start with a PROXY protocol header, version 1 or 2, and the server takes the client address from that header. Leave the variable unset to turn the feature off. An empty value stops the server. |
-| `MCRS_LOCAL_PACKS` | none | Folder names of extra data packs below `mcrs/datapacks`, separated by commas, for example a world generation pack to try. They join `mcrs` and `beta`, and all local packs are layered by folder name: where two packs ship the same file, the later name wins, whatever the order in the variable. A name with a path separator, `.` or `..` is refused. The integrated server also applies this variable. |
+| `MCRS_LOCAL_PACKS` | none | Comma-separated names of extra local data pack folders; see [Add and check data packs](/docs/en/server/data-packs/) for selection, precedence and validation. |
 | `MCRS_SPAWN` | none | Where a joining player stands, as `x,y,z` in blocks, over the saved position and the level spawn. The player starts in flight where the game mode allows it. A client reads it for its own integrated server. |
 
 <Aside type="caution" title="No authentication">
