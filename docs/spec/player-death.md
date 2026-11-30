@@ -254,6 +254,7 @@ limit. Each form of the argument gives this result:
 | `@a`, `@p` and `@r`, with or without options | The selector selects only live players. `@p` selects the nearest live player. `@r` selects a random live player. The options `sort` and `limit` apply to the live players only. |
 | a player name or a UUID | When it names a dead player, the selector selects nothing. This applies also to an argument that includes entities. |
 | `@s` | When the source is a dead player, the selector selects nothing. |
+| no argument, where the command acts on its source | The command acts as with `@s`. When the source is a dead player, the command selects nothing. |
 | `@e` and `@n` | No change. These selectors never select a dead player (ARG-ENT-002). |
 
 When the selector selects no entity, the command fails with the error of an empty selection. An
