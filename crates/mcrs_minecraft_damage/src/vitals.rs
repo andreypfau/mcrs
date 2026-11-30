@@ -33,6 +33,11 @@ impl Vitals {
     }
 
     #[must_use]
+    pub const fn has_health(&self) -> bool {
+        self.health > 0.0
+    }
+
+    #[must_use]
     pub const fn is_counting(&self) -> bool {
         self.hurt_time > 0 || self.damage_cooldown > 0 || !self.is_alive()
     }

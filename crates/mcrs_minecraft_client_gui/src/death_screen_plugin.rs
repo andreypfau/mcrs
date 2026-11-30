@@ -105,7 +105,7 @@ fn open_death_screen_for_dead_player(
     let Ok((vitals, respawn_screen)) = player.single() else {
         return;
     };
-    if vitals.health > 0.0 {
+    if vitals.has_health() {
         return;
     }
     if respawn_screen.copied().unwrap_or_default() == RespawnScreen::Immediate {
@@ -125,7 +125,7 @@ fn close_death_screen(
     cursor: Option<Single<&mut CursorOptions, With<PrimaryWindow>>>,
     mut commands: Commands,
 ) {
-    if !player.single().is_ok_and(|vitals| vitals.health > 0.0) {
+    if !player.single().is_ok_and(Vitals::has_health) {
         return;
     }
     for screen in &screens {

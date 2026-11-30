@@ -85,7 +85,7 @@ pub(crate) fn walk(
 }
 
 fn held(input: MovementInput, vitals: Option<&Vitals>) -> MovementInput {
-    if vitals.is_none_or(|vitals| vitals.health > 0.0) {
+    if vitals.is_none_or(Vitals::has_health) {
         return input;
     }
     MovementInput {
