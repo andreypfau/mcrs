@@ -4,6 +4,7 @@ use bevy_ecs::system::Commands;
 use bevy_ecs::system::InRef;
 use bevy_ecs::system::Query;
 use bevy_ecs::system::Res;
+use mcrs_minecraft_damage::Vitals;
 use mcrs_minecraft_engine_inventory_menu::MenuParts;
 use mcrs_minecraft_engine_inventory_menu::Menus;
 use mcrs_minecraft_engine_world::birth_clock::BirthClock;
@@ -30,8 +31,15 @@ use mcrs_minecraft_vanilla_inventory::PlayerInventoryCommandsExt;
 pub(crate) fn set_creative_mode_slot(
     received: On<Received<ServerboundSetCreativeModeSlot>>,
     wire_names: WireNames,
+    vitals: Query<&Vitals>,
     mut inputs: MessageWriter<InventoryInput>,
 ) {
+    if vitals
+        .get(received.entity)
+        .is_ok_and(|vitals| vitals.health <= 0.0)
+    {
+        return;
+    }
     let unlimited = NbtBudget {
         bytes: u64::MAX,
         tags: u64::MAX,
