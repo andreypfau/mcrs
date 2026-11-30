@@ -1,71 +1,143 @@
 16: { state: works }
+17: { state: wip, title: "Split `Terrain` into resources by task and isolate culling" }
+18: { state: wip, title: "Move section residency and the visibility graph into the renderer" }
+19: { state: undecided, title: "Model crate with load-time baking" }
+29: { state: wip, title: "Apply block updates on the client" }
 37: { state: wip }
 57: { state: works }
+60: { state: wip, title: "Transport crate without Bevy" }
+61: { state: wip, title: "Measure the send path under load" }
+63: { state: wip, title: "Block containers: specification and plugin" }
+70: { state: wip, title: "Loot contexts and the loot plugin" }
+72: { state: wip, title: "Loot tables: specification and evaluator" }
+77: { state: wip, title: "Block drops and block experience: specification and plugin" }
 78: { state: works }
-82: { state: wip }
+81: { state: wip, title: "Keep structure state that is lost on reload" }
+82: { state: wip, title: "Online mode: encryption and session authentication" }
 85: { state: works }
 93: { state: partial }
 95: { state: wip }
+98: { state: wip, title: "Query entities by area through the per-section index" }
 102: { state: partial }
 103: { state: works }
+105: { state: wip, title: "Carry the cause of a change through mutating events" }
 106: { state: works }
+107: { state: wip, title: "Status effects on entities" }
+115: { state: wip, title: "Other players see held items and armour" }
 116: { state: works }
 129: { state: works }
 130: { state: works }
 131: { state: works }
-136: { state: wip }
-137: { state: wip }
-142: { state: wip }
-154: { state: wip }
+132: { state: wip, title: "Block targeting: the cursor picks a block and outlines it" }
+133: { state: wip, title: "Client breaks, places and uses blocks" }
+135: { state: wip, title: "Client tracks and draws entities" }
+136: { state: wip, title: "Client plays sounds" }
+137: { state: wip, title: "Client particles" }
+139: { state: wip, title: "Place entities from jigsaw templates" }
+140: { state: wip, title: "Features and template modifiers that still place nothing" }
+141: { state: wip, title: "Parity coverage for carvers, biomes and Nether and End terrain" }
+142: { state: wip, title: "Players arrive in the target dimension as full players" }
+143: { state: wip, title: "Nether portals" }
+144: { state: wip, title: "End portals" }
+145: { state: wip, title: "End gateways" }
+151: { state: wip, title: "Measure tick time, memory and bandwidth per client under bot load" }
+152: { state: wip, title: "Sections as the shared spatial index, with one writer per region file" }
+153: { state: wip, title: "Shards own the block simulation queues: scheduled ticks, block events and the insertion sequence" }
+154: { state: wip, title: "Global state has one owner and reaches every dimension as a versioned snapshot" }
+155: { state: wip, title: "Encode broadcast frames once and deliver them by chunk subscription" }
+156: { state: wip, title: "Visibility budget and recipient choice outside the simulation" }
 158: { state: works }
 159: { state: works }
-160: { state: wip }
-162: { state: wip }
-167: { state: wip }
+160: { state: wip, title: "Shards form, merge and split from causally connected work and run in parallel" }
+162: { state: wip, title: "Distribution as an opt-in plugin group behind a link trait that serialises every message" }
+163: { state: wip, title: "The edge as its own process" }
+164: { state: wip, title: "Several simulation nodes with a static assignment of chunks" }
+165: { state: wip, title: "Measure what a set of chunks and its shards must hold to be handed over within one tick" }
+166: { state: wip, title: "Handover of chunks and their shards between nodes, with epochs" }
+167: { state: wip, title: "Coordinator: ownership map, player directory and load balancing" }
+168: { state: wip, title: "Region files read from a save are released" }
 169: { state: works }
 170: { state: wip }
 173: { state: partial }
-180: { state: wip }
-181: { state: wip }
-182: { state: wip }
+175: { state: wip, title: "Find the world spawn as vanilla does" }
+177: { state: wip, title: "Grass under carved overhangs matches vanilla" }
+178: { state: wip, title: "Melt icebergs in warm biomes" }
+179: { state: wip, title: "Post-processing marks and face updates from features" }
+180: { state: wip, title: "Direction: mcrs as a library, from a proxy to a full server" }
+181: { state: wip, title: "Direction: one dimension on many nodes for thousands of players" }
+182: { state: wip, title: "Direction: vanilla gameplay and behaviour tests on the scaling architecture" }
+183: { state: undecided, title: "Blocks react to their neighbours and to time as in vanilla" }
 185: { state: partial }
-190: { state: wip }
-224: { state: wip }
+186: { state: wip, title: "Scheduled block and fluid ticks, saved with the chunk" }
+187: { state: wip, title: "Block events queued per tick and delivered in order" }
+189: { state: wip, title: "Block placing: specification and plugin" }
+190: { state: wip, title: "Redstone circuits behave as in vanilla" }
+196: { state: wip, title: "Water and lava flow as in vanilla" }
+200: { state: wip, title: "Items move between containers through hoppers, droppers and dispensers" }
+203: { state: wip, title: "Plants grow, spread and burn as in vanilla" }
+208: { state: wip, title: "Crafting and workstation blocks work end to end" }
+213: { state: wip, title: "Enchantment effects: specification and dispatcher" }
+224: { state: wip, title: "Mobs appear and disappear as in vanilla" }
+228: { state: undecided, title: "Mobs decide and move on their own" }
 231: { state: partial }
+233: { state: wip, title: "Farm animals, pets and mounts live, breed and give resources" }
+238: { state: wip, title: "Villages work: villagers claim beds and workstations and trade" }
+242: { state: wip, title: "Hostile mobs fight and raids run as in vanilla" }
+246: { state: wip, title: "Boss fights as in vanilla" }
 247: { state: wip }
-266: { state: wip }
-272: { state: wip }
+249: { state: wip, title: "Minecarts and boats carry passengers as in vanilla" }
+265: { state: wip, title: "Load test instances, environments and structures from a separate test pack" }
+266: { state: wip, title: "Run one dimension headless with a fixed seed, no player and an area kept ticking" }
+267: { state: wip, title: "Place a structure template into a loaded world through the generation placement path" }
+268: { state: wip, title: "Drive a test to pass, fail or timeout and report the tick" }
+269: { state: wip, title: "Each test instance runs as its own nextest case" }
+270: { state: wip, title: "Test environments set game rules, difficulty, weather, clock time and timelines" }
+271: { state: wip, title: "Block-based tests run through the test block" }
+272: { state: wip, title: "Record vanilla outcomes and pass ticks of the test pack as fixtures" }
+273: { state: wip, title: "Rust test functions run as declarative scenarios" }
+274: { state: wip, title: "A mock player acts through the production player messages" }
+275: { state: wip, title: "Tests in a batch run in parallel as separate shards" }
+277: { state: wip, title: "Load scenarios with bots, spread out and crowded" }
 278: { state: works }
 279: { state: works }
 280: { state: works }
-281: { state: wip }
+281: { state: wip, title: "Chunk source as a replaceable plugin point, with empty and flat sources" }
 282: { state: works }
-283: { state: partial }
-285: { state: partial }
-287: { state: wip }
+283: { state: partial, title: "Public, cancellable player events" }
+285: { state: partial, title: "Command tree with permission levels and the commands packet" }
+287: { state: wip, title: "Minimal server, lobby and arena examples" }
 288: { state: works }
-289: { state: wip }
+289: { state: wip, title: "Packet inspector decodes a recorded session without unknown packets" }
 290: { state: works }
-293: { state: wip }
-295: { state: wip }
-296: { state: wip }
-297: { state: wip }
-298: { state: wip }
-299: { state: partial }
+291: { state: wip, title: "Read, query and edit a saved world without the engine" }
+293: { state: wip, title: "Echo chat bot over the network layer only" }
+294: { state: wip, title: "Microsoft account sign-in as a standalone library" }
+295: { state: wip, title: "Typed packets for cookies, transfer, custom query and player chat" }
+296: { state: wip, title: "Proxy library: routing, online mode, modern forwarding and backend switch" }
+297: { state: wip, title: "Top-down map tiles from a region file without a window" }
+298: { state: wip, title: "Structure and model viewer from data" }
+299: { state: partial, title: "Worldgen preview by seed through the public API" }
 301: { state: works }
-302: { state: wip }
+302: { state: wip, title: "Walker bot and command-driven test bot" }
 308: { state: works }
-316: { state: wip }
+316: { state: wip, title: "Reload data packs while the server runs" }
+317: { state: wip, title: "Players receive reloaded tags and registry data" }
 320: { state: wip }
-321: { state: undecided }
+321: { state: undecided, title: "The protocol, network and game data crates can be published" }
 323: { state: works }
-324: { state: wip }
-330: { state: wip }
-337: { state: wip }
-338: { state: partial }
-341: { state: wip }
-344: { state: wip }
-346: { state: wip }
+324: { state: wip, title: "Pin the size of per-section and per-entity components and count section memory" }
+330: { state: wip, title: "The deferred renderer is measured against the pre-restructure baseline" }
+331: { state: undecided, title: "Decide whether the indexed terrain draw comes back" }
+332: { state: wip, title: "Scene capture fails when a pipeline never builds" }
+334: { state: wip, title: "Profile the per-frame path: allocations, arena stability and overlay cost" }
+335: { state: wip, title: "No pipeline compiles after the world is visible" }
+336: { state: wip, title: "Window screenshots are sometimes black" }
+337: { state: wip, title: "Bound the client's memory at 96 columns" }
+338: { state: partial, title: "Environment attributes: specification, and the client sky that follows it" }
+341: { state: wip, title: "Client weather: rain, snow and lightning" }
+342: { state: wip, title: "Client draws armour, held items and special item models, with potion colours and foil from data" }
+344: { state: wip, title: "The web client reaches a steady frame" }
+346: { state: wip, title: "Verify coloured static block light and enable it by default" }
 351: { state: works }
 357: { state: works }
 362: { state: works }
@@ -75,32 +147,64 @@
 388: { state: declined }
 412: { state: declined }
 437: { state: declined }
+460: { state: wip, title: "Block simulation domains as kernels without the engine, over a world view the host implements" }
 474: { state: works }
 486: { state: works }
-506: { state: wip }
-507: { state: wip }
-521: { state: partial }
+506: { state: wip, title: "Rendering embeds in a host app that owns the window, the camera and the render graph" }
+507: { state: wip, title: "Report the specification rules that no test checks" }
+521: { state: partial, title: "Player inventory: specification and plugin" }
 523: { state: partial }
-537: { state: wip }
-546: { state: wip }
-566: { state: partial }
+524: { state: wip, title: "Remove the names of the game's code from comments outside world generation" }
+537: { state: wip, title: "Decision: one implemented version, and the network edge translates client protocols down to 1.21.6" }
+538: { state: wip, title: "Translate between the targeted protocol and 26.3 at the network edge" }
+539: { state: wip, title: "Translation steps for every release down to 1.21.6" }
+545: { state: wip, title: "Library crates hold no locks or atomics without a measured reason" }
+546: { state: wip, title: "Create and remove dimension worlds while the server runs, and move players between them" }
+566: { state: partial, title: "Direction: library code without shared ownership, locks, trait objects or hot-path allocation" }
 623: { state: works }
-656: { state: wip }
+654: { state: undecided, title: "Decision: Bedrock clients join through an edition edge over the Java data model" }
+655: { state: wip, title: "Edition policy: one primary edition, optional other editions, and a profile per connection" }
+656: { state: wip, title: "Specifications mark edition-specific rules" }
+660: { state: wip, title: "Edition-neutral inventory transactions" }
 661: { state: works }
 663: { state: works }
-667: { state: wip }
+667: { state: wip, title: "Command dialects and the Bedrock commands packet" }
 669: { state: works }
-677: { state: partial }
-785: { state: wip }
+677: { state: partial, title: "Vertical window: map a tall or unbounded dimension onto the height range of each client" }
+715: { state: wip, title: "Specifications state expected semantics; a reference accident is a deviation unless the client needs it" }
+726: { state: wip, title: "test(worldgen): three structure oracle sweeps fail by one on main" }
+738: { state: wip, title: "Typed save layouts for block entities and nested entities" }
+740: { state: wip, title: "Weather on the server: rain and thunder cycles, lightning strikes and their packets" }
+784: { state: wip, title: "Entity tracker usable without the engine" }
+785: { state: wip, title: "Block behaviours from plugins: compose them and let a rule emit an effect" }
+787: { state: wip, title: "Order block packets with the packets of an entity, and add add_transient_block" }
+848: { state: wip, title: "The tick determinism test fails when an autosave falls inside one of its two runs" }
 865: { state: partial }
 867: { state: partial }
+876: { state: wip, title: "Loot plugin: bake at registry load and refuse a load with a loot issue" }
 882: { state: partial }
+895: { state: wip, title: "Inventory specification: run the experiments and reach the status ready" }
+896: { state: wip, title: "Inventory transactions specification: run the server experiments" }
+904: { state: wip, title: "Entity cap per dimension with a refused-spawn message" }
+905: { state: wip, title: "Baseline server sounds: block break and place, steps, item pickup" }
 906: { state: works }
-910: { state: wip }
+908: { state: wip, title: "Batched /fill by section, plus /setblock and /clone" }
+910: { state: wip, title: "Save block entities from live state and entities in their chunks" }
+912: { state: wip, title: "Operator commands: kick, list, say, msg, stop, save-all, give and title" }
+914: { state: wip, title: "Pin the target to the 26.4 release when it ships" }
+916: { state: wip, title: "Chat rate limit and mute" }
+917: { state: wip, title: "Cancellable break and place message, and spawn protection with a radius" }
+918: { state: wip, title: "Run the server: config file, release build, restart on crash, world backup" }
+925: { state: wip, title: "Bulk block edits: one fast path for very large changes" }
+956: { state: wip, title: "perf(registry): load structure templates on demand, not with the registries" }
+966: { state: wip, title: "Show the weather and the advance of time that the server sends" }
+968: { state: wip, title: "Stop a dedicated server on a held world folder before it binds" }
+981: { state: wip, title: "Keep the open menu of a player across a cell crossing" }
 995: { state: works }
 999: { state: works }
 1000: { state: works }
 1005: { state: works }
+1007: { state: wip, title: "Creative hotbar row: pick up all gathers only from the hotbar entries" }
 1009: { state: works }
 1013: { state: works }
 1014: { state: works }
@@ -111,52 +215,58 @@
 1027: { state: works }
 1031: { state: wip }
 1032: { state: wip }
-1033: { state: wip }
+1033: { state: wip, title: "Client: the Operator Items Tab option in the controls screen" }
 1034: { state: works }
 1035: { state: works }
 1036: { state: partial }
-1041: { state: partial }
+1041: { state: partial, title: "Creative screen: limit pick up all and the drag of the hotbar row to the hotbar row" }
 1042: { state: works }
 1043: { state: partial }
 1045: { state: works }
 1048: { state: works }
 1050: { state: works }
 1058: { state: partial }
+1059: { state: wip, title: "Native client: GPU out of memory while a terrain arena grows" }
 1060: { state: works }
 1061: { state: works }
 1067: { state: works }
-1072: { state: partial }
+1072: { state: partial, title: "Implement the /swing command" }
 1074: { state: wip }
 1076: { state: wip }
-1083: { state: wip }
+1083: { state: wip, title: "Follow-ups from the review of player health and death" }
 1087: { state: wip }
 1098: { state: works }
 1099: { state: partial }
-1100: { state: wip }
-1101: { state: wip }
-1102: { state: partial }
+1100: { state: wip, title: "Player attack: sweep, critical hits, sounds, exhaustion and the velocity of a player" }
+1101: { state: wip, title: "Commands: follow-ups of tick, data, attribute and list" }
+1102: { state: partial, title: "Developer launcher and client control: follow-ups" }
 1103: { state: wip }
 1104: { state: wip }
 1105: { state: wip }
 1107: { state: partial }
 1108: { state: partial }
+1110: { state: wip, title: "refactor(engine): versioned global state and one edit path for dimension sub-apps; one player list type" }
 1112: { state: wip }
 1114: { state: partial }
-1115: { state: partial }
+1115: { state: partial, title: "Cleanup: one way to do one thing across the workspace" }
 1139: { state: works }
 1146: { state: works }
+1150: { state: wip, title: "Client stalls after join during terrain arena growth" }
 1151: { state: works }
 1155: { state: works }
-1160: { state: partial }
-1180: { state: wip }
+1160: { state: partial, title: "Split the client GUI into crates by screen" }
+1161: { state: wip, title: "Pack layering: decide where configured extra data packs sit relative to mcrs and beta packs" }
+1175: { state: wip, title: "Worldgen preview: write the area as region files and its climate as JSON" }
+1180: { state: wip, title: "Tick systems read the wall clock through column streams and the bridge" }
 1181: { state: wip }
-1182: { state: wip }
-1183: { state: wip }
+1182: { state: wip, title: "Lint facts go stale when the lint driver changes" }
+1183: { state: wip, title: "ecs-lint does not follow calls into crates without Bevy" }
 1185: { state: works }
 1188: { state: works }
 1190: { state: works }
 1192: { state: works }
 1194: { state: works }
-1196: { state: wip }
+1196: { state: wip, title: "The client draws no crosshair" }
 1198: { state: works }
 1200: { state: works }
+1202: { state: wip, title: "Client terrain arenas grow to about 2 GB while the player stands still" }
