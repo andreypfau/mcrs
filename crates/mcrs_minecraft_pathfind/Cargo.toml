@@ -21,6 +21,7 @@ rustc-hash.workspace = true
 mcrs_minecraft_physics = { workspace = true, features = ["testing"] }
 criterion.workspace = true
 mcrs_test_alloc.workspace = true
+mcrs_minecraft_random.workspace = true
 
 [[bench]]
 name = "search"
