@@ -56,7 +56,7 @@ fn handle_player_abilities(
         return;
     };
     if let Ok((mode, mut flying, vitals)) = players.get_mut(event.entity)
-        && vitals.is_none_or(|vitals| vitals.health > 0.0)
+        && vitals.is_none_or(Vitals::has_health)
     {
         flying.set_if_neq(PlayerFlying(
             pkt.flying && abilities(mode.0, PlayerFlying(true)).may_fly,

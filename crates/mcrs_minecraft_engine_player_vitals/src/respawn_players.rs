@@ -82,7 +82,7 @@ pub(crate) fn respawn_players(
         else {
             continue;
         };
-        if vitals.is_alive() {
+        if vitals.has_health() {
             continue;
         }
         let Some(dimension) = running.as_deref().and_then(|running| {

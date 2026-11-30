@@ -68,7 +68,7 @@ pub(crate) fn open_menu_sync(
         }
         return;
     };
-    if vitals.is_some_and(|vitals| vitals.health <= 0.0) {
+    if vitals.is_some_and(|vitals| !vitals.has_health()) {
         commands.entity(menu).despawn();
         return;
     }

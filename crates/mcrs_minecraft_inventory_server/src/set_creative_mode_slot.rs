@@ -36,7 +36,7 @@ pub(crate) fn set_creative_mode_slot(
 ) {
     if vitals
         .get(received.entity)
-        .is_ok_and(|vitals| vitals.health <= 0.0)
+        .is_ok_and(|vitals| !vitals.has_health())
     {
         return;
     }

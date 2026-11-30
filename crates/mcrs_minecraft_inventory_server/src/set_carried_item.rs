@@ -14,7 +14,7 @@ pub(crate) fn set_carried_item(
 ) {
     if vitals
         .get(received.entity)
-        .is_ok_and(|vitals| vitals.health <= 0.0)
+        .is_ok_and(|vitals| !vitals.has_health())
     {
         return;
     }

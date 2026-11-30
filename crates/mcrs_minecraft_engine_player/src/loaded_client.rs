@@ -74,7 +74,7 @@ fn tick_loaded_clients(
 }
 
 fn alive(vitals: Option<&Vitals>) -> bool {
-    vitals.is_none_or(Vitals::is_alive)
+    vitals.is_none_or(Vitals::has_health)
 }
 
 #[cfg(test)]
