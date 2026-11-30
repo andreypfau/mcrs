@@ -94,7 +94,7 @@ import Status from '~/components/Status.astro';
 This page is a map for a contributor who wants to read the renderer. It gives the idea of each part in a few lines and sends you to the notes that hold the rules and the numbers, so it does not repeat them.
 
 <Aside type="caution" title="WIP">
-The renderer is being restructured, and its notes are working notes that can change. They are not a stable contract yet. The restart is a series of tasks, from layouts shared by Rust and WGSL to tinted overlays folded into one sprite.[^16][^37] The result will be measured against the baseline from before the restructure.[^330] Expect this page to change with that work.
+The renderer is being restructured. Its working notes can change and are not a stable contract yet. The tasks include layouts shared by Rust and WGSL and tinted overlays folded into one sprite.[^16][^37] The result will be measured against the baseline from before the restructure.[^330] This page will change with that work.
 </Aside>
 
 World rendering uses `mcrs_minecraft_render` for the terrain and sky and `mcrs_minecraft_entity_render` for mobs. These crates are layer 6 in the [crate map](/docs/en/crates/overview/), so they work on the data of the layers below and have no network, client or server code. The GUI has its own [reusable crates](#reusable-gui-crates).
