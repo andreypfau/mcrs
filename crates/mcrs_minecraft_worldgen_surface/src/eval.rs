@@ -47,6 +47,8 @@ pub struct MaterialScratch {
     window_ys_stamp: u32,
     column: ColumnScratch,
     band_answers: Vec<BandAnswer>,
+    band_pieces: Vec<(i32, i32, SettledState)>,
+    band_pending: Vec<Pending>,
     band_ys: Vec<f64>,
     band_values: Vec<f32>,
 }
@@ -67,7 +69,13 @@ pub enum SettledState {
 #[derive(Clone, Copy)]
 struct BandAnswer {
     target: usize,
-    state: SettledState,
+    outcome: BandOutcome,
+}
+
+#[derive(Clone, Copy)]
+enum BandOutcome {
+    Settled(SettledState),
+    Pieces { from: usize, to: usize },
 }
 
 enum Settled {
@@ -196,6 +204,7 @@ pub struct MaterialEval<'a, B, R> {
     window_hi: i32,
     gen_window: u32,
     gen_run: u32,
+    settling_band: bool,
 }
 
 impl<'a, B, R> MaterialEval<'a, B, R>
@@ -314,6 +323,7 @@ where
             window_hi: -1,
             gen_window: 0,
             gen_run: 0,
+            settling_band: false,
         }
     }
 
@@ -467,8 +477,19 @@ where
 
     fn settle_piece(&mut self, piece: Piece, out: &mut Vec<(i32, i32, SettledState)>) {
         let mut pending = std::mem::take(&mut self.scratch.pending);
+        self.settle_piece_from(piece, 0, &mut pending, out);
+        self.scratch.pending = pending;
+    }
+
+    fn settle_piece_from(
+        &mut self,
+        piece: Piece,
+        pc: usize,
+        pending: &mut Vec<Pending>,
+        out: &mut Vec<(i32, i32, SettledState)>,
+    ) {
         pending.clear();
-        pending.push(Pending { piece, pc: 0 });
+        pending.push(Pending { piece, pc });
         while let Some(Pending { piece, pc }) = pending.pop() {
             let settled = self.settle_from(pc, piece);
             let Settled::Open {
@@ -491,12 +512,11 @@ where
                     pc: guard,
                 });
             } else if piece.biome.is_none() && self.reads_biome(condition) {
-                self.push_by_biome(piece, guard, &mut pending);
+                self.push_by_biome(piece, guard, pending);
             } else {
                 self.settle_open(piece, settled, out);
             }
         }
-        self.scratch.pending = pending;
     }
 
     fn push_by_biome(&mut self, piece: Piece, pc: usize, pending: &mut Vec<Pending>) {
@@ -658,16 +678,36 @@ where
         let Some(sampler) = program.noise(band.noise) else {
             return false;
         };
+        if self.settling_band {
+            return false;
+        }
         let mut answers = std::mem::take(&mut self.scratch.band_answers);
         answers.clear();
+        let mut pieces = std::mem::take(&mut self.scratch.band_pieces);
+        pieces.clear();
+        let mut pending = std::mem::take(&mut self.scratch.band_pending);
+        self.settling_band = true;
         let mut settled = true;
         for target in program.noise_bands().targets(band) {
-            let Settled::Answer(state) = self.settle_from(target, piece) else {
-                settled = false;
-                break;
+            let outcome = match self.settle_from(target, piece) {
+                Settled::Answer(state) => BandOutcome::Settled(state),
+                Settled::Open { .. } => {
+                    let from = pieces.len();
+                    self.settle_piece_from(piece, target, &mut pending, &mut pieces);
+                    BandOutcome::Pieces {
+                        from,
+                        to: pieces.len(),
+                    }
+                }
+                Settled::Blocked => {
+                    settled = false;
+                    break;
+                }
             };
-            answers.push(BandAnswer { target, state });
+            answers.push(BandAnswer { target, outcome });
         }
+        self.settling_band = false;
+        self.scratch.band_pending = pending;
         if settled {
             let Piece { lo, hi, .. } = piece;
             self.scratch.band_ys.clear();
@@ -687,10 +727,22 @@ where
             let values = self.scratch.band_values.iter().rev();
             for (y, &value) in (lo..=hi).rev().zip(values) {
                 let target = program.noise_bands().select(band, f64::from(value));
-                let state = answers
-                    .iter()
-                    .find(|answer| answer.target == target)
-                    .map_or(SettledState::Block(None), |answer| answer.state);
+                let state = match answers.iter().find(|answer| answer.target == target) {
+                    Some(&BandAnswer {
+                        outcome: BandOutcome::Settled(state),
+                        ..
+                    }) => state,
+                    Some(&BandAnswer {
+                        outcome: BandOutcome::Pieces { from, to },
+                        ..
+                    }) => pieces
+                        .get(from..to)
+                        .unwrap_or_default()
+                        .iter()
+                        .find(|&&(lo, hi, _)| lo <= y && y <= hi)
+                        .map_or(SettledState::Resume(target), |&(_, _, state)| state),
+                    None => SettledState::Block(None),
+                };
                 match out.get_mut(start..).and_then(<[_]>::last_mut) {
                     Some(last) if last.2 == state => last.0 = y,
                     _ => out.push((y, y, state)),
@@ -698,6 +750,7 @@ where
             }
         }
         self.scratch.band_answers = answers;
+        self.scratch.band_pieces = pieces;
         settled
     }
 
