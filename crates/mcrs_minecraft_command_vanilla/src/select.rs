@@ -212,7 +212,12 @@ pub(crate) fn targets_or_self<'c>(
             out.found.push(EntityView::Mob { view, dimension });
             return Ok(());
         }
-        return needs.require(session, player);
+        needs.require(session, player)?;
+        if player.is_some_and(|player| !dead.admits(&EntityView::Player(player))) {
+            out.found.clear();
+            return Err(CommandFailure::translate(none_found, vec![]));
+        }
+        return Ok(());
     }
     if out.is_empty() {
         return Err(CommandFailure::translate(none_found, vec![]));

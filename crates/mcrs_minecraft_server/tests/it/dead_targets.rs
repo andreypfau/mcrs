@@ -143,6 +143,20 @@ fn a_blocked_command_selects_no_dead_player_and_the_others_still_do() {
             live_moves: false,
         },
         Case {
+            line: "gamemode adventure",
+            runner: Runner::Dead,
+            reply: || not_found("argument.entity.notfound.player"),
+            dead_moves: false,
+            live_moves: false,
+        },
+        Case {
+            line: "tp ~ ~10 ~",
+            runner: Runner::Dead,
+            reply: || not_found("argument.entity.notfound.entity"),
+            dead_moves: false,
+            live_moves: false,
+        },
+        Case {
             line: "kill @e[type=player]",
             runner: Runner::Live,
             reply: || Text::translate("commands.kill.success.single", vec!["Live".into_text()]),
