@@ -1,4 +1,3 @@
-use bevy::input::InputSystems;
 use bevy::prelude::*;
 use bevy::window::{CursorOptions, PrimaryWindow};
 use mcrs_minecraft_client_widget::WidgetEvent;
@@ -8,13 +7,14 @@ use mcrs_minecraft_client_world::request_respawn::RequestRespawn;
 use mcrs_minecraft_client_world::respawn_screen::RespawnScreen;
 use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_damage::Vitals;
+use mcrs_minecraft_gui_scene::{GuiPhase, GuiPointerSystems};
 use mcrs_minecraft_gui_screen::despawn_without_entry;
 use mcrs_minecraft_network::client::LeaveRequest;
 
 use crate::cursor_grab::grab;
 use crate::death_screen::{self, DeathScreen};
-use crate::lay_out_death_screen::lay_out_death_screen;
-use crate::lays_out::lays_out;
+use crate::lay_out_widget_screen::lay_out_widget_screen;
+use crate::lays_out::{lays_out, spawned_without_menu};
 use crate::menu::Menu;
 use crate::menu_event::MenuEvent;
 use crate::menu_event_kind::MenuEventKind;
@@ -31,9 +31,9 @@ impl Plugin for DeathScreenPlugin {
             .add_systems(
                 PreUpdate,
                 (
-                    lay_out_death_screen
+                    lay_out_widget_screen::<DeathScreen>
                         .run_if(lays_out::<DeathScreen>())
-                        .after(InputSystems)
+                        .after(GuiPointerSystems)
                         .before(MenuInputSystems),
                     follow_death_screen_buttons
                         .after(MenuInputSystems)
@@ -50,6 +50,12 @@ impl Plugin for DeathScreenPlugin {
                     ),
                 )
                     .chain(),
+            )
+            .add_systems(
+                PostUpdate,
+                lay_out_widget_screen::<DeathScreen>
+                    .run_if(spawned_without_menu::<DeathScreen>())
+                    .before(GuiPhase::Draw),
             )
             .add_systems(
                 FixedUpdate,
@@ -145,8 +151,11 @@ mod tests {
     use mcrs_minecraft_protocol_game::text::Text;
 
     use super::*;
-    use crate::menu_test_app::{Stacked, caption, click, drained, game_app, stacked, tap_escape};
-    use mcrs_minecraft_gui_screen::Backdrop;
+    use crate::menu_test_app::{
+        Stacked, add_backdrop, backdrop_quads, caption, click, drained, game_app, stacked,
+        tap_escape,
+    };
+    use mcrs_minecraft_gui_scene::GuiQuad;
     use mcrs_minecraft_gui_screen::ScreenStack;
 
     const RESPAWN_BUTTON: (i32, i32) = (200, 140);
@@ -155,6 +164,7 @@ mod tests {
     fn the_respawn_button_waits_twenty_ticks_and_the_screen_closes_when_the_player_lives() {
         let mut app = game_app();
         app.add_plugins(DeathScreenPlugin);
+        add_backdrop(&mut app);
         let player = app
             .world_mut()
             .query_filtered::<Entity, With<Player>>()
@@ -172,13 +182,16 @@ mod tests {
         app.update();
         app.update();
         assert_eq!(stacked(&app), [Stacked::Death]);
-        let top = app.world().resource::<ScreenStack>().top().unwrap();
-        assert_eq!(
-            app.world().get::<Backdrop>(top),
-            Some(&Backdrop::Gradient {
-                top: 0x6050_0000,
-                bottom: 0xA080_3030
-            })
+        assert!(
+            matches!(
+                backdrop_quads(&mut app)[..],
+                [GuiQuad::FillGradient {
+                    top: 0x6050_0000,
+                    bottom: 0xA080_3030,
+                    ..
+                }]
+            ),
+            "the death screen draws one red gradient and no background texture"
         );
         assert_eq!(
             caption(&app, death_screen::MESSAGE),

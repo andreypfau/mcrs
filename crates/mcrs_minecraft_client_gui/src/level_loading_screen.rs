@@ -1,3 +1,4 @@
+use bevy::ecs::system::SystemParamItem;
 use bevy::prelude::Component;
 use mcrs_minecraft_client_widget::{
     GuiExtent, GuiRect, Overflow, Widget, WidgetId, WidgetKind, text_line_extent,
@@ -11,6 +12,7 @@ use mcrs_minecraft_gui_screen::ScreenEntry;
 use mcrs_minecraft_gui_screen::ScreenReplace;
 
 use crate::menu_draw::MenuLayer;
+use crate::widget_screen::WidgetScreen;
 
 const TEXT: WidgetId = WidgetId(0);
 const TEXT_ABOVE_CENTRE: i32 = 50;
@@ -46,4 +48,18 @@ pub(crate) fn level_loading_screen(
             overflow: Overflow::Cut,
         },
     )
+}
+
+impl WidgetScreen for LevelLoadingScreen {
+    type Source = ();
+
+    fn build_widgets(
+        &self,
+        extent: GuiExtent,
+        language: &ClientLanguage,
+        font: &Font,
+        _source: &SystemParamItem<'_, '_, Self::Source>,
+    ) -> Option<impl IntoIterator<Item = Widget>> {
+        Some([level_loading_screen(extent, language, font)])
+    }
 }

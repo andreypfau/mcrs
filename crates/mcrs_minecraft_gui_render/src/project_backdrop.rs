@@ -18,7 +18,7 @@ const BACKGROUND_TILE: i32 = 32;
 
 #[derive(Component, Default)]
 #[require(GuiLayer = GuiLayer::new(GuiBand::Screen, 0))]
-pub(crate) struct BackdropLayer;
+pub struct BackdropLayer;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BackdropQuad {
@@ -75,7 +75,7 @@ fn draw_backdrop(quad: BackdropQuad, rect: IRect, atlas: &GuiAtlasLayout, out: &
     }
 }
 
-pub(crate) fn project_backdrop(
+pub fn project_backdrop(
     top: Option<
         Single<(Entity, &Backdrop, Option<&BackdropInset>, Option<&Children>), With<TopScreen>>,
     >,

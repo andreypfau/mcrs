@@ -1,3 +1,4 @@
+use bevy::ecs::system::SystemParamItem;
 use bevy::prelude::*;
 use mcrs_minecraft_client_widget::{
     GuiExtent, GuiRect, Overflow, Widget, WidgetId, WidgetKind, text_line_extent,
@@ -9,6 +10,7 @@ use mcrs_minecraft_gui_screen::ScreenEntry;
 use mcrs_minecraft_gui_screen::WorldPause;
 
 use crate::menu_draw::MenuLayer;
+use crate::widget_screen::WidgetScreen;
 
 pub(crate) const TITLE: WidgetId = WidgetId(0);
 
@@ -40,4 +42,18 @@ pub(crate) fn pause_overlay(screen: GuiExtent, language: &ClientLanguage, font: 
             overflow: Overflow::Cut,
         },
     )
+}
+
+impl WidgetScreen for PauseOverlay {
+    type Source = ();
+
+    fn build_widgets(
+        &self,
+        extent: GuiExtent,
+        language: &ClientLanguage,
+        font: &Font,
+        _source: &SystemParamItem<'_, '_, Self::Source>,
+    ) -> Option<impl IntoIterator<Item = Widget>> {
+        Some([pause_overlay(extent, language, font)])
+    }
 }

@@ -1,9 +1,10 @@
 use std::time::Duration;
 
-use bevy::ecs::system::SystemParam;
+use bevy::ecs::system::{SystemParam, SystemParamItem};
 use bevy::prelude::*;
 use bevy::time::Real;
 use bevy::window::{CursorOptions, PrimaryWindow};
+use mcrs_minecraft_client_widget::{GuiExtent, Widget};
 use mcrs_minecraft_client_world::camera_section_ready::CameraSectionReady;
 use mcrs_minecraft_client_world::joined_game::JoinedGame;
 use mcrs_minecraft_client_world::screen::{Screen, ScreenMessage};
@@ -15,10 +16,12 @@ use mcrs_minecraft_client_world::world_list::{WorldStoreError, WorldStoreFailed}
 use mcrs_minecraft_network::client::{ConnectionEnd, ConnectionEnded};
 
 use crate::cursor_grab::grab;
-use crate::disconnected_screen::DisconnectedScreen;
+use crate::disconnected_screen::{DisconnectedScreen, disconnected_screen};
 use crate::level_loading_screen::LevelLoadingScreen;
 use crate::title_screen::TitleScreen;
-use mcrs_minecraft_font::ClientLanguage;
+use crate::widget_screen::WidgetScreen;
+use mcrs_minecraft_font::{ClientLanguage, Font, Span};
+use mcrs_minecraft_gui_scene::WHITE;
 use mcrs_minecraft_gui_screen::{ScreenEntry, ScreenStack, TopScreen};
 
 const LOADING_TIMEOUT: Duration = Duration::from_secs(30);
@@ -278,6 +281,29 @@ pub(crate) fn show_failed_start(
         reason.0 = Some(Reason::WorldStore(error));
         screen.set_if_neq(Screen::None);
         commands.spawn(DisconnectedScreen);
+    }
+}
+
+impl WidgetScreen for DisconnectedScreen {
+    type Source = Res<'static, DisconnectReason>;
+
+    fn build_widgets(
+        &self,
+        extent: GuiExtent,
+        language: &ClientLanguage,
+        font: &Font,
+        source: &SystemParamItem<'_, '_, Self::Source>,
+    ) -> Option<impl IntoIterator<Item = Widget>> {
+        let title_key = source
+            .0
+            .as_ref()
+            .map_or("disconnect.lost", Reason::title_key);
+        let spans: Vec<Span> = source
+            .0
+            .iter()
+            .map(|reason| Span::new(reason.text(language), WHITE))
+            .collect();
+        disconnected_screen(extent, language, font, title_key, &spans)
     }
 }
 

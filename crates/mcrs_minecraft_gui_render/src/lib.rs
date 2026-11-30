@@ -20,3 +20,4 @@ pub use gui_camera::GuiCamera;
 pub use gui_glint::GLINT_ALPHA;
 pub use gui_items::{GuiItemsPlugin, draw_gui};
 pub use gui_render_plugin::GuiRenderPlugin;
+pub use project_backdrop::{BackdropLayer, project_backdrop};

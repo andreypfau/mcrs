@@ -1,12 +1,11 @@
-use bevy::input::InputSystems;
 use bevy::prelude::*;
+use mcrs_minecraft_gui_scene::{GuiPhase, GuiPointerSystems};
 use mcrs_minecraft_gui_screen::despawn_without_entry;
 
 use crate::disconnected_screen::DisconnectedScreen;
 use crate::follow_disconnected_screen::follow_disconnected_screen;
-use crate::lay_out_disconnected_screen::lay_out_disconnected_screen;
-use crate::lay_out_level_loading_screen::lay_out_level_loading_screen;
-use crate::lays_out::lays_out;
+use crate::lay_out_widget_screen::lay_out_widget_screen;
+use crate::lays_out::{lays_out, spawned_without_menu};
 use crate::level_loading_screen::LevelLoadingScreen;
 use crate::menu_event::MenuEvent;
 use crate::menu_input_systems::MenuInputSystems;
@@ -23,10 +22,12 @@ impl Plugin for SessionScreensPlugin {
                 PreUpdate,
                 (
                     (
-                        lay_out_disconnected_screen.run_if(lays_out::<DisconnectedScreen>()),
-                        lay_out_level_loading_screen.run_if(lays_out::<LevelLoadingScreen>()),
+                        lay_out_widget_screen::<DisconnectedScreen>
+                            .run_if(lays_out::<DisconnectedScreen>()),
+                        lay_out_widget_screen::<LevelLoadingScreen>
+                            .run_if(lays_out::<LevelLoadingScreen>()),
                     )
-                        .after(InputSystems)
+                        .after(GuiPointerSystems)
                         .after(follow_session)
                         .before(MenuInputSystems),
                     follow_disconnected_screen
@@ -34,6 +35,16 @@ impl Plugin for SessionScreensPlugin {
                         .after(MenuInputSystems)
                         .before(show_title_screen),
                 ),
+            )
+            .add_systems(
+                PostUpdate,
+                (
+                    lay_out_widget_screen::<DisconnectedScreen>
+                        .run_if(spawned_without_menu::<DisconnectedScreen>()),
+                    lay_out_widget_screen::<LevelLoadingScreen>
+                        .run_if(spawned_without_menu::<LevelLoadingScreen>()),
+                )
+                    .before(GuiPhase::Draw),
             );
     }
 }

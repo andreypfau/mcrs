@@ -99,9 +99,11 @@ getrandom = { version = "0.4", features = ["wasm_js"] }
 mcrs_minecraft_engine_registries = { workspace = true, features = ["test-support"] }
 mcrs_minecraft_fixtures.workspace = true
 mcrs_minecraft_gui_primitives = { workspace = true, features = ["test-support"] }
+mcrs_minecraft_gui_render.workspace = true
 mcrs_minecraft_game_registries = { workspace = true, features = ["test-support"] }
 mcrs_minecraft_inventory_file.workspace = true
 mcrs_minecraft_model = { workspace = true, features = ["test-support"] }
+mcrs_minecraft_render.workspace = true
 mcrs_test_alloc.workspace = true
 serde.workspace = true
 serde_json.workspace = true

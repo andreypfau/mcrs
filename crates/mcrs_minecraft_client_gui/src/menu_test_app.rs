@@ -13,6 +13,7 @@ use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_client_world::world_list::{ReadWorldList, WorldList};
 use mcrs_minecraft_model::resource_set::ResourceSet;
+use mcrs_minecraft_render::PanoramaView;
 use mcrs_minecraft_resource::ResourceLocationBuf;
 use mcrs_minecraft_save::{ListedLevel, WorldSummary};
 use time::UtcOffset;
@@ -38,8 +39,12 @@ use mcrs_minecraft_font::ClientLanguage;
 use mcrs_minecraft_gui_atlas::GuiAtlasParts;
 use mcrs_minecraft_gui_atlas::StitchRequests;
 use mcrs_minecraft_gui_primitives::gui_test_assets::{GUI, corpus_font, gui_atlas};
+use mcrs_minecraft_gui_render::{BackdropLayer, project_backdrop};
 use mcrs_minecraft_gui_scene::GuiConfig;
+use mcrs_minecraft_gui_scene::GuiLayer;
+use mcrs_minecraft_gui_scene::GuiPhase;
 use mcrs_minecraft_gui_scene::GuiPointer;
+use mcrs_minecraft_gui_scene::GuiQuad;
 use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_screen::GuiScreenPlugin;
 use mcrs_minecraft_gui_screen::ScreenStack;
@@ -95,6 +100,22 @@ pub(crate) fn game_app() -> App {
     app.insert_resource(WorldShown::Shown);
     app.update();
     app
+}
+
+pub(crate) fn add_backdrop(app: &mut App) {
+    app.init_resource::<PanoramaView>()
+        .add_systems(PostUpdate, project_backdrop.in_set(GuiPhase::Draw));
+}
+
+pub(crate) fn backdrop_quads(app: &mut App) -> Vec<GuiQuad> {
+    let top = app.world().resource::<ScreenStack>().top().unwrap();
+    let world = app.world_mut();
+    world
+        .query_filtered::<(&ChildOf, &GuiLayer), With<BackdropLayer>>()
+        .iter(world)
+        .filter(|(parent, _)| parent.parent() == top)
+        .flat_map(|(_, layer)| layer.quads().to_vec())
+        .collect()
 }
 
 pub(crate) fn tap_escape(app: &mut App) {
