@@ -112,9 +112,24 @@ send a respawn request, also after this removal.
 **PLD-DTH-003** (`source_suggested`, semantic, confidence: medium). From the tick of the death to
 the end of the load window after the respawn, the server treats the client as "not loaded". The
 load window ends when the client sends `player_loaded`, or 60 ticks after the server accepts the
-respawn request. In this state the server ignores the requests that BRK-REQ-005 lists, and it
-ignores the move and the use requests of the player. A click on a container menu of a dead
-player changes nothing. The server sends the content of that menu again to the client.
+respawn request. In this state the server ignores these requests of the player:
+
+| Packet | The result that does not occur |
+|--------|--------------------------------|
+| `move_player_pos`, `move_player_pos_rot`, `move_player_rot`, `move_player_status_only` | a change of the position, the rotation or the on-ground flag (MVC-VAN-004) |
+| `move_vehicle` | a move of the vehicle |
+| `player_input` | a change of the sneak state |
+| `player_action` | each action, for example a break, a drop or a swap of the hands (BRK-REQ-005) |
+| `use_item_on`, `use_item` | a use of the item or of the block (PLC-REQ-005) |
+| `player_command` | each action, for example the start of a sprint |
+| `attack`, `interact` | an attack or an interaction with the entity |
+| `spectator_action` | a change of the camera of a spectator |
+
+The server sends no packet back for an ignored request: no `player_position`, no
+`block_changed_ack` and no block state. The checks of a move packet that close the connection
+still apply (MVC-VAN-003). The server still accepts the respawn request (PLD-RSP-001). A click on
+a container menu of a dead player changes nothing. The server sends the content of that menu
+again to the client.
 
 **PLD-DTH-004** (`source_suggested`, semantic, confidence: medium). The death makes these changes
 to the dying player, in addition to DMG-DTH-001:
@@ -124,6 +139,18 @@ to the dying player, in addition to DMG-DTH-001:
   is told that the player died. This occurs when the game rule `forgive_dead_players` is true.
 
 Neutral mobs are out of scope. This rule is a hook.
+
+**PLD-DTH-005** (`design`, deviation, confidence: high). The server treats the client of a dead
+player as "not loaded" (PLD-DTH-003) for all the time of the dead state. The state starts at the
+death, or at the join of a dead player (PLD-SCR-005). It ends only when the server accepts the
+respawn request. Then the load window of PLD-DTH-003 starts. These conditions do not end the
+state:
+
+- the client sends `player_loaded`;
+- 60 ticks pass after the join (BRK-REQ-005).
+
+Thus a dead player that joins again cannot move, use, attack or interact, as PLD-DTH-003 states.
+Reason: a player expects that a dead player cannot act, also after a join. See PLD-DEV-002.
 
 ## 2. The death screen
 
@@ -184,7 +211,7 @@ connection of the player receives these packets:
 - no `player_combat_kill`.
 
 The server sends no death message to the chat at the join. The rules of the dead state apply
-(PLD-DTH-002, PLD-RSP-001). This rule applies also to the host of a singleplayer world that
+(PLD-DTH-002, PLD-DTH-005, PLD-RSP-001). This rule applies also to the host of a singleplayer world that
 opens the world again. Experiment PLD-E8 (section 13) confirms the health 0 after the join and
 the absence of a second death message. The packets have no experiment.
 
@@ -802,6 +829,20 @@ empty. A player that keeps its inventory (PLD-DRP-001) sends no such packet.
 - **Bug reference:** `none`.
 - **Test:** a differential test does not compare a spawn placement with a search radius of 8.
 
+### PLD-DEV-002: A dead player that joins again cannot act
+
+- **Rule:** PLD-DTH-005.
+- **Reference:** the death starts the "not loaded" state only on the connection of the death. A
+  dead player that joins again gets only the load window of a join. After `player_loaded`, or
+  after 60 ticks, the game accepts the requests that PLD-DTH-003 lists, until the respawn.
+- **Reason:** a player expects that a dead player cannot act. The result must not depend on a
+  join between the death and the respawn.
+- **Visible to the client:** yes, a little. The vanilla client of a dead player still falls and
+  sends move packets (PLD-SCR-008). The game then moves the dead player on the server. mcrs keeps
+  the position of the join. The death screen stops the other requests of a vanilla client.
+- **Bug reference:** `none`.
+- **Test:** a differential test does not compare the requests of a dead player that joins again.
+
 ## 12. Unresolved
 
 
@@ -829,11 +870,6 @@ empty. A player that keeps its inventory (PLD-DRP-001) sends no such packet.
   covered.
 - **U9.** The exact floor-height test of PLD-RSP-003 for a block with a partial collision shape,
   for example a slab or a carpet. 
-- **U10.** The "not loaded" state of PLD-DTH-003 for a dead player that joins again
-  (PLD-SCR-005). In the reference, the death sets this state on the connection. A new connection
-  has only the load window of a join. The server then accepts the move and the use requests of a
-  dead player after that window. A player expects that a dead player cannot act. The owner must
-  decide whether PLD-DTH-003 applies from the join of a dead player.
 
 ## 13. Experiments
 
