@@ -93,7 +93,7 @@ fn evaluate<W: CollisionWorld>(
 }
 
 #[test]
-fn starts_choose_ground_air_corners_and_the_last_floatable_cell() {
+fn nod_001_starts_choose_ground_air_corners_and_the_last_floatable_cell() {
     enum Start {
         Ground,
         Air,
@@ -195,7 +195,7 @@ fn starts_choose_ground_air_corners_and_the_last_floatable_cell() {
 
 #[test]
 #[expect(clippy::too_many_lines, reason = "one table of ground neighbour cases")]
-fn neighbours_preserve_order_and_obey_steps_fences_falls_and_corners() {
+fn nod_004_neighbours_preserve_order_and_obey_steps_fences_falls_and_corners() {
     enum Terrain {
         Flat,
         Step(i32),
@@ -401,7 +401,7 @@ fn neighbours_preserve_order_and_obey_steps_fences_falls_and_corners() {
 }
 
 #[test]
-fn step_boxes_use_the_mob_context_and_respect_build_height() {
+fn nod_006_step_boxes_use_the_mob_context_and_respect_build_height() {
     struct Case {
         fall_distance: f64,
         solid: bool,
@@ -454,7 +454,7 @@ fn step_boxes_use_the_mob_context_and_respect_build_height() {
 }
 
 #[test]
-fn partial_collision_sweeps_include_the_world_border() {
+fn nod_009_partial_collision_sweeps_include_the_world_border() {
     for border in [
         None,
         Some(WorldBorder {
@@ -484,7 +484,7 @@ fn partial_collision_sweeps_include_the_world_border() {
 }
 
 #[test]
-fn an_excessive_fall_rewrites_a_previously_accepted_node() {
+fn nod_008_an_excessive_fall_rewrites_a_previously_accepted_node() {
     let mut world = fixture::floor(0, BLOCKS.stone);
     world.set(BlockPos::new(0, 3, 0), BLOCKS.stone);
     world.set(BlockPos::new(1, 4, 0), BLOCKS.stone);
@@ -515,7 +515,7 @@ fn an_excessive_fall_rewrites_a_previously_accepted_node() {
 }
 
 #[test]
-fn nodes_with_the_same_horizontal_position_keep_their_full_height() {
+fn det_003_nodes_with_the_same_horizontal_position_keep_their_full_height() {
     let mut world = fixture::floor(0, BLOCKS.stone);
     world.fill(
         BlockPos::new(0, 1, -1),
@@ -543,7 +543,7 @@ fn nodes_with_the_same_horizontal_position_keep_their_full_height() {
 }
 
 #[test]
-fn diagonals_use_closed_fences_door_types_width_and_lower_sides() {
+fn nod_007_diagonals_use_closed_fences_door_types_width_and_lower_sides() {
     enum Sides {
         Fences,
         Door,
