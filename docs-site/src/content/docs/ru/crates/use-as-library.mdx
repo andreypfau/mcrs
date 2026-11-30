@@ -53,7 +53,7 @@ cargo tree -e normal --prefix none | grep -i -E "bevy|tokio" || echo "no bevy, n
 
 ## Библиотечные API
 
-Для инструмента работы с рельефом вызовите `WorldTables::build` с разобранными реестрами, блоками и шаблонами, затем `DimensionPlan::build` для сида и измерения. Его `fill_context` передается в `generate_area`, который возвращает заполненные колонки прямоугольной области. Библиотека не читает файлы; [пример предпросмотра генерации](https://github.com/andreypfau/mcrs/blob/main/examples/worldgen_preview/README.md) загружает паки и сохраняет виды в PNG. `DirectoryPacks::with_pack` добавляет дополнительные стандартные паки в порядке, который задает вызывающий код.
+Для инструмента работы с рельефом вызовите `WorldTables::build` с разобранными реестрами, блоками и шаблонами, затем `DimensionPlan::build` для сида и измерения. Оба метода возвращают типизированные ошибки. Его `fill_context` передается в `generate_area`, который возвращает заполненные колонки прямоугольной области. Библиотека не читает файлы; [пример предпросмотра генерации](https://github.com/andreypfau/mcrs/blob/main/examples/worldgen_preview/README.md) загружает паки и сохраняет виды в PNG. `DirectoryPacks::with_pack` добавляет дополнительные стандартные паки в порядке, который задает вызывающий код.
 
 Модель стеков предметов и ее кодеки описаны на странице [Инвентарь](/docs/ru/plugins/inventory/#стеки-на-пакетной-границе), а оставшаяся миграция - в [RFD 8](https://github.com/andreypfau/mcrs/blob/main/docs/rfd/0008-item-stack-model.md).
 

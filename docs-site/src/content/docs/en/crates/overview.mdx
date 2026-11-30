@@ -250,6 +250,8 @@ sources:
   - crates/mcrs_minecraft_gui_atlas/Cargo.toml
   - crates/mcrs_minecraft_gui_primitives/Cargo.toml
   - crates/mcrs_minecraft_gui_render/Cargo.toml
+  - crates/mcrs_minecraft_gui_render/src/gui_render_plugin.rs
+  - crates/mcrs_minecraft_gui_render/src/gui_items.rs
   - crates/mcrs_minecraft_gui_scene/Cargo.toml
   - crates/mcrs_minecraft_gui_screen/Cargo.toml
   - crates/mcrs_minecraft_item_component/Cargo.toml
@@ -318,9 +320,9 @@ The table below names the crates to start with for five kinds of project. Use a 
 
 "The crates exist" means that they build in this repository. None of them promises a stable API.
 
-For a GUI of your own, `CreativeContent::build` in `mcrs_minecraft_creative_content` builds the tab and search lists without Bevy, and `SearchQuery` filters them. `append_tooltip_parts` in `mcrs_minecraft_item_tooltip` appends text parts to your buffer. In the rendering layer, `resolve` in `mcrs_minecraft_item_icon` returns an `ItemIcon` value from a stack, and `IconMeshes` holds the meshes for drawing it. These crates use no client or server crate. Pack files and PNG decoding live in `mcrs_minecraft_resource_pack`; font loading and layout live in `mcrs_minecraft_font`, which still depends on `bevy_math`. The atlas, scene, draw primitives, render pass and screen stack have separate `mcrs_minecraft_gui_*` crates. The screen-specific split of [RFD 5](https://github.com/andreypfau/mcrs/blob/main/docs/rfd/0005-gui-crates.md) remains in progress.
+For a GUI of your own, `CreativeContent::build` in `mcrs_minecraft_creative_content` builds the tab and search lists without Bevy, and `SearchQuery` filters them. `append_tooltip_parts` in `mcrs_minecraft_item_tooltip` appends text parts to your buffer. In the rendering layer, `resolve` in `mcrs_minecraft_item_icon` returns an `ItemIcon` value from a stack, and `IconMeshes` holds the meshes for drawing it. These crates use no client or server crate. Pack files and PNG decoding live in `mcrs_minecraft_resource_pack`; font loading and layout live in `mcrs_minecraft_font`, which still depends on `bevy_math`. The atlas, scene, draw primitives, render pass and screen stack have separate `mcrs_minecraft_gui_*` crates. `GuiRenderPlugin` sets up the GUI batch in the main world; `GuiItemsPlugin` installs the rendering pipeline. The screen-specific split of [RFD 5](https://github.com/andreypfau/mcrs/blob/main/docs/rfd/0005-gui-crates.md) remains in progress.
 
-The original `mcrs_minecraft_engine` now assembles `EnginePlugin` and the code between ticks. Shared values, columns, players, blocks, the host and the network edge live in six separate engine crates. [RFD 7](https://github.com/andreypfau/mcrs/blob/main/docs/rfd/0007-engine-crate-map.md) records their boundaries and remaining work. For the item component, stack and codec boundary, see [Use the crates in your project](/docs/en/crates/use-as-library/#library-entry-points).
+The original `mcrs_minecraft_engine` now assembles `EnginePlugin` and the code between ticks. Shared values, columns, players, blocks, the host and the network edge live in six separate engine crates. [RFD 7](https://github.com/andreypfau/mcrs/blob/main/docs/rfd/0007-engine-crate-map.md) records their boundaries and remaining work. For the item component, stack and codec boundary, see [Inventory](/docs/en/plugins/inventory/#stacks-at-the-packet-boundary).
 
 ## All crates by layer
 

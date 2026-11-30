@@ -103,7 +103,7 @@ If Bevy shows up for a crate from the no-Bevy list, that is a bug in mcrs, so pl
 
 ## Library entry points
 
-For a terrain tool, call `WorldTables::build` with parsed registries, blocks and templates, then `DimensionPlan::build` for a seed and dimension. Its `fill_context` feeds `generate_area`, which returns the filled columns of a rectangle. The library reads no files; [worldgen_preview](https://github.com/andreypfau/mcrs/blob/main/examples/worldgen_preview/README.md) loads packs and writes PNG views. `DirectoryPacks::with_pack` stacks extra standard packs in caller order.
+For a terrain tool, call `WorldTables::build` with parsed registries, blocks and templates, then `DimensionPlan::build` for a seed and dimension. Both builders return typed errors. Its `fill_context` feeds `generate_area`, which returns the filled columns of a rectangle. The library reads no files; [worldgen_preview](https://github.com/andreypfau/mcrs/blob/main/examples/worldgen_preview/README.md) loads packs and writes PNG views. `DirectoryPacks::with_pack` stacks extra standard packs in caller order.
 
 For the item stack model and its codecs, see [Inventory](/docs/en/plugins/inventory/#stacks-at-the-packet-boundary) and the remaining migration in [RFD 8](https://github.com/andreypfau/mcrs/blob/main/docs/rfd/0008-item-stack-model.md).
 

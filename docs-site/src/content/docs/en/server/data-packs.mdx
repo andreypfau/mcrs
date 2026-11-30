@@ -61,8 +61,6 @@ The bundled server selects the repository's `mcrs` and `beta` packs alongside th
 
 An embedded server selects local packs through `ServerCorePlugin.local_packs`; `MinecraftServerPlugins::with_local_packs` adds names to the bundled selection. [Remove and replace vanilla parts](/docs/en/plugins/customize-server/) describes these plugin settings.
 
-There is no source yet for how the server treats a `datapacks` folder inside a world folder, so this page makes no claim about it.
-
 ## Resolve overlapping files
 
 Local packs are layered by folder name in ascending order, and a later name wins when files overlap. The order in `MCRS_LOCAL_PACKS` does not set precedence. Names containing `/` or `\`, and the names `.` and `..`, are rejected; the binary logs the bad setting and keeps the built-in selection.[^1089]
