@@ -21,10 +21,10 @@ const t = Astro.locals.t;
       {props.kind !== "breaking" && <><br />{t("mcrs.news.counts").replace("{commits}", String(entry.commits)).replace("{prs}", String(entry.prs)).replace("{authors}", String(entry.authors))}</>}
     </p>
     {entry.summary && <p>{inlineCode(entry.summary[locale]).map((part) => part.code ? <code>{part.text}</code> : part.text)}</p>}
-    {[
-      ...(props.kind === "breaking" ? [] : [{ label: undefined, items: entry.highlights }]),
-      { label: t("mcrs.news.breaking"), items: entry.breaking },
-    ].filter((group) => group.items.length > 0).map((group) => <>
+    {(props.kind === "breaking"
+      ? [{ label: t("mcrs.news.breaking"), items: entry.breaking }]
+      : [{ label: undefined, items: entry.highlights }]
+    ).filter((group) => group.items.length > 0).map((group) => <>
       {group.label && <p class="mcrs-news-label"><strong>{group.label}</strong></p>}
       <ul>
         {group.items.map((item) => <li>
