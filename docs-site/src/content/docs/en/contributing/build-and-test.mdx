@@ -13,7 +13,6 @@ sources:
   - .config/nextest.toml
   - xtask/src/checks.rs
   - xtask/src/trigger.rs
-  - xtask/src/comments.rs
   - .github/workflows/checks.yml
   - .github/workflows/scheduled-tests.yml
   - .github/actions/rust/action.yml
@@ -29,12 +28,6 @@ sources:
   - docs/README.md
   - tools/vanilla-server/run.sh
   - issue:507
-  - docs/crates.md
-  - docs/ecs-lint.md
-  - .cargo/config.toml
-  - scripts/rustc-wrapper
-  - lints/Cargo.toml
-  - lints/rust-toolchain.toml
 verified:
   snapshot: 26.4-snapshot-7
   commit: 1cf84286c
@@ -94,33 +87,7 @@ CI and the local hooks call one runner, `scripts/hooks/run-checks <trigger>`. It
 scripts/hooks/run-checks push
 ```
 
-Each trigger runs a fixed set of checks. Run `scripts/hooks/run-checks` with no argument to see all triggers.
-
-| Trigger | Checks |
-|---|---|
-| `commit` | `comments`, `parity`, `fmt` |
-| `push` | `comments`, `parity`, `fmt`, `ecs-lint` |
-| `lint` | `comments`, `parity`, `fmt`, `keys`, `crate-map`, `ecs-lint` |
-| `clippy` | `clippy` |
-| `test` | The tests of changed crates and their dependents, plus doctests when core, resource or voxel is selected. |
-| `portability` | `no-bevy`, `layers`, `example-dependencies`, `wasm32`, `no-std` |
-
-`fmt` runs Cargo formatting checks. `clippy` checks all workspace targets twice: once with the default features and once with `mcrs_minecraft_client/dev`. The client does not enable `dev` by default. The other checks are specific to mcrs, and the package lists they use are in `xtask/src/checks.rs`.
-
-| Check | What it requires |
-|---|---|
-| `comments` | No comments in source and config files outside `examples/`, except a `// SAFETY:` note on `unsafe` code. `cargo run -p xtask -- strip-comments` removes them all. |
-| `parity` | A test that claims vanilla behavior must load a fixture the game produced. A claim against a literal gives a warning. [Specs and parity](/docs/en/contributing/specs-and-parity/) explains parity tests. |
-| `crate-map` | `docs/crates.md` must match the descriptions in all manifests under `crates/`. This is the package map to read before adding a helper or a type. |
-| `ecs-lint` | Build the rustc driver in `lints/`, check its fixture, then check all workspace targets with warnings denied and the driver selected explicitly. |
-| `keys` | The generated registry key sources must match what the generator writes from the stored reports. Never edit a generated file by hand. |
-| `no-bevy` | {fact('crates_no_bevy')} packages must build without Bevy. |
-| `no-std` | {fact('crates_no_std')} packages must build for a target without std. |
-| `wasm32` | {fact('crates_wasm32')} packages must build for wasm32. |
-| `example-dependencies` | Each package under `examples/` obeys its normal dependency policy in `examples/dependencies.json`. A failure shows the dependency path. |
-| `layers` | The wire and network crates must not link game data, so a proxy or a bot can use them alone. The model bake, item icon and entity renderer crates must not link the network, a client or a server, so a viewer works with no connection. The play-state packet crate must not link inventory layout or rules. The inventory gameplay crate must not depend on the packet edge. The inventory crates that a client uses (`mcrs_minecraft_engine_item`, `mcrs_minecraft_player_holders` and `mcrs_minecraft_inventory_client`) must not link a crate of the server. |
-
-The Cargo workspace wrapper in `.cargo/config.toml` uses the built ECS lint driver for workspace crates during `cargo check`, builds and tests. If the driver is absent, or its toolchain differs, it falls back to rustc. Clippy uses its own wrapper, so `ecs-lint` runs a separate check. The driver checks system access, run conditions, blocking calls and allocation paths, including calls into dependencies with lint facts. An allocation expectation must state its site count with `mcrs::alloc_sites(N)`; a changed count fails. Local collections that grow and macro allocation sites count too. Event conditions use `mcrs::event_condition`. Setup, rule definitions and limits are in [the ECS lint guide](https://github.com/andreypfau/mcrs/blob/main/docs/ecs-lint.md).
+See [Repository checks](/docs/en/contributing/checks/) for the trigger and check tables and the ECS lint driver's scope and limits.
 
 ## Client and experiment tools
 
@@ -161,5 +128,7 @@ A second workflow, `docs`, warns about pages of this site whose sources changed.
 <Aside type="note" title="Spec coverage report">
 A report of specification rules that no test names is planned.[^507] It will list the gaps and fail nothing.
 </Aside>
+
+Next: [Repository checks](/docs/en/contributing/checks/).
 
 [^507]: <Status issue={507} /> Plans a report of the specification rules that no test checks.

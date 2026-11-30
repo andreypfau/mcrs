@@ -31,7 +31,6 @@ sources:
   - pr:1078
   - pr:1106
   - docs/lag-compensation.md
-  - docs/ecs-lint.md
   - crates/mcrs_minecraft_network/src/play_pings.rs
   - crates/mcrs_minecraft_server/tests/it/player_attack.rs
   - crates/mcrs_minecraft_engine_shared/src/bus.rs
@@ -121,6 +120,8 @@ The example checks the design and makes no claim about speed. It needs a nightly
 | Redstone | not started: <Status issue={190} /> |
 | One dimension on many machines | goal: <Status issue={181} /> |
 
+The ECS lint driver's checks and limits are described in [Repository checks](/docs/en/contributing/checks/).
+
 <Aside type="caution" title="WIP">
 Redstone and the many-node layout are directions and do not exist yet. Redstone will be semantic first, which means the results and delays match vanilla and the order inside a tick may differ.[^190] The exact order would come later as a change of one ordering policy. Do not plan a farm around it yet. Today the project has no redstone at all.
 </Aside>
@@ -130,8 +131,6 @@ Redstone and the many-node layout are directions and do not exist yet. Redstone 
 The project's direction is work proportional to change.[^365] The motion query still visits its entities, but rest can skip the full physics step until motion or nearby blocks change. A hit or an attribute edit can wake a resting mob. Mob AI uses waits for decisions, and damage counters have an explicit work set. These skips reduce work; they do not make every resting entity free.
 
 Two costs are not measured yet: an idle server tick and the memory per section.[^320][^324]
-
-The repository's ECS lint driver checks run conditions, blocking calls and allocations in tick systems. It also follows calls into dependency crates that use Bevy and checks the allocation count attached to an exception. It does not yet follow calls into crates without Bevy, where the kernels live.[^1183] The [lint design note](https://github.com/andreypfau/mcrs/blob/main/docs/ecs-lint.md) lists its checks and limits; [Build and test](/docs/en/contributing/build-and-test/) explains how it runs.
 
 ## Acknowledgements belong to each connection
 
@@ -147,4 +146,3 @@ Next: [Cells and the road to many nodes](/docs/en/concepts/scaling/).
 [^324]: <Status issue={324} /> Tracks fixed component sizes and a count of section memory.
 [^pr1078]: <Status pr={1078} state="works" /> Adds the sorted damage step, mob defence and health replication for resting mobs.
 [^pr1106]: <Status pr={1106} state="works" /> Adds pre-motion packet damage, arrival-order tests and per-connection acknowledgements.
-[^1183]: <Status issue={1183} /> Tracks the ECS lint following calls into crates without Bevy.

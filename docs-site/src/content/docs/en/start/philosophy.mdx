@@ -38,7 +38,7 @@ A new language does not fix that, and neither does a prompt that says "rewrite M
 
 ECS stands for entity component system. The state of the world is components and resources, and the behaviour is systems. A system is one transformation over every entity that has the data it names. The Bevy scheduler runs systems in parallel when their data access does not overlap, and a system can also split its entities across threads. Nobody writes a lock for that.
 
-The goal is mcrs code with no `Arc`, no `Mutex` and no trait object on the hot path. This is work in progress.[^566] The repository's [ECS lint driver](https://github.com/andreypfau/mcrs/blob/main/docs/ecs-lint.md) checks rules such as avoiding exclusive systems, tick allocations and frequently changing markers. The model is explained in [From objects to data](/docs/en/plugins/mental-model/).
+The goal is mcrs code with no `Arc`, no `Mutex` and no trait object on the hot path. This is work in progress.[^566] The repository's [ECS lint driver](/docs/en/contributing/checks/) checks rules such as avoiding exclusive systems, tick allocations and frequently changing markers. The model is explained in [From objects to data](/docs/en/plugins/mental-model/).
 
 ## Work runs in parallel when it touches different data
 
