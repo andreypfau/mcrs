@@ -5,9 +5,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use mcrs_minecraft_anvil::RegionFile;
+use mcrs_minecraft_anvil::{ChunkStatus, PaletteNames, RegionFile};
+use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_core::VERSION;
 use mcrs_minecraft_fixtures::vanilla_dir;
+use mcrs_voxel::ColumnPos;
 use serde::Deserialize;
 
 fn fixed_biome_pack(root: &Path, biome: &str) -> PathBuf {
@@ -106,6 +108,18 @@ fn the_world_flag_writes_the_area_as_a_region_file() {
     run_area("world", &["--world", world.to_str().expect("a utf-8 path")]);
     let region = RegionFile::open(world.join("region/r.0.0.mca")).expect("the region file");
     assert_eq!(region.present().count(), 1);
+    let chunk = region
+        .read_chunk(
+            ColumnPos::new(0, 0),
+            &PaletteNames::<VoxelId>::new(),
+            &PaletteNames::<u8>::new(),
+        )
+        .expect("the chunk decodes")
+        .expect("the chunk is stored");
+    assert!(matches!(chunk.status, ChunkStatus::Full));
+    assert_eq!(chunk.sections.len(), 24);
+    assert!(chunk.heightmaps.world_surface.is_some());
+    assert!(chunk.heightmaps.motion_blocking.is_some());
 }
 
 #[test]
