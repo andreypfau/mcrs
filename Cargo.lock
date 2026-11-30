@@ -5379,6 +5379,7 @@ dependencies = [
  "mcrs_minecraft_block",
  "mcrs_minecraft_command",
  "mcrs_minecraft_core",
+ "mcrs_minecraft_damage",
  "mcrs_minecraft_dimension",
  "mcrs_minecraft_dimension_environment",
  "mcrs_minecraft_engine_block",

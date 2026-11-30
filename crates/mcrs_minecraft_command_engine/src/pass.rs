@@ -343,7 +343,7 @@ fn collect_targets(world: &mut World, buffers: &mut PassBuffers, here: Entity) {
                 transform: row.transform,
                 mode: row.mode,
                 dimensions: row.dimensions,
-                has_health: true,
+                has_health: row.has_health,
             });
         }
     }
