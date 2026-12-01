@@ -223,7 +223,6 @@ shallow-module mcrs_command
 shallow-module mcrs_minecraft_bench_support
 shallow-module mcrs_minecraft_chunk
 shallow-module mcrs_minecraft_core
-shallow-module mcrs_minecraft_damage
 shallow-module mcrs_minecraft_gui_primitives
 shallow-module mcrs_minecraft_gui_scene
 shallow-module mcrs_minecraft_item_entity
