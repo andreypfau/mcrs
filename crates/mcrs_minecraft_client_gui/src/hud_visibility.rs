@@ -21,16 +21,10 @@ pub(crate) fn hud_hidden(hud: Option<&HudVisibility>) -> bool {
     hud == Some(&HudVisibility::Hidden)
 }
 
-#[cfg_attr(
-    mcrs_lint,
-    expect(
-        mcrs::missed_set_if_neq,
-        reason = "each press of the key turns the HUD over, so each run changes the value"
-    )
-)]
 fn toggle_hud(mut hud: ResMut<HudVisibility>) {
-    *hud = match *hud {
+    let toggled = match *hud {
         HudVisibility::Shown => HudVisibility::Hidden,
         HudVisibility::Hidden => HudVisibility::Shown,
     };
+    hud.set_if_neq(toggled);
 }

@@ -286,22 +286,17 @@ fn discard_perspective_presses(mut presses: ResMut<PerspectivePresses>) {
     presses.set_if_neq(PerspectivePresses(0));
 }
 
-#[cfg_attr(
-    mcrs_lint,
-    expect(
-        mcrs::missed_set_if_neq,
-        reason = "each counted press moves the mode one step, so the mode changes"
-    )
-)]
 fn apply_perspective_presses(
     mut presses: ResMut<PerspectivePresses>,
     mut mode: ResMut<CameraMode>,
 ) {
     let count = presses.0;
     presses.set_if_neq(PerspectivePresses(0));
+    let mut next = *mode;
     for _ in 0..count {
-        *mode = mode.next();
+        next = next.next();
     }
+    mode.set_if_neq(next);
 }
 
 fn tick_camera(
