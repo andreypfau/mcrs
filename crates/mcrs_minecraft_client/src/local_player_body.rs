@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use mcrs_minecraft_client_world::local_player::LocalPlayerTick;
 use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_client_world::previous_position::PreviousPosition;
 use mcrs_minecraft_client_world::session::InSession;
@@ -6,7 +7,8 @@ use mcrs_minecraft_engine_world::entity::physics::Transform as PhysicsTransform;
 use mcrs_minecraft_entity::entity_type_keys::EntityType;
 use mcrs_minecraft_entity_render::{EntitySlotSystems, EntityViews, FramePosed};
 use mcrs_minecraft_entity_visual::{
-    CameraEntity, CameraMode, Living, Motion, Placement, SyncedData, host_living_entity,
+    CameraEntity, CameraMode, ClientEntityTick, Living, Motion, PacketPath, Placement, Rotation,
+    SyncedData, host_living_entity,
 };
 use mcrs_minecraft_network::event::Received;
 use mcrs_minecraft_network::join::ServerProfile;
@@ -18,6 +20,12 @@ impl Plugin for LocalPlayerBodyPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CameraMode>()
             .add_observer(spawn_local_player_body)
+            .add_systems(
+                FixedUpdate,
+                feed_local_player_tick
+                    .after(LocalPlayerTick)
+                    .before(ClientEntityTick),
+            )
             .add_systems(
                 PostUpdate,
                 place_local_player_body.before(EntitySlotSystems),
@@ -61,6 +69,25 @@ fn views_of(mode: CameraMode, invisible: bool) -> EntityViews {
     }
 }
 
+fn feed_local_player_tick(
+    player: Single<(&PhysicsTransform, &PreviousPosition), With<Player>>,
+    body: Single<(&mut Motion, &mut Living), (With<LocalPlayerBody>, Without<Player>)>,
+) {
+    let (transform, previous) = player.into_inner();
+    let (mut motion, mut living) = body.into_inner();
+    let yaw = transform.rotation.yaw();
+    let pitch = transform.rotation.pitch();
+    motion.snap(Placement::new(**previous, yaw, pitch));
+    motion.start(
+        Some(PacketPath::Linear(transform.translation)),
+        Some(Rotation { yaw, pitch }),
+        1,
+    );
+    if living.head_yaw != yaw {
+        living.head_yaw = yaw;
+    }
+}
+
 fn place_local_player_body(
     time: Res<Time<Fixed>>,
     mode: Res<CameraMode>,
@@ -78,14 +105,11 @@ fn place_local_player_body(
         yaw,
         transform.rotation.pitch(),
     );
-    if motion.current != placement || motion.previous != placement {
-        motion.snap(placement);
+    if motion.current != placement {
+        motion.current = placement;
     }
-    if living.body_yaw != yaw || living.head_yaw != yaw {
-        living.body_yaw = yaw;
+    if living.head_yaw != yaw {
         living.head_yaw = yaw;
-        living.previous_body_yaw = yaw;
-        living.previous_head_yaw = yaw;
     }
     data.reborrow()
         .map_unchanged(|data| &mut data.pose)
@@ -97,12 +121,16 @@ fn place_local_player_body(
 mod tests {
     use super::*;
     use bevy::math::DVec3;
+    use mcrs_minecraft_client_world::column_store::ColumnStore;
     use mcrs_minecraft_client_world::player_at::player_at;
+    use mcrs_minecraft_entity_visual::EntityTickPlugin;
 
     fn app_with_body() -> (App, Entity, Entity) {
         let mut app = App::new();
         app.init_resource::<Time<Fixed>>()
             .init_resource::<CameraMode>()
+            .add_plugins(EntityTickPlugin::<ColumnStore>::default())
+            .add_systems(FixedUpdate, feed_local_player_tick.before(ClientEntityTick))
             .add_systems(PostUpdate, place_local_player_body);
         let player = app
             .world_mut()
@@ -142,7 +170,35 @@ mod tests {
         assert_eq!(motion.current.position, DVec3::new(10.0, 64.0, -3.0));
         assert_eq!(motion.current.yaw, 90.0);
         assert_eq!(motion.current.pitch, 15.0);
-        assert_eq!(app.world().get::<Living>(body).unwrap().body_yaw, 90.0);
+        assert_eq!(app.world().get::<Living>(body).unwrap().head_yaw, 90.0);
+    }
+
+    #[test]
+    fn the_body_walks_with_the_player_and_its_yaw_lags_behind_the_head() {
+        let (mut app, player, body) = app_with_body();
+        let walk_speed = |app: &App| app.world().get::<Living>(body).unwrap().walk.speed;
+        app.world_mut().run_schedule(FixedUpdate);
+        assert_eq!(walk_speed(&app), 0.0);
+        let mut from = DVec3::new(10.0, 64.0, -3.0);
+        for _ in 0..4 {
+            app.world_mut().despawn(player);
+            let next = app
+                .world_mut()
+                .spawn((player_at(from, 90.0, 15.0), SyncedData::default()))
+                .id();
+            from += DVec3::X * 0.2;
+            app.world_mut()
+                .get_mut::<PhysicsTransform>(next)
+                .unwrap()
+                .translation = from;
+            app.world_mut().run_schedule(FixedUpdate);
+        }
+        let living = app.world().get::<Living>(body).unwrap();
+        assert!(living.walk.speed > 0.0);
+        assert!(living.walk.position > 0.0);
+        assert!((living.body_yaw - 90.0).abs() <= 50.0);
+        assert_eq!(living.head_yaw, 90.0);
+        assert_ne!(living.body_yaw, living.head_yaw);
     }
 
     #[test]
