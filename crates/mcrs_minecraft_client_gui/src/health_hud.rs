@@ -16,6 +16,7 @@ use mcrs_minecraft_gui_scene::layer_stale;
 use mcrs_minecraft_gui_scene::{GuiLayer, spawn_layer};
 use mcrs_minecraft_gui_scene::{GuiQuad, sprite};
 
+use crate::hud_visibility::{HudVisibility, hud_hidden};
 use crate::level_loading_screen::LevelLoadingScreen;
 
 const ICON: IVec2 = IVec2::splat(9);
@@ -40,6 +41,7 @@ impl Plugin for HealthHudPlugin {
                         layer_stale::<HealthLayer>()
                             .or_else(any_match_filter::<Added<LevelLoadingScreen>>)
                             .or_else(any_component_removed::<LevelLoadingScreen>)
+                            .or_else(resource_exists_and_changed::<HudVisibility>)
                             .or_else(resource_changed::<GuiTick>.and_then(hearts_shaking))
                             .or_else(
                                 any_match_filter::<(
@@ -107,6 +109,7 @@ fn draw_health_hud(
         With<Player>,
     >,
     level_loading: Query<(), With<LevelLoadingScreen>>,
+    hud: Option<Res<HudVisibility>>,
     ticks: Res<GuiTick>,
     size: Res<GuiSize>,
     mut layer: Single<&mut GuiLayer, With<HealthLayer>>,
@@ -115,7 +118,10 @@ fn draw_health_hud(
     let Ok((mode, vitals, food, attributes, hardcore)) = player.single() else {
         return;
     };
-    if !matches!(mode.0, GameMode::Survival | GameMode::Adventure) || !level_loading.is_empty() {
+    if !matches!(mode.0, GameMode::Survival | GameMode::Adventure)
+        || !level_loading.is_empty()
+        || hud_hidden(hud.as_deref())
+    {
         return;
     }
     let hearts = Hearts {

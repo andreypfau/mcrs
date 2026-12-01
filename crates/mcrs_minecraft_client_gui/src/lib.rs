@@ -68,6 +68,7 @@ mod gesture_input;
 pub mod health_hud;
 pub mod hotbar;
 mod hover;
+pub mod hud_visibility;
 pub mod inflate_zip;
 pub mod inventory_clicks;
 pub mod inventory_figure;

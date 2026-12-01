@@ -17,6 +17,7 @@ use mcrs_minecraft_gui_scene::inverted_sprite;
 use mcrs_minecraft_gui_scene::layer_stale;
 use mcrs_minecraft_gui_scene::{GuiLayer, spawn_layer};
 
+use crate::hud_visibility::{HudVisibility, hud_hidden};
 use crate::level_loading_screen::LevelLoadingScreen;
 
 const CROSSHAIR: IVec2 = IVec2::splat(15);
@@ -45,6 +46,7 @@ impl Plugin for CrosshairPlugin {
                             .or_else(any_match_filter::<Added<LevelLoadingScreen>>)
                             .or_else(any_component_removed::<LevelLoadingScreen>)
                             .or_else(resource_exists_and_changed::<DebugOverlay>)
+                            .or_else(resource_exists_and_changed::<HudVisibility>)
                             .or_else(any_match_filter::<Added<Player>>)
                             .or_else(
                                 any_match_filter::<(
@@ -228,6 +230,7 @@ fn draw_crosshair(
     tick: Option<Res<GuiTick>>,
     level_loading: Query<(), With<LevelLoadingScreen>>,
     overlay: Option<Res<DebugOverlay>>,
+    hud: Option<Res<HudVisibility>>,
     size: Res<GuiSize>,
     mut layer: Single<&mut GuiLayer, With<CrosshairLayer>>,
 ) {
@@ -237,7 +240,7 @@ fn draw_crosshair(
     };
     let view = CrosshairView {
         level_loading: !level_loading.is_empty(),
-        hud_hidden: false,
+        hud_hidden: hud_hidden(hud.as_deref()),
         first_person: true,
         game_mode: *game_mode,
         spectator_target: false,
@@ -257,6 +260,8 @@ mod tests {
     use mcrs_minecraft_entity::attribute_bases;
     use mcrs_minecraft_entity::entity_type_keys::EntityType;
     use mcrs_minecraft_entity_attribute::InstanceEdit;
+
+    use crate::hud_visibility::HudVisibilityPlugin;
 
     const SHOWN: CrosshairView = CrosshairView {
         level_loading: false,
@@ -478,6 +483,31 @@ mod tests {
             shown(&mut app),
             drawn(480, 270, Indicator::Bar { progress: 0 })
         );
+    }
+
+    fn press_f1(app: &mut App) {
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.clear();
+        keys.release(KeyCode::F1);
+        keys.press(KeyCode::F1);
+        app.update();
+    }
+
+    #[test]
+    fn chr_show_001_the_key_f1_hides_the_crosshair_and_shows_it_again() {
+        let (mut app, _) = crosshair_app();
+        app.add_plugins(HudVisibilityPlugin)
+            .init_resource::<ButtonInput<KeyCode>>();
+        app.world_mut().resource_mut::<GuiTick>().0 = 13;
+        app.update();
+        let shown_crosshair = drawn(480, 270, Indicator::Hidden);
+        assert_eq!(shown(&mut app), shown_crosshair);
+
+        press_f1(&mut app);
+        assert_eq!(shown(&mut app), []);
+
+        press_f1(&mut app);
+        assert_eq!(shown(&mut app), shown_crosshair);
     }
 
     fn drawn(width: i32, height: i32, indicator: Indicator) -> Vec<GuiQuad> {
