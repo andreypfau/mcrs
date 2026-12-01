@@ -56,10 +56,6 @@ impl ScaleReport {
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "the harness builds its world, injects the bots' packets and tears the sessions down in one tick loop, so the run reads as the sequence it measures"
-)]
 pub fn run_profile_ticks(
     name: &str,
     dims: usize,
@@ -77,20 +73,7 @@ pub fn run_profile_ticks(
 
     let dim_entities: Vec<Entity> = (0..dims.max(1)).map(|_| world.spawn_empty().id()).collect();
 
-    let bot_entities: Vec<(Entity, Entity, PlayerSession)> = (0..bots_total)
-        .map(|i| {
-            let dim = dim_entities[i % dim_entities.len()];
-            let socket = world.spawn(OutboundQueue::default()).id();
-            let player = world.spawn_empty().id();
-            let session = world.resource_mut::<PlayerSessionCounter>().next();
-            world.entity_mut(player).insert(SessionBundle::placed(
-                session,
-                SessionPlacement::new(Place::InDim(dim), 0),
-            ));
-            world.entity_mut(socket).insert(HostAnchorRef(player));
-            (player, socket, session)
-        })
-        .collect();
+    let bot_entities = spawn_bots(&mut world, &dim_entities, bots_total);
 
     let mut sys_outbound = IntoSystem::into_system(bridge_outbound);
     sys_outbound.initialize(&mut world);
@@ -116,63 +99,14 @@ pub fn run_profile_ticks(
 
         let tick_start = Instant::now();
 
-        if layout == Layout::Together {
-            for (index, (_player, _socket, session)) in bot_entities.iter().enumerate() {
-                let Some(dim) = dim_entities.get(index % dim_entities.len()) else {
-                    continue;
-                };
-                world
-                    .resource_mut::<Messages<OutboundPlayerPacket>>()
-                    .write(OutboundPlayerPacket {
-                        target: PacketTarget::AllInDim(*dim),
-                        data: PacketPayload::EntityPosSync(ClientboundEntityPositionSync {
-                            entity_id: VarInt(index as i32),
-                            position: PositionPath::Linear(DVec3::new(
-                                tick_count as f64 * 0.6,
-                                64.0,
-                                0.0,
-                            )),
-                            look: Look {
-                                yaw: 0.0,
-                                pitch: 0.0,
-                            },
-                            on_ground: true,
-                        }),
-                        session: *session,
-                        epoch: 0,
-                    });
-                packets_injected += 1;
-            }
-        } else if tick_count.is_multiple_of(2) {
-            for (_player, _socket, session) in &bot_entities {
-                world
-                    .resource_mut::<Messages<OutboundPlayerPacket>>()
-                    .write(OutboundPlayerPacket {
-                        target: PacketTarget::SinglePlayer(*session),
-                        data: PacketPayload::BlockUpdate(ClientboundBlockUpdate {
-                            block_pos: mcrs_voxel::BlockPos::new(0, 64, 0),
-                            block_state_id: BlockStateNumber(1),
-                        }),
-                        session: *session,
-                        epoch: 0,
-                    });
-                packets_injected += 1;
-            }
-        }
+        packets_injected +=
+            inject_packets(&mut world, &dim_entities, &bot_entities, layout, tick_count);
 
         if elapsed_frac >= 0.5 && !cross_dim_triggered && dim_entities.len() > 1 {
             cross_dim_triggered = true;
             let transfer_count = (bots_total as f32 * cross_dim_rate.clamp(0.0, 1.0)) as usize;
-            for (player, _socket, _session) in bot_entities.iter().take(transfer_count) {
-                if let Some(mut placement) = world.get_mut::<SessionPlacement>(*player)
-                    && let Some(old_dim) = placement.place().dim()
-                {
-                    let idx = dim_entities.iter().position(|&d| d == old_dim).unwrap_or(0);
-                    let new_dim = dim_entities[(idx + 1) % dim_entities.len()];
-                    *placement = SessionPlacement::new(Place::InDim(new_dim), placement.epoch());
-                    cross_dim_transfers += 1;
-                }
-            }
+            cross_dim_transfers +=
+                transfer_bots(&mut world, &dim_entities, &bot_entities, transfer_count);
         }
 
         let _ = sys_outbound.run((), &mut world);
@@ -233,4 +167,103 @@ pub fn run_profile_ticks(
         cross_dim_transfers,
         sessions_remaining_after_teardown,
     }
+}
+
+fn spawn_bots(
+    world: &mut World,
+    dim_entities: &[Entity],
+    bots_total: usize,
+) -> Vec<(Entity, Entity, PlayerSession)> {
+    dim_entities
+        .iter()
+        .cycle()
+        .take(bots_total)
+        .map(|&dim| {
+            let socket = world.spawn(OutboundQueue::default()).id();
+            let player = world.spawn_empty().id();
+            let session = world.resource_mut::<PlayerSessionCounter>().next();
+            world.entity_mut(player).insert(SessionBundle::placed(
+                session,
+                SessionPlacement::new(Place::InDim(dim), 0),
+            ));
+            world.entity_mut(socket).insert(HostAnchorRef(player));
+            (player, socket, session)
+        })
+        .collect()
+}
+
+fn inject_packets(
+    world: &mut World,
+    dim_entities: &[Entity],
+    bot_entities: &[(Entity, Entity, PlayerSession)],
+    layout: Layout,
+    tick_count: u64,
+) -> u64 {
+    let mut injected = 0;
+    if layout == Layout::Together {
+        for (index, (_player, _socket, session)) in bot_entities.iter().enumerate() {
+            let Some(dim) = dim_entities.get(index % dim_entities.len()) else {
+                continue;
+            };
+            world
+                .resource_mut::<Messages<OutboundPlayerPacket>>()
+                .write(OutboundPlayerPacket {
+                    target: PacketTarget::AllInDim(*dim),
+                    data: PacketPayload::EntityPosSync(ClientboundEntityPositionSync {
+                        entity_id: VarInt(index as i32),
+                        position: PositionPath::Linear(DVec3::new(
+                            tick_count as f64 * 0.6,
+                            64.0,
+                            0.0,
+                        )),
+                        look: Look {
+                            yaw: 0.0,
+                            pitch: 0.0,
+                        },
+                        on_ground: true,
+                    }),
+                    session: *session,
+                    epoch: 0,
+                });
+            injected += 1;
+        }
+    } else if tick_count.is_multiple_of(2) {
+        for (_player, _socket, session) in bot_entities {
+            world
+                .resource_mut::<Messages<OutboundPlayerPacket>>()
+                .write(OutboundPlayerPacket {
+                    target: PacketTarget::SinglePlayer(*session),
+                    data: PacketPayload::BlockUpdate(ClientboundBlockUpdate {
+                        block_pos: mcrs_voxel::BlockPos::new(0, 64, 0),
+                        block_state_id: BlockStateNumber(1),
+                    }),
+                    session: *session,
+                    epoch: 0,
+                });
+            injected += 1;
+        }
+    }
+    injected
+}
+
+fn transfer_bots(
+    world: &mut World,
+    dim_entities: &[Entity],
+    bot_entities: &[(Entity, Entity, PlayerSession)],
+    transfer_count: usize,
+) -> u64 {
+    let mut transfers = 0;
+    for (player, _socket, _session) in bot_entities.iter().take(transfer_count) {
+        if let Some(mut placement) = world.get_mut::<SessionPlacement>(*player)
+            && let Some(old_dim) = placement.place().dim()
+        {
+            let idx = dim_entities.iter().position(|&d| d == old_dim).unwrap_or(0);
+            let Some(&new_dim) = dim_entities.get((idx + 1) % dim_entities.len()) else {
+                continue;
+            };
+            *placement = SessionPlacement::new(Place::InDim(new_dim), placement.epoch());
+            transfers += 1;
+        }
+    }
+    transfers
 }
