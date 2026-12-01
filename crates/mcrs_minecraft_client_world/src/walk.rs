@@ -261,8 +261,8 @@ mod tests {
         };
         use mcrs_minecraft_protocol_game::game_event::GameEventKind;
         use mcrs_minecraft_protocol_game::serverbound::{
-            ServerboundClientTickEnd, ServerboundMovePlayerPos, ServerboundPlayerInput,
-            ServerboundPlayerLoaded,
+            ServerboundAcceptTeleportation, ServerboundClientTickEnd, ServerboundMovePlayerPos,
+            ServerboundPlayerInput, ServerboundPlayerLoaded,
         };
 
         const LEVEL_CHUNKS_LOAD_START: ClientboundGameEvent = ClientboundGameEvent {
@@ -445,6 +445,7 @@ mod tests {
                     flags: PositionFlags::default(),
                 },
             );
+            app.update();
             let mut ticks = 0;
             while ticks < 40 {
                 app.world_mut().run_schedule(FixedUpdate);
@@ -472,6 +473,52 @@ mod tests {
             let (landed, falling) = ground_flags.split_last().expect("the player moves");
             assert!(*landed, "the landing move has the ground flag");
             assert!(!falling.is_empty() && falling.iter().all(|ground| !ground));
+        }
+
+        #[test]
+        fn a_teleport_lands_and_is_accepted_in_a_frame_without_a_world_tick() {
+            let session = TestSession::new(DVec3::ZERO);
+            let player = session.player;
+            let Joined {
+                mut app,
+                mut server,
+                connection,
+            } = joined(session.app);
+            receive(&mut app, connection, login(GameMode::Survival));
+            let target = DVec3::new(8.5, FLOOR_TOP + 1.0, 8.5);
+            receive(
+                &mut app,
+                connection,
+                ClientboundPlayerPosition {
+                    teleport_id: VarInt(7),
+                    position: target,
+                    velocity: DVec3::ZERO,
+                    look: Look {
+                        yaw: 0.0,
+                        pitch: 0.0,
+                    },
+                    flags: PositionFlags::default(),
+                },
+            );
+            app.update();
+            assert_eq!(
+                app.world()
+                    .get::<PhysicsTransform>(player)
+                    .unwrap()
+                    .translation,
+                target,
+                "the teleport lands in the frame of its packet"
+            );
+            assert_eq!(
+                app.world().get::<PreviousPosition>(player).unwrap().0,
+                target,
+                "the frame draws the player at the teleport target"
+            );
+            let accepted = (0..16)
+                .map(|_| server.next_frame())
+                .find(|frame| frame.id == ServerboundAcceptTeleportation::ID)
+                .expect("the client accepts the teleport");
+            assert_eq!(accepted.body.first(), Some(&7), "the accepted teleport id");
         }
 
         #[test]
@@ -510,6 +557,7 @@ mod tests {
                 )
             };
 
+            app.update();
             app.world_mut().run_schedule(FixedUpdate);
             let (current, previous) = positions(&app);
             assert_eq!(current, target, "the teleport lands");
