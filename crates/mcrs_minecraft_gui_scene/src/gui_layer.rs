@@ -47,6 +47,11 @@ impl GuiLayer {
     }
 
     #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.quads.is_empty()
+    }
+
+    #[must_use]
     pub fn icons(&self) -> &[SceneIcon] {
         &self.icons
     }

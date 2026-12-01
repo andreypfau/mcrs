@@ -149,6 +149,11 @@ impl CreativeScreenState {
     }
 
     #[must_use]
+    pub fn search_text(&self) -> &str {
+        self.search.text()
+    }
+
+    #[must_use]
     pub fn search_box(&self) -> &EditBox {
         &self.search
     }
@@ -218,9 +223,9 @@ impl CreativeScreenState {
         self.searched.clear();
         self.searched.push_str(self.search.text());
         let query = SearchQuery::new(&self.searched);
-        let index = content.search_index();
         self.result.clear();
-        self.result
-            .extend((0..content.search_list().len()).filter(|stack| index.matches(*stack, &query)));
+        self.result.extend(
+            (0..content.search_list().len()).filter(|stack| content.search_matches(*stack, &query)),
+        );
     }
 }

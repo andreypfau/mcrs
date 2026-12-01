@@ -89,7 +89,7 @@ pub fn project_backdrop(
     let mut draw = view.map_unchanged(|view| &mut view.draw);
     let shown = top.as_ref().map(|top| top.0);
     for (mut layer, parent) in &mut layers {
-        if Some(parent.parent()) != shown && !layer.quads().is_empty() {
+        if Some(parent.parent()) != shown && !layer.is_empty() {
             layer.redraw();
         }
     }
