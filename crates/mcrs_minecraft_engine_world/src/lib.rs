@@ -10,6 +10,7 @@ pub mod game_rules;
 pub mod loading_rings;
 pub mod owned_columns;
 pub mod palette;
+pub mod pause_request;
 pub mod server_loop;
 pub mod session;
 pub mod tick;

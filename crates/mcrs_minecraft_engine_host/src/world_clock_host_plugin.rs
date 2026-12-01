@@ -1,5 +1,6 @@
 use bevy_app::{App, FixedUpdate, Plugin};
 use bevy_ecs::prelude::*;
+use mcrs_minecraft_engine_world::game_pause::pause_ends;
 use mcrs_minecraft_engine_world::tick::GameTickSystems;
 use mcrs_minecraft_engine_world::tick_pace::tick_runs_normally;
 use mcrs_minecraft_environment::{
@@ -29,6 +30,13 @@ impl Plugin for WorldClockHostPlugin {
             WorldClockSystems
                 .run_if(tick_runs_normally)
                 .in_set(GameTickSystems),
+        );
+        app.add_systems(
+            FixedUpdate,
+            send_time_after_pause
+                .run_if(pause_ends)
+                .before(advance_game_time)
+                .before(WorldClockSystems),
         );
         app.add_systems(
             FixedUpdate,
@@ -83,13 +91,38 @@ fn send_every_clock(
     if updates.is_empty() {
         return;
     }
-    writer.write(to_target(
+    writer.write(set_time(*game_time, updates));
+}
+
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::alloc_in_tick,
+        reason = "runs once at the end of a pause, and the clock updates move into the outbound packet"
+    )
+)]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(1))]
+fn send_time_after_pause(
+    clocks: Res<WorldClocks>,
+    advance_time: Res<AdvanceTime>,
+    game_time: Res<GameTime>,
+    mut writer: MessageWriter<OutboundPlayerPacket>,
+) {
+    let updates = clocks
+        .iter()
+        .map(|(clock, state)| clock_update(clock, state, advance_time.0))
+        .collect();
+    writer.write(set_time(*game_time, updates));
+}
+
+fn set_time(game_time: GameTime, clocks: Vec<ClockUpdate>) -> OutboundPlayerPacket {
+    to_target(
         PacketTarget::AllPlayers,
         PacketPayload::SetTime(ClientboundSetTime {
             game_time: game_time.0,
-            clocks: updates,
+            clocks,
         }),
-    ));
+    )
 }
 
 fn apply_clock_edit(

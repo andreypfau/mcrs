@@ -20,6 +20,7 @@ use mcrs_minecraft_engine_server::{
     ServerNetworkPlugin, ServerThread, ServerThreadError, WorldOpenError,
 };
 use mcrs_minecraft_engine_shared::{OpList, OpListEntry, PlayerOpLevel};
+use mcrs_minecraft_engine_world::pause_request::{PauseRequest, PauseRule};
 use mcrs_minecraft_engine_world::world::lifecycle::trace::ColumnTraceSink;
 use mcrs_minecraft_game_registries::registry_load::load_registries;
 use mcrs_minecraft_network::client::{
@@ -283,6 +284,9 @@ fn build_server(
         let mut server = App::new();
         server.insert_resource(WorldLock(lock));
         server.add_plugins(plugins);
+        if settings.open_to_lan {
+            server.insert_resource(PauseRequest::new(PauseRule::Ignore));
+        }
         (settings.extend_server)(&mut server);
         Ok(server)
     }
