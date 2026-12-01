@@ -45,6 +45,12 @@ pub struct EpochStats {
 
 const PARALLEL_SECTION_LIMIT: usize = 1 << 18;
 
+enum SkySide<'a> {
+    Outside,
+    Unlit,
+    Floors(&'a SkyFloor),
+}
+
 struct SkyFrontier {
     floor: [i32; SectionPos::AREA],
     neighbour_top: [i32; SectionPos::AREA],
@@ -55,7 +61,7 @@ impl SkyFrontier {
     fn of<'a>(
         floors: &SkyFloor,
         section_pos: SectionPos,
-        neighbour: impl Fn(i32, i32) -> Option<&'a SkyFloor>,
+        neighbour: impl Fn(i32, i32) -> SkySide<'a>,
     ) -> Self {
         let sides = [
             (-1, 0, neighbour(-1, 0)),
@@ -77,17 +83,18 @@ impl SkyFrontier {
                 let (nx, nz) = (lx + dx, lz + dz);
                 let inside = (0..SectionPos::SIZE as i32).contains(&nx)
                     && (0..SectionPos::SIZE as i32).contains(&nz);
-                let across = match (inside, side) {
-                    (true, _) => Some(floors),
-                    (false, None) => None,
-                    (false, Some(side)) => Some(*side),
+                let across = if inside {
+                    &SkySide::Floors(floors)
+                } else {
+                    side
                 };
                 let top = match across {
-                    Some(across) => across.get(BlockColumn {
+                    SkySide::Floors(across) => across.get(BlockColumn {
                         x: x + dx,
                         z: z + dz,
                     }),
-                    None => i32::MAX,
+                    SkySide::Unlit => i32::MAX,
+                    SkySide::Outside => i32::MIN,
                 };
                 *neighbour_top = (*neighbour_top).max(top);
             }
@@ -175,10 +182,12 @@ impl LightJob {
                 Some(SkyFrontier::of(
                     floors,
                     layout.section_pos(column_index),
-                    |dx, dz| {
-                        layout
-                            .column_step(column_index, dx, dz)
-                            .and_then(|neighbour| sky_floors.get(neighbour)?.as_deref())
+                    |dx, dz| match layout.column_step(column_index, dx, dz) {
+                        None => SkySide::Outside,
+                        Some(neighbour) => sky_floors
+                            .get(neighbour)
+                            .and_then(Option::as_deref)
+                            .map_or(SkySide::Unlit, SkySide::Floors),
                     },
                 ))
             })
