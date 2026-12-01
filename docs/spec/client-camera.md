@@ -4,8 +4,9 @@
 |-------|-------|
 | Version | see `assets/minecraft/version.json` |
 
-This document states how the client places the camera of the local player in each frame, and
-how the client calculates the field of view.
+This document states how the client places the camera in each frame and how the client
+calculates the field of view. It also states the camera modes, the key that cycles them, and what
+each mode changes.
 
 ## 0. Conventions
 
@@ -19,8 +20,17 @@ how the client calculates the field of view.
   has a position, a yaw, a pitch and a field of view.
 - **Camera tick**: the part of a client tick that updates the eye filter (CCAM-EYE-001) and the
   zoom filter (CCAM-FOV-004).
-- **First person**: the camera mode where the camera is at the eye of the local player. The
-  other modes are **third person back** and **third person front**.
+- **Camera entity**: the entity that the camera follows. It is the local player. In spectator
+  mode, when the local player spectates another entity, it is that entity.
+- **Camera mode**: one of three values: **first person**, **third person back** and **third
+  person front**. **Third person** means third person back or third person front.
+- **First person**: the camera mode where the camera is at the eye of the camera entity.
+- **Third person back**: the camera mode where the camera is behind the camera entity. It looks
+  in the direction in which the camera entity looks.
+- **Third person front**: the camera mode where the camera is in front of the camera entity. It
+  looks at the camera entity.
+- **Perspective key**: the key that is bound to the key binding `key.togglePerspective`.
+- **Visual shape**: the shape of a block state that the camera ray of CCAM-POSE-004 tests.
 - **Field of view** (`F`): the vertical angle of the view, in degrees, from the bottom edge to
   the top edge of the image.
 - **FOV option** (`O`): the field of view that the user selects, in degrees.
@@ -55,6 +65,7 @@ yet. Each rule with the label `source_suggested` therefore has an experiment.
 | `CCAM-FOV` | the field of view |
 | `CCAM-PROJ` | the projection |
 | `CCAM-OPT` | the options |
+| `CCAM-VIEW` | the camera mode, the key that cycles it, and what each mode changes |
 | `CCAM-LATER` | behaviour that a later release adds |
 | `CCAM-DEV` | intentional deviations |
 
@@ -83,7 +94,8 @@ change at the second tick after the input, not at the first tick.
 - **Behavior:**
   1. The client applies the look input of the frame to the local player (CCAM-POSE-002) before
      it places the camera.
-  2. The client places the camera (CCAM-POSE-001, CCAM-POSE-002).
+  2. The client places the camera (CCAM-POSE-001 to CCAM-POSE-004). CCAM-POSE-004, step 4,
+     states which field of view the placement reads in third person.
   3. The client calculates the field of view (CCAM-FOV-005).
   4. The client calculates the projection (CCAM-PROJ-001).
 - **Postconditions:** the frame uses one camera position, one orientation and one field of view
@@ -182,6 +194,88 @@ change between two frames is constant.
 
 Provenance: `source_suggested`. Kind: semantic. Confidence: high. Experiment: turn the mouse
 between two ticks. The view turns in the frame of the input.
+
+### CCAM-POSE-003: Third person placement
+
+- **Observer:** a player: the view in third person back and in third person front.
+- **Inputs:** the camera mode; the camera entity; the camera position and the camera yaw and
+  pitch that CCAM-POSE-001 and CCAM-POSE-002 give; the camera distance `D` (CCAM-POSE-004).
+- **Behavior:** in first person, the camera is the placement of CCAM-POSE-001 and CCAM-POSE-002.
+  In third person, the client does these steps:
+  1. Place the camera as CCAM-POSE-001 and CCAM-POSE-002 state. The camera entity takes the place
+     of the local player. The eye height of an entity that is not a player is its own eye height.
+  2. In third person front, set the camera yaw to the yaw of step 1 plus 180. Set the camera
+     pitch to the negative of the pitch of step 1.
+  3. Calculate the view direction and the up direction from the camera yaw and the camera
+     pitch (CCAM-POSE-002, steps 4 to 6).
+  4. Calculate `D` (CCAM-POSE-004).
+  5. Move the camera position a distance `D` against the view direction.
+- **Postconditions:**
+  - In third person back, the camera is behind the camera entity and looks in the direction
+    that the camera entity looks.
+  - In third person front, the camera is in front of the camera entity and looks at it.
+  - The client calculates `D` in each frame. The distance does not change smoothly.
+  - The sleeping placement of CCAM-LATER-002 does not apply in third person.
+  - The camera medium (CFOG-TYPE-001) and the fog of the frame read the camera position of
+    step 5.
+
+Provenance: `source_suggested`. Kind: semantic. Confidence: high. Experiment: stand in an open
+area with the default camera distance, the yaw 0 and the pitch 0. Select third person back. The
+camera is 4 blocks behind the eye at the same height. Select third person front. The camera is 4
+blocks in front of the eye and the view shows the face of the player.
+
+### CCAM-POSE-004: Camera distance
+
+- **Observer:** a player: the distance between the camera and the camera entity, and the place
+  where a block stops the camera.
+- **Inputs:** the camera position `C` and the view direction `v` of CCAM-POSE-003, step 3; `F`
+  (step 4); the camera entity and the entity that it rides; the attribute values of `minecraft:scale` and
+  `minecraft:camera_distance`; the FOV option `O`; the width and the height of the image; the
+  blocks of the world.
+- **Behavior:** in `f32` for `D`, and in `f64` for positions:
+  1. Let `s` and `a` be the attribute values of `minecraft:scale` and `minecraft:camera_distance`
+     of the camera entity. When the camera entity is not a living entity, `s = 1` and `a = 4`.
+  2. When the camera entity rides a living entity, let `s₂` and `a₂` be the same two values of
+     that living entity. Else `s₂ = s` and `a₂ = a`.
+  3. `D = max(s · a, s₂ · a₂)`.
+  4. Let `G = max(F, O)`, in degrees. `F` is the field of view of this frame (CCAM-FOV-005).
+     The client calculates `F` before the placement. The camera medium of CCAM-FOV-005, step 3,
+     is then the camera medium of the previous frame. It is air in the first frame.
+  5. Let `A` be the width of the image divided by its height. Let `h = 0.05 · tan(G / 2)` and
+     `w = h · A`. Let `j = max(0.1, √(0.05² + h² + w²))`.
+  6. For each of the eight triples `(x, y, z)` with each value `−1` or `1`, make a ray. The ray
+     starts at the point `S = C + j · (x, y, z)`. It ends at `S − D · v`, with the current `D`.
+  7. Test the ray against the visual shapes of the blocks. Fluids do not stop the ray. When the
+     ray hits at the distance `r` from `S` and `r < D`, set `D = r`.
+  8. Do steps 6 and 7 for each triple. The final `D` is the same in each order of the triples.
+- **Visual shapes:** the visual shape of a block state is its collision shape, with these
+  exceptions:
+
+| Blocks | Visual shape |
+|--------|--------------|
+| `glass`, `tinted_glass`, each block whose id ends in `stained_glass` or in `copper_grate` | empty |
+| `glass_pane`, `iron_bars`, each block whose id ends in `stained_glass_pane` or in `copper_bars` | empty |
+| `powder_snow` | empty |
+| `mud`, `soul_sand` | the full block |
+| `snow`, and each block whose id ends in `_fence` | the outline shape (CBK-TGT-005) |
+
+- **Postconditions:**
+  - `D` is in `[0, max(s · a, s₂ · a₂)]`. `r` is measured from `S`, not from `C`.
+  - Let the view direction be along an axis. Let a wall face be perpendicular to it, `L` blocks
+    behind `C`. Then `D = L − j`.
+  - Let `F` be at most `O`. At `O = 70` and an image that is not wider than 16:9, `j = 0.1`. The
+    camera then stops 0.1 blocks from the wall face.
+  - A ray that starts inside a visual shape gives `r` of at most 1/1000 of its length. The camera
+    then stays at the eye. This occurs when a visual shape is in the cube of half-width `j` around
+    the eye.
+  - Glass, a glass pane, iron bars and powder snow do not stop the camera. A block of ice and a
+    leaf block stop it.
+
+Provenance: `source_suggested`. Kind: semantic. Confidence: medium. Experiment: use the default options and an image of 16:9. Stand with
+the back to a flat stone wall, with the eye 2 blocks from the wall face. Look along an axis away
+from the wall. Select third person back. A capture of the camera position shows the camera 0.1
+blocks from the wall face. Replace the wall with glass. The camera goes 4 blocks back, through
+the glass.
 
 ---
 
@@ -322,26 +416,112 @@ close the game, and read `options.txt`. The line is `fov:0.5`.
 
 ---
 
-## 7. Later behaviour
+## 7. Camera mode
 
-### CCAM-LATER-001: Third person
+### CCAM-VIEW-001: The perspective key
 
-- **Inputs:** the camera mode third person back or third person front.
+- **Observer:** a player: the view after a press of the key.
+- **Inputs:** a press of the perspective key; the open screen; the camera mode.
 - **Behavior:**
-  1. The client places the camera as in first person (CCAM-POSE-001, CCAM-POSE-002).
-  2. In third person front, the camera yaw is `yaw + 180`, and the camera pitch is `−pitch`.
-  3. Let `D = max(s · a, s₂ · a₂)`. `s` and `a` are the scale and the value of the attribute
-     `minecraft:camera_distance` of the local player (default `4`, range `[0, 32]`). `s₂` and
-     `a₂` are those of the living entity that the player rides, else `s` and `a` again.
-  4. For each of the 8 corner offsets `(±0.1, ±0.1, ±0.1)`, the client casts a ray against the
-     visual shapes of the blocks. The ray starts at the camera position plus the offset, and
-     goes a distance `D` against the view direction. Fluids do not stop the ray.
-  5. When a ray hits at a distance `d` from the camera position (without the offset) with
-     `d < D`, `D = d`.
-  6. The client moves the camera a distance `D` against the view direction.
-- **Postconditions:** the camera does not go into a block.
+  1. The default key of `key.togglePerspective` is F5. A player can bind another key in the
+     screen "Key Binds", which is out of scope.
+  2. The camera mode is first person when the client starts.
+  3. The order of the camera modes is: first person, third person back, third person front. The
+     order then starts again at first person.
+  4. A press of the perspective key counts as one step. A repeat event of the operating system
+     for a key that stays down also counts as one press.
+  5. A press while a screen is open counts as nothing. A screen is, for example, the chat
+     screen, the pause menu, the inventory and the death screen.
+  6. When a screen opens, the client discards each counted press that it has not applied.
+  7. In each client tick, before the camera tick (CCAM-TIME-001), the client applies the counted
+     presses. Each press moves the camera mode one step in the order of step 3.
+- **Postconditions:**
+  - A frame shows the new camera mode only after the tick of step 7. Two presses that the client
+    applies in one tick move the camera mode two steps.
+  - These events do not change the camera mode:
+    - a respawn and a change of dimension;
+    - a change of game mode;
+    - the start and the end of the spectate of an entity;
+    - a disconnect and a new connection.
+  - No packet of the server changes the camera mode.
+  - The client does not write the camera mode to the options file. Each start of the client
+    begins in first person.
 
-Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
+Provenance: `source_suggested`. Kind: semantic. Confidence: high. Experiment: join a world. Press
+F5 three times and record the view after each press. The view shows third person back, third
+person front and first person. Open the chat screen, press F5, and close the chat screen. The
+camera mode does not change. Press F5 once in the world and respawn. The camera mode stays. Leave
+the world, join the world again, and the camera mode stays. Stop the client and read
+`options.txt`. The file has no line for the camera mode. Start the client and join a world. The
+view is first person.
+
+### CCAM-VIEW-002: What the camera mode changes
+
+- **Observer:** a player: the image of the world.
+- **Inputs:** the camera mode; the camera entity; the local player; the game mode; the state of
+  the HUD (`client-health-hud.md`, section 0.1).
+- **Behavior:**
+  1. The camera entity draws in the world in third person. In first person, it draws only when
+     it is a living entity that sleeps.
+  2. The local player draws in the world only when it is the camera entity, in the cases of step
+     1. When the camera entity is another entity, the local player does not draw in any camera
+     mode.
+  3. A model that draws follows `client-entity-render.md` and, for a player,
+     `client-player-render.md`. CEREN-VIS-001 applies with the local player as the entity and as
+     the viewer. Thus a local player that is invisible and not a spectator shows no model.
+  4. The camera entity shows no name tag in any camera mode (CEREN-NAME-001, condition 4, and
+     CEREN-NAME-003, item 3).
+  5. These parts draw in first person only. No part draws in third person:
+     - the hand and the item in the hand of the local player;
+     - the fire overlay and the water overlay of the view;
+     - the spyglass overlay and the overlay of a worn item, for example a carved pumpkin
+       (`client-crosshair.md`, CHR-ORD-001, item 3);
+     - the crosshair and the 3D crosshair (`client-crosshair.md`, CHR-SHOW-001 and
+       CHR-SHOW-003);
+     - the zoom of the spyglass (CCAM-FOV-001, step 5);
+     - the spyglass rule of the text of a sign (`client-sign-text.md`).
+  6. The hand draws only when the HUD is not hidden, the camera entity does not sleep, and the
+     game mode is not spectator. The fire overlay and the water overlay draw only when the
+     camera entity does not sleep and the game mode is not spectator.
+- **Postconditions:**
+  - In spectator mode with a spectated entity, third person shows the model of the spectated
+    entity, and the local player does not draw.
+
+These subjects have a first person case, and they are out of scope: the turn speed of the
+spyglass, the start of a fishing line, and the hold point of a lead. The post effect of the
+spectator view of a creeper, a spider or an enderman is also out of scope.
+
+Provenance: `source_suggested`. Kind: semantic. Confidence: high for steps 1, 2 and 5, medium for
+steps 3 and 6. Experiment: join a world and press F5. The model of the local player shows, and
+no name tag shows. Hold an item. The hand of the first person view does not show. Lie in a bed in
+first person. The model shows in the bed. Spectate a second player in first person and in third
+person. The second player draws only in third person, and the local player never draws.
+
+### CCAM-VIEW-003: Aim and movement
+
+- **Observer:** a player: the target of an attack and of a use, and the move of the local player.
+- **Inputs:** the camera mode; the input of the player.
+- **Behavior:**
+  1. The ray of the frame target, and of an attack or a use, starts at the eye of the camera
+     entity. It goes along the view direction of the camera entity (CBK-TGT-001 to CBK-TGT-003 of
+     `client-block-breaking.md`). The camera position of third person does not change it.
+  2. The movement keys move the local player relative to its own yaw, as in first person. In
+     third person front, the key "forward" moves the local player toward the camera.
+  3. A mouse motion changes the yaw and the pitch of the local player as CTRL-TURN-002 of
+     `client-controls.md` states. The camera mode does not invert it.
+  4. The packets that the client sends do not depend on the camera mode.
+- **Postconditions:**
+  - In third person, the point at the centre of the image does not need to be the target.
+    The crosshair does not show to help the player (CCAM-VIEW-002, step 5).
+
+Provenance: `source_suggested`. Kind: semantic. Confidence: high. Experiment: in third person
+front, stand 2 blocks from a stone block, and look at it. The camera is between the player and
+the block. Press the attack key. The client sends the packet that starts the break of that block.
+Press the key "forward". The player moves toward the camera.
+
+---
+
+## 8. Later behaviour
 
 ### CCAM-LATER-002: Other placements
 
