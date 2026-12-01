@@ -24,7 +24,9 @@ pub fn knockback(
     let mut direction = direction;
     let mut draw: u64 = 0;
     while direction.length_squared() < MIN_LENGTH_SQUARED {
-        direction = jitter(stream, draw);
+        let x = (stream.unit(draw) - stream.unit(draw.wrapping_add(1))) * JITTER;
+        let z = (stream.unit(draw.wrapping_add(2)) - stream.unit(draw.wrapping_add(3))) * JITTER;
+        direction = DVec2::new(x, z);
         draw = draw.wrapping_add(4);
     }
     let push = direction / direction.length() * power;
@@ -33,12 +35,6 @@ pub fn knockback(
         Footing::Air => velocity.y,
     };
     DVec3::new(velocity.x / 2.0 - push.x, y, velocity.z / 2.0 - push.y)
-}
-
-fn jitter(stream: &KeyedStream, draw: u64) -> DVec2 {
-    let x = (stream.unit(draw) - stream.unit(draw.wrapping_add(1))) * JITTER;
-    let z = (stream.unit(draw.wrapping_add(2)) - stream.unit(draw.wrapping_add(3))) * JITTER;
-    DVec2::new(x, z)
 }
 
 #[cfg(test)]
