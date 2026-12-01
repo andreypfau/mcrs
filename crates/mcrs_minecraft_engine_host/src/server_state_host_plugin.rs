@@ -1,6 +1,7 @@
 use bevy_app::{App, FixedUpdate, Plugin, Update};
 use bevy_ecs::prelude::*;
 use mcrs_minecraft_engine_world::game_rules::GameRules;
+use mcrs_minecraft_engine_world::tick::GameTickSystems;
 use mcrs_minecraft_engine_world::tick_pace::{TickPace, tick_runs_normally};
 use mcrs_minecraft_environment::AdvanceTime;
 use mcrs_minecraft_game_rule::GameRule;
@@ -20,7 +21,8 @@ impl Plugin for ServerStateHostPlugin {
             FixedUpdate,
             advance_weather
                 .run_if(clear_weather_counting)
-                .run_if(tick_runs_normally),
+                .run_if(tick_runs_normally)
+                .in_set(GameTickSystems),
         );
         app.add_systems(
             Update,

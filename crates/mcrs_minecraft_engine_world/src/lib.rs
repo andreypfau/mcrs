@@ -5,6 +5,7 @@ pub mod block_update;
 pub mod entity;
 pub mod entity_births;
 pub mod entity_ids;
+pub mod game_pause;
 pub mod game_rules;
 pub mod loading_rings;
 pub mod owned_columns;
