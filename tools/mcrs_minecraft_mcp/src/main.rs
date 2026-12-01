@@ -70,7 +70,12 @@ fn main() -> ExitCode {
         &arguments,
     ) {
         Ok(Output::Text(text)) => println!("{text}"),
-        Ok(Output::Image { path, caption, .. }) => println!("{}\n{caption}", path.display()),
+        Ok(Output::Image { path, caption, .. }) => {
+            println!("{}", path.display());
+            if !caption.is_empty() {
+                println!("{caption}");
+            }
+        }
         Err(error) => {
             eprintln!("{error}");
             return ExitCode::FAILURE;
