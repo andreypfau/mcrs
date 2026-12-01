@@ -6,12 +6,17 @@ sidebar:
 kind: explanation
 audience: [jvm, admin, observer, player, contributor, rust]
 stability: changing
-tracking: [437, 82, 321]
+tracking: [82, 321, 538, 914]
 sources:
   - README.md
   - docs/clean-room.md
   - assets/minecraft/version.json
   - examples/README.md
+  - examples/dependencies.json
+  - examples/worldgen_preview/README.md
+  - crates/mcrs_minecraft_server/tests/it/player_attack.rs
+  - crates/mcrs_minecraft_command_vanilla/src/lib.rs
+  - pr:1106
   - examples/inventory_bot_click/README.md
   - src/main.rs
   - crates/mcrs_minecraft_network/src/server.rs
@@ -27,8 +32,8 @@ sources:
   - pr:1057
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import { fact } from '~/lib/facts.mjs';
 
@@ -37,7 +42,7 @@ import { Aside } from '@astrojs/starlight/components';
 
 ## Can I use it yet?
 
-Yes, if you are a developer who wants a base to build on, or if you want to watch the project. No, if you need a server for players. A vanilla client of the same snapshot can join in offline mode, chat, and place and break blocks. An operator can also run {fact('root_commands')} commands. A server started with a world folder saves the world and the players, so your edits survive a restart. See [Run a server](/docs/en/start/run-server/) and [Status](/docs/en/start/status/).
+Yes, if you are a developer who wants a base to build on, or if you want to watch the project. No, if you need a server for players. A vanilla client of the same snapshot can join in offline mode, chat, place and break blocks, and attack living entities. The server has {fact('root_commands')} commands, most of which require operator rights. A server started with a world folder saves the world and the players, so your edits survive a restart. See [Run a server](/docs/en/start/run-server/) and [Status](/docs/en/start/status/).
 
 ## Will my plugins work?
 
@@ -61,7 +66,7 @@ One version, {fact('snapshot')}, which is set in `assets/minecraft/version.json`
 
 ## Is it legal?
 
-Specifications are written by someone who may look at the game. Code is written from the specifications and has no game class names in it. The exception is world generation code, which was written without this rule. Textures and models come from the official client jar on your machine, and the repository contains no Mojang art. See [Clean-room](/docs/en/contributing/clean-room/) and [`docs/clean-room.md`](https://github.com/andreypfau/mcrs/blob/main/docs/clean-room.md).
+Specifications are written by someone who may look at the game. Code is written from the specifications and has no game class names in it. The exception is world generation code, which was written without this rule. Textures and models come from the official client jar on your machine, and the repository contains no Mojang art. See [Clean-room](/docs/en/contributing/clean-room/), [`docs/clean-room.md`](https://github.com/PfauLabs/mcrs/blob/main/docs/clean-room.md) and [Licensing](/docs/en/project/license/).
 
 ## Is it safe to run?
 
@@ -69,7 +74,11 @@ Only on your own machine or on a trusted local network. The server has no authen
 
 ## Can I publish my own plugin as a crate, or use mcrs crates?
 
-Crates are not on crates.io, but you can depend on a git commit.[^321] Six small programs use the crates as a library, among them a status ping without Bevy, a checker for the loot tables of a data pack and a bot that clicks in its inventory without a window. They are in [`examples/`](https://github.com/andreypfau/mcrs/tree/main/examples). The minimal server, lobby and arena examples are not written yet.[^287] See [Crates overview](/docs/en/crates/overview/).
+Crates are not on crates.io, but you can depend on a git commit.[^321] Small programs use the crates as a library, among them a status ping without Bevy, a checker for data-pack loot tables, a bot that clicks in its inventory without a window, and a world generator that writes PNG previews without a server. They are in [`examples/`](https://github.com/PfauLabs/mcrs/tree/main/examples). The minimal server, lobby and arena examples are not written yet.[^287] See [Crates overview](/docs/en/crates/overview/).
+
+## Can I drive a client without opening a window?
+
+Yes; [Automate the client](/docs/en/client/automation/) explains display modes, scripted input and bot APIs.
 
 ## How do I follow progress?
 

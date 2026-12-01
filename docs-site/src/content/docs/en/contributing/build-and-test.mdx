@@ -6,14 +6,13 @@ sidebar:
 kind: how-to
 audience: [contributor]
 stability: changing
-tracking: [507]
+tracking: [269, 507, 726, 848]
 sources:
   - README.md
   - AGENTS.md
   - .config/nextest.toml
   - xtask/src/checks.rs
   - xtask/src/trigger.rs
-  - xtask/src/comments.rs
   - .github/workflows/checks.yml
   - .github/workflows/scheduled-tests.yml
   - .github/actions/rust/action.yml
@@ -31,8 +30,8 @@ sources:
   - issue:507
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import { fact } from '~/lib/facts.mjs';
 import Status from '~/components/Status.astro';
@@ -41,7 +40,7 @@ import { Aside } from '@astrojs/starlight/components';
 This page gets you to green tests on your machine and explains what CI runs on your pull request. It does not cover how to install Rust or a GPU driver.
 
 <Aside type="caution" title="WIP">
-The detailed build guide is not written yet. It will appear before the alpha for players. Use the [README Quick start](https://github.com/andreypfau/mcrs/blob/main/README.md#quick-start) for now. Nothing on this page was run by the author of this page: the commands come from the repository files named in the sources.
+The detailed build guide is not written yet. It will appear before the alpha for players. Use the [README Quick start](https://github.com/PfauLabs/mcrs/blob/main/README.md#quick-start) for now. Nothing on this page was run by the author of this page: the commands come from the repository files named in the sources.
 </Aside>
 
 ## Where things are in the repository
@@ -52,7 +51,7 @@ The detailed build guide is not written yet. It will appear before the alpha for
 | `tools/` | The snapshot update tool, fixtures, the vanilla oracle and benchmarks. |
 | `xtask/` | The check runner that CI and the local hooks use. |
 | `assets/` | The version file, reports from the game and local data packs. |
-| `docs/` | Specifications and design notes. The [docs index](https://github.com/andreypfau/mcrs/blob/main/docs/README.md) lists them. |
+| `docs/` | Specifications and design notes. The [docs index](https://github.com/PfauLabs/mcrs/blob/main/docs/README.md) lists them. |
 | `docs-site/` | This site. |
 
 ## Run the tests
@@ -76,7 +75,7 @@ A test name carries a tier prefix such as `exhaustive::` or `gpu::`, and each pr
 | `ci-hosted` | The filter of `ci`, for the `test` job on a GitHub-hosted machine. A test may run 5 minutes, and the whole run 30 minutes. |
 | `full` | The default tier plus `exhaustive::` and `online::`. The scheduled CI job and the `worldgen-full` job use it. |
 | `gpu` | Only `gpu::` tests. They need a machine with a Metal GPU. |
-| `vanilla-server` | Only `vanilla_server::` tests. They run through [`vanilla-server/run.sh`](https://github.com/andreypfau/mcrs/blob/main/tools/vanilla-server/run.sh). |
+| `vanilla-server` | Only `vanilla_server::` tests. They run through [`vanilla-server/run.sh`](https://github.com/PfauLabs/mcrs/blob/main/tools/vanilla-server/run.sh). |
 
 The default profile has a five-minute limit for the whole run and stops a test after four 15-second timeout periods. The `full`, `gpu` and `vanilla-server` profiles allow five 60-second periods per test; `ci-hosted` also allows 30 minutes for the whole run. Put expensive sweeps in `exhaustive::` so ordinary runs skip them.
 
@@ -85,31 +84,14 @@ The default profile has a five-minute limit for the whole run and stops a test a
 CI and the local hooks call one runner, `scripts/hooks/run-checks <trigger>`. It builds `xtask` and runs the checks that belong to the trigger. You can run the same checks yourself before a push:
 
 ```bash
-scripts/hooks/run-checks commit
+scripts/hooks/run-checks push
 ```
 
-Each trigger runs a fixed set of checks. Run `scripts/hooks/run-checks` with no argument to see all triggers.
+See [Repository checks](/docs/en/contributing/checks/) for the trigger and check tables and the ECS lint driver's scope and limits.
 
-| Trigger | Checks |
-|---|---|
-| `commit`, `push` | `comments`, `parity`, `fmt` |
-| `lint` | `comments`, `parity`, `fmt`, `keys` |
-| `clippy` | `clippy` |
-| `test` | The tests of changed crates and their dependents, plus doctests when core, resource or voxel is selected. |
-| `portability` | `no-bevy`, `layers`, `example-dependencies`, `wasm32`, `no-std` |
+## Client and experiment tools
 
-`fmt` and `clippy` run the Cargo commands of the same names. The other checks are specific to mcrs, and the package lists they use are in `xtask/src/checks.rs`.
-
-| Check | What it requires |
-|---|---|
-| `comments` | No comments in source and config files outside `examples/`, except a `// SAFETY:` note on `unsafe` code. `cargo run -p xtask -- strip-comments` removes them all. |
-| `parity` | A test that claims vanilla behavior must load a fixture the game produced. A claim against a literal gives a warning. [Specs and parity](/docs/en/contributing/specs-and-parity/) explains parity tests. |
-| `keys` | The generated registry key sources must match what the generator writes from the stored reports. Never edit a generated file by hand. |
-| `no-bevy` | {fact('crates_no_bevy')} packages must build without Bevy. |
-| `no-std` | {fact('crates_no_std')} packages must build for a target without std. |
-| `wasm32` | {fact('crates_wasm32')} packages must build for wasm32. |
-| `example-dependencies` | Each package under `examples/` obeys its normal dependency policy in `examples/dependencies.json`. A failure shows the dependency path. |
-| `layers` | The wire and network crates must not link game data, so a proxy or a bot can use them alone. The model bake, item icon and entity renderer crates must not link the network, a client or a server, so a viewer works with no connection. The play-state packet crate must not link inventory layout or rules. The inventory gameplay crate must not depend on the packet edge. The inventory crates that a client uses (`mcrs_minecraft_engine_item`, `mcrs_minecraft_player_holders` and `mcrs_minecraft_inventory_client`) must not link a crate of the server. |
+See [Automate the client](/docs/en/client/automation/) for the MCP launcher and scripted client control.
 
 ## Rewrite a stale blessed file with MCRS_BLESS
 
@@ -146,5 +128,7 @@ A second workflow, `docs`, warns about pages of this site whose sources changed.
 <Aside type="note" title="Spec coverage report">
 A report of specification rules that no test names is planned.[^507] It will list the gaps and fail nothing.
 </Aside>
+
+Next: [Repository checks](/docs/en/contributing/checks/).
 
 [^507]: <Status issue={507} /> Plans a report of the specification rules that no test checks.
