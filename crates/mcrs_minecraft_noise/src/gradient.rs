@@ -174,6 +174,28 @@ impl GradientNoise {
         )
     }
 
+    #[cfg(feature = "fast")]
+    #[inline(always)]
+    pub(crate) fn plane_grads(
+        &self,
+        p0: usize,
+        p1: usize,
+        lattice_y: i32,
+        section_z: i32,
+    ) -> [usize; 4] {
+        let ly = lattice_y as usize;
+        let pa = self.permute(p0.wrapping_add(ly));
+        let pb = self.permute(p1.wrapping_add(ly));
+        let sz = section_z as usize;
+        let grad = |base: usize| (self.permute(base) & 15) << 2;
+        [
+            grad(pa.wrapping_add(sz)),
+            grad(pb.wrapping_add(sz)),
+            grad(pa.wrapping_add(sz).wrapping_add(1)),
+            grad(pb.wrapping_add(sz).wrapping_add(1)),
+        ]
+    }
+
     #[inline(always)]
     pub(crate) fn corner_grads(
         &self,

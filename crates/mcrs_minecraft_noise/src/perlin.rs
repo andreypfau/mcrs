@@ -231,6 +231,54 @@ impl Lane {
         }
     }
 
+    #[cfg(feature = "fast")]
+    #[inline(always)]
+    fn plane(&self, noise: &GradientNoise, lattice_y: i32) -> Plane {
+        Plane::new(
+            noise.plane_grads(self.p0, self.p1, lattice_y, self.section_z),
+            self.local_x,
+            self.local_z,
+            self.fade_x,
+            self.fade_z,
+        )
+    }
+
+    #[cfg(feature = "fast")]
+    #[inline(always)]
+    fn blend(&mut self, noise: &GradientNoise, section_y: i32) -> CellBlend {
+        let blend = match self.cell {
+            Some((cached_y, blend)) if cached_y == section_y => return blend,
+            Some((cached_y, blend)) if cached_y.wrapping_add(1) == section_y => CellLine {
+                lower: blend.upper,
+                upper: self.plane(noise, section_y.wrapping_add(1)),
+            },
+            Some((cached_y, blend)) if cached_y.wrapping_sub(1) == section_y => CellLine {
+                lower: self.plane(noise, section_y),
+                upper: blend.lower,
+            },
+            _ => CellLine {
+                lower: self.plane(noise, section_y),
+                upper: self.plane(noise, section_y.wrapping_add(1)),
+            },
+        };
+        self.cell = Some((section_y, blend));
+        blend
+    }
+
+    #[cfg(not(feature = "fast"))]
+    #[inline(always)]
+    fn blend(&mut self, noise: &GradientNoise, section_y: i32) -> CellBlend {
+        match self.cell {
+            Some((cached_y, blend)) if cached_y == section_y => blend,
+            _ => {
+                let blend =
+                    CellCorners(noise.corner_grads(self.p0, self.p1, section_y, self.section_z));
+                self.cell = Some((section_y, blend));
+                blend
+            }
+        }
+    }
+
     #[inline(always)]
     fn sample<const SMEARED: bool>(
         &mut self,
@@ -243,20 +291,7 @@ impl Lane {
         let local_y = shifted_y - floor_y;
         let fudged = fudged_local_y::<SMEARED>(local_y, original_y, fudge_y_scale);
         let section_y = floor_y as i32;
-        let blend = match self.cell {
-            Some((cached_y, blend)) if cached_y == section_y => blend,
-            _ => {
-                let blend = cell_blend(
-                    &noise.corner_grads(self.p0, self.p1, section_y, self.section_z),
-                    self.local_x,
-                    self.local_z,
-                    self.fade_x,
-                    self.fade_z,
-                );
-                self.cell = Some((section_y, blend));
-                blend
-            }
-        };
+        let blend = self.blend(noise, section_y);
         blend.sample(
             self.local_x,
             fudged as f32,
@@ -463,30 +498,6 @@ type CellBlend = CellLine;
 #[cfg(not(feature = "fast"))]
 type CellBlend = CellCorners;
 
-#[cfg(feature = "fast")]
-#[inline(always)]
-fn cell_blend(
-    grads: &[usize; 8],
-    local_x: f32,
-    local_z: f32,
-    fade_x: f32,
-    fade_z: f32,
-) -> CellBlend {
-    CellLine::new(grads, local_x, local_z, fade_x, fade_z)
-}
-
-#[cfg(not(feature = "fast"))]
-#[inline(always)]
-fn cell_blend(
-    grads: &[usize; 8],
-    _local_x: f32,
-    _local_z: f32,
-    _fade_x: f32,
-    _fade_z: f32,
-) -> CellBlend {
-    CellCorners(*grads)
-}
-
 #[derive(Clone, Copy)]
 #[cfg(any(test, not(feature = "fast")))]
 pub(crate) struct CellCorners(pub [usize; 8]);
@@ -509,16 +520,45 @@ impl CellCorners {
 
 #[derive(Clone, Copy)]
 #[cfg(any(test, feature = "fast"))]
+pub(crate) struct Plane {
+    at_0: f32,
+    slope: f32,
+}
+
+#[cfg(any(test, feature = "fast"))]
+impl Plane {
+    #[inline(always)]
+    fn new(grads: [usize; 4], local_x: f32, local_z: f32, fade_x: f32, fade_z: f32) -> Self {
+        let [g00, g10, g01, g11] = grads;
+        let x1 = local_x - 1.0;
+        let z1 = local_z - 1.0;
+        let c00 = f32::grad_dot_xz_at(g00, local_x, local_z);
+        let c10 = f32::grad_dot_xz_at(g10, x1, local_z);
+        let c01 = f32::grad_dot_xz_at(g01, local_x, z1);
+        let c11 = f32::grad_dot_xz_at(g11, x1, z1);
+
+        let y00 = f32::grad_y_at(g00);
+        let y10 = f32::grad_y_at(g10);
+        let y01 = f32::grad_y_at(g01);
+        let y11 = f32::grad_y_at(g11);
+
+        Self {
+            at_0: lerp(fade_z, lerp(fade_x, c00, c10), lerp(fade_x, c01, c11)),
+            slope: lerp(fade_z, lerp(fade_x, y00, y10), lerp(fade_x, y01, y11)),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+#[cfg(any(test, feature = "fast"))]
 pub(crate) struct CellLine {
-    lower_at_0: f32,
-    lower_slope: f32,
-    upper_at_0: f32,
-    upper_slope: f32,
+    lower: Plane,
+    upper: Plane,
 }
 
 #[cfg(any(test, feature = "fast"))]
 impl CellLine {
-    #[inline(always)]
+    #[cfg(test)]
     pub(crate) fn new(
         grads: &[usize; 8],
         local_x: f32,
@@ -526,31 +566,10 @@ impl CellLine {
         fade_x: f32,
         fade_z: f32,
     ) -> Self {
-        let x1 = local_x - 1.0;
-        let z1 = local_z - 1.0;
-        let c000 = f32::grad_dot_xz_at(grads[0], local_x, local_z);
-        let c100 = f32::grad_dot_xz_at(grads[1], x1, local_z);
-        let c010 = f32::grad_dot_xz_at(grads[2], local_x, local_z);
-        let c110 = f32::grad_dot_xz_at(grads[3], x1, local_z);
-        let c001 = f32::grad_dot_xz_at(grads[4], local_x, z1);
-        let c101 = f32::grad_dot_xz_at(grads[5], x1, z1);
-        let c011 = f32::grad_dot_xz_at(grads[6], local_x, z1);
-        let c111 = f32::grad_dot_xz_at(grads[7], x1, z1);
-
-        let y000 = f32::grad_y_at(grads[0]);
-        let y100 = f32::grad_y_at(grads[1]);
-        let y010 = f32::grad_y_at(grads[2]);
-        let y110 = f32::grad_y_at(grads[3]);
-        let y001 = f32::grad_y_at(grads[4]);
-        let y101 = f32::grad_y_at(grads[5]);
-        let y011 = f32::grad_y_at(grads[6]);
-        let y111 = f32::grad_y_at(grads[7]);
-
+        let [g000, g100, g010, g110, g001, g101, g011, g111] = *grads;
         Self {
-            lower_at_0: lerp(fade_z, lerp(fade_x, c000, c100), lerp(fade_x, c001, c101)),
-            lower_slope: lerp(fade_z, lerp(fade_x, y000, y100), lerp(fade_x, y001, y101)),
-            upper_at_0: lerp(fade_z, lerp(fade_x, c010, c110), lerp(fade_x, c011, c111)),
-            upper_slope: lerp(fade_z, lerp(fade_x, y010, y110), lerp(fade_x, y011, y111)),
+            lower: Plane::new([g000, g100, g001, g101], local_x, local_z, fade_x, fade_z),
+            upper: Plane::new([g010, g110, g011, g111], local_x, local_z, fade_x, fade_z),
         }
     }
 
@@ -564,8 +583,8 @@ impl CellLine {
         fade_y: f32,
         _fade_z: f32,
     ) -> f32 {
-        let lower = self.lower_slope.mul_add(local_y, self.lower_at_0);
-        let upper = self.upper_slope.mul_add(local_y - 1.0, self.upper_at_0);
+        let lower = self.lower.slope.mul_add(local_y, self.lower.at_0);
+        let upper = self.upper.slope.mul_add(local_y - 1.0, self.upper.at_0);
         lerp(fade_y, lower, upper)
     }
 }
