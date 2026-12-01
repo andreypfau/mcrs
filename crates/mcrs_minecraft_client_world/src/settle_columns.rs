@@ -89,13 +89,6 @@ pub(crate) fn columns_unsettled(arrivals: Res<Arrivals>, store: Res<ColumnStore>
         || store.has_unlit_arrivals()
 }
 
-#[cfg_attr(
-    mcrs_lint,
-    expect(
-        mcrs::blocking_in_system,
-        reason = "the chunk batch rate that the client reports to the server is measured in wall-clock time"
-    )
-)]
 pub(crate) fn settle_columns(
     mut arrivals: ResMut<Arrivals>,
     mut store: ResMut<ColumnStore>,
@@ -151,9 +144,8 @@ pub(crate) fn settle_columns(
                     );
                 }
             }
-            Arrival::BatchStart => arrivals.start_batch(),
-            Arrival::BatchEnd(batch_size) => {
-                let desired_chunks_per_tick = arrivals.rate_after_batch(batch_size);
+            Arrival::BatchEnd { size, elapsed } => {
+                let desired_chunks_per_tick = arrivals.rate_after_batch(size, elapsed);
                 if let Some((_, connection)) = connection.as_mut() {
                     connection.write_packet(&ServerboundChunkBatchReceived {
                         desired_chunks_per_tick,
