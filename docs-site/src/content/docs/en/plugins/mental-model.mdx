@@ -6,7 +6,7 @@ sidebar:
 kind: explanation
 audience: [jvm, observer, rust]
 stability: changing
-tracking: [367, 357, 323]
+tracking: [154, 160, 566]
 sources:
   - crates/mcrs_minecraft_engine_host/src/sub_app_builder.rs
   - crates/mcrs_minecraft_engine_world/src/world_cells.rs
@@ -24,11 +24,12 @@ sources:
   - crates/mcrs_minecraft_engine_server/src/runner.rs
   - crates/mcrs_minecraft_engine_brain/src/brain_state.rs
   - crates/mcrs_minecraft_engine_damage/src/apply_hits.rs
+  - crates/mcrs_minecraft_engine_damage/src/damage_plugin.rs
   - docs/minecraft-bevy-sharding-architecture.md
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 
 import Status from '~/components/Status.astro';
@@ -96,7 +97,7 @@ The table below maps what you would reach for in Java to its closest relative he
 | A `Listener` method | An observer function `fn(e: On<Event>)`, or a system |
 | `runTaskTimer` | A system in `FixedUpdate`, which runs 20 times per second by default |
 
-Your own plugin data follows the same rule. Put it in components and resources, and when you need to remember a player, keep the `Entity` id and look the player up again when you use it. The game mode component is in [player_game_mode.rs](https://github.com/andreypfau/mcrs/blob/main/crates/mcrs_minecraft_game_mode/src/player_game_mode.rs), and the components for flying and operator level are in [ability.rs](https://github.com/andreypfau/mcrs/blob/main/crates/mcrs_minecraft_engine_shared/src/ability.rs).
+Your own plugin data follows the same rule. Put it in components and resources, and when you need to remember a player, keep the `Entity` id and look the player up again when you use it. The game mode component is in [player_game_mode.rs](https://github.com/PfauLabs/mcrs/blob/main/crates/mcrs_minecraft_game_mode/src/player_game_mode.rs), and the components for flying and operator level are in [ability.rs](https://github.com/PfauLabs/mcrs/blob/main/crates/mcrs_minecraft_engine_shared/src/ability.rs).
 
 ## There is no `Bukkit.getServer()`
 
@@ -122,7 +123,7 @@ The demo below runs the same herd of cows twice, once in vanilla order and once 
 
 ## The same input gives the same result
 
-The tick is designed to give the same result regardless of thread order. For example, damage requests are sorted by the target UUID, writer, write tick and sequence before they apply. A Bevy entity id is local to one world and is not that UUID. [How a tick runs in parallel](/docs/en/concepts/parallel-tick/) describes the implementation and the tests that check it.
+The tick is designed to give the same result regardless of thread order. [Handle damage, death and respawn](/docs/en/plugins/damage-and-death/) describes how this applies to damage batches, and [How a tick runs in parallel](/docs/en/concepts/parallel-tick/) covers the implementation and its tests.
 
 How strict the guarantee is depends on the part of the game. The project defines three tiers:[^367]
 
@@ -134,11 +135,11 @@ How strict the guarantee is depends on the part of the game. The project defines
 
 Outside the exact tier, mcrs matches the distributions of the reference game's random numbers and does not reproduce its exact sequences.
 
-For your plugin this comes down to one rule. If one of your systems must run before another, say so with `.before()` or `.after()`, and never rely on the order you happen to observe. CI runs the simulation schedules with ambiguity detection set to error, so an unordered conflict fails a test.[^323] The tests are [tick_determinism.rs](https://github.com/andreypfau/mcrs/blob/main/crates/mcrs_minecraft_server/tests/it/tick_determinism.rs) and [schedule_ambiguity.rs](https://github.com/andreypfau/mcrs/blob/main/crates/mcrs_minecraft_server/tests/it/schedule_ambiguity.rs).
+For your plugin this comes down to one rule. If one of your systems must run before another, say so with `.before()` or `.after()`, and never rely on the order you happen to observe. CI runs the simulation schedules with ambiguity detection set to error, so an unordered conflict fails a test.[^323] The tests are [tick_determinism.rs](https://github.com/PfauLabs/mcrs/blob/main/crates/mcrs_minecraft_server/tests/it/tick_determinism.rs) and [schedule_ambiguity.rs](https://github.com/PfauLabs/mcrs/blob/main/crates/mcrs_minecraft_server/tests/it/schedule_ambiguity.rs).
 
 ## An error does not stop the server
 
-The server installs a fallback error handler in [src/main.rs](https://github.com/andreypfau/mcrs/blob/main/src/main.rs). When a system or a command fails with an error that Bevy would panic on, such as a command for an entity that already left the world, the handler logs the error and the server keeps ticking. This is close to an uncaught exception in a Bukkit event handler.
+The server installs a fallback error handler in [src/main.rs](https://github.com/PfauLabs/mcrs/blob/main/src/main.rs). When a system or a command fails with an error that Bevy would panic on, such as a command for an entity that already left the world, the handler logs the error and the server keeps ticking. This is close to an uncaught exception in a Bukkit event handler.
 
 Next: [Rust for Java developers](/docs/en/plugins/rust-for-java/).
 

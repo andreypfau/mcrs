@@ -6,7 +6,7 @@ sidebar:
 kind: tutorial
 audience: [jvm, admin, contributor, player]
 stability: wip
-tracking: [82]
+tracking: [82, 740, 904, 905, 912, 916, 917, 918, 968]
 sources:
   - README.md
   - crates/mcrs_minecraft_server_settings/src/server_settings.rs
@@ -14,16 +14,19 @@ sources:
   - crates/mcrs_minecraft_engine_server/src/loopback_ops.rs
   - crates/mcrs_minecraft_engine_block/src/dig_rate.rs
   - src/main.rs
+  - crates/mcrs_minecraft_engine_server/src/world_options.rs
   - issue:82
   - pr:933
   - pr:735
   - pr:749
   - pr:768
   - pr:770
+  - crates/mcrs_minecraft_server/tests/it/player_attack.rs
+  - pr:1106
 verified:
   snapshot: 26.4-snapshot-7
-  commit: b9bf112d8
-  date: 2026-11-18
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import { fact } from '~/lib/facts.mjs';
 
@@ -33,7 +36,7 @@ import { Aside } from '@astrojs/starlight/components';
 On this page you start a server on your own machine, join it with a vanilla client and see what you can do there. You need the tools from [Install the tools](/docs/en/start/install/) first.
 
 <Aside type="caution" title="WIP">
-A detailed guide will come before the alpha. This page copies the commands of the [README Quick start](https://github.com/andreypfau/mcrs/blob/main/README.md#quick-start), and we have not run them again for the docs. If the README and this page differ, trust the README.
+A detailed guide will come before the alpha. This page copies the commands of the [README Quick start](https://github.com/PfauLabs/mcrs/blob/main/README.md#quick-start), and we have not run them again for the docs. If the README and this page differ, trust the README.
 </Aside>
 
 <Aside type="danger" title="Do not open the port to the internet">
@@ -47,7 +50,7 @@ cargo run --release
 cargo run --release -- "<path to a world folder>"
 ```
 
-The first command starts a server on a new world. The second one opens an existing Java Edition save, which must have the same data version as the game snapshot ({fact('snapshot')}). Saves of other versions do not load, and there are no datafixers.[^388]
+The first command generates a world in memory. The second opens a Java Edition save, or creates one if the folder exists but has no saved world settings. An existing save must have the same data version as the game snapshot ({fact('snapshot')}). Saves of other versions do not load, and there are no datafixers.[^388]
 
 ## Join with a vanilla client
 
@@ -59,8 +62,9 @@ Use a vanilla client of the same snapshot, {fact('snapshot')}. The server announ
 - Run commands from the server console, which reads standard input: `/gamemode`, `/tp`, `/summon pig`, `/time`, `/fill`. To run them from the client you need operator rights. Joining from the same machine does not give them, so after you join, type `op <your name>` in the console, or list the player in `ops.json` in the working directory of the server and restart it, because the server reads the file only at start.[^pr933] [Who becomes an operator](/docs/en/server/connections/#who-becomes-an-operator) explains the rules.
 - Place and break blocks. The default game mode is creative. You can also dig in survival mode, but a tool is no faster than an empty hand yet. A broken block drops items that you can pick up.
 - Fly around the generated world and spawn mobs with `/summon`: pigs, cows, sheep, chickens and zombified piglins.
+- Hit living entities. Basic attacks include attack strength, baseline reach checks and server knockback; [Status](/docs/en/start/status/) lists the remaining combat limits.[^1106]
 
-The server reads its settings from environment variables, for example `MCRS_PORT`, `MCRS_WORLD_SEED`, `MCRS_WORLD_PRESET` (`normal` or `flat`) and `MCRS_DEFAULT_GAMEMODE`. The full list is in [`server_settings.rs`](https://github.com/andreypfau/mcrs/blob/main/crates/mcrs_minecraft_server_settings/src/server_settings.rs).
+The server reads its settings from environment variables, for example `MCRS_PORT`, `MCRS_WORLD_SEED`, `MCRS_WORLD_PRESET` (`normal` or `flat`) and `MCRS_DEFAULT_GAMEMODE`. The full list is in [`server_settings.rs`](https://github.com/PfauLabs/mcrs/blob/main/crates/mcrs_minecraft_server_settings/src/server_settings.rs).
 
 ## Blocks you change are saved
 
@@ -71,3 +75,4 @@ The expected console output and a first-run checklist are not written yet. For t
 [^388]: <Status issue={388} /> The decision that saves are read at exactly the targeted data version, with no datafixers.
 [^pr624]: <Status pr={624} state="works" /> The server disconnects and saves every player before a shutdown exits.
 [^pr933]: <Status pr={933} state="works" /> The server binary gives operator rights only to the players that `ops.json` or the `op` command names.
+[^1106]: <Status pr={1106} state="works" /> Adds baseline player attacks and knockback.

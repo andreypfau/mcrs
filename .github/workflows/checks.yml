@@ -79,6 +79,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
     timeout-minutes: 60
     steps:
       - name: check out the commit under test with its history
@@ -90,8 +93,27 @@ jobs:
 
       - uses: ./.github/actions/rust
 
+      - name: read the deslop-please version of the lint baseline
+        id: deslop
+        run: |
+          version=$(sed -n 's/^pub const DESLOP_PLEASE_VERSION: &str = "\(.*\)";/\1/p' xtask/src/debt.rs)
+          test -n "${version}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: install deslop-please
+        uses: taiki-e/install-action@f7e5d7c961414b23f5b25b2da9294395d08513ad
+        with:
+          tool: deslop-please@${{ steps.deslop.outputs.version }}
+
       - name: run the checks
-        run: scripts/hooks/run-checks lint
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -n "${PR}" ] && gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" --jq '.labels[].name' | grep -qx debt-growth; then
+            export CHECKS_DEBT_GROWTH=allowed
+          fi
+          scripts/hooks/run-checks lint
 
   self-hosted:
     needs: changes

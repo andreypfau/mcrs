@@ -6,7 +6,7 @@ sidebar:
 kind: explanation
 audience: [jvm]
 stability: changing
-tracking: [283, 281, 546, 321, 437]
+tracking: [281, 283, 285, 287, 321, 546, 785]
 sources:
   - crates/mcrs_minecraft_engine_brain/src/mob_brain_plugin.rs
   - src/main.rs
@@ -33,8 +33,8 @@ sources:
   - issue:412
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import { fact } from '~/lib/facts.mjs';
 
@@ -63,9 +63,9 @@ The table lists what your code can already do, with the issue or the pull reques
 | Intercept and cancel a chat line | `PlayerChatEvent`, which an observer can cancel. `CommandEvent` does the same for a command line | <Status pr={636} state="works" /> |
 | Register your own command | `add_command` with a typed command tree | <Status pr={579} state="works" /> |
 | Query mobs in your own system | Mobs are Bevy entities with motion and attributes; a supported brain adds an optional brain component | <Status pr={1077} state="works" /> |
-| Change damage and respawn rules | Filter `PendingHits`, read `Damaged` and `Died`, or write `RespawnRequest`; see [Read player data](/docs/en/plugins/players/#health-damage-and-death) | <Status pr={1082} state="works" /> |
+| Change damage and respawn rules | Filter `PendingHits`, read `Damaged` and `Died`, or write `RespawnRequest`; see [Handle damage, death and respawn](/docs/en/plugins/damage-and-death/) | <Status pr={1082} state="works" /> |
 
-The entry point is [src/main.rs](https://github.com/andreypfau/mcrs/blob/main/src/main.rs). It creates the app and adds `MinecraftServerPlugins`, [the plugin group](https://github.com/andreypfau/mcrs/blob/main/crates/mcrs_minecraft_server/src/lib.rs) of the server.
+The entry point is [src/main.rs](https://github.com/PfauLabs/mcrs/blob/main/src/main.rs). It creates the app and adds `MinecraftServerPlugins`, [the plugin group](https://github.com/PfauLabs/mcrs/blob/main/crates/mcrs_minecraft_server/src/lib.rs) of the server.
 
 ## What is not there yet
 
@@ -91,7 +91,7 @@ Each row below has an issue, except the plugin loader.
 
 [Paper and Minestom in mcrs terms](/docs/en/plugins/paper-to-mcrs/) has the full lookup table, and [Status](/docs/en/start/status/) shows the current state of every area.
 
-Next: [From objects to data](/docs/en/plugins/mental-model/) explains the three habits to change before you write code, and [Rust for Java developers](/docs/en/plugins/rust-for-java/) follows it.
+Next: [From objects to data](/docs/en/plugins/mental-model/).
 
 [^437]: <Status issue={437} /> The decision that there is no facade or API crate.
 [^180]: <Status issue={180} /> The direction of mcrs as a library, from a proxy to a full server.

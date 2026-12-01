@@ -1,0 +1,15 @@
+[package]
+name = "xtask_comments"
+description = "Finds and strips the comments of source files in the languages of the repository."
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+ra_ap_rustc_lexer.workspace = true

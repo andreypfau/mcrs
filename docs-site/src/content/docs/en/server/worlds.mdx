@@ -1,12 +1,12 @@
 ---
 title: Worlds and saves
-description: What the server does with a Java world folder, how a new world is made, when and how it saves the world, and how data packs fit in.
+description: What the server does with a Java world folder, how a new world is made, and when and how it saves the world and its players.
 sidebar:
   order: 1
 kind: explanation
 audience: [admin, jvm]
 stability: changing
-tracking: [316, 388]
+tracking: [81, 139, 140, 141, 168, 175, 177, 178, 179, 291, 738, 910, 968]
 sources:
   - src/main.rs
   - crates/mcrs_minecraft_engine_server/src/world_options.rs
@@ -21,8 +21,11 @@ sources:
   - crates/mcrs_minecraft_network/src/server.rs
   - crates/mcrs_minecraft_region_disk/src/lib.rs
   - crates/mcrs_minecraft_engine_server/src/shutdown.rs
-  - crates/mcrs_minecraft_datapack/src/root.rs
-  - crates/mcrs_minecraft_game_registries/examples/check_pack.rs
+  - crates/mcrs_minecraft_engine_server/src/configuration.rs
+  - crates/mcrs_minecraft_engine_host/src/join.rs
+  - crates/mcrs_minecraft_engine_player/src/consume_inbound_player_spawn.rs
+  - crates/mcrs_minecraft_vanilla_respawn/src/place_held_joins.rs
+  - crates/mcrs_minecraft_vanilla_respawn/src/spawn_site.rs
   - tests/it/shutdown.rs
   - assets/minecraft/version.json
   - crates/mcrs_minecraft_engine_server/src/dimension_worlds_plugin.rs
@@ -30,12 +33,6 @@ sources:
   - crates/mcrs_minecraft_save/src/level.rs
   - crates/mcrs_minecraft_save/src/save_lock.rs
   - crates/mcrs_minecraft_server/tests/it/player_file.rs
-  - crates/mcrs_minecraft_server/src/vanilla_blocks.rs
-  - crates/mcrs_minecraft_loot_table/src/loot_tables.rs
-  - crates/mcrs_minecraft_loot_table/src/loot_issue.rs
-  - examples/loot_validate/README.md
-  - examples/loot_validate/src/main.rs
-  - issue:316
   - issue:388
   - issue:521
   - pr:624
@@ -45,10 +42,12 @@ sources:
   - pr:862
   - pr:969
   - pr:1082
+  - pr:1089
+  - pr:1106
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import { fact } from '~/lib/facts.mjs';
 
@@ -63,7 +62,7 @@ This page is for an admin who wants to point the mcrs server at a world. The ser
 
 ## Pass a world folder to open a Java world
 
-Give the server a folder as the first argument. The [README Quick start](https://github.com/andreypfau/mcrs#quick-start) shows how to build and start the server.
+Give the server a folder as the first argument. The [README Quick start](https://github.com/PfauLabs/mcrs#quick-start) shows how to build and start the server.
 
 The server has no authentication and listens on all network interfaces. Keep it on your machine or a trusted local network; do not open its port to the internet.
 
@@ -77,7 +76,7 @@ A folder with neither `level.dat` nor saved world generation settings, such as a
 
 While the server runs, it holds a lock on `session.lock` in the world folder, as the game does. When another process holds that lock, the server writes nothing to the folder and does not start.[^969]
 
-`level.dat`, every chunk and every player file carry a `DataVersion`, the number of the game version that wrote them. The server accepts a file only when that number matches the game version of this build, which is <code dir="auto">{fact('snapshot')}</code> with world version 5127, as [`version.json`](https://github.com/andreypfau/mcrs/blob/main/assets/minecraft/version.json) states. The server refuses a file from any other version with an error that names the version it found and the version it expected. It also refuses a `level.dat` or a chunk that has no `DataVersion`.
+`level.dat`, every chunk and every player file carry a `DataVersion`, the number of the game version that wrote them. The server accepts a file only when that number matches the game version of this build, which is <code dir="auto">{fact('snapshot')}</code> with world version 5127, as [`version.json`](https://github.com/PfauLabs/mcrs/blob/main/assets/minecraft/version.json) states. The server refuses a file from any other version with an error that names the version it found and the version it expected. It also refuses a `level.dat` or a chunk that has no `DataVersion`.
 
 ## Older worlds are not converted
 
@@ -85,7 +84,7 @@ mcrs has no converter for saves of older versions and will not get one, because 
 
 ## Without a folder, the server generates a world
 
-When you start the server with no argument, it generates a world from a preset. Nothing of that world reaches the disk, and there is no autosave. It has no player files either, because the server builds the path of a player file from the world folder. Three settings shape the world, and the server reads them once at start. The full list of settings is in [`server_settings.rs`](https://github.com/andreypfau/mcrs/blob/main/crates/mcrs_minecraft_server_settings/src/server_settings.rs).
+When you start the server with no argument, it generates a world from a preset. Nothing of that world reaches the disk, and there is no autosave. It has no player files either, because the server builds the path of a player file from the world folder. Three settings shape the world, and the server reads them once at start. The full list of settings is in [`server_settings.rs`](https://github.com/PfauLabs/mcrs/blob/main/crates/mcrs_minecraft_server_settings/src/server_settings.rs).
 
 | Variable | Meaning | Default |
 |---|---|---|
@@ -94,6 +93,12 @@ When you start the server with no argument, it generates a world from a preset. 
 | `MCRS_DEFAULT_GAMEMODE` | Game mode of a new player | `creative` |
 
 World generation matches vanilla in parity tests on the reference seeds. [Parity](/docs/en/concepts/parity/) says what those tests cover.
+
+## Where a player joins
+
+A player without a saved position is placed by the spawn rules. When the join needs a surface search in a generated world, it waits for heightmaps from every column in the search square before choosing the position.[^1106]
+
+`MCRS_SPAWN` sets a join position as `x,y,z` in blocks. It overrides both the saved player position and the level spawn, and the player joins the first dimension of the level, normally the overworld, even if the player file names another dimension. The rotation still comes from the player file, or from the level spawn when the file has none. The player starts flying when the saved game mode permits flight, falling back to the default mode when the file has no game mode. An embedded server sets the same override through the `spawn` field of `DimensionWorldsPlugin`.[^1089]
 
 ## The server saves the world
 
@@ -114,21 +119,14 @@ A short test checks the clean stop.
 
 <Example file="tests/it/shutdown.rs" from="let player_file = player_dat_path(" to="assert!(player_file.exists()" title="A shutdown request writes the player file" />
 
-## Data packs load once, at start
+## Next
 
-The server loads the vanilla data pack and the local packs selected by `ServerCorePlugin::local_packs` into the registries at start. The bundled server selects `mcrs` and `beta`. The vanilla pack comes from the game jar. Local packs live under `mcrs/datapacks/` in the assets root of the build, with namespace folders directly beneath each pack root and no `data/` wrapper. Other directories are not enabled automatically.
-
-The `check_pack` example of `mcrs_minecraft_game_registries` prints registry diagnostics without starting a server and exits with an error if any diagnostic is an error. Its input uses the standard pack layout with `pack.mcmeta` and `data/`. At this commit it only enables an input directory named `mcrs` or `beta`; other names are filtered out, so a successful exit does not validate an arbitrary data pack.
-
-A block drops what its loot table yields, and the server looks the table up by name among the tables of all loaded packs, so a table under the same name in a local pack changes the drop. When each dimension world starts, the server checks the tables and writes every problem to the log as an error, such as an unknown item, a missing table or a table that refers back to itself. The example [`loot_validate`](https://github.com/andreypfau/mcrs/blob/main/examples/loot_validate/README.md) runs the same check without a server and prints each problem on its own line.
-
-The server cannot reload a pack while it runs, so you restart it after you change one. `/reload` and live enabling of packs are planned.[^316] The plan is that a reload replaces the data at a tick boundary and refuses changes that the saved world depends on, such as the height of a dimension type.
-
-There is no source yet for how the server treats a `datapacks` folder inside a world folder, so this page makes no claim about it.
+For local pack setup, precedence, validation, terrain previews and reload limits, see [Add and check data packs](/docs/en/server/data-packs/).
 
 [^969]: <Status pr={969} state="works" /> Makes a new world in a folder without `level.dat` and locks the world folder.
 [^388]: <Status issue={388} /> The decision that saves are read at exactly the targeted data version, with no datafixers.
 [^521]: <Status issue={521} /> Tracks the specification and the plugin of the player inventory.
 [^744]: <Status pr={744} state="works" /> Gives the player file a complete codec and saves the components that plugins register.
-[^316]: <Status issue={316} /> Plans the reload of data packs while the server runs.
 [^1082]: <Status pr={1082} state="works" /> Gives players health, death and respawn, with persisted health.
+[^1089]: <Status pr={1089} state="works" /> Adds extra local packs and a join position through server settings.
+[^1106]: <Status pr={1106} state="works" /> Places new joins on a surface after the search columns have heightmaps.

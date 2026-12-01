@@ -6,7 +6,7 @@ sidebar:
 kind: explanation
 audience: [jvm, rust]
 stability: changing
-tracking: [280, 357, 362, 546]
+tracking: [142, 143, 144, 145, 154, 546, 677]
 sources:
   - crates/mcrs_minecraft_engine_host/src/sub_app_builder.rs
   - crates/mcrs_minecraft_engine_world/src/world_cells.rs
@@ -23,8 +23,8 @@ sources:
   - issue:546
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 
 import Status from '~/components/Status.astro';
@@ -76,7 +76,7 @@ A system of one dimension cannot reach another world, so the server cannot move 
 
 <Example file="crates/mcrs_minecraft_engine_world/src/entity/player/mod.rs" from={"#[derive(Message, Clone, Debug)]\npub struct ChangeDimensionRequest"} title="ChangeDimensionRequest" />
 
-At the end of the tick, the old world takes the carried state of the player, despawns the player and hands a departure to the host. The player arrives in the new world on the next tick. The rules are in the section "Change of dimension" of [docs/command-dimensions.md](https://github.com/andreypfau/mcrs/blob/main/docs/command-dimensions.md).
+At the end of the tick, the old world takes the carried state of the player, despawns the player and hands a departure to the host. The player arrives in the new world on the next tick. The rules are in the section "Change of dimension" of [docs/command-dimensions.md](https://github.com/PfauLabs/mcrs/blob/main/docs/command-dimensions.md).
 
 The carried state holds only the player components that are registered for persistence, and [Keep a player component across restarts and moves](/docs/en/plugins/persisted-components/) shows how to register yours.[^159]
 

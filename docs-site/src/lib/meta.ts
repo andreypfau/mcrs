@@ -5,12 +5,13 @@ export interface PageMeta {
   audience: string[];
   stability: "stable" | "changing" | "wip";
   tracking: number[];
+  showMetadata: boolean;
   sources: string[];
   verified: { snapshot: string; commit: string; date: Date };
   translatedFrom?: string;
 }
 
-const inherited = ["kind", "audience", "stability", "tracking", "sources", "verified"] as const;
+const inherited = ["kind", "audience", "stability", "tracking", "show_metadata", "sources", "verified"] as const;
 
 export async function pageMeta(entry: { id: string; data: Record<string, unknown> }): Promise<PageMeta | null> {
   const isRu = entry.id === "ru" || entry.id.startsWith("ru/");
@@ -40,6 +41,7 @@ export async function pageMeta(entry: { id: string; data: Record<string, unknown
     audience: src.audience as string[],
     stability,
     tracking,
+    showMetadata: src.show_metadata !== false,
     sources: (src.sources as string[] | undefined) ?? [],
     verified: src.verified as PageMeta["verified"],
     translatedFrom,
