@@ -65,9 +65,12 @@ BEVY_ASSET_ROOT=<worktree> MCRS_SERVER=127.0.0.1:25599 MCRS_OFFSCREEN=1280x720 \
   <worktree>/target/release/mcrs_minecraft_client > /tmp/run-client/client.log 2>&1
 ```
 
+- For a smoke run, add `MCRS_CAPTURE=<file>.png`. The client then draws off screen at 1280x720
+  when `MCRS_OFFSCREEN` is not set. It waits for the scene to settle, writes the image and exits.
+  Add `MCRS_VIEW=8`: at the default view distance a new world can stream for more than 180 s,
+  and the capture then exits with an error.
 - Run it as a background command. `touch /tmp/run-client/screenshots/capture` writes
   `screenshots/<millis>.png` from the off-screen image. `MCRS_SCREENSHOT_DIR` moves that folder.
-- `MCRS_CAPTURE` captures the window, so it needs a window. Do not use it.
 - Never start the client without `MCRS_SERVER`: it then hosts its own server and can open the
   saves of the owner.
 - Other knobs are `MCRS_*` variables: `MCRS_VIEW` (render distance), `MCRS_STATS=1` (debug

@@ -14,10 +14,15 @@ pub const OFFSCREEN_FRAME: Duration = Duration::from_millis(50);
 
 const EXPECTED: &str = "expected <width>x<height> in pixels, each above 0";
 
+const CAPTURE_SIZE: UVec2 = UVec2::new(1280, 720);
+
 pub struct OffscreenPlugin;
 
 impl Knobs {
     pub fn offscreen(&self) -> Option<UVec2> {
+        if self.knob("OFFSCREEN").is_none() {
+            return self.knob("CAPTURE").map(|_| CAPTURE_SIZE);
+        }
         let (width, height) = self.pair("OFFSCREEN", 'x', EXPECTED)?;
         if width == 0 || height == 0 {
             return config::reject("OFFSCREEN", self.knob("OFFSCREEN")?, EXPECTED);

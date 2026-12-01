@@ -159,6 +159,7 @@ fn capture_scene(
     cpu: Res<CpuTimings>,
     mut unsettled: MessageReader<Unsettled>,
     captured: Option<Res<SceneCaptured>>,
+    gui: Query<&RenderTarget, With<GuiCamera>>,
     mut settling: Local<Settling>,
 ) {
     if captured.is_some() {
@@ -204,7 +205,7 @@ fn capture_scene(
     }
     info!(path = %capture.0.display(), "capturing the settled scene");
     commands
-        .spawn(Screenshot::primary_window())
+        .spawn(screenshot(&gui))
         .observe(save_to_disk(capture.0.clone()))
         .observe(|_: On<ScreenshotCaptured>, mut commands: Commands| {
             commands.insert_resource(SceneCaptured);
