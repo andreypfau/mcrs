@@ -583,7 +583,7 @@ carries each one in a step, with a check.
 | Each `Default` screen in a world blurs the world and the HUD | WID-SCR-004, WID-SCR-005, WID-SCR-008 | The blur node and `BackdropBlur` in `mcrs_minecraft_render`; the split of the draw and `project_backdrop` in `gui_render` | 12 | A pixel test of the blur with the radius 5 against the postconditions of WID-SCR-005, and a test that the radius 0 runs no pass. A screenshot of the pause screen in a world. |
 | The death screen draws a gradient | WID-SCR-008, PLD-SCR-004 | `gui_session` | 10 | A test that opens the death screen and reads the background layer: one gradient quad of the colours of the spec, no texture quad, `BackdropBlur` 0. |
 | The pause with no menu | WID-SCR-008, MENU-PAUSE-007 to 010 | `gui_session` | 10 | A test that sends the chord in a local world with no screen: the stack holds the kind, its menu holds only the title "Game Paused", the background layer is empty and `BackdropBlur` is 0. |
-| The pause of a local world | MENU-PAUSE-009, DLG-KEY-003 | The reader of `WorldPause` in the client app | The pull request after step 10 | A test that sends the chord in a local world with no screen: the local server runs no tick while the pause with no menu is open. |
+| The pause of a local world | MENU-PAUSE-009, MENU-PAUSE-012, DLG-KEY-003 | The reader of `WorldPause` in the client app | 10 | Done: a test in a local world. With no screen and under a screen with `Run`, the server and the client tick. A screen with `Pause` on top stops the game time of the server after at most one tick, and the client runs no world tick and keeps its partial tick. When that screen closes, both tick again. |
 
 The pause with no menu is a second kind, `PauseOverlay`, in `gui_session`. It requires
 `Backdrop = None`, and the pause opener spawns it (MENU-PAUSE-007 to 010).
@@ -1006,7 +1006,7 @@ dialog crate needs ready, so that crate adds only its own kind, layout and actio
 | An Escape refusal that changes while the screen is open | DLG-WAIT-001 | `EscapeRule` | 9 |
 | A screen that builds its widgets again on a return loses its focus | WID-SCR-003, MENU-PROP-001 | The layout system of the kind runs on the insert of `TopScreen` | 10 |
 | A caption is styled text | DLG-DATA-006, DLG-IN-002 | `Widget` loses `caption`; `Menu` keeps styled text for each widget | 14 |
-| The pause of a local world | MENU-PAUSE-009, DLG-KEY-003 | `WorldPause` (10) and the reader in the client app (the pull request after 10) | 10, after 10 |
+| The pause of a local world | MENU-PAUSE-009, DLG-KEY-003 | `WorldPause` and its reader in the client app | 10 |
 | A focusable message | DLG-BODY-001, DLG-SCR-010, DLG-CLK-007 | `WidgetKind::Message` | 14 |
 | A focusable item box | DLG-BODY-002, DLG-SCR-011 | `WidgetKind::ItemBox` | 14 |
 | A scroll container in a scroll panel | DLG-CTL-008, DLG-DEV-003 | `ScrollPanel` and the wheel route | 14 |
@@ -1038,13 +1038,14 @@ dialog crate needs ready, so that crate adds only its own kind, layout and actio
 step follows WID-MLE-001 to WID-MLE-023 of `docs/spec/client-widget.md` and the deviations
 WID-DEV-003 to WID-DEV-011.
 
-**The pause of a local world.** MENU-PAUSE-009 and DLG-KEY-003 state it: every screen pauses
-a local world that is not open to LAN. The client has no LAN state yet, so each local world is
-not open to LAN. A screen runs the world unless its kind opts in: the pause screen, the pause
-with no menu, the options screens and the title require `Pause`. A dialog writes its `pause`
-field at spawn. The client app is the one reader: it pauses the tick of its local server while
-the top screen has `Pause`. Step 10 adds `WorldPause` as data. The reader needs a pause channel
-to the local server thread, so it comes in a separate pull request after step 10.
+**The pause of a local world.** MENU-PAUSE-009 and DLG-KEY-003 state it: a screen that pauses
+stops the game of a local world that is not open to LAN, after the host joins. A screen runs the world
+unless its kind opts in: the pause screen, the pause with no menu, the options screens and the
+title require `Pause`. A dialog writes its `pause` field at spawn. The client app is the one
+reader. In `Last` of each frame, it writes `LocalWorldPause` of `client_world` from the top
+screen. On a change, it sends the value to the local server thread. While the value is `Pause`,
+the client skips its fixed main loop. Thus it runs no world tick, and its partial tick stays at
+the value of the start of the pause (MENU-PAUSE-012). Step 10 adds `WorldPause` and its reader.
 
 ## Migration
 
@@ -1263,7 +1264,7 @@ These steps must also dissolve the three central modules (839 lines), because th
   `MenuBackground` end. `Backdrop` and `WorldShown` join `gui_screen`, and the client app writes
   `WorldShown`. `project_backdrop` lands in `gui_render`, and the table of `panorama_view` ends.
   The death screen requires `Backdrop::Gradient`. `PauseOverlay` arrives with the chord F3 and
-  Escape. `WorldPause` arrives as data; its reader follows in a separate pull request. The
+  Escape. `WorldPause` arrives with its reader in the client app. The
   disconnect, level loading and death screens spawn with `All`. The pause screen builds its
   `Menu` again on a return. The central modules lose the arms of these screens.
 - **11** moves the world screens, deletes the central modules, and deletes `Screen` and its three
