@@ -414,10 +414,6 @@ impl Loader {
         self.faces.free(held.faces);
     }
 
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "diagonal neighbours stay beside the arrival that stales them"
-    )]
     pub(crate) fn adopt<'a>(
         &mut self,
         changes: impl IntoIterator<Item = &'a ColumnChange>,
@@ -467,15 +463,17 @@ impl Loader {
                     catalog.owe(state.number());
                     self.mark_stale_around(at);
                 }
-                &ColumnChange::Relit(pos, ref rows) => {
-                    for &sy in rows {
-                        for dy in -1..=1 {
-                            for dz in -1..=1 {
-                                for dx in -1..=1 {
-                                    self.stale.insert([pos.x + dx, sy + dy, pos.z + dz]);
-                                }
-                            }
-                        }
+                &ColumnChange::Relit(pos, ref rows) => self.mark_relit(pos, rows),
+            }
+        }
+    }
+
+    fn mark_relit(&mut self, pos: ColumnPos, rows: &[i32]) {
+        for &sy in rows {
+            for dy in -1..=1 {
+                for dz in -1..=1 {
+                    for dx in -1..=1 {
+                        self.stale.insert([pos.x + dx, sy + dy, pos.z + dz]);
                     }
                 }
             }
