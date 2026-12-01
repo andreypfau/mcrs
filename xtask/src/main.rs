@@ -16,16 +16,13 @@
     )
 )]
 
-mod c_comments;
 mod checks;
 mod comments;
 mod crate_map;
 mod debt;
 mod example_dependencies;
 mod git;
-mod hash_comments;
 mod keys;
-mod markup_comments;
 mod metadata;
 mod parity;
 mod scope;
@@ -78,7 +75,7 @@ fn main() -> ExitCode {
     let (mut passed, mut failed) = (0, 0);
     for &check in trigger::checks(trigger) {
         let started = Instant::now();
-        let outcome = checks::run(&ctx, check);
+        let outcome = ctx.run(check);
         let seconds = started.elapsed().as_secs_f32();
         let name = check.name();
         match outcome {

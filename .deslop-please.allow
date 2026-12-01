@@ -152,8 +152,6 @@ field-leak mcrs_minecraft_worldgen_surface::compile::MaterialProgram::tape
 field-leak mcrs_minecraft_worldgen_surface::compile::MaterialProgram::veins
 field-leak mcrs_mob_bench::run::Bench::console
 field-leak mcrs_raknet::session::RaknetSession::client_guid
-field-leak xtask::checks::Context::head
-field-leak xtask::checks::Context::root
 long-file crates/mcrs_minecraft_anvil/src/tests.rs
 long-file crates/mcrs_minecraft_game_registries/tests/it/loaded_registries.rs
 long-file crates/mcrs_minecraft_loot/src/loot_table_keys.rs
@@ -235,7 +233,6 @@ module-cycle mcrs_minecraft_worldgen_generator::beta_caves,mcrs_minecraft_worldg
 module-cycle mcrs_minecraft_worldgen_structure::hardcoded,mcrs_minecraft_worldgen_structure::jigsaw,mcrs_minecraft_worldgen_structure::orient,mcrs_minecraft_worldgen_structure::piece,mcrs_minecraft_worldgen_structure::site
 module-cycle mcrs_minecraft_worldgen_surface::compile,mcrs_minecraft_worldgen_surface::noise_band
 module-cycle mcrs_molang::accesses,mcrs_molang::bytecode,mcrs_molang::compile,mcrs_molang::emit,mcrs_molang::lower,mcrs_molang::lower_branch,mcrs_molang::lower_call,mcrs_molang::scalar
-module-cycle xtask::checks,xtask::comments,xtask::keys
 shallow-module mcrs_command
 shallow-module mcrs_minecraft_bench_support
 shallow-module mcrs_minecraft_chunk
@@ -370,4 +367,3 @@ wide-directory crates/mcrs_minecraft_worldgen_structure_place/src/
 wide-directory crates/mcrs_molang/src/
 wide-directory tools/mcrs_minecraft_probe/src/
 wide-directory tools/mcrs_minecraft_update/src/
-wide-directory xtask/src/

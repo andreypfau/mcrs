@@ -394,510 +394,10 @@ fn verdict(passed: bool, condition: &str, fix: &str) -> Outcome {
     }
 }
 
-pub fn run(ctx: &Context, check: Check) -> Outcome {
-    match check {
-        Check::Comments => crate::comments::check(&ctx.root, &ctx.head),
-        Check::Parity => parity_check(ctx),
-        Check::Fmt => fmt(ctx),
-        Check::Keys => keys::check(
-            &ctx.root,
-            &ctx.head,
-            &scope::changed_paths(&ctx.root, ctx.base()?, &ctx.head)?,
-            || ctx.exec("cargo", &keys::GENERATE),
-        ),
-        Check::Clippy => clippy(ctx),
-        Check::EcsLint => ecs_lint(ctx),
-        Check::Test => test(ctx),
-        Check::NoBevy => no_bevy(ctx),
-        Check::Layers => layers(ctx),
-        Check::ExampleDependencies => crate::example_dependencies::check(&ctx.root),
-        Check::CrateMap => crate::crate_map::check(&ctx.root),
-        Check::Debt => crate::debt::check(&ctx.root, &ctx.head, ctx.base()?),
-        Check::NoStd => build_for(
-            ctx,
-            "wasm32v1-none",
-            &NO_STD_PACKAGES,
-            "a crate that must build without std does not build for wasm32v1-none",
-            "keep it #![no_std] and its dependencies free of std",
-        ),
-        Check::Wasm32 => wasm32(ctx),
-    }
-}
-
 const OWN_FEATURES: [&str; 2] = ["--config", "resolver.feature-unification=\"selected\""];
 
 const WASM32_CLIENT_FEATURES: [&[&str]; 3] =
     [&[], &["--no-default-features"], &["--features", "dev"]];
-
-fn wasm32(ctx: &Context) -> Outcome {
-    build_for(
-        ctx,
-        "wasm32-unknown-unknown",
-        &WASM32_PACKAGES,
-        "a crate that must run in a browser does not build for wasm32-unknown-unknown",
-        "keep its dependencies free of native-only code",
-    )?;
-    for features in WASM32_CLIENT_FEATURES {
-        let mut args = vec![
-            "build",
-            "--locked",
-            OWN_FEATURES[0],
-            OWN_FEATURES[1],
-            "--target",
-            "wasm32-unknown-unknown",
-            "-p",
-            "mcrs_minecraft_client",
-            "--bin",
-            "mcrs_minecraft_client",
-        ];
-        args.extend(features);
-        verdict(
-            ctx.exec("cargo", &args)?,
-            "the client binary does not build for wasm32-unknown-unknown",
-            "gate native-only code behind cfg(not(target_family = \"wasm\"))",
-        )?;
-    }
-    Ok(String::new())
-}
-
-fn build_for(
-    ctx: &Context,
-    target: &str,
-    packages: &[&str],
-    condition: &str,
-    fix: &str,
-) -> Outcome {
-    let mut args = vec!["build", "--locked"];
-    args.extend(OWN_FEATURES);
-    args.extend(["--target", target]);
-    for package in packages {
-        args.extend(["-p", package]);
-    }
-    verdict(ctx.exec("cargo", &args)?, condition, fix)
-}
-
-fn no_bevy(ctx: &Context) -> Outcome {
-    let required: Vec<String> = ctx
-        .workspace()?
-        .packages
-        .iter()
-        .filter(|package| NO_BEVY_PACKAGES.contains(&package.name.as_str()))
-        .flat_map(|package| {
-            package
-                .dependencies
-                .iter()
-                .filter(|dep| dep.kind == Kind::Normal && !dep.optional)
-                .filter(|dep| dep.name.starts_with("bevy"))
-                .map(move |dep| format!("{} on {}", package.name, dep.name))
-        })
-        .collect();
-    if !required.is_empty() {
-        return Err(format!(
-            "a crate below layer 4 requires Bevy ({}); make the dependency optional behind the bevy feature",
-            required.join(", ")
-        ));
-    }
-    let mut args = vec!["check", "--locked", "--no-default-features"];
-    args.extend(OWN_FEATURES);
-    for package in NO_BEVY_PACKAGES {
-        args.extend(["-p", package]);
-    }
-    verdict(
-        ctx.exec("cargo", &args)?,
-        "a crate below layer 4 does not build without its default features",
-        "put the code that needs Bevy behind the bevy feature",
-    )
-}
-
-fn linked_forbidden(
-    ctx: &Context,
-    package: &str,
-    forbidden: &[&str],
-    linked: &mut Vec<String>,
-) -> Result<(), String> {
-    let args = [
-        "tree",
-        "--locked",
-        OWN_FEATURES[0],
-        OWN_FEATURES[1],
-        "--all-features",
-        "--edges",
-        "normal",
-        "--prefix",
-        "none",
-        "--format",
-        "{p}",
-        "--package",
-        package,
-    ];
-    println!("$ cargo {}", args.join(" "));
-    let output = Command::new("cargo")
-        .args(args)
-        .current_dir(&ctx.root)
-        .output()
-        .map_err(|e| format!("could not run cargo: {e}; install it and put it on PATH"))?;
-    if !output.status.success() {
-        return Err(format!("cargo tree failed for {package}"));
-    }
-    for line in String::from_utf8_lossy(&output.stdout).lines() {
-        let name = line.split_whitespace().next().unwrap_or_default();
-        let found = format!("{package} links {name}");
-        if forbidden.contains(&name) && !linked.contains(&found) {
-            linked.push(found);
-        }
-    }
-    Ok(())
-}
-
-fn layers(ctx: &Context) -> Outcome {
-    let mut linked = Vec::new();
-    for package in WIRE_LAYER_PACKAGES {
-        linked_forbidden(ctx, package, &GAME_DATA_PACKAGES, &mut linked)?;
-    }
-    if !linked.is_empty() {
-        return Err(format!(
-            "a crate of the wire or network layer links game data ({}); move the code that needs it to mcrs_minecraft_protocol_game or above",
-            linked.join(", ")
-        ));
-    }
-    for package in STANDALONE_BAKE_PACKAGES {
-        linked_forbidden(ctx, package, &STANDALONE_BAKE_FORBIDDEN, &mut linked)?;
-    }
-    if !linked.is_empty() {
-        return Err(format!(
-            "a model bake links the network, a client or a server ({}); a viewer bakes from the pack alone",
-            linked.join(", ")
-        ));
-    }
-    for package in PROXY_PACKAGES {
-        linked_forbidden(ctx, package, &PROXY_FORBIDDEN, &mut linked)?;
-    }
-    if !linked.is_empty() {
-        return Err(format!(
-            "the play-state packets link an inventory layout or rules crate ({}); a proxy takes the packets alone, so move the key or value they need to a key or data crate",
-            linked.join(", ")
-        ));
-    }
-    let edge: Vec<String> = ctx
-        .workspace()?
-        .packages
-        .iter()
-        .filter(|package| package.name == "mcrs_minecraft_vanilla_inventory")
-        .flat_map(|package| {
-            package
-                .dependencies
-                .iter()
-                .filter(|dep| dep.kind == Kind::Normal)
-                .filter(|dep| {
-                    INVENTORY_EDGE_PREFIXES
-                        .iter()
-                        .any(|prefix| dep.name.starts_with(prefix))
-                })
-                .map(move |dep| format!("{} on {}", package.name, dep.name))
-        })
-        .collect();
-    if !edge.is_empty() {
-        return Err(format!(
-            "the inventory gameplay depends on the packet edge ({}); move the code that needs it to mcrs_minecraft_inventory_server",
-            edge.join(", ")
-        ));
-    }
-    for package in CLIENT_USABLE_PACKAGES {
-        linked_forbidden(ctx, package, &SERVER_ONLY_PACKAGES, &mut linked)?;
-    }
-    if !linked.is_empty() {
-        return Err(format!(
-            "an inventory crate that a client uses links a server-only crate ({}); move the code that needs it to mcrs_minecraft_vanilla_inventory",
-            linked.join(", ")
-        ));
-    }
-    for package in ENTITY_RENDER_PACKAGES {
-        linked_forbidden(ctx, package, &ENTITY_RENDER_FORBIDDEN, &mut linked)?;
-    }
-    if linked.is_empty() {
-        Ok(String::new())
-    } else {
-        Err(format!(
-            "an entity renderer crate links the network, the play-state packets, a client or a server ({}); a viewer draws an entity with no connection",
-            linked.join(", ")
-        ))
-    }
-}
-
-fn parity_check(ctx: &Context) -> Outcome {
-    let base = ctx.base()?;
-    let changed = scope::changed_paths(&ctx.root, base, &ctx.head)?;
-    let selection = if ctx.trigger == Trigger::Commit {
-        parity::Selection::Changed(&changed)
-    } else {
-        parity::Selection::Every
-    };
-    let annotate = ctx.actions.then_some(changed.as_slice());
-    parity::check(&ctx.root, base, &ctx.head, selection, annotate)
-}
-
-fn fmt(ctx: &Context) -> Outcome {
-    const CONDITION: &str = "files need formatting";
-    const FIX: &str = "run cargo fmt --all";
-    if !matches!(ctx.trigger, Trigger::Edit | Trigger::Commit) {
-        return verdict(
-            ctx.exec("cargo", &["fmt", "--all", "--check"])?,
-            CONDITION,
-            FIX,
-        );
-    }
-    let workspace = ctx.workspace()?;
-    let staged = ctx.trigger == Trigger::Commit;
-    let (paths, base_ref) = if staged {
-        (
-            scope::staged_paths(&ctx.root, ctx.base()?)?,
-            ctx.base_ref.as_str(),
-        )
-    } else {
-        let changes = ctx.changes()?;
-        (changes.paths.clone(), changes.base_ref.as_str())
-    };
-    let mut by_edition: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for path in paths
-        .iter()
-        .filter(|p| p.ends_with(".rs") && (staged || ctx.root.join(p).exists()))
-    {
-        let owner = workspace
-            .owner(path)
-            .or_else(|| workspace.root_package())
-            .ok_or_else(|| format!("no package owns {path}; add it to a workspace crate"))?;
-        by_edition
-            .entry(owner.edition.as_str())
-            .or_default()
-            .push(path);
-    }
-    if by_edition.is_empty() {
-        println!("no Rust file changed since {base_ref}");
-        return Ok(String::new());
-    }
-    let mut passed = true;
-    for (edition, files) in by_edition {
-        if staged {
-            for file in files {
-                passed &= rustfmt_index(ctx, edition, file)?;
-            }
-            continue;
-        }
-        let mut args = vec![
-            "--check",
-            "--edition",
-            edition,
-            "--config",
-            "skip_children=true",
-        ];
-        args.extend(files);
-        passed &= ctx.exec("rustfmt", &args)?;
-    }
-    verdict(passed, CONDITION, FIX)
-}
-
-fn rustfmt_index(ctx: &Context, edition: &str, path: &str) -> Result<bool, String> {
-    let blob =
-        crate::git::run(&ctx.root, &["show", &format!(":{path}")]).map_err(|e| e.to_string())?;
-    println!("$ rustfmt --edition {edition} < :{path}");
-    let mut child = Command::new("rustfmt")
-        .args(["--edition", edition, "--config", "skip_children=true"])
-        .current_dir(&ctx.root)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("could not run rustfmt: {e}; install it and put it on PATH"))?;
-    let mut stdin = child.stdin.take().ok_or("rustfmt has no standard input")?;
-    stdin
-        .write_all(&blob)
-        .map_err(|e| format!("could not pass {path} to rustfmt: {e}"))?;
-    drop(stdin);
-    let formatted = child
-        .wait_with_output()
-        .map_err(|e| format!("could not wait for rustfmt: {e}"))?;
-    let clean = formatted.status.success() && formatted.stdout == blob;
-    if !clean {
-        println!("{path}: the staged contents are not formatted");
-    }
-    Ok(clean)
-}
-
-fn clippy(ctx: &Context) -> Outcome {
-    let mut args = vec!["clippy", "--workspace"];
-    args.extend(["--all-targets", "--locked", "--", "-D", "warnings"]);
-    verdict(
-        ctx.exec("cargo", &args)?,
-        "clippy reported diagnostics",
-        "resolve the diagnostics above",
-    )?;
-    verdict(
-        ctx.exec(
-            "cargo",
-            &[
-                "clippy",
-                "--workspace",
-                "--all-targets",
-                "--locked",
-                "--features",
-                "mcrs_minecraft_client/dev",
-                "--",
-                "-D",
-                "warnings",
-            ],
-        )?,
-        "clippy reported diagnostics for the client with its dev feature",
-        "resolve the diagnostics above",
-    )
-}
-
-fn ecs_lint(ctx: &Context) -> Outcome {
-    let lints = ctx.root.join("lints");
-    let channel = |dir: &Path| {
-        std::fs::read_to_string(dir.join("rust-toolchain.toml"))
-            .ok()
-            .and_then(|text| {
-                text.lines()
-                    .find_map(|line| line.trim().strip_prefix("channel = ").map(str::to_owned))
-            })
-    };
-    verdict(
-        channel(&ctx.root).is_some() && channel(&ctx.root) == channel(&lints),
-        "rust-toolchain.toml and lints/rust-toolchain.toml name different channels, so the driver would fall back to plain rustc",
-        "set the same channel in both files",
-    )?;
-    let target = lints.join("target");
-    let target = target.to_string_lossy();
-    let own_toolchain = |command: &mut Command| {
-        command.env_remove("RUSTUP_TOOLCHAIN");
-    };
-    let built = ctx.exec_in(&lints, "rustup", &["toolchain", "install"], own_toolchain)?
-        && ctx.exec_in(
-            &lints,
-            "cargo",
-            &["build", "--release", "--locked", "--target-dir", &target],
-            own_toolchain,
-        )?;
-    verdict(
-        built,
-        "the ECS lint driver does not build",
-        "fix the errors above in lints/",
-    )?;
-    verdict(
-        ctx.exec_in(
-            &lints.join("fixture"),
-            "cargo",
-            &[
-                "check",
-                "--all-targets",
-                "--locked",
-                "--config",
-                "build.warnings=\"deny\"",
-            ],
-            own_toolchain,
-        )?,
-        "lints/fixture has a missing or an extra ECS lint",
-        "make the lints of the driver match the expectations of the fixture",
-    )?;
-    verdict(
-        ctx.exec_in(
-            &ctx.root,
-            "cargo",
-            &[
-                "check",
-                "--workspace",
-                "--all-targets",
-                "--locked",
-                "--config",
-                "build.warnings=\"deny\"",
-            ],
-            |command| {
-                command.env(
-                    "RUSTC_WORKSPACE_WRAPPER",
-                    lints.join("target/release/mcrs-lint-driver"),
-                );
-            },
-        )?,
-        "the ECS lints or rustc reported diagnostics",
-        "fix the code, or add an expectation with a reason as docs/ecs-lint.md describes",
-    )
-}
-
-fn test(ctx: &Context) -> Outcome {
-    let (profile, selection) = match ctx.trigger {
-        Trigger::Full => ("full", Scope::Workspace),
-        Trigger::Gpu => ("gpu", Scope::Packages(gpu_packages(ctx.workspace()?)?)),
-        _ => {
-            let changes = ctx.changes()?;
-            let selection = changes.scope.clone().with_dependents(ctx.workspace()?);
-            if selection == Scope::Packages(Vec::new()) {
-                println!(
-                    "no crate changed since {}; nothing to test",
-                    changes.base_ref
-                );
-                return Ok(String::new());
-            }
-            let hosted =
-                std::env::var_os("RUNNER_ENVIRONMENT").is_some_and(|v| v == "github-hosted");
-            (if hosted { "ci-hosted" } else { "ci" }, selection)
-        }
-    };
-    let local_only = if std::env::var_os("CI").is_some() && ctx.trigger != Trigger::Gpu {
-        local_only_packages(ctx.workspace()?)
-    } else {
-        Vec::new()
-    };
-    let mut args = vec!["nextest", "run", "--profile", profile, "--locked"];
-    match &selection {
-        Scope::Workspace => {
-            args.push("--workspace");
-            for name in &local_only {
-                args.extend(["--exclude", name.as_str()]);
-            }
-        }
-        Scope::Packages(names) => {
-            let kept: Vec<&String> = names.iter().filter(|n| !local_only.contains(n)).collect();
-            if kept.is_empty() {
-                println!("only crates that are tested locally changed; nothing to test here");
-                return Ok(String::new());
-            }
-            for name in kept {
-                args.extend(["-p", name.as_str()]);
-            }
-        }
-    }
-    let passed = ctx.exec("cargo", &args)?;
-    let core_selected = match &selection {
-        Scope::Workspace => true,
-        Scope::Packages(names) => names.iter().any(|n| {
-            n == "mcrs_minecraft_core" || n == "mcrs_minecraft_resource" || n == "mcrs_voxel"
-        }),
-    };
-    if !passed || ctx.trigger == Trigger::Gpu || !core_selected {
-        return verdict(
-            passed,
-            "a test failed, or the selection ran no test",
-            "fix the failing tests above; a crate with no default-tier test needs one",
-        );
-    }
-    verdict(
-        ctx.exec(
-            "cargo",
-            &[
-                "test",
-                "--doc",
-                "--locked",
-                "-p",
-                "mcrs_minecraft_core",
-                "-p",
-                "mcrs_minecraft_resource",
-                "-p",
-                "mcrs_voxel",
-            ],
-        )?,
-        "a core, resource or voxel doctest failed",
-        "fix the doctests above",
-    )
-}
 
 fn gpu_packages(workspace: &Workspace) -> Result<Vec<String>, String> {
     let mut names: Vec<String> = workspace
@@ -944,6 +444,500 @@ fn local_only_packages(workspace: &Workspace) -> Vec<String> {
     }
     names.sort();
     names
+}
+
+impl Context {
+    pub fn run(&self, check: Check) -> Outcome {
+        match check {
+            Check::Comments => crate::comments::check(&self.root, &self.head),
+            Check::Parity => self.parity_check(),
+            Check::Fmt => self.fmt(),
+            Check::Keys => keys::check(
+                &self.root,
+                &self.head,
+                &scope::changed_paths(&self.root, self.base()?, &self.head)?,
+                || self.exec("cargo", &keys::GENERATE),
+            ),
+            Check::Clippy => self.clippy(),
+            Check::EcsLint => self.ecs_lint(),
+            Check::Test => self.test(),
+            Check::NoBevy => self.no_bevy(),
+            Check::Layers => self.layers(),
+            Check::ExampleDependencies => crate::example_dependencies::check(&self.root),
+            Check::CrateMap => crate::crate_map::check(&self.root),
+            Check::Debt => crate::debt::check(&self.root, &self.head, self.base()?),
+            Check::NoStd => self.build_for(
+                "wasm32v1-none",
+                &NO_STD_PACKAGES,
+                "a crate that must build without std does not build for wasm32v1-none",
+                "keep it #![no_std] and its dependencies free of std",
+            ),
+            Check::Wasm32 => self.wasm32(),
+        }
+    }
+
+    fn wasm32(&self) -> Outcome {
+        self.build_for(
+            "wasm32-unknown-unknown",
+            &WASM32_PACKAGES,
+            "a crate that must run in a browser does not build for wasm32-unknown-unknown",
+            "keep its dependencies free of native-only code",
+        )?;
+        for features in WASM32_CLIENT_FEATURES {
+            let mut args = vec![
+                "build",
+                "--locked",
+                OWN_FEATURES[0],
+                OWN_FEATURES[1],
+                "--target",
+                "wasm32-unknown-unknown",
+                "-p",
+                "mcrs_minecraft_client",
+                "--bin",
+                "mcrs_minecraft_client",
+            ];
+            args.extend(features);
+            verdict(
+                self.exec("cargo", &args)?,
+                "the client binary does not build for wasm32-unknown-unknown",
+                "gate native-only code behind cfg(not(target_family = \"wasm\"))",
+            )?;
+        }
+        Ok(String::new())
+    }
+
+    fn build_for(&self, target: &str, packages: &[&str], condition: &str, fix: &str) -> Outcome {
+        let mut args = vec!["build", "--locked"];
+        args.extend(OWN_FEATURES);
+        args.extend(["--target", target]);
+        for package in packages {
+            args.extend(["-p", package]);
+        }
+        verdict(self.exec("cargo", &args)?, condition, fix)
+    }
+
+    fn no_bevy(&self) -> Outcome {
+        let required: Vec<String> = self
+            .workspace()?
+            .packages
+            .iter()
+            .filter(|package| NO_BEVY_PACKAGES.contains(&package.name.as_str()))
+            .flat_map(|package| {
+                package
+                    .dependencies
+                    .iter()
+                    .filter(|dep| dep.kind == Kind::Normal && !dep.optional)
+                    .filter(|dep| dep.name.starts_with("bevy"))
+                    .map(move |dep| format!("{} on {}", package.name, dep.name))
+            })
+            .collect();
+        if !required.is_empty() {
+            return Err(format!(
+                "a crate below layer 4 requires Bevy ({}); make the dependency optional behind the bevy feature",
+                required.join(", ")
+            ));
+        }
+        let mut args = vec!["check", "--locked", "--no-default-features"];
+        args.extend(OWN_FEATURES);
+        for package in NO_BEVY_PACKAGES {
+            args.extend(["-p", package]);
+        }
+        verdict(
+            self.exec("cargo", &args)?,
+            "a crate below layer 4 does not build without its default features",
+            "put the code that needs Bevy behind the bevy feature",
+        )
+    }
+
+    fn linked_forbidden(
+        &self,
+        package: &str,
+        forbidden: &[&str],
+        linked: &mut Vec<String>,
+    ) -> Result<(), String> {
+        let args = [
+            "tree",
+            "--locked",
+            OWN_FEATURES[0],
+            OWN_FEATURES[1],
+            "--all-features",
+            "--edges",
+            "normal",
+            "--prefix",
+            "none",
+            "--format",
+            "{p}",
+            "--package",
+            package,
+        ];
+        println!("$ cargo {}", args.join(" "));
+        let output = Command::new("cargo")
+            .args(args)
+            .current_dir(&self.root)
+            .output()
+            .map_err(|e| format!("could not run cargo: {e}; install it and put it on PATH"))?;
+        if !output.status.success() {
+            return Err(format!("cargo tree failed for {package}"));
+        }
+        for line in String::from_utf8_lossy(&output.stdout).lines() {
+            let name = line.split_whitespace().next().unwrap_or_default();
+            let found = format!("{package} links {name}");
+            if forbidden.contains(&name) && !linked.contains(&found) {
+                linked.push(found);
+            }
+        }
+        Ok(())
+    }
+
+    fn layers(&self) -> Outcome {
+        let mut linked = Vec::new();
+        for package in WIRE_LAYER_PACKAGES {
+            self.linked_forbidden(package, &GAME_DATA_PACKAGES, &mut linked)?;
+        }
+        if !linked.is_empty() {
+            return Err(format!(
+                "a crate of the wire or network layer links game data ({}); move the code that needs it to mcrs_minecraft_protocol_game or above",
+                linked.join(", ")
+            ));
+        }
+        for package in STANDALONE_BAKE_PACKAGES {
+            self.linked_forbidden(package, &STANDALONE_BAKE_FORBIDDEN, &mut linked)?;
+        }
+        if !linked.is_empty() {
+            return Err(format!(
+                "a model bake links the network, a client or a server ({}); a viewer bakes from the pack alone",
+                linked.join(", ")
+            ));
+        }
+        for package in PROXY_PACKAGES {
+            self.linked_forbidden(package, &PROXY_FORBIDDEN, &mut linked)?;
+        }
+        if !linked.is_empty() {
+            return Err(format!(
+                "the play-state packets link an inventory layout or rules crate ({}); a proxy takes the packets alone, so move the key or value they need to a key or data crate",
+                linked.join(", ")
+            ));
+        }
+        let edge: Vec<String> = self
+            .workspace()?
+            .packages
+            .iter()
+            .filter(|package| package.name == "mcrs_minecraft_vanilla_inventory")
+            .flat_map(|package| {
+                package
+                    .dependencies
+                    .iter()
+                    .filter(|dep| dep.kind == Kind::Normal)
+                    .filter(|dep| {
+                        INVENTORY_EDGE_PREFIXES
+                            .iter()
+                            .any(|prefix| dep.name.starts_with(prefix))
+                    })
+                    .map(move |dep| format!("{} on {}", package.name, dep.name))
+            })
+            .collect();
+        if !edge.is_empty() {
+            return Err(format!(
+                "the inventory gameplay depends on the packet edge ({}); move the code that needs it to mcrs_minecraft_inventory_server",
+                edge.join(", ")
+            ));
+        }
+        for package in CLIENT_USABLE_PACKAGES {
+            self.linked_forbidden(package, &SERVER_ONLY_PACKAGES, &mut linked)?;
+        }
+        if !linked.is_empty() {
+            return Err(format!(
+                "an inventory crate that a client uses links a server-only crate ({}); move the code that needs it to mcrs_minecraft_vanilla_inventory",
+                linked.join(", ")
+            ));
+        }
+        for package in ENTITY_RENDER_PACKAGES {
+            self.linked_forbidden(package, &ENTITY_RENDER_FORBIDDEN, &mut linked)?;
+        }
+        if linked.is_empty() {
+            Ok(String::new())
+        } else {
+            Err(format!(
+                "an entity renderer crate links the network, the play-state packets, a client or a server ({}); a viewer draws an entity with no connection",
+                linked.join(", ")
+            ))
+        }
+    }
+
+    fn parity_check(&self) -> Outcome {
+        let base = self.base()?;
+        let changed = scope::changed_paths(&self.root, base, &self.head)?;
+        let selection = if self.trigger == Trigger::Commit {
+            parity::Selection::Changed(&changed)
+        } else {
+            parity::Selection::Every
+        };
+        let annotate = self.actions.then_some(changed.as_slice());
+        parity::check(&self.root, base, &self.head, selection, annotate)
+    }
+
+    fn fmt(&self) -> Outcome {
+        const CONDITION: &str = "files need formatting";
+        const FIX: &str = "run cargo fmt --all";
+        if !matches!(self.trigger, Trigger::Edit | Trigger::Commit) {
+            return verdict(
+                self.exec("cargo", &["fmt", "--all", "--check"])?,
+                CONDITION,
+                FIX,
+            );
+        }
+        let workspace = self.workspace()?;
+        let staged = self.trigger == Trigger::Commit;
+        let (paths, base_ref) = if staged {
+            (
+                scope::staged_paths(&self.root, self.base()?)?,
+                self.base_ref.as_str(),
+            )
+        } else {
+            let changes = self.changes()?;
+            (changes.paths.clone(), changes.base_ref.as_str())
+        };
+        let mut by_edition: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for path in paths
+            .iter()
+            .filter(|p| p.ends_with(".rs") && (staged || self.root.join(p).exists()))
+        {
+            let owner = workspace
+                .owner(path)
+                .or_else(|| workspace.root_package())
+                .ok_or_else(|| format!("no package owns {path}; add it to a workspace crate"))?;
+            by_edition
+                .entry(owner.edition.as_str())
+                .or_default()
+                .push(path);
+        }
+        if by_edition.is_empty() {
+            println!("no Rust file changed since {base_ref}");
+            return Ok(String::new());
+        }
+        let mut passed = true;
+        for (edition, files) in by_edition {
+            if staged {
+                for file in files {
+                    passed &= self.rustfmt_index(edition, file)?;
+                }
+                continue;
+            }
+            let mut args = vec![
+                "--check",
+                "--edition",
+                edition,
+                "--config",
+                "skip_children=true",
+            ];
+            args.extend(files);
+            passed &= self.exec("rustfmt", &args)?;
+        }
+        verdict(passed, CONDITION, FIX)
+    }
+
+    fn rustfmt_index(&self, edition: &str, path: &str) -> Result<bool, String> {
+        let blob = crate::git::run(&self.root, &["show", &format!(":{path}")])
+            .map_err(|e| e.to_string())?;
+        println!("$ rustfmt --edition {edition} < :{path}");
+        let mut child = Command::new("rustfmt")
+            .args(["--edition", edition, "--config", "skip_children=true"])
+            .current_dir(&self.root)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("could not run rustfmt: {e}; install it and put it on PATH"))?;
+        let mut stdin = child.stdin.take().ok_or("rustfmt has no standard input")?;
+        stdin
+            .write_all(&blob)
+            .map_err(|e| format!("could not pass {path} to rustfmt: {e}"))?;
+        drop(stdin);
+        let formatted = child
+            .wait_with_output()
+            .map_err(|e| format!("could not wait for rustfmt: {e}"))?;
+        let clean = formatted.status.success() && formatted.stdout == blob;
+        if !clean {
+            println!("{path}: the staged contents are not formatted");
+        }
+        Ok(clean)
+    }
+
+    fn clippy(&self) -> Outcome {
+        let mut args = vec!["clippy", "--workspace"];
+        args.extend(["--all-targets", "--locked", "--", "-D", "warnings"]);
+        verdict(
+            self.exec("cargo", &args)?,
+            "clippy reported diagnostics",
+            "resolve the diagnostics above",
+        )?;
+        verdict(
+            self.exec(
+                "cargo",
+                &[
+                    "clippy",
+                    "--workspace",
+                    "--all-targets",
+                    "--locked",
+                    "--features",
+                    "mcrs_minecraft_client/dev",
+                    "--",
+                    "-D",
+                    "warnings",
+                ],
+            )?,
+            "clippy reported diagnostics for the client with its dev feature",
+            "resolve the diagnostics above",
+        )
+    }
+
+    fn ecs_lint(&self) -> Outcome {
+        let lints = self.root.join("lints");
+        let channel = |dir: &Path| {
+            std::fs::read_to_string(dir.join("rust-toolchain.toml"))
+                .ok()
+                .and_then(|text| {
+                    text.lines()
+                        .find_map(|line| line.trim().strip_prefix("channel = ").map(str::to_owned))
+                })
+        };
+        verdict(
+            channel(&self.root).is_some() && channel(&self.root) == channel(&lints),
+            "rust-toolchain.toml and lints/rust-toolchain.toml name different channels, so the driver would fall back to plain rustc",
+            "set the same channel in both files",
+        )?;
+        let target = lints.join("target");
+        let target = target.to_string_lossy();
+        let own_toolchain = |command: &mut Command| {
+            command.env_remove("RUSTUP_TOOLCHAIN");
+        };
+        let built = self.exec_in(&lints, "rustup", &["toolchain", "install"], own_toolchain)?
+            && self.exec_in(
+                &lints,
+                "cargo",
+                &["build", "--release", "--locked", "--target-dir", &target],
+                own_toolchain,
+            )?;
+        verdict(
+            built,
+            "the ECS lint driver does not build",
+            "fix the errors above in lints/",
+        )?;
+        verdict(
+            self.exec_in(
+                &lints.join("fixture"),
+                "cargo",
+                &[
+                    "check",
+                    "--all-targets",
+                    "--locked",
+                    "--config",
+                    "build.warnings=\"deny\"",
+                ],
+                own_toolchain,
+            )?,
+            "lints/fixture has a missing or an extra ECS lint",
+            "make the lints of the driver match the expectations of the fixture",
+        )?;
+        verdict(
+            self.exec_in(
+                &self.root,
+                "cargo",
+                &[
+                    "check",
+                    "--workspace",
+                    "--all-targets",
+                    "--locked",
+                    "--config",
+                    "build.warnings=\"deny\"",
+                ],
+                |command| {
+                    command.env(
+                        "RUSTC_WORKSPACE_WRAPPER",
+                        lints.join("target/release/mcrs-lint-driver"),
+                    );
+                },
+            )?,
+            "the ECS lints or rustc reported diagnostics",
+            "fix the code, or add an expectation with a reason as docs/ecs-lint.md describes",
+        )
+    }
+
+    fn test(&self) -> Outcome {
+        let (profile, selection) = match self.trigger {
+            Trigger::Full => ("full", Scope::Workspace),
+            Trigger::Gpu => ("gpu", Scope::Packages(gpu_packages(self.workspace()?)?)),
+            _ => {
+                let changes = self.changes()?;
+                let selection = changes.scope.clone().with_dependents(self.workspace()?);
+                if selection == Scope::Packages(Vec::new()) {
+                    println!(
+                        "no crate changed since {}; nothing to test",
+                        changes.base_ref
+                    );
+                    return Ok(String::new());
+                }
+                let hosted =
+                    std::env::var_os("RUNNER_ENVIRONMENT").is_some_and(|v| v == "github-hosted");
+                (if hosted { "ci-hosted" } else { "ci" }, selection)
+            }
+        };
+        let local_only = if std::env::var_os("CI").is_some() && self.trigger != Trigger::Gpu {
+            local_only_packages(self.workspace()?)
+        } else {
+            Vec::new()
+        };
+        let mut args = vec!["nextest", "run", "--profile", profile, "--locked"];
+        match &selection {
+            Scope::Workspace => {
+                args.push("--workspace");
+                for name in &local_only {
+                    args.extend(["--exclude", name.as_str()]);
+                }
+            }
+            Scope::Packages(names) => {
+                let kept: Vec<&String> = names.iter().filter(|n| !local_only.contains(n)).collect();
+                if kept.is_empty() {
+                    println!("only crates that are tested locally changed; nothing to test here");
+                    return Ok(String::new());
+                }
+                for name in kept {
+                    args.extend(["-p", name.as_str()]);
+                }
+            }
+        }
+        let passed = self.exec("cargo", &args)?;
+        let core_selected = match &selection {
+            Scope::Workspace => true,
+            Scope::Packages(names) => names.iter().any(|n| {
+                n == "mcrs_minecraft_core" || n == "mcrs_minecraft_resource" || n == "mcrs_voxel"
+            }),
+        };
+        if !passed || self.trigger == Trigger::Gpu || !core_selected {
+            return verdict(
+                passed,
+                "a test failed, or the selection ran no test",
+                "fix the failing tests above; a crate with no default-tier test needs one",
+            );
+        }
+        verdict(
+            self.exec(
+                "cargo",
+                &[
+                    "test",
+                    "--doc",
+                    "--locked",
+                    "-p",
+                    "mcrs_minecraft_core",
+                    "-p",
+                    "mcrs_minecraft_resource",
+                    "-p",
+                    "mcrs_voxel",
+                ],
+            )?,
+            "a core, resource or voxel doctest failed",
+            "fix the doctests above",
+        )
+    }
 }
 
 pub fn root_of(start: &Path) -> Result<PathBuf, String> {
@@ -996,7 +990,7 @@ mod tests {
         repo.commit("base");
         repo.git(&["branch", "base"]);
         repo.write("crates/x/src/new.rs", claim);
-        let detail = |trigger| run(&context(&repo, trigger), Check::Parity);
+        let detail = |trigger| context(&repo, trigger).run(Check::Parity);
         let one = Ok("1 files; 1 vanilla claims outside parity files".to_owned());
         let both = Ok("2 files; 2 vanilla claims outside parity files".to_owned());
         assert_eq!(detail(Trigger::Commit), one);
@@ -1010,7 +1004,7 @@ mod tests {
         repo.write("crates/x/src/lib.rs", "fn a() {}\n");
         repo.commit("base");
         repo.git(&["branch", "base"]);
-        let formats = |trigger| run(&context(&repo, trigger), Check::Fmt).is_ok();
+        let formats = |trigger| context(&repo, trigger).run(Check::Fmt).is_ok();
         let draft = "crates/x/src/draft.rs";
 
         repo.write(draft, "fn   b( ){ }\n");
