@@ -1,5 +1,6 @@
 use crate::gui_band::GuiBand;
 use crate::gui_quad::GuiQuad;
+use crate::quad_sink::QuadWriter;
 use crate::scene_icon::SceneIcon;
 use bevy::prelude::*;
 
@@ -47,15 +48,20 @@ impl GuiLayer {
     }
 
     #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.quads.is_empty()
+    }
+
+    #[must_use]
     pub fn icons(&self) -> &[SceneIcon] {
         &self.icons
     }
 
-    pub fn redraw(&mut self) -> &mut Vec<GuiQuad> {
+    pub fn redraw(&mut self) -> QuadWriter<'_> {
         self.quads.clear();
         self.icons.clear();
         self.redraw_at_ms = None;
-        &mut self.quads
+        QuadWriter::new(&mut self.quads)
     }
 
     pub fn push(&mut self, quad: GuiQuad) {

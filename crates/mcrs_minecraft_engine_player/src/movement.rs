@@ -1,7 +1,7 @@
 use bevy_app::{FixedPostUpdate, FixedUpdate, Plugin};
 use bevy_ecs::prelude::{
     Changed, DetectChangesMut, Entity, Message, MessageReader, MessageWriter, Mut, On, Populated,
-    Query, Res, With, on_message,
+    Query, Res, With, Without, on_message,
 };
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_math::DVec3;
@@ -17,6 +17,7 @@ use mcrs_minecraft_protocol_game::serverbound::{
 };
 
 use crate::client_on_ground::ClientOnGround;
+use crate::loaded_client::{LoadedClientTickSet, UnloadedClient};
 use crate::teleport::{
     AcceptOutcome, MAX_XZ, MAX_Y, TeleportState, landing, position_packet, teleport_to,
 };
@@ -42,7 +43,8 @@ impl Plugin for MovementPlugin {
             FixedUpdate,
             process_movement
                 .run_if(on_message::<PlayerMovement>)
-                .in_set(TickSet::ClientInput),
+                .in_set(TickSet::ClientInput)
+                .before(LoadedClientTickSet),
         );
         app.add_systems(
             FixedPostUpdate,
@@ -131,12 +133,15 @@ pub struct PlayerMovement {
 
 pub fn process_movement(
     mut reader: MessageReader<PlayerMovement>,
-    mut query: Query<(
-        &Owner,
-        Mut<TeleportState>,
-        Mut<Transform>,
-        Mut<ClientOnGround>,
-    )>,
+    mut query: Query<
+        (
+            &Owner,
+            Mut<TeleportState>,
+            Mut<Transform>,
+            Mut<ClientOnGround>,
+        ),
+        Without<UnloadedClient>,
+    >,
     time: Res<GameTime>,
     mut packets: MessageWriter<OutboundPlayerPacket>,
 ) {

@@ -147,7 +147,8 @@ them as the places where the exhaustion changes.
 
 **HNG-TICK-001** (`source_suggested`, semantic, confidence: high). In each tick, after the base
 entity tick of the player, the server does the hunger tick. The server skips it when the player is
-a spectator and touches an unloaded chunk. The hunger tick does these steps in this order:
+a spectator and touches an unloaded chunk. For a dead player, the server skips the hunger tick
+and HNG-REG-004 (`player-death.md`, PLD-DTH-006). The hunger tick does these steps in this order:
 
 1. Drain. If the exhaustion is more than 4.0, subtract 4.0 from it. Then:
    - if the saturation is more than 0, set it to `max(saturation - 1.0, 0)`;

@@ -27,3 +27,5 @@ mod sky;
 mod stacks;
 #[cfg(feature = "singleplayer")]
 mod world_list;
+#[cfg(feature = "singleplayer")]
+mod world_pause;

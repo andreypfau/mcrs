@@ -14,6 +14,7 @@ use bevy::prelude::*;
 pub mod app_nap;
 mod block_catalog;
 pub mod camera;
+mod camera_distance;
 pub mod cave;
 mod client_core_plugins;
 mod client_terrain_plugin;
@@ -58,6 +59,7 @@ pub mod headless;
 pub mod input;
 pub mod light_volume;
 mod loader;
+pub mod local_player_body;
 #[cfg(all(feature = "singleplayer", not(target_family = "wasm")))]
 pub mod local_server;
 mod mesh_queue;
@@ -78,6 +80,7 @@ pub mod section_drawn;
 mod sections;
 #[cfg(not(target_family = "wasm"))]
 pub mod settle;
+mod show_world;
 pub mod sign_text;
 #[cfg(not(target_family = "wasm"))]
 mod skin_download;
@@ -103,6 +106,7 @@ pub mod world_list;
 pub use block_catalog::load_gui_atlas;
 pub use client_core_plugins::ClientCorePlugins;
 pub use client_terrain_plugin::ClientTerrainPlugin;
+pub use show_world::show_world;
 
 #[derive(Message)]
 pub struct Unsettled;

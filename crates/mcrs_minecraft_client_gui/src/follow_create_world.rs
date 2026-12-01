@@ -5,9 +5,12 @@ use mcrs_minecraft_client_world::screen::{Screen, ScreenMessage};
 use mcrs_minecraft_client_world::world_list::{CreateWorld, WorldTypes};
 
 use crate::create_world_screen::{self, NewWorldForm, edit_text, show_tab};
+use crate::disconnected_screen::DisconnectedScreen;
 use crate::menu::Menu;
 use crate::menu_event::MenuEvent;
+use crate::menu_event_kind::MenuEventKind;
 use crate::session_screens::{DisconnectReason, Reason};
+use mcrs_minecraft_gui_screen::TopScreen;
 pub(crate) fn on_create_world(screen: Res<Screen>) -> bool {
     matches!(*screen, Screen::CreateWorld(_))
 }
@@ -23,44 +26,46 @@ pub(crate) fn on_create_world(screen: Res<Screen>) -> bool {
 pub(crate) fn follow_create_world(
     mut events: MessageReader<MenuEvent>,
     (mut screen, mut reason): (ResMut<Screen>, ResMut<DisconnectReason>),
-    mut menu: ResMut<Menu>,
+    mut menu: Single<&mut Menu, With<TopScreen>>,
     mut form: ResMut<NewWorldForm>,
     (types, time): (Res<WorldTypes>, Res<Time<Real>>),
     mut creates: MessageWriter<CreateWorld>,
     mut changes: Local<Vec<WidgetEvent>>,
+    mut commands: Commands,
 ) {
     let types = match &*types {
         WorldTypes::Ready(types) => types.as_slice(),
         WorldTypes::Loading => &[],
         WorldTypes::Failed(error) => {
             reason.0 = Some(Reason::WorldStore(*error));
-            screen.set_if_neq(Screen::Disconnected);
+            screen.set_if_neq(Screen::None);
+            commands.spawn(DisconnectedScreen);
             return;
         }
     };
     let mut next = *form;
     for event in events.read() {
-        match *event {
-            MenuEvent::Widget(WidgetEvent::ValueChanged {
+        match event.kind {
+            MenuEventKind::Widget(WidgetEvent::ValueChanged {
                 widget: create_world_screen::SEED,
             }) => {
                 if edit_text(&menu.widgets, create_world_screen::SEED).is_some_and(str::is_empty) {
                     next.seed_emptied(time.elapsed());
                 }
             }
-            MenuEvent::Widget(WidgetEvent::ValueChanged { widget }) => {
+            MenuEventKind::Widget(WidgetEvent::ValueChanged { widget }) => {
                 if let Some(widget) = menu.widgets.get(widget) {
                     next.write(widget);
                 }
             }
-            MenuEvent::Widget(WidgetEvent::TabChanged { tab, .. }) => {
+            MenuEventKind::Widget(WidgetEvent::TabChanged { tab, .. }) => {
                 show_tab(&mut menu.widgets, tab, &mut changes);
             }
-            MenuEvent::Widget(WidgetEvent::Activated {
+            MenuEventKind::Widget(WidgetEvent::Activated {
                 widget: create_world_screen::CREATE,
                 ..
             })
-            | MenuEvent::Confirmed => {
+            | MenuEventKind::Confirmed => {
                 if matches!(*screen, Screen::CreateWorld(_))
                     && let Some(world) = next.new_world(&menu.widgets, types)
                 {
@@ -88,8 +93,8 @@ mod tests {
         use super::super::*;
         use crate::disconnected_screen;
         use crate::menu_test_app::{
-            caption, click, drained, read_like_the_store, screen, tap_escape, title_app, type_text,
-            world, world_types,
+            Stacked, caption, click, drained, read_like_the_store, screen, stacked, tap_escape,
+            title_app, type_text, world, world_types,
         };
 
         #[test]
@@ -117,7 +122,7 @@ mod tests {
             app.update();
             assert_eq!(screen(&app), Screen::CreateWorld(CreateWorldParent::Title));
             tap_escape(&mut app);
-            assert_eq!(screen(&app), Screen::Title);
+            assert_eq!(stacked(&app), [Stacked::Title]);
 
             click(&mut app, 213, 118);
             app.insert_resource(WorldList::Ready(Vec::new()));
@@ -166,8 +171,11 @@ mod tests {
             app.update();
             app.update();
             assert_eq!(
-                (screen(&app), caption(&app, disconnected_screen::TITLE)),
-                (Screen::Disconnected, "Failed to access world".to_owned())
+                (stacked(&app), caption(&app, disconnected_screen::TITLE)),
+                (
+                    vec![Stacked::Disconnected],
+                    "Failed to access world".to_owned()
+                )
             );
         }
     }

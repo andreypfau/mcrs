@@ -8,6 +8,7 @@ mod network_ids;
 mod publish_mob_attributes;
 mod publish_motion;
 mod published_tile;
+mod spawn_order;
 mod subject;
 
 pub use appearance::Appearance;
@@ -16,3 +17,4 @@ pub use entity_motion_replication_plugin::MotionPublish;
 pub use mcrs_minecraft_engine_entity_motion::MotionId;
 pub use network_ids::NetworkIds;
 pub use published_tile::PublishedTile;
+pub use spawn_order::SpawnOrder;

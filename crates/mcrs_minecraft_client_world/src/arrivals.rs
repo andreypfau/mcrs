@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::time::Duration;
 
 use bevy::ecs::prelude::{On, Res, ResMut, Resource};
 use bevy::log::{error, warn};
@@ -61,8 +62,10 @@ pub(crate) enum Arrival {
     Sign(BlockPos, SignUpdate),
     Acknowledge(i32),
     Forget(ColumnPos),
-    BatchStart,
-    BatchEnd(u32),
+    BatchEnd {
+        size: u32,
+        elapsed: Option<Duration>,
+    },
 }
 
 pub(crate) struct BlockChange {
@@ -121,10 +124,6 @@ impl Arrivals {
         self.queue.clear();
     }
 
-    pub(crate) fn start_batch(&mut self) {
-        self.batch_started_at = Some(Instant::now());
-    }
-
     #[cfg(test)]
     pub(crate) fn columns_decoding(&self) -> bool {
         self.queue
@@ -132,9 +131,9 @@ impl Arrivals {
             .any(|arrival| matches!(arrival, Arrival::Column(task) if !task.is_finished()))
     }
 
-    pub(crate) fn rate_after_batch(&mut self, batch_size: u32) -> f32 {
-        if let (Some(started), true) = (self.batch_started_at.take(), batch_size > 0) {
-            let measured = started.elapsed().as_nanos() as f64 / batch_size as f64;
+    pub(crate) fn rate_after_batch(&mut self, batch_size: u32, elapsed: Option<Duration>) -> f32 {
+        if let (Some(elapsed), true) = (elapsed, batch_size > 0) {
+            let measured = elapsed.as_nanos() as f64 / batch_size as f64;
             let clamped = measured.clamp(
                 self.nanos_per_column / CLAMP_COEFFICIENT,
                 self.nanos_per_column * CLAMP_COEFFICIENT,
@@ -331,7 +330,9 @@ pub(crate) fn on_batch_start(
     _: On<Received<ClientboundChunkBatchStart>>,
     mut arrivals: ResMut<Arrivals>,
 ) {
-    arrivals.push(Arrival::BatchStart);
+    use bevy::ecs::change_detection::DetectChangesMut;
+
+    arrivals.bypass_change_detection().batch_started_at = Some(Instant::now());
 }
 
 pub(crate) fn on_batch_finished(
@@ -339,7 +340,14 @@ pub(crate) fn on_batch_finished(
     mut arrivals: ResMut<Arrivals>,
 ) {
     if let Some(finished) = event.packet() {
-        arrivals.push(Arrival::BatchEnd(finished.batch_size.0.max(0) as u32));
+        let elapsed = arrivals
+            .batch_started_at
+            .take()
+            .map(|started| started.elapsed());
+        arrivals.push(Arrival::BatchEnd {
+            size: finished.batch_size.0.max(0) as u32,
+            elapsed,
+        });
     }
 }
 
@@ -375,9 +383,9 @@ mod tests {
 
         let mut arrivals = Arrivals {
             extent: Some(EXTENT),
+            batch_started_at: Some(Instant::now()),
             ..Arrivals::default()
         };
-        arrivals.push(Arrival::BatchStart);
         arrivals.push(Arrival::Forget(a));
         assert!(!arrivals.holds_nothing());
         arrivals.clear();

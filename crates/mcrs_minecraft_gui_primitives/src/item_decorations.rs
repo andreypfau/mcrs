@@ -7,6 +7,7 @@ use mcrs_minecraft_font::Font;
 
 use crate::text_draw::draw_str;
 use mcrs_minecraft_gui_scene::GuiQuad;
+use mcrs_minecraft_gui_scene::QuadSink;
 use mcrs_minecraft_item_icon::Durability;
 
 use mcrs_minecraft_gui_scene::WHITE;
@@ -35,7 +36,7 @@ pub struct Decorated {
     pub damage: Option<Durability>,
 }
 
-pub fn decorations(origin: IVec2, stack: &Decorated, font: &Font, out: &mut Vec<GuiQuad>) {
+pub fn decorations(origin: IVec2, stack: &Decorated, font: &Font, out: &mut impl QuadSink) {
     if let Some(Durability { damage, max_damage }) = stack.damage {
         let (left, top) = (origin.x + 2, origin.y + 13);
         out.push(GuiQuad::Fill {

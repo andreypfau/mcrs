@@ -1,5 +1,6 @@
 use bevy::math::DVec3;
 use bevy::prelude::*;
+use mcrs_minecraft_attack_cooldown::AttackCounter;
 use mcrs_minecraft_block::block_keys::Block;
 use mcrs_minecraft_block::definition::{BlockDefinitions, Blocks};
 use mcrs_minecraft_block::fluid_keys::Fluid;
@@ -8,11 +9,10 @@ use mcrs_minecraft_engine_world::entity::physics::Transform as PhysicsTransform;
 use mcrs_minecraft_entity::entity_type_keys::EntityType;
 use mcrs_minecraft_entity_attribute::AttributeInstances;
 use mcrs_minecraft_entity_attribute::attribute_keys::Attribute;
-use mcrs_minecraft_entity_visual::{ClientEntity, Motion, SyncedData, dimensions};
 use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
 use mcrs_minecraft_network::ConnectionState;
 use mcrs_minecraft_network::client::ClientConnection;
-use mcrs_minecraft_physics::{Aabb, PlayerState};
+use mcrs_minecraft_physics::PlayerState;
 use mcrs_minecraft_protocol::{VarInt, WritePacket};
 use mcrs_minecraft_protocol_game::player::PlayerAction;
 use mcrs_minecraft_protocol_game::serverbound::{
@@ -21,15 +21,18 @@ use mcrs_minecraft_protocol_game::serverbound::{
 use mcrs_minecraft_volume::BlockVolume;
 use mcrs_voxel::{BlockPos, BlockStateId};
 
+use crate::attack_counter_plugin::{self, AttackCounterPlugin};
 use crate::attack_input::AttackInput;
 use crate::block_prediction::BlockPredictions;
-use crate::block_target::{BlockHit, EntityBox, Reach, Target, target};
+use crate::block_target::{BlockHit, Reach, Target};
 use crate::column_store::ColumnStore;
+use crate::frame_target::{FrameTargetSystems, Targets, aim_frame, pick};
 use crate::game_mode::PermissionLevel;
+use crate::gui_tick::GuiTick;
 use crate::hotbar_sync::SendSelectedSlot;
-use crate::local_motion::{self, LocalMotion};
+use crate::local_motion::LocalMotion;
 use crate::local_player::LocalPlayerTick;
-use crate::player::{Player, look_direction};
+use crate::player::Player;
 use crate::scripted_input::ScriptedInput;
 use crate::section::AIR;
 
@@ -51,13 +54,17 @@ pub struct BlockBreakingPlugin;
 
 impl Plugin for BlockBreakingPlugin {
     fn build(&self, app: &mut App) {
+        if !app.is_plugin_added::<AttackCounterPlugin>() {
+            app.add_plugins(AttackCounterPlugin);
+        }
         app.init_resource::<AttackInput>()
             .init_resource::<Attack>()
             .init_resource::<ScriptedInput>()
             .add_systems(
                 FixedUpdate,
                 attack.after(SendSelectedSlot).before(LocalPlayerTick),
-            );
+            )
+            .add_systems(PostUpdate, aim_frame.in_set(FrameTargetSystems));
     }
 }
 
@@ -188,17 +195,12 @@ fn is_operator_block(blocks: &BlockDefinitions, state: BlockStateId) -> bool {
     })
 }
 
-pub type Targets = (
-    Entity,
-    &'static ClientEntity,
-    &'static Motion,
-    &'static SyncedData,
-);
-
 struct ClientWorld<'a, 'w, 's> {
     targets: &'a Query<'w, 's, Targets, Without<Player>>,
     attacker: Option<Mut<'a, LocalMotion>>,
     attack_knockback: f32,
+    counter: Option<Mut<'a, AttackCounter>>,
+    tick: Option<&'a GuiTick>,
     store: &'a mut ColumnStore,
     predictions: &'a mut BlockPredictions,
     blocks: &'a BlockDefinitions,
@@ -246,53 +248,27 @@ impl BreakWorld for ClientWorld<'_, '_, '_> {
                 self.connection.write_packet(&ServerboundAttack {
                     entity_id: VarInt(target.network_id),
                 });
+                self.reset_counter();
                 if target.kind == EntityType::Player
                     && let Some(attacker) = self.attacker.as_mut()
                 {
                     knock_back_attacker(&mut attacker.0, self.attack_knockback);
                 }
             }
-            Outgoing::Punch => self.connection.write_packet(&ServerboundPunch),
+            Outgoing::Punch => {
+                self.connection.write_packet(&ServerboundPunch);
+                self.reset_counter();
+            }
         }
     }
 }
 
-#[must_use]
-pub fn pick(
-    transform: &PhysicsTransform,
-    motion: Option<&LocalMotion>,
-    reach: Reach,
-    blocks: &BlockDefinitions,
-    store: &ColumnStore,
-    targets: &Query<Targets, Without<Player>>,
-) -> Option<Target> {
-    let eye = transform.translation + DVec3::Y * f64::from(local_motion::eye_height(motion));
-    let rotation = transform.rotation;
-    let direction = look_direction(rotation.yaw(), rotation.pitch())
-        .as_dvec3()
-        .normalize();
-    let boxes = targets.iter().filter_map(|(entity, client, motion, data)| {
-        if matches!(client.kind, EntityType::Item | EntityType::ExperienceOrb) || data.is_dying() {
-            return None;
+impl ClientWorld<'_, '_, '_> {
+    fn reset_counter(&mut self) {
+        if let Some(counter) = self.counter.as_mut() {
+            attack_counter_plugin::reset(counter.reborrow(), self.tick);
         }
-        let size = dimensions(client, data)?;
-        let aabb = Aabb::of_body(motion.current.position, size.width, size.height);
-        Some(EntityBox {
-            entity,
-            min: aabb.min,
-            max: aabb.max,
-        })
-    });
-    target(
-        eye,
-        direction,
-        reach,
-        |pos| {
-            let state = store.block(pos).unwrap_or(AIR);
-            blocks.shape(blocks.state(state).selection_shape)
-        },
-        boxes,
-    )
+    }
 }
 
 fn attack(
@@ -306,9 +282,11 @@ fn attack(
             Option<&AttributeInstances>,
             Option<&PlayerGameMode>,
             Option<&PermissionLevel>,
+            Option<&mut AttackCounter>,
         ),
         With<Player>,
     >,
+    tick: Option<Res<GuiTick>>,
     connection: Option<Single<(&mut ClientConnection, &ConnectionState)>>,
     blocks: Option<Res<Blocks>>,
     store: Option<ResMut<ColumnStore>>,
@@ -316,7 +294,7 @@ fn attack(
     targets: Query<Targets, Without<Player>>,
 ) {
     let input = input.take().with(scripted.attack);
-    let (transform, motion, instances, mode, permission) = player.into_inner();
+    let (transform, motion, instances, mode, permission, counter) = player.into_inner();
     let (
         Some(reach),
         Some(connection),
@@ -354,6 +332,8 @@ fn attack(
         targets: &targets,
         attacker: motion,
         attack_knockback,
+        counter,
+        tick: tick.as_deref(),
         store: &mut store,
         predictions: &mut predictions,
         blocks: &blocks,

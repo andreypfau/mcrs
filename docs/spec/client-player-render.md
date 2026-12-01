@@ -2,9 +2,9 @@
 
 Version: see `assets/minecraft/version.json`.
 
-This document states how the client draws a player that is not the local player: the model, the
-skin and the pose. It also states the figure of the local player in the inventory screen
-(section 5). The creative screen uses these rules for its figure. The rules of `client-entity-render.md` apply to a player as to each living entity.
+This document states how the client draws a player: the model, the skin and the pose. The local
+player draws in the world as `client-camera.md`, CCAM-VIEW-002, states. The document also states
+the figure of the local player in the inventory screen (section 5). The creative screen uses these rules for its figure. The rules of `client-entity-render.md` apply to a player as to each living entity.
 This document gives only what is particular to a player. It does not prescribe an architecture.
 
 ## 0. Conventions
@@ -60,9 +60,13 @@ swing of an arm, the bend and the skin parts that a player hides. `player-pose.m
 swimming, crawl, flight with elytra and the spin attack of a player. The bones of the cape, of the elytra and of the items are in scope (CPR-MODEL-002). The
 client draws nothing on them.
 
+The local player in the world follows these rules when it draws. It draws in third person
+(`client-camera.md`, CCAM-VIEW-002).
+
 The figure of the local player in the inventory screen is in scope (section 5). The list above
-applies also to the figure, except that the figure is not in the world, so it has no name tag. It has no cape, elytra, items in hands or armour. The slots
-and the other parts of the inventory screen are out of scope.
+applies also to the figure, except that the figure is not in the world, so it has no name tag. It
+has no cape, elytra, items in hands or armour. The slots and the other parts of the inventory
+screen are out of scope.
 
 ---
 

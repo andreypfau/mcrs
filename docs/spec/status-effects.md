@@ -179,7 +179,7 @@ EFX-TCK-002 ends it first.
 **EFX-TCK-001** (`source_suggested`, semantic, confidence: high). A living entity ticks its active
 effects once in each base entity tick of the server. The tick runs after the decrease of the hurt
 time and of the damage cooldown (`entity-damage.md`, DMG-HIT-006). The tick runs also for an entity in the dying
-state. The order of the effects inside one effect tick is not specified. A parity test must not
+state. A dead player is an exception: its effects do not tick (`player-death.md`, PLD-DTH-006). The order of the effects inside one effect tick is not specified. A parity test must not
 compare it.
 
 **EFX-TCK-002** (`source_suggested`, semantic, confidence: high). The effect tick does these steps
@@ -235,7 +235,8 @@ sends one packet of EFX-NET-004 for each removed effect.
 removed with the reason "killed" or "discarded", the server clears its active effects. It makes no
 attribute change and sends no packet. The removal of a mob follows its death after 20 ticks
 (`entity-damage.md`, DMG-DTH-003). The death of a living entity does not remove its effects before
-that removal. A player is not removed at its death. The respawn of a player after a death gives
+that removal. A dead player is also removed 20 ticks after its death, with the reason "killed"
+(`player-death.md`, PLD-DTH-002). That removal clears its effects. The respawn of a player after a death gives
 the new player no effects (EFX-NET-007). A player that leaves the server keeps its effects in the
 player file (EFX-SAV-001). The effects do not tick while the player is away.
 

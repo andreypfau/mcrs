@@ -1,17 +1,29 @@
+use bevy::input::mouse::AccumulatedMouseScroll;
+use bevy::prelude::*;
+use bevy::window::PrimaryWindow;
 use mcrs_minecraft_client_options::{
     ClientOptions, MAX_FRAMERATE_RANGE, MAX_FRAMERATE_STEP, VIEW_DISTANCE_DEFAULT,
     VIEW_DISTANCE_RANGE,
 };
 use mcrs_minecraft_client_widget::{
-    BUTTON_HEIGHT, CycleButton, DONE_BUTTON_WIDTH, GuiExtent, GuiRect, KeyModifiers, Slider,
-    TooltipDelay, Widget, WidgetId, WidgetKind, WidgetValue,
+    BUTTON_HEIGHT, CycleButton, DONE_BUTTON_WIDTH, GuiExtent, GuiInput, GuiRect, KeyModifiers,
+    Slider, TooltipDelay, Widget, WidgetId, WidgetKind, WidgetValue,
 };
+use mcrs_minecraft_gui_screen::ScreenEntry;
+use mcrs_minecraft_gui_screen::WorldPause;
 
+use crate::max_gui_scale::max_gui_scale;
+use crate::menu::Menu;
 use crate::menu::WidgetTooltip;
+use crate::menu_draw::MenuLayer;
+use crate::menu_input::modifiers;
 use crate::option_caption::option_caption;
-use crate::option_sub_screen::{OptionList, option_sub_screen};
+use crate::option_screen::{OptionInput, OptionLayout, OptionScreen};
+use crate::option_sub_screen::{self, OptionList, option_sub_screen};
+use crate::widgets_of::widgets_of;
 use mcrs_minecraft_font::{ClientLanguage, Font, Span};
 use mcrs_minecraft_gui_scene::WHITE;
+use mcrs_minecraft_gui_screen::TopScreen;
 
 pub(crate) const DISPLAY: WidgetId = WidgetId(3);
 pub(crate) const GUI_SCALE: WidgetId = WidgetId(4);
@@ -24,6 +36,10 @@ pub(crate) const VSYNC: WidgetId = WidgetId(10);
 pub(crate) const FULLSCREEN: WidgetId = WidgetId(11);
 pub(crate) const RENDER_DISTANCE: WidgetId = WidgetId(12);
 pub(crate) const IMPROVED_TRANSPARENCY: WidgetId = WidgetId(13);
+
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[require(ScreenEntry, MenuLayer, WorldPause = WorldPause::Pause)]
+pub(crate) struct VideoSettingsScreen;
 
 pub(crate) fn video_settings_screen(
     screen: GuiExtent,
@@ -291,4 +307,47 @@ fn clouds_caption(language: &ClientLanguage, clouds: bool) -> String {
         "options.renderClouds",
         language.get(value),
     )
+}
+
+impl OptionScreen for VideoSettingsScreen {
+    const DONE: WidgetId = option_sub_screen::DONE;
+
+    fn menu(layout: OptionLayout, extent: GuiExtent, input: GuiInput) -> Option<Menu> {
+        let widgets = video_settings_screen(
+            extent,
+            layout.language,
+            layout.font,
+            layout.options,
+            layout.max_gui_scale,
+        )?;
+        let mut menu = Menu::new(widgets_of(extent, input, widgets)?);
+        menu.tooltips = vec![improved_transparency_tooltip(layout.language)];
+        Some(menu)
+    }
+
+    fn write_option(options: &mut ClientOptions, widget: &Widget, input: OptionInput) {
+        write_option(options, widget, input.max_gui_scale, input.modifiers);
+    }
+}
+
+pub(crate) fn ctrl_wheel_gui_scale(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut scroll: ResMut<AccumulatedMouseScroll>,
+    mut options: ResMut<ClientOptions>,
+    menu: Option<Single<&mut Menu, With<TopScreen>>>,
+    window: Single<&Window, With<PrimaryWindow>>,
+) {
+    if !modifiers(&keys).control || scroll.delta.y == 0.0 {
+        return;
+    }
+    let y = std::mem::take(&mut scroll.delta.y);
+    if let Some(scale) = wheel_gui_scale(options.gui_scale, max_gui_scale(&window), y) {
+        options
+            .reborrow()
+            .map_unchanged(|options| &mut options.gui_scale)
+            .set_if_neq(scale);
+        if let Some(mut menu) = menu {
+            menu.widgets.set_scroll_offset(option_sub_screen::LIST, 0.0);
+        }
+    }
 }

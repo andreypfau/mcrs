@@ -29,7 +29,7 @@ use mcrs_minecraft_engine_shared::{
 };
 use mcrs_minecraft_engine_world::entity::player::ChangeDimensionRequest;
 use mcrs_minecraft_engine_world::entity::player::Player;
-use mcrs_minecraft_engine_world::tick::TickSet;
+use mcrs_minecraft_engine_world::tick::{GameTickSystems, TickSet};
 use mcrs_minecraft_pose::Pose;
 
 pub struct DimPlayerPlugin;
@@ -71,7 +71,9 @@ impl Plugin for DimPlayerPlugin {
         app.configure_sets(
             FixedUpdate,
             (
-                PoseSystems::Select.in_set(TickSet::Simulate),
+                PoseSystems::Select
+                    .in_set(TickSet::Simulate)
+                    .in_set(GameTickSystems),
                 PoseSystems::Publish
                     .in_set(TickSet::Project)
                     .before(OwnAttributesSet),

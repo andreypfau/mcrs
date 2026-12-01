@@ -1,8 +1,10 @@
 use bevy_ecs::prelude::*;
 
+use crate::Backdrop;
 use crate::EscapeRule;
 use crate::ScreenStack;
 use crate::TopScreen;
+use crate::WorldPause;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ScreenReplace {
@@ -14,7 +16,7 @@ pub enum ScreenReplace {
 }
 
 #[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[require(EscapeRule)]
+#[require(EscapeRule, Backdrop, WorldPause)]
 pub struct ScreenEntry {
     pub replace: ScreenReplace,
 }

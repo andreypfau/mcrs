@@ -17,7 +17,7 @@ pub fn draw_tooltip(
     tooltips: Query<(&GuiLayer, &Tooltip), Without<TooltipLayer>>,
     mut layer: Single<&mut GuiLayer, With<TooltipLayer>>,
 ) {
-    let out = layer.redraw();
+    let mut out = layer.redraw();
     let (Some(atlas), Some(font)) = (atlas, font) else {
         return;
     };
@@ -28,5 +28,5 @@ pub fn draw_tooltip(
     let Some((_, request)) = first else {
         return;
     };
-    tooltip::draw(request, *size, &atlas, &font, out);
+    tooltip::draw(request, *size, &atlas, &font, &mut out);
 }

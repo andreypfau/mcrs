@@ -1,13 +1,16 @@
 use std::net::SocketAddr;
 use std::thread::JoinHandle;
 
-use bevy_app::{App, AppExit, Update};
+use bevy_app::{App, AppExit, First, Update};
 use bevy_ecs::resource::Resource;
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::schedule::common_conditions::resource_exists;
+use bevy_ecs::system::{Res, ResMut};
 use bevy_ecs::world::World;
+use mcrs_minecraft_engine_world::game_pause::PauseWish;
+use mcrs_minecraft_engine_world::pause_request::PauseRequest;
 use mcrs_minecraft_network::BoundAddress;
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, watch};
 
 use crate::WorldOpenError;
 use crate::run_server_loop_with;
@@ -34,10 +37,14 @@ pub enum ServerThreadError<E> {
 #[derive(Resource)]
 struct FailedStartSender(oneshot::Sender<WorldOpenError>);
 
+#[derive(Resource)]
+struct PauseSignal(watch::Receiver<PauseWish>);
+
 pub struct ServerThread<E> {
     bound: oneshot::Receiver<SocketAddr>,
     address: Option<SocketAddr>,
     stop: Option<oneshot::Sender<()>>,
+    pause: watch::Sender<PauseWish>,
     thread: Option<JoinHandle<Result<AppExit, ServerThreadError<E>>>>,
 }
 
@@ -47,6 +54,7 @@ impl<E: Send + 'static> ServerThread<E> {
     ) -> Result<Self, ServerThreadError<E>> {
         let (bound_send, bound) = oneshot::channel();
         let (stop, stop_receive) = oneshot::channel();
+        let (pause, pause_receive) = watch::channel(PauseWish::Run);
         let thread = std::thread::Builder::new()
             .name("mcrs-server".to_owned())
             .spawn(move || {
@@ -69,6 +77,8 @@ impl<E: Send + 'static> ServerThread<E> {
                         .run_if(resource_exists::<ShutdownSignal>)
                         .before(shutdown_system),
                 );
+                app.insert_resource(PauseSignal(pause_receive));
+                app.add_systems(First, forward_pause.run_if(pause_signalled));
                 let (failed_send, mut failed) = oneshot::channel();
                 app.insert_resource(FailedStartSender(failed_send));
                 bound_send.send(address).ok();
@@ -83,6 +93,7 @@ impl<E: Send + 'static> ServerThread<E> {
             bound,
             address: None,
             stop: Some(stop),
+            pause,
             thread: Some(thread),
         })
     }
@@ -100,6 +111,14 @@ impl<E: Send + 'static> ServerThread<E> {
         }
     }
 
+    pub fn set_paused(&mut self, wish: PauseWish) {
+        self.pause.send_if_modified(|current| {
+            let changed = *current != wish;
+            *current = wish;
+            changed
+        });
+    }
+
     pub fn try_finish(&mut self) -> Option<Result<AppExit, ServerThreadError<E>>> {
         let thread = self.thread.take_if(|thread| thread.is_finished())?;
         Some(thread.join().unwrap_or(Err(ServerThreadError::Panicked)))
@@ -109,6 +128,17 @@ impl<E: Send + 'static> ServerThread<E> {
         self.request_shutdown();
         let thread = self.thread.take()?;
         Some(thread.join().unwrap_or(Err(ServerThreadError::Panicked)))
+    }
+}
+
+fn pause_signalled(signal: Option<Res<PauseSignal>>) -> bool {
+    signal.is_some_and(|signal| signal.0.has_changed().unwrap_or(false))
+}
+
+fn forward_pause(mut signal: ResMut<PauseSignal>, request: Option<ResMut<PauseRequest>>) {
+    let wish = *signal.0.borrow_and_update();
+    if let Some(mut request) = request {
+        request.set_host(wish);
     }
 }
 

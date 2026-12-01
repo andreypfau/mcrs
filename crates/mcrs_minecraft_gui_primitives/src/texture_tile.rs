@@ -3,6 +3,7 @@ use bevy::math::{IRect, IVec2, Rect};
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_atlas::GuiTextureId;
 use mcrs_minecraft_gui_scene::GuiQuad;
+use mcrs_minecraft_gui_scene::QuadSink;
 use mcrs_minecraft_gui_scene::WHITE;
 
 pub fn tile_texture(
@@ -11,13 +12,13 @@ pub fn tile_texture(
     rect: IRect,
     start: IVec2,
     size: IVec2,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     let texels = atlas.texture(texture);
     tile(texels.unwrap_or_default().as_rect(), rect, start, size, out);
 }
 
-fn tile(texels: Rect, rect: IRect, start: IVec2, size: IVec2, out: &mut Vec<GuiQuad>) {
+fn tile(texels: Rect, rect: IRect, start: IVec2, size: IVec2, out: &mut impl QuadSink) {
     if size.min_element() <= 0 || rect.is_empty() {
         return;
     }

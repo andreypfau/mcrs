@@ -145,7 +145,7 @@ pub(crate) fn request_creative_item_tooltip(
         language: &language,
         font: &font,
     };
-    let search_text = creative.search_box().text();
+    let search_text = creative.search_text();
     tooltip.follow(hovered, style, &mut stacks, &sources, |stack, parts| {
         push_added_parts(stack, added, &content, search_text, parts);
     });
@@ -165,7 +165,7 @@ fn added_parts(
     match (hit, kind) {
         (CreativeHit::GridSlot(_), CreativeTabKind::Items) => AddedParts::None,
         (CreativeHit::GridSlot(slot), CreativeTabKind::Search)
-            if creative.search_box().text().starts_with('#') =>
+            if creative.search_text().starts_with('#') =>
         {
             creative
                 .grid_search_entry(slot, content)
@@ -192,8 +192,7 @@ fn push_added_parts(
     if let AddedParts::TabsAndTags { entry } = added {
         let query = SearchQuery::new(search_text);
         let tags = content
-            .search_index()
-            .matching_tags(entry, &query)
+            .search_tags(entry, &query)
             .map(|tag| Text::text(format!("#{tag}")).color(Color::DARK_PURPLE));
         parts.extend(tags);
     }

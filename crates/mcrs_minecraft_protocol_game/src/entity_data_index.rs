@@ -10,7 +10,9 @@ pub const SLEEPING_POSITION: u8 = 14;
 pub const MOB_FLAGS: u8 = 15;
 pub const BABY: u8 = 16;
 pub const AGE_LOCKED: u8 = 17;
+pub const TAME_FLAGS: u8 = 18;
 
+pub const TAME_FLAG_SITTING: u8 = 1 << 0;
 pub const MOB_FLAG_NO_AI: i8 = 1 << 0;
 pub const MOB_FLAG_LEFT_HANDED: i8 = 1 << 1;
 

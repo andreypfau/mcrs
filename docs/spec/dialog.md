@@ -1142,10 +1142,17 @@ Provenance: source_suggested. Kind: semantic. Confidence: medium.
 ### DLG-KEY-003: Pause
 
 - **Behavior:**
-  1. A dialog screen with `pause` = `true` pauses the game in a local world, as a pause screen
-     does.
-  2. In multiplayer and in a world open to LAN, `pause` has no effect.
-  3. The waiting screen does not pause the game.
+  1. A dialog screen with `pause` = `true` is a screen that pauses (`client-chat.md`, section
+     0.1). While it is the current screen in a local world that is not open to LAN, the game is
+     paused. The pause has the results of `client-menu.md`, MENU-PAUSE-009, MENU-PAUSE-011 and
+     MENU-PAUSE-012.
+  2. A dialog screen with `pause` = `false` does not pause the game.
+  3. On a server that the client does not run, and in a world open to LAN, `pause` has no
+     effect.
+  4. The waiting screen does not pause the game.
+- **Edge cases:** only the current screen counts. A dialog with `pause` = `false` that opens from
+  the pause screen (DLG-TAG-001) ends the pause while it shows. When the pause screen returns,
+  a new pause starts (`client-menu.md`, MENU-PAUSE-009, edge cases).
 
 Provenance: source_suggested. Kind: semantic. Confidence: medium.
 

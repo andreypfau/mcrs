@@ -1,0 +1,368 @@
+{
+ "name": "camera_modes",
+ "description": "The local player in the three camera modes in an open field, with a named zombie as a name tag control.",
+ "resolution": [
+  960,
+  540
+ ],
+ "world": {
+  "type": "flat_default",
+  "seed": "1",
+  "generate_structures": false,
+  "game_rules": {
+   "advance_time": false,
+   "advance_weather": false,
+   "spawn_mobs": false,
+   "mob_drops": false
+  }
+ },
+ "options": {
+  "fov": "0.5",
+  "fovEffectScale": "0.0",
+  "bobView": "false",
+  "ao": "true",
+  "entityShadows": "false",
+  "renderClouds": "\"false\"",
+  "renderDistance": "5",
+  "gamma": "0.5",
+  "vignette": "false",
+  "entityDistanceScaling": "1.0",
+  "chunkSectionFadeInTime": "0.0",
+  "improvedTransparency": "false",
+  "mipmapLevels": "4"
+ },
+ "script": [
+  {
+   "commands": [
+    "gamerule minecraft:mob_drops false",
+    "time set 6000",
+    "weather clear",
+    "tick freeze"
+   ]
+  },
+  {
+   "wait": 10
+  },
+  {
+   "command": "gamemode creative Capture"
+  },
+  {
+   "command": "summon minecraft:zombie 3.5 -60 5.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,CustomName:'\"Control\"',CustomNameVisible:1b,Rotation:[0f,0f]}"
+  },
+  {
+   "wait": 10
+  },
+  {
+   "camera_mode": "first_person"
+  },
+  {
+   "capture": "first_person.open",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "first_person.pitch30",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 30
+   }
+  },
+  {
+   "capture": "first_person.yaw90",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 90,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "first_person.down",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 80
+   }
+  },
+  {
+   "camera_mode": "third_person_back"
+  },
+  {
+   "capture": "third_person_back.open",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "third_person_back.pitch30",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 30
+   }
+  },
+  {
+   "capture": "third_person_back.yaw90",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 90,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "third_person_back.down",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 80
+   }
+  },
+  {
+   "camera_mode": "third_person_front"
+  },
+  {
+   "capture": "third_person_front.open",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "third_person_front.pitch30",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 30
+   }
+  },
+  {
+   "capture": "third_person_front.yaw90",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 90,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "third_person_front.down",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 80
+   }
+  },
+  {
+   "camera_mode": "third_person_back"
+  },
+  {
+   "commands": [
+    "attribute Capture minecraft:camera_distance base set 8"
+   ]
+  },
+  {
+   "wait": 5
+  },
+  {
+   "capture": "back.distance8",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "commands": [
+    "attribute Capture minecraft:camera_distance base set 4",
+    "attribute Capture minecraft:scale base set 2"
+   ]
+  },
+  {
+   "wait": 5
+  },
+  {
+   "capture": "back.scale2",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "commands": [
+    "attribute Capture minecraft:camera_distance base set 8"
+   ]
+  },
+  {
+   "wait": 5
+  },
+  {
+   "capture": "back.scale2_distance8",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "commands": [
+    "attribute Capture minecraft:scale base set 1",
+    "attribute Capture minecraft:camera_distance base set 0"
+   ]
+  },
+  {
+   "wait": 5
+  },
+  {
+   "capture": "back.scale1_distance0",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "commands": [
+    "attribute Capture minecraft:camera_distance base set 4"
+   ]
+  },
+  {
+   "command": "effect give Capture minecraft:invisibility infinite 0 true"
+  },
+  {
+   "wait": 5
+  },
+  {
+   "capture": "back.invisible",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "camera_mode": "third_person_front"
+  },
+  {
+   "capture": "front.invisible",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "command": "effect clear Capture minecraft:invisibility"
+  },
+  {
+   "command": "gamemode spectator Capture"
+  },
+  {
+   "wait": 5
+  },
+  {
+   "capture": "front.spectator",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "camera_mode": "third_person_back"
+  },
+  {
+   "capture": "back.spectator",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  }
+ ]
+}
