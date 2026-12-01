@@ -52,8 +52,11 @@ each mode changes.
 ### 0.2 Provenance and confidence
 
 The labels of `registry.md`, section 0.3, apply. The kinds of rule are those of `README.md`,
-section "Semantics, not accidents". No artefact of the game confirms a rule of this document
-yet. Each rule with the label `source_suggested` therefore has an experiment.
+section "Semantics, not accidents". A rule that cites a scene of `tools/scenes-camera/` is
+confirmed by a run of the vanilla client with `captureClientFrames` (`tools/vanilla-oracle/README.md`,
+"Client frames"). The output of the scene is the artefact. A command makes it, and the repository
+does not store it. A part of a rule that no cited scene covers keeps the label `source_suggested`,
+and section 10 states why.
 
 ### 0.3 ID prefixes
 
@@ -94,8 +97,7 @@ change at the second tick after the input, not at the first tick.
 - **Behavior:**
   1. The client applies the look input of the frame to the local player (CCAM-POSE-002) before
      it places the camera.
-  2. The client places the camera (CCAM-POSE-001 to CCAM-POSE-004). CCAM-POSE-004, step 4,
-     states which field of view the placement reads in third person.
+  2. The client places the camera (CCAM-POSE-001 to CCAM-POSE-004).
   3. The client calculates the field of view (CCAM-FOV-005).
   4. The client calculates the projection (CCAM-PROJ-001).
 - **Postconditions:** the frame uses one camera position, one orientation and one field of view
@@ -222,35 +224,37 @@ between two ticks. The view turns in the frame of the input.
   - The camera medium (CFOG-TYPE-001) and the fog of the frame read the camera position of
     step 5.
 
-Provenance: `source_suggested`. Kind: semantic. Confidence: high. Experiment: stand in an open
+Provenance: `source_suggested_black_box_confirmed`. Kind: semantic. Confidence: high for steps 2,
+3 and 5 and for the first two postconditions. Experiment: scene `camera_modes`. Stand in an open
 area with the default camera distance, the yaw 0 and the pitch 0. Select third person back. The
 camera is 4 blocks behind the eye at the same height. Select third person front. The camera is 4
-blocks in front of the eye and the view shows the face of the player.
+blocks in front of the eye, and the view shows the face of the player. Repeat with the pitch 30
+and with the yaw 90. In front, the camera yaw is the yaw plus 180 and the camera pitch is −30.
+The image is not mirrored. The remaining postconditions (the distance of each frame, the sleeping
+placement and the camera medium) keep the label `source_suggested` (section 10, item 3).
 
 ### CCAM-POSE-004: Camera distance
 
 - **Observer:** a player: the distance between the camera and the camera entity, and the place
   where a block stops the camera.
-- **Inputs:** the camera position `C` and the view direction `v` of CCAM-POSE-003, step 3; `F`
-  (step 4); the camera entity and the entity that it rides; the attribute values of `minecraft:scale` and
-  `minecraft:camera_distance`; the FOV option `O`; the width and the height of the image; the
-  blocks of the world.
+- **Inputs:** the camera position `C` and the view direction `v` of CCAM-POSE-003, step 3; the
+  camera entity and the entity that it rides; the attribute values of `minecraft:scale` and
+  `minecraft:camera_distance`; the blocks of the world.
 - **Behavior:** in `f32` for `D`, and in `f64` for positions:
   1. Let `s` and `a` be the attribute values of `minecraft:scale` and `minecraft:camera_distance`
      of the camera entity. When the camera entity is not a living entity, `s = 1` and `a = 4`.
   2. When the camera entity rides a living entity, let `s₂` and `a₂` be the same two values of
      that living entity. Else `s₂ = s` and `a₂ = a`.
   3. `D = max(s · a, s₂ · a₂)`.
-  4. Let `G = max(F, O)`, in degrees. `F` is the field of view of this frame (CCAM-FOV-005).
-     The client calculates `F` before the placement. The camera medium of CCAM-FOV-005, step 3,
-     is then the camera medium of the previous frame. It is air in the first frame.
-  5. Let `A` be the width of the image divided by its height. Let `h = 0.05 · tan(G / 2)` and
-     `w = h · A`. Let `j = max(0.1, √(0.05² + h² + w²))`.
-  6. For each of the eight triples `(x, y, z)` with each value `−1` or `1`, make a ray. The ray
-     starts at the point `S = C + j · (x, y, z)`. It ends at `S − D · v`, with the current `D`.
-  7. Test the ray against the visual shapes of the blocks. Fluids do not stop the ray. When the
-     ray hits at the distance `r` from `S` and `r < D`, set `D = r`.
-  8. Do steps 6 and 7 for each triple. The final `D` is the same in each order of the triples.
+  4. Let `j = 0.1`. The value does not depend on the field of view or on the shape of the image.
+  5. Take the eight triples `(x, y, z)` with each value `−1` or `1`, in this order: `x` changes
+     first, then `y`, then `z`, each from `−1` to `1`. For each triple in turn, make a ray. The
+     ray starts at the point `S = C + j · (x, y, z)`. It ends at `S − D · v`, with the current
+     `D`.
+  6. Test the ray against the visual shapes of the blocks. Fluids do not stop the ray. When the
+     ray hits at the point `P` and the distance from `C` to `P` is less than `D`, set `D` to that
+     distance. The distance is measured from `C`, not from `S`.
+  7. The camera position is `C − D · v`.
 - **Visual shapes:** the visual shape of a block state is its collision shape, with these
   exceptions:
 
@@ -263,22 +267,35 @@ blocks in front of the eye and the view shows the face of the player.
 | `snow`, and each block whose id ends in `_fence` | the outline shape (CBK-TGT-005) |
 
 - **Postconditions:**
-  - `D` is in `[0, max(s · a, s₂ · a₂)]`. `r` is measured from `S`, not from `C`.
-  - Let the view direction be along an axis. Let a wall face be perpendicular to it, `L` blocks
-    behind `C`. Then `D = L − j`.
-  - Let `F` be at most `O`. At `O = 70` and an image that is not wider than 16:9, `j = 0.1`. The
-    camera then stops 0.1 blocks from the wall face.
-  - A ray that starts inside a visual shape gives `r` of at most 1/1000 of its length. The camera
-    then stays at the eye. This occurs when a visual shape is in the cube of half-width `j` around
+  - `D` is in `[0, max(s · a, s₂ · a₂)]`.
+  - Let the view direction be along an axis. Let a wall face be perpendicular to it, `L > 0`
+    blocks behind `C`. Then `D = √(L² + 2 · j²)`, when this value is less than the full
+    distance. The camera ends `D − L` blocks behind the wall face, which is inside the wall. For
+    `L = 2`, the camera is 0.005 blocks inside the wall.
+  - A ray that starts inside a visual shape hits at or near its start, at the distance `√3 · j`
+    from `C`, about 0.17. When the eye is inside a block, the camera is about 0.17 blocks behind
     the eye.
-  - Glass, a glass pane, iron bars and powder snow do not stop the camera. A block of ice and a
-    leaf block stop it.
+  - The ground stops the camera in the same way. A camera that looks down in third person front
+    ends less than 0.12 blocks above the surface.
+  - Glass, a glass pane, iron bars, tinted glass, stained glass and powder snow do not stop the
+    camera. A block of ice and a leaf block stop it.
+  - With `s · a = 0`, the camera is at the eye.
 
-Provenance: `source_suggested`. Kind: semantic. Confidence: medium. Experiment: use the default options and an image of 16:9. Stand with
-the back to a flat stone wall, with the eye 2 blocks from the wall face. Look along an axis away
-from the wall. Select third person back. A capture of the camera position shows the camera 0.1
-blocks from the wall face. Replace the wall with glass. The camera goes 4 blocks back, through
-the glass.
+Provenance: `black_box_confirmed` for steps 4 to 7 and for the postconditions. The first run
+gave these values, and they replace the values that the source suggested.
+`source_suggested_black_box_confirmed` for steps 1 and 3. `source_suggested` for step 2, for the
+fluid rule of step 6, and for the table rows that name `mud`, `soul_sand`, `snow`, a fence and a
+copper block (section 10, item 4). Kind: semantic. Confidence: high, except for the parts with
+`source_suggested`, which are medium. Experiment: scenes `camera_modes`, `camera_wall`,
+`camera_wall_wide` and `camera_wall_inside`. Stand with the back to a flat
+stone wall with the eye 2 blocks from the wall face, and look along an axis away from the wall.
+Select third person back. The camera is 0.005 blocks inside the wall. The image shows the
+player in front, with no wall. The same holds for ice and for leaves. For glass, a glass pane,
+iron bars, powder snow, tinted glass and stained glass, the camera is 4 blocks behind the eye.
+The camera is 0.005 blocks inside the stone wall at the default field of view and at 110. Set the
+attribute `minecraft:camera_distance` to 8: the camera is 8 blocks behind. Set
+`minecraft:scale` to 2 with the distance 4: the camera is 8 blocks behind. Set both 2 and 8: 16
+blocks. Set the scale 1 and the distance 0: the camera is at the eye.
 
 ---
 
@@ -369,7 +386,7 @@ The start value of `m` and `m'` is the target modifier of the first camera tick
 after it calculates `F` in the same frame. Step 3 therefore reads the result of the test in the
 previous frame. The medium is air in the first frame of a world. A frame in which the camera
 enters or leaves a fluid gets the field of view of the old medium. The next frame gets the new
-one. Its near plane uses `O`, not `F`. A cell of powder snow stops the test with the medium
+one. A cell of powder snow stops the test with the medium
 powder snow, and step 3 then does not apply.
 
 Provenance: `source_suggested`. Kind: semantic. Confidence: high. The delay of the medium is
@@ -457,13 +474,13 @@ close the game, and read `options.txt`. The line is `fov:0.5`.
   - The client does not write the camera mode to the options file. Each start of the client
     begins in first person.
 
-Provenance: `source_suggested`. Kind: semantic. Confidence: high. Experiment: join a world. Press
-F5 three times and record the view after each press. The view shows third person back, third
-person front and first person. Open the chat screen, press F5, and close the chat screen. The
-camera mode does not change. Press F5 once in the world and respawn. The camera mode stays. Leave
-the world, join the world again, and the camera mode stays. Stop the client and read
-`options.txt`. The file has no line for the camera mode. Start the client and join a world. The
-view is first person.
+Provenance: `source_suggested_black_box_confirmed`. Kind: semantic. Confidence: high for steps 2,
+3 and 5 and for the name `key.togglePerspective` of step 1; the default key F5, the other steps
+and the postconditions keep the label `source_suggested` (section 10, item 5). Experiment: scene `camera_keys`. Join a world. Press the
+perspective key three times and record the view after each press. The view shows third person
+back, third person front and first person. Press it again, open the chat screen, and press the
+key. The camera mode does not change. Close the chat screen and press the key. The camera mode
+moves one step: the press in the chat screen does not count, and it does not wait for the close.
 
 ### CCAM-VIEW-002: What the camera mode changes
 
@@ -496,16 +513,24 @@ view is first person.
 - **Postconditions:**
   - In spectator mode with a spectated entity, third person shows the model of the spectated
     entity, and the local player does not draw.
+  - In spectator mode with no spectated entity, third person draws the local player as a
+    translucent model. Only the head shows.
 
 These subjects have a first person case, and they are out of scope: the turn speed of the
 spyglass, the start of a fishing line, and the hold point of a lead. The post effect of the
 spectator view of a creeper, a spider or an enderman is also out of scope.
 
-Provenance: `source_suggested`. Kind: semantic. Confidence: high for steps 1, 2 and 5, medium for
-steps 3 and 6. Experiment: join a world and press F5. The model of the local player shows, and
-no name tag shows. Hold an item. The hand of the first person view does not show. Lie in a bed in
-first person. The model shows in the bed. Spectate a second player in first person and in third
-person. The second player draws only in third person, and the local player never draws.
+Provenance: `source_suggested_black_box_confirmed`. Kind: semantic. Confidence: high for steps 1
+and 4, for step 3 with the invisible local player, for step 5 with the hand and the crosshair,
+and for the postcondition of the spectator without a spectated entity. The rest keeps the label
+`source_suggested` (section 10, item 5). Experiment: scenes `camera_modes` and `camera_keys`.
+Join a world in creative mode. In first person, the model of the local player does not show, the
+hand with the held item shows, and the crosshair shows. Press the perspective key. In third
+person back and in third person front, the model of the local player shows, the hand and the
+crosshair do not show, and no name tag shows above the local player. A named zombie in the same
+view shows its name tag. Give the local player the effect `minecraft:invisibility`. The model
+shows in no camera mode. Select the spectator mode. In third person, a translucent head shows at
+the place of the local player.
 
 ### CCAM-VIEW-003: Aim and movement
 
@@ -524,8 +549,8 @@ person. The second player draws only in third person, and the local player never
   - In third person, the point at the centre of the image does not need to be the target.
     The crosshair does not show to help the player (CCAM-VIEW-002, step 5).
 
-Provenance: `source_suggested`. Kind: semantic. Confidence: high. Experiment: in third person
-front, stand 2 blocks from a stone block, and look at it. The camera is between the player and
+Provenance: `source_suggested`. Kind: semantic. Confidence: high (section 10, item 5). Experiment:
+in third person front, stand 2 blocks from a stone block, and look at it. The camera is between the player and
 the block. Press the attack key. The client sends the packet that starts the break of that block.
 Press the key "forward". The player moves toward the camera.
 
@@ -592,3 +617,21 @@ about `3.6` degrees in 20 ticks. Turn the option View Bobbing on and walk. The i
 2. CCAM-LATER-003: no specification states the hurt duration `u`, the hurt direction `a`, the
    walk distance `W` and the bob amount `b`, or the signs of the roll and of the turn in the
    view space. An experiment with a recorded image decides the signs.
+3. CCAM-POSE-003: no run covers the recalculation of `D` in each frame, the sleeping placement
+   in third person, and the camera medium that reads the camera position of step 5. The scene
+   steps of `tools/vanilla-oracle` have no step that puts the player in a bed or in a fluid, and
+   a capture shows one frame, not a sequence of frames.
+4. CCAM-POSE-004: no run covers a camera entity that rides a living entity (step 2), a fluid
+   between the camera and the player, and the blocks `mud`, `soul_sand`, `snow`, a fence,
+   a copper grate and copper bars. A wall of full blocks does not show the difference between a
+   full block and a collision shape. Steps 4 and 6 state the camera of the version in
+   `assets/minecraft/version.json`. A later snapshot of the game changes both: the offset `j`
+   grows with the near plane and the field of view, and the distance of a hit is measured from
+   `S`, not from `C`. The camera then stays in front of a wall. The owner decides whether mcrs
+   follows the later behaviour when the version moves.
+5. CCAM-VIEW-001 to CCAM-VIEW-003: the capture tool does not record the packets that the client
+   sends. It also has no step for the repeat event of a key, a respawn, a change of dimension, a
+   restart of the client, the spectate of an entity, or the overlays and the spyglass. These parts
+   are not confirmed: the default key F5; steps 4, 6 and 7 and the postconditions of
+   CCAM-VIEW-001; steps 2, 5 (the overlays and the spyglass) and 6 of CCAM-VIEW-002; steps 1 to 4
+   of CCAM-VIEW-003.

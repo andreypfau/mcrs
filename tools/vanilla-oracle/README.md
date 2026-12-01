@@ -116,13 +116,19 @@ states their keys.
 ```sh
 ./gradlew captureClientFrames -PoracleOut=/tmp/frames
 ./gradlew captureClientFrames -PoracleOut=/tmp/frames -Pscene=pig_walk
+./gradlew captureClientFrames -PoracleOut=/tmp/frames -PsceneDir=$PWD/../scenes-camera
 ```
+
+`-PsceneDir` reads the scenes from another directory. The scenes of `tools/scenes-camera/` are the
+experiments of `docs/spec/client-camera.md`; the fixture `client_frames` does not run them.
 
 A scene step `{"camera_mode": "<mode>"}` sets the camera type of the client before the next capture.
 The modes are `first_person`, `third_person_back` and `third_person_front`. The scene steps
 `camera` and `capture` place the player, so in the third person modes the view sits behind or in
-front of that place. The scene runs in spectator mode, which hides the player model. A scene that
+front of that place. The scene runs in spectator mode, which shows only a translucent head of the player model. A scene that
 needs the model gives the step `{"command": "gamemode creative Capture"}` first.
+
+A scene step `{"hud": true}` shows the interface of the game, and `{"hud": false}` hides it. The interface is hidden at the start of a scene. A scene step `{"press_key": "<binding>"}` presses the key binding with that name, for example `key.togglePerspective` or `key.chat`, and waits two ticks. A scene step `{"close_screen": true}` closes the open screen.
 
 The game window is created hidden and stays hidden: a mixin cancels the call that shows it, and the frames render to an offscreen target. The fixture `client_frames` copies the output to
 `crates/mcrs_minecraft_client/tests/fixtures/vanilla/frames/`.
