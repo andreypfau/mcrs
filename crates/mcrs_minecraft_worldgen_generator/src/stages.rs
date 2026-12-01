@@ -571,11 +571,9 @@ impl<'a> ColumnRegion<'a> {
     pub fn finish(self) -> Vec<(ColumnPos, ColumnDelta)> {
         let source_rank = rank(self.center);
         let cubes = self.cubes;
-        let mut own = Some(self.own);
-        let writes: [Vec<(u32, VoxelId)>; 9] = std::array::from_fn(|slot| match slot {
-            4 => own.take().unwrap_or_default(),
-            _ => cubes.drain_writes(slot),
-        });
+        let mut writes: [Vec<(u32, VoxelId)>; 9] =
+            std::array::from_fn(|slot| cubes.drain_writes(slot));
+        writes[4] = self.own;
         let mut block_entities: [Vec<GeneratedBlockEntity>; 9] = Default::default();
         for entity in self.block_entities {
             let at = entity.position();

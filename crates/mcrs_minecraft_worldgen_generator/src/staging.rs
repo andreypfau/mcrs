@@ -20,8 +20,8 @@ use mcrs_minecraft_heightmap::ColumnHeightmapSet;
 pub struct TerrainHeightmaps {
     pub surface: ColumnHeights,
     pub solid: ColumnHeights,
-    pub solid_lowest: i32,
-    pub solid_highest: i32,
+    solid_lowest: i32,
+    solid_highest: i32,
 }
 
 impl TerrainHeightmaps {
