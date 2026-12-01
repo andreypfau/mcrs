@@ -13,6 +13,12 @@ use crate::handle::Supervisor;
 use crate::operators;
 
 pub fn build(workdir: &Path, targets: &[&str]) -> Result<String, String> {
+    if !workdir.join("Cargo.toml").is_file() {
+        return Ok(format!(
+            "{} has no Cargo.toml: using its built binaries",
+            workdir.display()
+        ));
+    }
     let start = Instant::now();
     let mut builds: Vec<&[&str]> = Vec::new();
     for target in targets {

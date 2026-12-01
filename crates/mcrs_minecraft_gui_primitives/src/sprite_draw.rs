@@ -3,6 +3,7 @@ use bevy::math::{IRect, IVec2, Rect};
 use mcrs_minecraft_gui_atlas::GuiSprite;
 use mcrs_minecraft_gui_atlas::Scaling;
 use mcrs_minecraft_gui_scene::GuiQuad;
+use mcrs_minecraft_gui_scene::QuadSink;
 use mcrs_minecraft_gui_scene::WHITE;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -11,7 +12,7 @@ enum PartFill {
     Tile,
 }
 
-pub fn draw_sprite(sprite: &GuiSprite, target: IRect, out: &mut Vec<GuiQuad>) {
+pub fn draw_sprite(sprite: &GuiSprite, target: IRect, out: &mut impl QuadSink) {
     match sprite.scaling() {
         Scaling::Stretch => {
             if target.width() > 0 && target.height() > 0 {
@@ -76,7 +77,7 @@ fn fill_part(
     area: IRect,
     part: IRect,
     fill: PartFill,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     if area.width() <= 0 || area.height() <= 0 || part.width() <= 0 || part.height() <= 0 {
         return;

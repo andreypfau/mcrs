@@ -158,6 +158,7 @@ fn placer_in(
     sub_app.init_resource::<Captured>();
     sub_app.add_systems(Last, capture);
     let (anchor, _) = server.join(PLACER, "Placer");
+    server.load(anchor);
     let session = server.session_of(anchor).unwrap();
     let player = server.player(anchor);
     let world = server.world();

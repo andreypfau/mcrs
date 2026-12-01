@@ -9,6 +9,7 @@ use glam::DVec3;
 use mcrs_minecraft_engine_entity_motion::MotionKind;
 use mcrs_minecraft_engine_entity_motion::MotionState;
 use mcrs_minecraft_engine_entity_motion_replication::Appearance;
+use mcrs_minecraft_engine_entity_motion_replication::SpawnOrder;
 use mcrs_minecraft_engine_item::Dropped;
 use mcrs_minecraft_engine_item::Stacks;
 use mcrs_minecraft_engine_world::entity_births::EntityBirths;
@@ -30,6 +31,13 @@ use crate::Form;
 use crate::item_spawn_request::FixedKey;
 use crate::launch::Launching;
 use crate::wire_stack::wire_stack_of;
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Newcomer {
+    sequence: Option<u64>,
+    index: usize,
+    stack: Entity,
+}
 
 fn motion_row() -> MotionRow {
     MotionRow {
@@ -57,8 +65,21 @@ pub(crate) fn spawn_motions(
     mut stacks: Stacks,
     table: Res<ItemTable>,
     mut bytes: Local<Vec<u8>>,
+    mut batch: Local<Vec<Newcomer>>,
 ) {
-    for (stack, dropped, launching, fixed) in &pending {
+    batch.clear();
+    for (index, (stack, _, launching, _)) in pending.iter().enumerate() {
+        batch.push(Newcomer {
+            sequence: launching.map(|launching| launching.sequence),
+            index,
+            stack,
+        });
+    }
+    batch.sort_unstable_by_key(|newcomer| (newcomer.sequence, newcomer.index));
+    for newcomer in batch.iter() {
+        let Ok((stack, dropped, launching, fixed)) = pending.get(newcomer.stack) else {
+            continue;
+        };
         let Some(wire) = wire_stack_of(&mut stacks, &table, stack, &mut bytes) else {
             commands.entity(stack).despawn();
             continue;
@@ -85,17 +106,20 @@ pub(crate) fn spawn_motions(
         };
         let mut state = EntityState::new(key, body, None);
         state.phase = key.phase_offset();
-        commands
-            .entity(stack)
-            .remove::<(Launching, FixedKey)>()
-            .insert((
-                MotionState(state),
-                MotionKind(motion_row()),
-                Appearance {
-                    kind: &EntityTypeData::ITEM,
-                    look: SpawnLook::Item(wire),
-                },
-            ))
-            .insert_if_new(ItemEntity::default());
+        let motion = (
+            MotionState(state),
+            MotionKind(motion_row()),
+            Appearance {
+                kind: &EntityTypeData::ITEM,
+                look: SpawnLook::Item(wire),
+            },
+        );
+        let mut entity = commands.entity(stack);
+        entity.remove::<(Launching, FixedKey)>();
+        match newcomer.sequence {
+            Some(sequence) => entity.insert((motion, SpawnOrder(sequence))),
+            None => entity.insert(motion),
+        };
+        entity.insert_if_new(ItemEntity::default());
     }
 }

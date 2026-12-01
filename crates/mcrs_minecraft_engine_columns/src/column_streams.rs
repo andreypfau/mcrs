@@ -17,7 +17,7 @@ use mcrs_minecraft_engine_world::entity::player::chunk_view::{
     ChunkTrackingView, PlayerViewDistance, SentChunkView, VIEW_MARGIN,
 };
 use mcrs_minecraft_engine_world::session::Owner;
-use mcrs_minecraft_engine_world::tick::TickSet;
+use mcrs_minecraft_engine_world::tick::{GameTickSystems, TickSet};
 use mcrs_minecraft_engine_world::world::dimension::{
     DimensionTypeConfig, HasSkyLight, InDimension,
 };
@@ -90,7 +90,9 @@ impl Plugin for ColumnStreamPlugin {
                     .before(ColumnLightGate),
                 (
                     take_lit_columns.run_if(on_message::<ColumnLightSettled>),
-                    publish_ready_columns.run_if(columns_ready),
+                    publish_ready_columns
+                        .run_if(columns_ready)
+                        .in_set(GameTickSystems),
                 )
                     .chain()
                     .after(ColumnLightGate),

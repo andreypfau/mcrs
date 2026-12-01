@@ -77,7 +77,8 @@ This document leaves their meaning unspecified.
 **PLC-REQ-005** (`black_box_confirmed`, semantic). The server ignores a request until the client has
 loaded. There is no acknowledgement, no block state and no placement. The client has loaded after it
 sends `player_loaded`, or about 60 ticks after the player joins. This agrees with
-BRK-REQ-005.
+BRK-REQ-005. The client of a dead player stays not loaded until the server accepts the respawn
+request, also after `player_loaded` or 60 ticks (`player-death.md`, PLD-DTH-005).
 
 **PLC-REQ-006** (`source_suggested`, semantic). The server ignores a request when the held item is not
 enabled by the enabled features of the world. The placer gets one acknowledgement and nothing else.

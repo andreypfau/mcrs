@@ -46,6 +46,7 @@ use mcrs_minecraft_engine_shared::{
 };
 use mcrs_minecraft_engine_world::birth_clock::BirthClock;
 use mcrs_minecraft_engine_world::entity_ids::EntityIdRange;
+use mcrs_minecraft_engine_world::game_pause::GamePause;
 use mcrs_minecraft_engine_world::game_rules::GameRules;
 use mcrs_minecraft_engine_world::tick_pace::TickPace;
 
@@ -725,6 +726,7 @@ fn lend(worlds: &mut Worlds, cell: CellId) {
 
 struct Globals {
     game_time: GameTime,
+    pause: GamePause,
     birth_clock: BirthClock,
     clocks: Option<WorldClocks>,
     ops: Option<OpList>,
@@ -740,6 +742,10 @@ impl Globals {
     fn read(host: &World) -> Self {
         Self {
             game_time: host.get_resource::<GameTime>().copied().unwrap_or_default(),
+            pause: host
+                .get_resource::<GamePause>()
+                .copied()
+                .unwrap_or_default(),
             birth_clock: host
                 .get_resource::<BirthClock>()
                 .copied()
@@ -774,6 +780,7 @@ impl Globals {
         DimInput {
             save,
             game_time: self.game_time,
+            pause: self.pause,
             birth_clock: self.birth_clock,
             clocks: self.clocks.clone(),
             ops: self.ops.clone(),

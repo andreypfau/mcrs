@@ -12,19 +12,23 @@ pub struct ClientEntityRenderPlugin;
 
 impl Plugin for ClientEntityRenderPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((EntityRenderPlugin, crate::player_skins::PlayerSkinsPlugin))
-            .add_systems(
-                Update,
-                (
-                    clear_entity_assets
-                        .in_set(SessionSet::Clear)
-                        .run_if(session_boundary),
-                    build_entity_assets
-                        .after(SessionSet::Clear)
-                        .run_if(resource_exists::<CurrentRegistries>)
-                        .run_if(mcrs_minecraft_entity_render::entity_passes),
-                ),
-            );
+        app.add_plugins((
+            EntityRenderPlugin,
+            crate::player_skins::PlayerSkinsPlugin,
+            crate::local_player_body::LocalPlayerBodyPlugin,
+        ))
+        .add_systems(
+            Update,
+            (
+                clear_entity_assets
+                    .in_set(SessionSet::Clear)
+                    .run_if(session_boundary),
+                build_entity_assets
+                    .after(SessionSet::Clear)
+                    .run_if(resource_exists::<CurrentRegistries>)
+                    .run_if(mcrs_minecraft_entity_render::entity_passes),
+            ),
+        );
     }
 }
 

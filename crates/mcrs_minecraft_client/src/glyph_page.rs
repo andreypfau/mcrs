@@ -52,7 +52,7 @@ pub(crate) struct GlyphPage {
 }
 
 impl GlyphPage {
-    fn new(font: &Font) -> (Self, Vec<u8>, u32) {
+    pub(crate) fn new(font: &Font) -> (Self, Vec<u8>, u32) {
         let region = UVec2::new((COLUMNS * CELL) as u32, (ROWS * CELL) as u32);
         let missing = UVec2::from(MISSING_GLYPH_SIZE);
         let bitmaps: Vec<_> = font.bitmap_pages().collect();

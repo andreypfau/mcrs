@@ -1,10 +1,12 @@
 use bevy_app::Update;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::message::Messages;
+use bevy_ecs::observer::On;
 use bevy_ecs::resource::Resource;
 use bevy_ecs::system::Commands;
 use bevy_ecs::system::Res;
 use mcrs_minecraft_engine_inventory_menu::MenuClosed;
+use mcrs_minecraft_engine_inventory_menu::MenuOpenCheck;
 use mcrs_minecraft_engine_inventory_menu::MenuOpened;
 use mcrs_minecraft_engine_item::Slots;
 
@@ -78,6 +80,31 @@ fn close_despawns_the_menu_above_the_first_and_keeps_the_first() {
     );
     assert_eq!(menus(&app, viewer), [first]);
     assert!(app.world().get_entity(above).is_err());
+}
+
+#[test]
+fn a_refused_check_opens_no_menu_above_the_first() {
+    let mut app = app();
+    app.add_observer(|mut check: On<MenuOpenCheck>| check.refuse());
+    let viewer = app.world_mut().spawn_empty().id();
+    let first = open(&mut app, viewer, &[]);
+    open(&mut app, viewer, &[]);
+
+    assert_eq!(log(&app), [Logged::Opened(first)]);
+    assert_eq!(menus(&app, viewer), [first]);
+    let opened: Vec<MenuOpened> = app
+        .world()
+        .resource::<Messages<MenuOpened>>()
+        .iter_current_update_messages()
+        .copied()
+        .collect();
+    assert_eq!(
+        opened,
+        [MenuOpened {
+            viewer,
+            menu: first
+        }]
+    );
 }
 
 #[derive(Resource)]

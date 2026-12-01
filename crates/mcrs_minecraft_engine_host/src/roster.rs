@@ -29,6 +29,10 @@ impl PlayerRoster {
         self.0.entry(to).or_default().push(row);
     }
 
+    pub(crate) fn holds_players(&self) -> bool {
+        self.0.values().any(|rows| !rows.is_empty())
+    }
+
     pub(crate) fn others(&self, cell: CellId) -> Vec<RosterRow> {
         self.0
             .iter()

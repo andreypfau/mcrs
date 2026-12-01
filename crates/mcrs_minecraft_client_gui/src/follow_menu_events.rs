@@ -1,33 +1,25 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::time::Real;
-use bevy::window::{CursorOptions, PrimaryWindow};
 use mcrs_minecraft_client_widget::{WidgetEvent, Widgets};
-use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_client_world::screen::{CreateWorldParent, Screen, ScreenMessage};
 use mcrs_minecraft_client_world::world_list::{DeleteWorld, PlayWorld, ReadWorldList, WorldList};
-use mcrs_minecraft_network::client::LeaveRequest;
 
 use crate::create_world_screen::NewWorldForm;
-use crate::cursor_grab::grab;
 use crate::delete_world_screen;
-use crate::disconnected_screen;
 use crate::menu::Menu;
 use crate::menu_event::MenuEvent;
+use crate::menu_event_kind::MenuEventKind;
 use crate::next_screen::next_screen;
-use crate::pause_screen;
+use crate::screen_bridge::ScreenBridge;
 use crate::select_world_screen::{self, selected_row, selected_world, world_at};
-use crate::title_draw::TitleScreenState;
-use crate::title_screen;
-use crate::world_list_error_screen;
-use crate::world_presence::world_presence;
+use crate::show_title_screen::spawn_title_screen;
+use crate::title_screen::{self, TitleScreen};
 #[derive(Resource, Default, PartialEq)]
 pub(crate) struct DeleteTarget(pub(crate) Option<String>);
 
 #[derive(SystemParam)]
-pub(crate) struct TitleActions<'w, 's> {
-    players: Query<'w, 's, (), With<Player>>,
-    state: ResMut<'w, TitleScreenState>,
+pub(crate) struct TitleActions<'w> {
     worlds: Res<'w, WorldList>,
     delete_target: ResMut<'w, DeleteTarget>,
     form: ResMut<'w, NewWorldForm>,
@@ -37,7 +29,7 @@ pub(crate) struct TitleActions<'w, 's> {
     deletes: MessageWriter<'w, DeleteWorld>,
 }
 
-impl TitleActions<'_, '_> {
+impl TitleActions<'_> {
     fn play(&mut self, widgets: &Widgets, row: Option<usize>, screen: &mut Screen) {
         if let Some(world) = row.and_then(|row| world_at(widgets, &self.worlds, row))
             && !world.is_disabled()
@@ -46,6 +38,27 @@ impl TitleActions<'_, '_> {
                 folder_id: world.folder_id.clone(),
             });
             *screen = Screen::Message(ScreenMessage::ReadingWorldData);
+        }
+    }
+
+    fn read_list(&mut self) {
+        self.reads.write(ReadWorldList);
+    }
+
+    fn mark_selected(&mut self, widgets: &Widgets) {
+        self.delete_target.set_if_neq(DeleteTarget(
+            selected_world(widgets, &self.worlds).map(|world| world.folder_id.clone()),
+        ));
+    }
+
+    fn open_form(&mut self) {
+        self.form
+            .set_if_neq(NewWorldForm::opened(self.time.elapsed()));
+    }
+
+    fn delete_marked(&mut self) {
+        if let Some(folder_id) = self.delete_target.0.take() {
+            self.deletes.write(DeleteWorld { folder_id });
         }
     }
 }
@@ -57,92 +70,69 @@ impl TitleActions<'_, '_> {
         reason = "allocates a world folder id only when the player plays or deletes a world"
     )
 )]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(4))]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(5))]
 pub(crate) fn follow_menu_events(
     mut events: MessageReader<MenuEvent>,
     mut screen: ResMut<Screen>,
-    mut menu: ResMut<Menu>,
-    mut buttons: ResMut<ButtonInput<MouseButton>>,
-    mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
-    (mut exit, mut leave): (MessageWriter<AppExit>, MessageWriter<LeaveRequest>),
+    bridge: Single<(Entity, &Menu), With<ScreenBridge>>,
+    mut commands: Commands,
     mut title: TitleActions,
 ) {
     let shown = *screen;
-    let world = world_presence(&title.players);
+    let (bridge, menu) = bridge.into_inner();
     for event in events.read() {
-        if *screen != shown {
+        if *screen != shown || event.screen != bridge {
             continue;
         }
-        if let MenuEvent::Widget(WidgetEvent::Activated { widget, .. }) = *event {
+        if let MenuEventKind::Widget(WidgetEvent::Activated { widget, .. }) = event.kind {
             match (shown, widget) {
-                (Screen::Pause, pause_screen::LAST) => {
-                    if let Some(last) = menu.widgets.get_mut(widget) {
-                        last.active = false;
-                    }
-                    leave.write(LeaveRequest);
-                }
-                (Screen::Disconnected, disconnected_screen::BACK)
-                | (Screen::WorldListError, world_list_error_screen::CANCEL) => {
-                    title.state.end_fade();
-                }
-                (Screen::Title, title_screen::QUIT) => {
-                    exit.write(AppExit::Success);
-                }
-                (Screen::Title, title_screen::SINGLEPLAYER) => {
-                    title.reads.write(ReadWorldList);
-                    title.state.end_fade();
-                }
                 (Screen::SelectWorld, select_world_screen::PLAY) => {
                     title.play(&menu.widgets, selected_row(&menu.widgets), &mut screen);
                 }
                 (Screen::SelectWorld, select_world_screen::DELETE) => {
-                    title.delete_target.set_if_neq(DeleteTarget(
-                        selected_world(&menu.widgets, &title.worlds)
-                            .map(|world| world.folder_id.clone()),
-                    ));
+                    title.mark_selected(&menu.widgets);
                 }
                 (Screen::SelectWorld, select_world_screen::CREATE) => {
-                    title
-                        .form
-                        .set_if_neq(NewWorldForm::opened(title.time.elapsed()));
+                    title.open_form();
                 }
                 (Screen::DeleteWorldConfirmation, delete_world_screen::DELETE) => {
-                    if let Some(folder_id) = title.delete_target.0.take() {
-                        title.deletes.write(DeleteWorld { folder_id });
-                    }
+                    title.delete_marked();
                 }
                 (Screen::DeleteWorldConfirmation, delete_world_screen::CANCEL) => {
-                    title.reads.write(ReadWorldList);
+                    title.read_list();
                 }
                 _ => {}
             }
         }
-        match (shown, *event) {
+        match (shown, event.kind) {
             (
                 Screen::SelectWorld,
-                MenuEvent::Widget(WidgetEvent::RowActivated {
+                MenuEventKind::Widget(WidgetEvent::RowActivated {
                     widget: select_world_screen::LIST,
                     row,
                 }),
             ) => {
                 title.play(&menu.widgets, Some(row), &mut screen);
             }
-            (Screen::DeleteWorldConfirmation, MenuEvent::CloseRequested) => {
-                title.reads.write(ReadWorldList);
+            (Screen::DeleteWorldConfirmation, MenuEventKind::CloseRequested) => {
+                title.read_list();
             }
-            (Screen::CreateWorld(CreateWorldParent::SelectWorld), event)
-                if next_screen(shown, event, world) == Some(Screen::SelectWorld) =>
+            (Screen::CreateWorld(CreateWorldParent::SelectWorld), kind)
+                if next_screen(shown, kind) == Some(Screen::SelectWorld) =>
             {
-                title.reads.write(ReadWorldList);
+                title.read_list();
             }
             _ => {}
         }
-        if let Some(next) = next_screen(shown, *event, world) {
-            screen.set_if_neq(next);
-            if next == Screen::None {
-                grab(&mut cursor, true);
-                buttons.reset_all();
-            }
+        let Some(next) = next_screen(shown, event.kind) else {
+            continue;
+        };
+        screen.set_if_neq(next);
+        if next == Screen::None && shown == Screen::SelectWorld {
+            spawn_title_screen(
+                commands.reborrow(),
+                TitleScreen::focused(title_screen::SINGLEPLAYER),
+            );
         }
     }
 }
@@ -154,20 +144,19 @@ mod tests {
         use bevy::input::keyboard::{Key, KeyboardInput};
         use bevy::window::CursorGrabMode;
         use mcrs_minecraft_client_widget::WidgetKind;
-        use mcrs_minecraft_client_world::screen::AccessibilityParent;
 
         use super::super::*;
         use crate::menu_test_app::{
-            advance, click, drained, grab_mode, press, screen, tap_escape, title_app, type_text,
-            world,
+            Stacked, advance, click, drained, grab_mode, press, screen, shown_menu, stacked,
+            tap_escape, title_app, type_text, world,
         };
 
         #[test]
         fn the_screens_of_the_title_screen_close_to_it_and_escape_leaves_it_open() {
             let mut app = title_app();
             let shown = |app: &App| {
-                let menu = app.world().resource::<Menu>();
-                (screen(app), menu.widgets.focused())
+                let menu = shown_menu(app.world()).unwrap();
+                (stacked(app), menu.widgets.focused())
             };
             type Step = fn(&mut App);
             let steps: [Step; 7] = [
@@ -179,6 +168,7 @@ mod tests {
                 |app| click(app, 213, 118),
                 tap_escape,
             ];
+            let title = Stacked::Title;
             let mut seen = vec![shown(&app)];
             for step in steps {
                 step(&mut app);
@@ -187,17 +177,17 @@ mod tests {
             assert_eq!(
                 seen,
                 [
-                    (Screen::Title, None),
-                    (Screen::Title, None),
-                    (Screen::Options, None),
-                    (Screen::Title, Some(title_screen::OPTIONS)),
+                    (vec![title], None),
+                    (vec![title], None),
+                    (vec![title, Stacked::Options], None),
+                    (vec![title], Some(title_screen::OPTIONS)),
+                    (vec![title, Stacked::AccessibilitySettings], None),
+                    (vec![title], Some(title_screen::ACCESSIBILITY)),
                     (
-                        Screen::AccessibilitySettings(AccessibilityParent::Title),
-                        None
+                        vec![Stacked::Bridge(Screen::SelectWorld)],
+                        Some(select_world_screen::SEARCH)
                     ),
-                    (Screen::Title, Some(title_screen::ACCESSIBILITY)),
-                    (Screen::SelectWorld, Some(select_world_screen::SEARCH)),
-                    (Screen::Title, Some(title_screen::SINGLEPLAYER)),
+                    (vec![title], Some(title_screen::SINGLEPLAYER)),
                 ]
             );
             assert_eq!(grab_mode(&mut app), CursorGrabMode::None);
@@ -222,7 +212,7 @@ mod tests {
             click(&mut app, 213, 118);
             assert_eq!(drained::<ReadWorldList>(&mut app), [ReadWorldList]);
             let state = |app: &App| {
-                let menu = app.world().resource::<Menu>();
+                let menu = shown_menu(app.world()).unwrap();
                 let Some(WidgetKind::SelectionList(list)) = menu
                     .widgets
                     .get(select_world_screen::LIST)
@@ -304,7 +294,7 @@ mod tests {
             assert_eq!(drained::<ReadWorldList>(&mut app), [ReadWorldList]);
 
             tap_escape(&mut app);
-            assert_eq!(screen(&app), Screen::Title);
+            assert_eq!(stacked(&app), [Stacked::Title]);
 
             click(&mut app, 213, 118);
             select_alpha(&mut app);

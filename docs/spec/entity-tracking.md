@@ -148,6 +148,7 @@ the farm have these values.
 | `minecraft:cow` | 30 | walker | `0.9F × 1.4F`, scalable | `1.3F` | 10 | 3 |
 | `minecraft:sheep` | 116 | walker | `0.9F × 1.3F`, scalable | `1.235F` | 10 | 3 |
 | `minecraft:chicken` | 26 | walker | `0.4F × 0.7F`, scalable | `0.644F` | 10 | 3 |
+| `minecraft:cat` | 21 | walker | `0.6F × 0.7F`, scalable | `0.35F` | 8 | 3 |
 
 The player is not summonable. The motion row of the zombified piglin is
 `MotionRow::living(Category::Walker, ..)` with these dimensions; its step height is the default
@@ -160,6 +161,15 @@ ANIM-TYPE-001, not the adult dimensions times an age scale. The type artefact
 (`crates/mcrs_minecraft_model/tests/fixtures/vanilla/entity_types.json`) confirms the width, the
 height, the eye height, the range and the interval of the four types. The wire ids come from
 `assets/mcrs/reports/registries.json`.
+
+The cat is a tame animal, not a farm animal. It is summonable, not fire immune, and it tracks
+velocity. Its eye height is data, not `0.85F` times the height. Its adult passenger attachment
+point is `(0, 0.5125F, 0)`. A baby cat has the dimensions `0.3F × 0.35F`, the eye height
+`0.34375F` and the passenger attachment point `(0, 0.3125F, 0)`, as ANIM-TYPE-001 states for a
+baby. Each baby dimension is scalable. The wolf is a tame animal as well, and
+`mob-wolf.md`, WOLF-TYPE-001, states its row. The type artefact confirms the width, the height,
+the eye height, the range and the interval of the cat. The baby values come from the game, not
+from the artefact.
 
 **TRK-TYPE-003** (`source_suggested_black_box_confirmed`, client agreement, confidence: high).
 The default attributes of a zombified piglin are the attributes of a living entity with their
@@ -609,6 +619,24 @@ The type artefact confirms each index and each serializer. The values of these e
 the animal (`mob-animals.md`), not a function of the type. Thus TRK-DATA-003 does not apply to them.
 The spawn bundle of a summoned pig with `{}` carries only the entry `(9, 3, 10.0)`. A pig with the
 variant `cold` also carries the entry 19. Experiment: ANIM-E9 of `mob-animals.md`.
+
+**TRK-DATA-007** (`source_suggested_black_box_confirmed`, wire, confidence: high). The chain of a
+cat is: entity, living entity, mob, ageable mob, tame mob, then the cat. The wolf has the same tame
+mob part (`mob-wolf.md`, WOLF-DATA-001). The tame mob part comes after the ageable mob part, so it
+adds the entries after the two entries of the ageable mob part (16 and 17 of TRK-DATA-006). The
+entries 18 and 19 exist only for a type whose chain has the tame mob part. A pig, a cow, a sheep
+and a chicken have no entry 18 or 19. Indices 0 to 17 are those of TRK-DATA-002 and
+TRK-DATA-006. The tame mob part adds these entries:
+
+| Index | Meaning | Serializer | Default |
+|-------|---------|------------|---------|
+| 18 | tame flags: bit 0 (mask `0x01`) sitting pose, bit 2 (mask `0x04`) tame | 0 | 0 |
+| 19 | owner: an optional UUID of a living entity | 13 | absent |
+
+A cat has the sitting pose when bit 0 of its entry 18 is set. The client reads the sitting pose of
+a cat from this entry. For example, a cat that sits on a chest blocks the lid of the chest
+(`client-crosshair.md`, CHR-SHOW-002). The type artefact confirms the index and the serializer of
+each entry of `minecraft:cat`. The entries from 20 belong to the cat part, not to the tame mob part.
 
 ## 7. Updates
 

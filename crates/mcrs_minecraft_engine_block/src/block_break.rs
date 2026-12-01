@@ -5,6 +5,7 @@ use crate::use_item_on_request::UseItemOnRequest;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::message::{Message, MessageReader, MessageWriter};
 use bevy_ecs::observer::On;
+use bevy_ecs::query::With;
 use bevy_ecs::schedule::SystemSet;
 use bevy_ecs::system::{Local, Query, Res, ResMut};
 use bevy_math::{DVec3, IVec3};
@@ -16,6 +17,7 @@ use mcrs_minecraft_block_break::{Dig, Finish};
 use mcrs_minecraft_core::Direction;
 use mcrs_minecraft_engine_player::ClientOnGround;
 use mcrs_minecraft_engine_player::PlayerBody;
+use mcrs_minecraft_engine_player::UnloadedClient;
 use mcrs_minecraft_engine_player::player_network_id;
 use mcrs_minecraft_engine_shared::{
     BlockActionAck, ColumnChange, OutboundPlayerPacket, PacketPayload, to,
@@ -496,11 +498,15 @@ pub(crate) fn break_blocks(
 
 pub(crate) fn handle_player_action(
     on: On<Received<ServerboundPlayerAction>>,
+    players: Query<(), With<UnloadedClient>>,
     mut writer: MessageWriter<BlockActionRequest>,
 ) {
     let Some(p) = on.packet() else {
         return;
     };
+    if players.contains(on.entity) {
+        return;
+    }
     if matches!(
         p.action,
         PlayerAction::StartDestroyBlock

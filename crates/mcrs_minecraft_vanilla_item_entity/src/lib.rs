@@ -5,6 +5,7 @@ mod item_entity_commands_ext;
 mod item_entity_plugin;
 mod item_spawn_request;
 mod launch;
+mod launch_sequence;
 mod max_count;
 mod merge_items;
 mod owner;

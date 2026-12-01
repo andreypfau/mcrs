@@ -268,6 +268,14 @@ impl JoinCheck<'_> {
     pub fn allows(&self, id: &uuid::Uuid) -> bool {
         self.whitelist.allows(id) || self.ops.get(id).is_some()
     }
+
+    fn ban(&self, id: &uuid::Uuid) -> Option<&BanEntry> {
+        self.bans.active(id)
+    }
+
+    fn host(&self) -> Option<&SingleplayerProfile> {
+        self.host.as_deref()
+    }
 }
 
 #[derive(SystemParam)]
@@ -316,11 +324,41 @@ pub struct Admission<'w, 's> {
 }
 
 impl Admission<'_, '_> {
-    fn refuse(&mut self, connection: Entity, con: &mut ServerSideConnection, reason: Text) {
-        disconnect(con, ConnectionState::Login, reason);
+    fn end_connection(&mut self, connection: Entity) {
         self.commands
             .entity(connection)
             .remove::<ServerSideConnection>();
+    }
+
+    fn refuse(&mut self, connection: Entity, con: &mut ServerSideConnection, reason: Text) {
+        disconnect(con, ConnectionState::Login, reason);
+        self.end_connection(connection);
+    }
+
+    fn await_forwarding(&mut self, connection: Entity) {
+        self.commands.entity(connection).insert(AwaitingForwarding);
+    }
+
+    fn finish_forwarding(&mut self, connection: Entity) {
+        self.commands
+            .entity(connection)
+            .remove::<AwaitingForwarding>();
+    }
+
+    fn hello_profile(&self, username: &str) -> GameProfile {
+        hello_profile(username, self.join_check.host())
+    }
+
+    fn refuse_unexpected_answer(&mut self, connection: Entity) {
+        let Ok((mut con, &state, &login, _)) = self.session_connections.get_mut(connection) else {
+            return;
+        };
+        disconnect(
+            &mut con,
+            client_protocol(state, Some(&login)),
+            ForwardingRefusal::UnexpectedAnswer.reason(),
+        );
+        self.end_connection(connection);
     }
 
     fn limit_refusal(&mut self, ip: IpAddr, id: uuid::Uuid) -> Option<Text> {
@@ -362,7 +400,7 @@ impl Admission<'_, '_> {
     }
 
     fn admit(&mut self, connection: Entity, con: &mut ServerSideConnection, profile: GameProfile) {
-        if let Some(ban) = self.join_check.bans.active(&profile.id) {
+        if let Some(ban) = self.join_check.ban(&profile.id) {
             tracing::info!(name = %profile.username, "login refused: banned");
             let reason = banned_reason(ban);
             self.refuse(connection, con, reason);
@@ -428,13 +466,10 @@ pub(crate) fn handle_hello_packet(
     }
     if forwarding.is_some() {
         con.write_packet(&forwarding_query());
-        admission
-            .commands
-            .entity(event.entity)
-            .insert(AwaitingForwarding);
+        admission.await_forwarding(event.entity);
         return;
     }
-    let profile = hello_profile(&pkt.username, admission.join_check.host.as_deref());
+    let profile = admission.hello_profile(&pkt.username);
     admission.admit(event.entity, &mut con, profile);
 }
 
@@ -446,18 +481,7 @@ pub(crate) fn handle_custom_query_answer(
 ) {
     let connection = event.entity;
     let Ok((mut con, awaiting)) = query.get_mut(connection) else {
-        if let Ok((mut con, &state, &login, _)) = admission.session_connections.get_mut(connection)
-        {
-            disconnect(
-                &mut con,
-                client_protocol(state, Some(&login)),
-                ForwardingRefusal::UnexpectedAnswer.reason(),
-            );
-            admission
-                .commands
-                .entity(connection)
-                .remove::<ServerSideConnection>();
-        }
+        admission.refuse_unexpected_answer(connection);
         return;
     };
     let checked = match (awaiting, forwarding, event.packet()) {
@@ -477,10 +501,7 @@ pub(crate) fn handle_custom_query_answer(
     if con.raw.remote_addr != forwarded {
         con.raw.remote_addr = forwarded;
     }
-    admission
-        .commands
-        .entity(connection)
-        .remove::<AwaitingForwarding>();
+    admission.finish_forwarding(connection);
     let profile = GameProfile {
         id: player.id,
         username: player.name,

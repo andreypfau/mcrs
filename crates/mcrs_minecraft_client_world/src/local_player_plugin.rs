@@ -35,7 +35,7 @@ use crate::player_killed::{self, PlayerKilled};
 use crate::player_load::PlayerLoad;
 use crate::player_loading;
 use crate::player_view::{PendingTeleports, PlayerViewPlugin, ServerTeleport};
-use crate::previous_position::capture_previous_position;
+use crate::previous_position::{PreviousPosition, capture_previous_position};
 use crate::request_respawn::{self, RequestRespawn};
 use crate::respawn_screen;
 use crate::scripted_input::ScriptedInput;
@@ -69,10 +69,8 @@ impl Plugin for LocalPlayerPlugin {
             .add_systems(
                 FixedUpdate,
                 (
-                    accept_teleports.before(LocalPlayerTick),
                     player_loading::end_player_load
                         .run_if(player_loading::player_loading)
-                        .after(accept_teleports)
                         .before(SendSelectedSlot)
                         .before(LocalPlayerTick),
                     (
@@ -93,8 +91,11 @@ impl Plugin for LocalPlayerPlugin {
             )
             .add_systems(
                 Update,
-                request_respawn::send_respawn_requests
-                    .run_if(on_message::<request_respawn::RequestRespawn>)
+                (
+                    accept_teleports,
+                    request_respawn::send_respawn_requests
+                        .run_if(on_message::<request_respawn::RequestRespawn>),
+                )
                     .after(ClientNetworkSystems::Receive)
                     .before(ClientNetworkSystems::Flush),
             );
@@ -136,6 +137,7 @@ fn accept_teleports(
             &mut Velocity,
             &mut LastSentMovement,
             &mut LocalMotion,
+            &mut PreviousPosition,
         ),
         With<Player>,
     >,
@@ -148,7 +150,8 @@ fn accept_teleports(
     if pending.0.is_empty() {
         return;
     }
-    let (mut transform, mut velocity, mut last_sent, mut motion) = player.into_inner();
+    let (mut transform, mut velocity, mut last_sent, mut motion, mut previous) =
+        player.into_inner();
     let mut position = position.map(|position| position.0);
     for teleport in pending.0.drain(..) {
         apply_server_teleport(&mut motion.0, &mut transform, &mut velocity, &teleport);
@@ -169,6 +172,7 @@ fn accept_teleports(
         });
         last_sent.place(transform.translation, transform.rotation);
     }
+    previous.set_if_neq(PreviousPosition(transform.translation));
 }
 
 fn send_movement(

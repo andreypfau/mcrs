@@ -19,7 +19,7 @@ const BELOW_CENTRE: i32 = 4;
 const OUTLINE: u32 = 0xFFA0_A0A0;
 
 #[derive(Component, Default)]
-#[require(GuiLayer = GuiLayer::new(GuiBand::Screen, 1))]
+#[require(GuiLayer = GuiLayer::new(GuiBand::Screen, 2))]
 pub struct MessageLayer;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,7 +54,7 @@ pub(crate) fn draw(
     size: Res<GuiSize>,
     mut layer: Single<&mut GuiLayer, With<MessageLayer>>,
 ) {
-    let out = layer.redraw();
+    let mut out = layer.redraw();
     let message = match *screen {
         Screen::Message(message) => message,
         Screen::CreateWorld(_) if types.is_some_and(|types| *types == WorldTypes::Loading) => {
@@ -69,7 +69,7 @@ pub(crate) fn draw(
     let text = language.get(message_key(message));
     let extent = GuiExtent::new(size.width, size.height);
     let placed = message_box(extent, font.str_width(text));
-    draw_outlined_box(irect(placed.rect), OUTLINE, out);
+    draw_outlined_box(irect(placed.rect), OUTLINE, &mut out);
     let origin = Vec2::new(placed.text.x as f32, placed.text.y as f32);
-    draw_str(font, origin, text, WHITE, false, out);
+    draw_str(font, origin, text, WHITE, false, &mut out);
 }

@@ -9,36 +9,25 @@ const HALF_TURN: usize = 32768;
 const THREE_QUARTER_TURN: usize = 49152;
 
 static EARLIER: LazyLock<Box<[f32; SINE_TABLE_LEN]>> = LazyLock::new(|| {
-    let mut entries: Vec<f32> = Vec::with_capacity(SINE_TABLE_LEN);
-    for index in 0..SINE_TABLE_LEN {
-        entries.push((index as f64 / ENTRIES_PER_RADIAN).sin() as f32);
+    let mut entries = Box::new([0.0; SINE_TABLE_LEN]);
+    for (index, entry) in entries.iter_mut().enumerate() {
+        *entry = (index as f64 / ENTRIES_PER_RADIAN).sin() as f32;
     }
-    boxed(entries)
+    entries
 });
 
 static CURRENT: LazyLock<Box<[f32; SINE_TABLE_LEN]>> = LazyLock::new(|| {
-    let mut entries: Vec<f32> = Vec::with_capacity(SINE_TABLE_LEN);
-    for (index, &entry) in EARLIER.iter().enumerate() {
-        entries.push(match index {
+    let mut entries = Box::new([0.0; SINE_TABLE_LEN]);
+    for (index, (entry, &earlier)) in entries.iter_mut().zip(EARLIER.iter()).enumerate() {
+        *entry = match index {
             0 | HALF_TURN => 0.0,
             QUARTER_TURN => 1.0,
             THREE_QUARTER_TURN => -1.0,
-            _ => entry,
-        });
+            _ => earlier,
+        };
     }
-    boxed(entries)
-});
-
-#[expect(
-    clippy::expect_used,
-    reason = "each caller pushes exactly SINE_TABLE_LEN entries, so a failure is a programming error"
-)]
-fn boxed(entries: Vec<f32>) -> Box<[f32; SINE_TABLE_LEN]> {
     entries
-        .into_boxed_slice()
-        .try_into()
-        .expect("a sine table has SINE_TABLE_LEN entries")
-}
+});
 
 #[must_use]
 pub fn sine_table() -> &'static [f32; SINE_TABLE_LEN] {

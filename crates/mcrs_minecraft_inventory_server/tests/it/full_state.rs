@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use bevy_app::FixedUpdate;
 use bevy_ecs::message::Messages;
 use bevy_ecs::world::World;
+use mcrs_minecraft_damage::Vitals;
 use mcrs_minecraft_engine_item::ItemCommandsExt;
 use mcrs_minecraft_engine_item::Selected;
 use mcrs_minecraft_engine_item::StackCommandsExt;
@@ -88,6 +89,33 @@ fn inv_sel_002_set_carried_item_selects_a_hotbar_slot_and_ignores_other_values()
             "the packet with {value}"
         );
     }
+}
+
+#[test]
+fn pld_dev_008_a_dead_player_selects_no_slot() {
+    let mut app = app();
+    let world = app.world_mut();
+    let mut file = PersistedSnapshot::new();
+    file.put(&["SelectedItemSlot"], &3)
+        .expect("the selected slot");
+    let player = restore(world, &file);
+    world.entity_mut(player).insert(Vitals::new(0.0));
+    world.run_schedule(FixedUpdate);
+    sent(world);
+    let mut body = Vec::new();
+    ServerboundSetCarriedItem { slot: 5 }
+        .encode(&mut body)
+        .expect("the packet encodes");
+
+    world.trigger(Received::<ServerboundSetCarriedItem>::new(
+        player,
+        body.into(),
+    ));
+    world.flush();
+    world.run_schedule(FixedUpdate);
+
+    assert_eq!(world.get::<Selected>(player), Some(&Selected(3)));
+    assert!(sent(world).is_empty(), "a dead player gets no packet back");
 }
 
 #[test]

@@ -67,6 +67,7 @@ mod widget_push_error;
 mod widget_sprite;
 mod widget_value;
 mod widgets;
+mod widgets_adopt;
 mod widgets_draw;
 mod widgets_edit;
 mod widgets_focus;

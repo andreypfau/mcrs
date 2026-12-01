@@ -1,5 +1,6 @@
 use bevy::math::DVec3;
 use bevy::prelude::*;
+use mcrs_minecraft_damage::Vitals;
 use mcrs_minecraft_engine_world::entity::physics::{Transform as PhysicsTransform, Velocity};
 use mcrs_minecraft_entity_visual::SyncedData;
 use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
@@ -37,16 +38,17 @@ pub(crate) fn walk(
             &mut Sprint,
             Option<&PlayerGameMode>,
             &SyncedData,
+            Option<&Vitals>,
         ),
         With<Player>,
     >,
 ) {
-    let (mut motion, mut transform, mut velocity, mut sprint, game_mode, synced) =
+    let (mut motion, mut transform, mut velocity, mut sprint, game_mode, synced, vitals) =
         player.into_inner();
     let tables = tables.tables();
     let world = ClientBlocks::new(&*columns, tables);
     let player_input = PlayerInput {
-        keys: keys(input.or(scripted.movement)),
+        keys: keys(held(input.or(scripted.movement), vitals)),
         rotation: Orientation::facing(transform.rotation.yaw(), transform.rotation.pitch()),
         facts: PlayerFacts {
             spectator: game_mode.is_some_and(|mode| mode.0 == GameMode::Spectator),
@@ -82,6 +84,17 @@ pub(crate) fn walk(
     });
 }
 
+fn held(input: MovementInput, vitals: Option<&Vitals>) -> MovementInput {
+    if vitals.is_none_or(Vitals::has_health) {
+        return input;
+    }
+    MovementInput {
+        shift: input.shift,
+        sprint: input.sprint,
+        ..MovementInput::EMPTY
+    }
+}
+
 fn keys(input: MovementInput) -> Keys {
     Keys {
         forward: input.forward,
@@ -102,7 +115,8 @@ mod tests {
     use mcrs_minecraft_entity_attribute::attribute_keys::Attribute;
     use mcrs_minecraft_protocol::VarInt;
     use mcrs_minecraft_protocol_game::clientbound::{
-        AttributeSnapshot, ClientboundPlayerAbilities, ClientboundUpdateAttributes,
+        AttributeSnapshot, ClientboundPlayerAbilities, ClientboundSetHealth,
+        ClientboundUpdateAttributes,
     };
 
     fn logged_in(position: DVec3, game_mode: GameMode) -> TestSession {
@@ -165,6 +179,52 @@ mod tests {
     }
 
     #[test]
+    fn a_player_with_no_health_ignores_the_move_and_jump_keys_until_it_heals() {
+        let mut session = logged_in(DVec3::new(8.5, FLOOR_TOP, 2.5), GameMode::Survival);
+        session.ticks(MovementInput::EMPTY, 3);
+        let health = |health| ClientboundSetHealth {
+            health,
+            food: VarInt(20),
+            saturation: 5.0,
+        };
+        let held = MovementInput {
+            jump: true,
+            ..FORWARD
+        };
+        session.receive(health(0.0));
+        let start = session.position();
+        session.ticks(held, 10);
+        assert_eq!(session.position(), start, "a dead player stays in place");
+
+        session.receive(health(20.0));
+        session.ticks(FORWARD, 1);
+        assert!(
+            session.position().z > start.z,
+            "a healed player walks: {}",
+            session.position()
+        );
+    }
+
+    #[test]
+    fn a_player_without_vitals_walks() {
+        let mut session = logged_in(DVec3::new(8.5, FLOOR_TOP, 2.5), GameMode::Survival);
+        session.ticks(MovementInput::EMPTY, 3);
+        session
+            .app
+            .world_mut()
+            .entity_mut(session.player)
+            .remove::<Vitals>();
+        let start = session.position();
+        session.ticks(FORWARD, 1);
+        assert!(
+            session.position().z > start.z,
+            "{} > {}",
+            session.position().z,
+            start.z
+        );
+    }
+
+    #[test]
     fn a_flying_creative_player_holds_its_height_where_a_survival_player_falls() {
         let above = DVec3::new(8.5, FLOOR_TOP + 4.0, 8.5);
         let mut creative = logged_in(above, GameMode::Creative);
@@ -201,8 +261,8 @@ mod tests {
         };
         use mcrs_minecraft_protocol_game::game_event::GameEventKind;
         use mcrs_minecraft_protocol_game::serverbound::{
-            ServerboundClientTickEnd, ServerboundMovePlayerPos, ServerboundPlayerInput,
-            ServerboundPlayerLoaded,
+            ServerboundAcceptTeleportation, ServerboundClientTickEnd, ServerboundMovePlayerPos,
+            ServerboundPlayerInput, ServerboundPlayerLoaded,
         };
 
         const LEVEL_CHUNKS_LOAD_START: ClientboundGameEvent = ClientboundGameEvent {
@@ -385,6 +445,7 @@ mod tests {
                     flags: PositionFlags::default(),
                 },
             );
+            app.update();
             let mut ticks = 0;
             while ticks < 40 {
                 app.world_mut().run_schedule(FixedUpdate);
@@ -412,6 +473,52 @@ mod tests {
             let (landed, falling) = ground_flags.split_last().expect("the player moves");
             assert!(*landed, "the landing move has the ground flag");
             assert!(!falling.is_empty() && falling.iter().all(|ground| !ground));
+        }
+
+        #[test]
+        fn a_teleport_lands_and_is_accepted_in_a_frame_without_a_world_tick() {
+            let session = TestSession::new(DVec3::ZERO);
+            let player = session.player;
+            let Joined {
+                mut app,
+                mut server,
+                connection,
+            } = joined(session.app);
+            receive(&mut app, connection, login(GameMode::Survival));
+            let target = DVec3::new(8.5, FLOOR_TOP + 1.0, 8.5);
+            receive(
+                &mut app,
+                connection,
+                ClientboundPlayerPosition {
+                    teleport_id: VarInt(7),
+                    position: target,
+                    velocity: DVec3::ZERO,
+                    look: Look {
+                        yaw: 0.0,
+                        pitch: 0.0,
+                    },
+                    flags: PositionFlags::default(),
+                },
+            );
+            app.update();
+            assert_eq!(
+                app.world()
+                    .get::<PhysicsTransform>(player)
+                    .unwrap()
+                    .translation,
+                target,
+                "the teleport lands in the frame of its packet"
+            );
+            assert_eq!(
+                app.world().get::<PreviousPosition>(player).unwrap().0,
+                target,
+                "the frame draws the player at the teleport target"
+            );
+            let accepted = (0..16)
+                .map(|_| server.next_frame())
+                .find(|frame| frame.id == ServerboundAcceptTeleportation::ID)
+                .expect("the client accepts the teleport");
+            assert_eq!(accepted.body.first(), Some(&7), "the accepted teleport id");
         }
 
         #[test]
@@ -450,6 +557,7 @@ mod tests {
                 )
             };
 
+            app.update();
             app.world_mut().run_schedule(FixedUpdate);
             let (current, previous) = positions(&app);
             assert_eq!(current, target, "the teleport lands");

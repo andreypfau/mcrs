@@ -143,8 +143,22 @@ struct GuiPipelines {
     flat: CachedRenderPipelineId,
     item: CachedRenderPipelineId,
     invert_red_green: CachedRenderPipelineId,
+    invert: CachedRenderPipelineId,
     full_blue: CachedRenderPipelineId,
 }
+
+const INVERT_SPRITE: BlendState = BlendState {
+    color: BlendComponent {
+        src_factor: BlendFactor::OneMinusDst,
+        dst_factor: BlendFactor::OneMinusSrc,
+        operation: BlendOperation::Add,
+    },
+    alpha: BlendComponent {
+        src_factor: BlendFactor::Zero,
+        dst_factor: BlendFactor::One,
+        operation: BlendOperation::Add,
+    },
+};
 
 const INVERT: BlendState = BlendState {
     color: BlendComponent {
@@ -260,6 +274,9 @@ pub(super) fn prepare_gui_pass(
                     Some(INVERT),
                     ColorWrites::RED | ColorWrites::GREEN,
                 ),
+                GuiDrawKind::Invert => {
+                    ("gui invert sprite", Some(INVERT_SPRITE), ColorWrites::COLOR)
+                }
                 GuiDrawKind::FullBlue => ("gui blue", None, ColorWrites::BLUE),
             };
             let mut descriptor = pipeline_descriptor(
@@ -317,6 +334,7 @@ pub(super) fn prepare_gui_pass(
             flat: queue_pipeline(GuiDrawKind::Flat),
             item: queue_pipeline(GuiDrawKind::Item),
             invert_red_green: queue_pipeline(GuiDrawKind::InvertRedGreen),
+            invert: queue_pipeline(GuiDrawKind::Invert),
             full_blue: queue_pipeline(GuiDrawKind::FullBlue),
         });
     }
@@ -525,6 +543,7 @@ pub fn draw_gui(
             GuiDrawKind::Flat => Some(flat),
             GuiDrawKind::Item => Some(item),
             GuiDrawKind::InvertRedGreen => invert_red_green,
+            GuiDrawKind::Invert => pipeline_cache.get_render_pipeline(ids.invert),
             GuiDrawKind::FullBlue => full_blue,
             GuiDrawKind::Figure { rect } => {
                 let depth = band_range(band);

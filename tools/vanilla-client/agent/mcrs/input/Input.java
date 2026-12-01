@@ -93,8 +93,8 @@ public final class Input {
     }
 
     private static void press(Minecraft client, Set<String> pressed) {
-        String[] names = {"drop", "swap_hands", "inventory"};
-        String[] mappings = {"key.drop", "key.swapOffhand", "key.inventory"};
+        String[] names = {"drop", "swap_hands", "inventory", "perspective"};
+        String[] mappings = {"key.drop", "key.swapOffhand", "key.inventory", "key.togglePerspective"};
         for (int index = 0; index < names.length; index++) {
             if (pressed.contains(names[index])) {
                 KeyMapping.click(KeyMapping.get(mappings[index]).getDefaultKey());

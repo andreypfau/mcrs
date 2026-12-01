@@ -55,4 +55,5 @@ impl Form {
 pub(crate) struct Launching {
     pub(crate) source: BirthSource,
     pub(crate) form: Form,
+    pub(crate) sequence: u64,
 }

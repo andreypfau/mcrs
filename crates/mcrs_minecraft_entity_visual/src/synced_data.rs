@@ -15,6 +15,7 @@ const GLOWING: u8 = 1 << 6;
 const FALL_FLYING: u8 = 1 << 7;
 const USING_ITEM: u8 = 1 << 0;
 const SPIN_ATTACK: u8 = 1 << 2;
+const SITTING: u8 = 1 << 0;
 
 pub const UPSIDE_DOWN_NAMES: [&str; 2] = ["Dinnerbone", "Grumm"];
 
@@ -50,6 +51,7 @@ pub struct SyncedData {
     pub mob_flags: u8,
     pub baby: bool,
     pub age_locked: bool,
+    pub tame_flags: u8,
     pub variant: Option<VariantId>,
     pub scale: f64,
 }
@@ -69,6 +71,7 @@ impl Default for SyncedData {
             mob_flags: 0,
             baby: false,
             age_locked: false,
+            tame_flags: 0,
             variant: None,
             scale: 1.0,
         }
@@ -119,6 +122,11 @@ impl SyncedData {
     #[must_use]
     pub fn is_spin_attacking(&self) -> bool {
         self.living_flags & SPIN_ATTACK != 0
+    }
+
+    #[must_use]
+    pub fn is_sitting(&self) -> bool {
+        self.tame_flags & SITTING != 0
     }
 
     #[must_use]

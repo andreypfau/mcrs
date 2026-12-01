@@ -5,6 +5,7 @@ pub struct MobData {
     pub pitch_limit: f32,
     pub head_yaw_limit: f32,
     pub ageable: bool,
+    pub tame: bool,
 }
 
 impl MobData {
@@ -13,6 +14,7 @@ impl MobData {
         pitch_limit: 40.0,
         head_yaw_limit: 75.0,
         ageable: false,
+        tame: false,
     };
 }
 
