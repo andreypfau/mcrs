@@ -188,6 +188,12 @@ fn footprint(column: ColumnPos) -> BoundingBox {
     }
 }
 
+struct GatedChunk {
+    chunk: ColumnPos,
+    order: usize,
+    set: SetId,
+}
+
 type RingSets = Vec<(SetId, Vec<ColumnPos>)>;
 type StartCell = Arc<OnceLock<Option<Start>>>;
 
@@ -338,23 +344,75 @@ impl StructureIndex {
         Start::new(&self.tables.frozen, structure, pieces)
     }
 
-    fn starts_of(&self, view: &mut View<'_>, chunk: ColumnPos) -> Vec<Start> {
-        self.tables
-            .live
-            .iter()
-            .map(|(set, _)| *set)
-            .filter(|set| self.gate(*set, chunk))
-            .filter_map(|set| {
-                let cell = Arc::clone(
-                    self.starts
-                        .lock()
-                        .expect("the start memo is never poisoned")
-                        .entry((set, chunk))
-                        .or_default(),
-                );
-                cell.get_or_init(|| self.start_in(view, set, chunk)).clone()
-            })
-            .collect()
+    fn gated_chunks(&self, min: ColumnPos, max: ColumnPos) -> Vec<GatedChunk> {
+        let frozen = &self.tables.frozen;
+        let mut gated = Vec::new();
+        let mut candidates = Vec::new();
+        for (order, (set, _)) in self.tables.live.iter().enumerate() {
+            candidates.clear();
+            let placement = &frozen.sets[usize::from(set.0)].placement;
+            match placement {
+                StructurePlacement::RandomSpread { .. } => match SpreadPlacement::of(placement) {
+                    Some(spread) if spread.spacing > 0 => {
+                        for grid_x in
+                            min.x.div_euclid(spread.spacing)..=max.x.div_euclid(spread.spacing)
+                        {
+                            for grid_z in
+                                min.z.div_euclid(spread.spacing)..=max.z.div_euclid(spread.spacing)
+                            {
+                                candidates.push(spread.potential_chunk(
+                                    self.seed,
+                                    ColumnPos::new(
+                                        grid_x * spread.spacing,
+                                        grid_z * spread.spacing,
+                                    ),
+                                ));
+                            }
+                        }
+                    }
+                    _ => {
+                        for x in min.x..=max.x {
+                            for z in min.z..=max.z {
+                                candidates.push(ColumnPos::new(x, z));
+                            }
+                        }
+                    }
+                },
+                StructurePlacement::ConcentricRings { .. } => {
+                    if let Some(positions) = self.rings(*set) {
+                        candidates.extend_from_slice(positions);
+                    }
+                }
+                StructurePlacement::DimensionOrigin {} => {
+                    candidates.push(ColumnPos::new(0, 0));
+                }
+            }
+            for &pos in &candidates {
+                if (min.x..=max.x).contains(&pos.x)
+                    && (min.z..=max.z).contains(&pos.z)
+                    && self.gate(*set, pos)
+                {
+                    gated.push(GatedChunk {
+                        chunk: pos,
+                        order,
+                        set: *set,
+                    });
+                }
+            }
+        }
+        gated.sort_unstable_by_key(|gated| (gated.chunk.x, gated.chunk.z, gated.order));
+        gated
+    }
+
+    fn memoized_start(&self, view: &mut View<'_>, set: SetId, chunk: ColumnPos) -> Option<Start> {
+        let cell = Arc::clone(
+            self.starts
+                .lock()
+                .expect("the start memo is never poisoned")
+                .entry((set, chunk))
+                .or_default(),
+        );
+        cell.get_or_init(|| self.start_in(view, set, chunk)).clone()
     }
 
     fn start_in(&self, view: &mut View<'_>, set: SetId, chunk: ColumnPos) -> Option<Start> {
@@ -418,15 +476,13 @@ impl StructureIndex {
         let mut view = self.view();
         let mut starts: Vec<(ColumnPos, Start)> = Vec::new();
         let radius = MAX_STRUCTURE_DISTANCE;
-        for dx in -radius..=radius {
-            for dz in -radius..=radius {
-                let chunk = ColumnPos::new(column.x + dx, column.z + dz);
-                starts.extend(
-                    self.starts_of(&mut view, chunk)
-                        .into_iter()
-                        .filter(|start| start.bounds.intersects(footprint))
-                        .map(|start| (chunk, start)),
-                );
+        let min = ColumnPos::new(column.x - radius, column.z - radius);
+        let max = ColumnPos::new(column.x + radius, column.z + radius);
+        for gated in self.gated_chunks(min, max) {
+            if let Some(start) = self.memoized_start(&mut view, gated.set, gated.chunk)
+                && start.bounds.intersects(footprint)
+            {
+                starts.push((gated.chunk, start));
             }
         }
         self.in_step_order(&mut starts);
