@@ -39,7 +39,11 @@ fn read_dump() -> Vec<Source> {
                             let bytes = r.copy_to_bytes(len);
                             assert_eq!(bytes.len(), step.len().div_ceil(8));
                             (0..step.len())
-                                .filter(|index| bytes[index >> 3] & (1 << (index & 7)) != 0)
+                                .filter(|index| {
+                                    bytes
+                                        .get(index >> 3)
+                                        .is_some_and(|byte| byte & (1 << (index & 7)) != 0)
+                                })
                                 .collect()
                         })
                         .collect()
