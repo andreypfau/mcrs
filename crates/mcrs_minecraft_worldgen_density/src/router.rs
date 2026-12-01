@@ -3,6 +3,7 @@ use crate::beta::BetaTerrainNoises;
 use crate::cell::CellBounds;
 #[cfg(feature = "jit")]
 use crate::cell_geometry::CellGeometry;
+use crate::climate_plan::ClimatePlan;
 use crate::column_bound::{ColumnBound, ColumnBoundScratch};
 #[cfg(feature = "jit")]
 use crate::density_jit::{DensityJit, JitKernels};
@@ -39,6 +40,8 @@ pub const DEPTH: usize = 4;
 pub const RIDGES: usize = 5;
 pub const CHUNK_SURFACE_LEVEL: usize = 6;
 pub const FINAL_DENSITY: usize = 7;
+
+pub const CLIMATE_ROOTS: [usize; 6] = [TEMPERATURE, VEGETATION, CONTINENTS, EROSION, DEPTH, RIDGES];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -196,6 +199,7 @@ pub struct NoiseRouter {
     cell_bounds: CellBounds,
     column_bound: Option<ColumnBound>,
     build: u64,
+    climate: Option<ClimatePlan>,
     #[cfg(feature = "jit")]
     jit: DensityJit,
 }
@@ -212,6 +216,7 @@ impl NoiseRouter {
         let column_bound = cell_bounds
             .chain_input()
             .and_then(|input| ColumnBound::new(&mut program, input, cell_bounds.inputs()));
+        let climate = ClimatePlan::new(&mut program, CLIMATE_ROOTS);
         Self {
             program,
             sea_level: settings.sea_level,
@@ -230,6 +235,7 @@ impl NoiseRouter {
             cell_bounds,
             column_bound,
             build: router_key::next_build(),
+            climate,
             #[cfg(feature = "jit")]
             jit: DensityJit::default(),
         }
@@ -274,6 +280,13 @@ impl NoiseRouter {
             if let Some(row) = out.get_mut(k * n..(k + 1) * n) {
                 self.program.fill(ws, volume, root, row);
             }
+        }
+    }
+
+    pub fn fill_climate(&self, ws: &mut Workspace, volume: &SampleGrid, out: &mut [f32]) {
+        match self.climate {
+            Some(plan) => plan.fill(&self.program, ws, volume, out),
+            None => self.fill_roots(ws, volume, &CLIMATE_ROOTS, out),
         }
     }
 

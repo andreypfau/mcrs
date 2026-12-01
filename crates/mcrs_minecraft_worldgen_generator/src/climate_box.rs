@@ -5,9 +5,7 @@ use glam::IVec3;
 use mcrs_minecraft_biome::climate::TargetPoint;
 use mcrs_minecraft_noise::sample_grid::SampleGrid;
 use mcrs_minecraft_worldgen_density::program::Workspace;
-use mcrs_minecraft_worldgen_density::router::{
-    CONTINENTS, DEPTH, EROSION, NoiseRouter, RIDGES, TEMPERATURE, VEGETATION,
-};
+use mcrs_minecraft_worldgen_density::router::{CLIMATE_ROOTS, NoiseRouter};
 use mcrs_voxel::ColumnPos;
 
 const QUARTS_PER_COLUMN: i32 = 4;
@@ -107,10 +105,9 @@ impl ClimateBox {
             }
         }
 
-        let roots = [TEMPERATURE, VEGETATION, CONTINENTS, EROSION, DEPTH, RIDGES];
         let points = volume.len();
-        let mut values = vec![0.0f32; roots.len() * points];
-        noise_router.fill_roots(&mut Workspace::new(), &volume, &roots, &mut values);
+        let mut values = vec![0.0f32; CLIMATE_ROOTS.len() * points];
+        noise_router.fill_climate(&mut Workspace::new(), &volume, &mut values);
         let mut rows = values.chunks_exact(points);
         let roots = Roots {
             rows: [

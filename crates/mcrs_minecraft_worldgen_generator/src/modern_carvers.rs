@@ -1,4 +1,3 @@
-use crate::structures::index::CLIMATE_ROOTS;
 use crate::{ColumnBlocks, beta_chunk_seed};
 use glam::IVec3;
 use mcrs_minecraft_biome::Biome;
@@ -19,7 +18,9 @@ use mcrs_minecraft_worldgen_carver::target::{Region, SingleColumn};
 use mcrs_minecraft_worldgen_carver::water::WaterMask;
 use mcrs_minecraft_worldgen_density::aquifer::{FluidField, point_barrier};
 use mcrs_minecraft_worldgen_density::program::Workspace;
-use mcrs_minecraft_worldgen_density::router::{NoiseRouter, TEMPERATURE, VEGETATION};
+use mcrs_minecraft_worldgen_density::router::{
+    CLIMATE_ROOTS, NoiseRouter, TEMPERATURE, VEGETATION,
+};
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::ops::Deref;
@@ -38,7 +39,7 @@ pub fn climate_target_at(
         IVec3::ONE,
     );
     let mut values = [0.0f32; 6];
-    router.fill_roots(ws, &volume, &CLIMATE_ROOTS, &mut values);
+    router.fill_climate(ws, &volume, &mut values);
     TargetPoint::new(
         values[0], values[1], values[2], values[3], values[4], values[5],
     )
@@ -342,7 +343,7 @@ impl CarverBiomeTable {
         match &self.biomes {
             SourceBiomes::Climate(table) => {
                 let mut values = vec![0.0f32; CLIMATE_ROOTS.len() * points];
-                router.fill_roots(ws, &volume, &CLIMATE_ROOTS, &mut values);
+                router.fill_climate(ws, &volume, &mut values);
                 let mut cursor = table.cursor();
                 for dx in 0..TILE {
                     for dz in 0..TILE {

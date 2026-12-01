@@ -14,9 +14,7 @@ use mcrs_minecraft_random::legacy::LegacyRandom;
 use mcrs_minecraft_value_provider::HeightContext;
 use mcrs_minecraft_worldgen::beard::{Beard, BeardPiece, JunctionPoint};
 use mcrs_minecraft_worldgen_density::program::Workspace;
-use mcrs_minecraft_worldgen_density::router::{
-    CONTINENTS, DEPTH, EROSION, NoiseRouter, RIDGES, TEMPERATURE, VEGETATION,
-};
+use mcrs_minecraft_worldgen_density::router::{CLIMATE_ROOTS, EROSION, NoiseRouter};
 use mcrs_minecraft_worldgen_feature::placer::{BiomeMask, WorldStates};
 use mcrs_minecraft_worldgen_feature::template::Projection;
 use mcrs_minecraft_worldgen_feature_place::terrain_skin::{
@@ -128,9 +126,6 @@ impl EndBiomes {
 pub(crate) fn is_central_end_chunk(chunk_x: i32, chunk_z: i32) -> bool {
     i64::from(chunk_x).pow(2) + i64::from(chunk_z).pow(2) <= 4096
 }
-
-pub(crate) const CLIMATE_ROOTS: [usize; 6] =
-    [TEMPERATURE, VEGETATION, CONTINENTS, EROSION, DEPTH, RIDGES];
 
 pub const MAX_STRUCTURE_DISTANCE: i32 = 8;
 
@@ -748,7 +743,7 @@ fn plane_admits(
         IVec3::splat(4),
     );
     let mut values = vec![0.0f32; CLIMATE_ROOTS.len() * cells];
-    router.fill_roots(ws, &volume, &CLIMATE_ROOTS, &mut values);
+    router.fill_climate(ws, &volume, &mut values);
     let mut cursor = table.cursor();
     (0..cells)
         .map(|at| {
@@ -823,7 +818,7 @@ impl SiteWorld for View<'_> {
         let mut values = vec![0.0f32; CLIMATE_ROOTS.len() * cells];
         self.index
             .router
-            .fill_roots(&mut self.ws, &volume, &CLIMATE_ROOTS, &mut values);
+            .fill_climate(&mut self.ws, &volume, &mut values);
         (0..cells).any(|at| {
             let target = TargetPoint::new(
                 values[at],
@@ -864,7 +859,7 @@ impl SiteWorld for View<'_> {
         let mut values = vec![0.0f32; CLIMATE_ROOTS.len() * cells];
         self.index
             .router
-            .fill_roots(&mut self.ws, &volume, &CLIMATE_ROOTS, &mut values);
+            .fill_climate(&mut self.ws, &volume, &mut values);
         (0..cells).all(|at| {
             let target = TargetPoint::new(
                 values[at],

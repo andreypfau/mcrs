@@ -26,6 +26,7 @@ mod cell_jit;
 mod cell_lowering;
 #[cfg(feature = "jit")]
 mod cell_plan;
+mod climate_plan;
 pub mod column_bound;
 pub mod compile;
 #[cfg(feature = "jit")]
