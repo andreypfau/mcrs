@@ -1,8 +1,8 @@
 use glam::DVec3;
-use mcrs_minecraft_pathfind::{PathTypeTable, StateFlags};
+use mcrs_minecraft_pathfind::{MobInputs, PathTypeTable, StateFlags};
 use mcrs_minecraft_physics::{
     Aabb, BlockFlags, BlockMotion, CollisionTable, CollisionTableBuilder, InsideBoxes,
-    InsideEffect, PathType, StateSpec, Tables, TestBlocks, TestWorld,
+    InsideEffect, PathType, StateSpec, Tables, TestBlocks, TestFixture, TestWorld,
 };
 use mcrs_voxel::{BlockPos, BlockStateId};
 use std::collections::HashMap;
@@ -28,6 +28,15 @@ pub fn table(collision: &CollisionTable, water: Option<BlockStateId>) -> PathTyp
         })
         .collect::<Vec<_>>();
     PathTypeTable::new(collision, &flags).expect("flags cover every collision state")
+}
+
+pub fn mob(position: DVec3) -> MobInputs {
+    MobInputs::new(
+        TestFixture::query_entity(position),
+        Aabb::of_body(position, 0.6, 1.95),
+        0.6,
+        1.95,
+    )
 }
 
 pub fn floor(y: i32, state: BlockStateId) -> TestWorld {
