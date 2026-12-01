@@ -756,7 +756,7 @@ fn plane_admits(
                 values[5 * cells + at],
             );
             cursor
-                .find_value(target)
+                .find_planar_value(target)
                 .is_some_and(|&biome| preferred.contains(usize::from(biome)))
         })
         .collect()

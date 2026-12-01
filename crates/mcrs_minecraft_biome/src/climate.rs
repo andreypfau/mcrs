@@ -614,6 +614,11 @@ impl<'a, T> ClimateCursor<'a, T> {
         Some(slot)
     }
 
+    pub fn find_planar_value(&mut self, target: TargetPoint) -> Option<&'a T> {
+        let slot = self.list.nearest_from(target, &mut self.last)?;
+        self.list.values.get(slot).map(|(_, value)| value)
+    }
+
     pub fn find_unique_value(&mut self, target: TargetPoint) -> Option<&'a T> {
         let slot = self.grouped_slot(target)?;
         self.last = Some(slot);
