@@ -200,6 +200,20 @@ impl StagingStore {
         }
     }
 
+    pub fn release_base(&mut self, col: ColumnPos, rung: usize) {
+        let Some(entry) = self.columns.get_mut(&col) else {
+            return;
+        };
+        match rung.checked_sub(1) {
+            Some(below) => {
+                if let Some(staged) = entry.staged.get_mut(below) {
+                    *staged = None;
+                }
+            }
+            None => entry.filled = None,
+        }
+    }
+
     pub fn merged(&self, col: ColumnPos) -> Option<&Arc<FilledSnapshot>> {
         self.columns.get(&col).and_then(ColumnEntry::top)
     }

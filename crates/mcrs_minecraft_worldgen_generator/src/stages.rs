@@ -53,7 +53,7 @@ use crate::{
 };
 use mcrs_minecraft_heightmap::{
     ColumnHeightmapSet, HeightmapKinds, HeightmapPredicates, build_column_heightmaps,
-    build_dense_heightmaps,
+    build_dense_heightmaps, rebuild_column_heightmaps,
 };
 use mcrs_minecraft_worldgen_structure::frozen::DimensionStructureTables;
 
@@ -917,61 +917,64 @@ pub(crate) fn decoration_seed(world_seed: i64, origin_x: i32, origin_z: i32) -> 
 }
 
 pub fn merge_column(
-    snapshot: &FilledSnapshot,
+    mut merged: FilledSnapshot,
     deltas: &[Arc<ColumnDelta>],
     predicates: &HeightmapPredicates,
     has_block_entity: Option<&StateMask>,
 ) -> FilledSnapshot {
     let _span = info_span!("world::column_merge").entered();
-    let mut merged = FilledSnapshot {
-        col: snapshot.col,
-        y_sections: snapshot.y_sections.clone(),
-        sections: snapshot.sections.clone(),
-        terrain: snapshot.terrain.clone(),
-        maps: snapshot.maps.clone(),
-        source: snapshot.source,
-        block_entities: Vec::new(),
-        entities: Vec::new(),
-        ticks: snapshot
-            .ticks
-            .iter()
-            .chain(deltas.iter().flat_map(|delta| delta.ticks.iter()))
-            .copied()
-            .collect(),
-    };
-    if deltas.iter().any(|delta| !delta.writes.is_empty()) {
-        for &(cell, state) in deltas.iter().flat_map(|delta| &delta.writes) {
-            let (slot, index) = (
-                cell as usize / ColumnBlocks::SECTION_VOLUME,
-                cell as usize % ColumnBlocks::SECTION_VOLUME,
-            );
-            if let Some(Some((blocks, _))) = merged.sections.get_mut(slot) {
-                let local = LocalPos::from_index(index);
+    let block_entities = std::mem::take(&mut merged.block_entities);
+    merged
+        .ticks
+        .extend(deltas.iter().flat_map(|delta| delta.ticks.iter()).copied());
+    let mut touched = [false; SectionPos::AREA];
+    let mut any_touched = false;
+    for &(cell, state) in deltas.iter().flat_map(|delta| &delta.writes) {
+        let (slot, index) = (
+            cell as usize / ColumnBlocks::SECTION_VOLUME,
+            cell as usize % ColumnBlocks::SECTION_VOLUME,
+        );
+        if let Some(Some((blocks, _))) = merged.sections.get_mut(slot) {
+            let local = LocalPos::from_index(index);
 
-                blocks.0.set(
-                    local.x() as usize,
-                    local.y() as usize,
-                    local.z() as usize,
-                    state,
-                );
+            blocks.0.set(
+                local.x() as usize,
+                local.y() as usize,
+                local.z() as usize,
+                state,
+            );
+            touched[local.z() as usize * SectionPos::SIZE + local.x() as usize] = true;
+            any_touched = true;
+        }
+    }
+    if any_touched {
+        match &mut merged.maps {
+            Some(maps) => rebuild_column_heightmaps(
+                maps,
+                &merged.sections,
+                &merged.y_sections,
+                predicates,
+                &touched,
+            ),
+            None => {
+                merged.maps =
+                    build_column_heightmaps(&merged.sections, &merged.y_sections, predicates);
             }
         }
-        merged.maps = build_column_heightmaps(&merged.sections, &merged.y_sections, predicates);
     }
     merged.block_entities = settle_block_entities(
-        snapshot
-            .block_entities
+        block_entities
             .iter()
             .chain(deltas.iter().flat_map(|delta| delta.block_entities.iter())),
         &merged,
         has_block_entity,
     );
-    merged.entities = snapshot
-        .entities
-        .iter()
-        .chain(deltas.iter().flat_map(|delta| delta.entities.iter()))
-        .cloned()
-        .collect();
+    merged.entities.extend(
+        deltas
+            .iter()
+            .flat_map(|delta| delta.entities.iter())
+            .cloned(),
+    );
     merged
 }
 
@@ -1181,7 +1184,7 @@ mod tests {
         assert!(of(west).writes.is_empty());
 
         let merged = merge_column(
-            &flat_snapshot(west, &y_sections, VoxelId(1)),
+            flat_snapshot(west, &y_sections, VoxelId(1)),
             &[Arc::new(ColumnDelta {
                 source_rank: rank(center),
                 writes: Vec::new(),
@@ -1221,7 +1224,7 @@ mod tests {
                 },
             );
         }
-        let merged = merge_column(&snapshot, &store.deltas(col, 0), &predicates(), None);
+        let merged = merge_column(snapshot.clone(), &store.deltas(col, 0), &predicates(), None);
         let (palette, _) = merged.sections[0].as_ref().expect("the section survives");
         assert_eq!(
             palette.0.get(5, 6, 7),
@@ -1233,6 +1236,41 @@ mod tests {
             Some(VoxelId(1)),
             "the fill is untouched"
         );
+    }
+
+    #[test]
+    fn a_merge_repairs_the_heightmaps_of_the_columns_it_wrote_and_keeps_the_rest() {
+        let y_sections: Arc<[i32]> = Arc::from(vec![0i32, 1]);
+        let col = ColumnPos::new(0, 0);
+        let mut snapshot = flat_snapshot(col, &y_sections, VoxelId(1));
+        snapshot.maps = build_column_heightmaps(&snapshot.sections, &y_sections, &predicates());
+        let air = VoxelId(0);
+        let writes = vec![
+            (cell_index(1, LocalPos::new(5, 15, 7)), air),
+            (cell_index(1, LocalPos::new(5, 14, 7)), air),
+            (cell_index(1, LocalPos::new(0, 3, 0)), air),
+            (cell_index(0, LocalPos::new(9, 0, 2)), air),
+        ];
+        let delta = Arc::new(ColumnDelta {
+            source_rank: rank(col),
+            writes,
+            block_entities: Vec::new(),
+            entities: Vec::new(),
+            ticks: Vec::new(),
+        });
+        let merged = merge_column(snapshot, std::slice::from_ref(&delta), &predicates(), None);
+        let rebuilt = build_column_heightmaps(&merged.sections, &y_sections, &predicates())
+            .expect("the column has sections");
+        let kept = merged.maps.expect("the column keeps its maps");
+        assert_eq!(kept.surface.0.get(5, 7), 30);
+        for (kept, rebuilt) in [
+            (&kept.surface.0, &rebuilt.surface.0),
+            (&kept.solid.0, &rebuilt.solid.0),
+            (&kept.motion.0, &rebuilt.motion.0),
+            (&kept.no_leaves.0, &rebuilt.no_leaves.0),
+        ] {
+            assert_eq!(kept.raw_longs(), rebuilt.raw_longs());
+        }
     }
 
     #[test]
@@ -1248,7 +1286,7 @@ mod tests {
             bees: Vec::new(),
         }];
 
-        let merged = merge_column(&snapshot, &[], &predicates(), None);
+        let merged = merge_column(snapshot.clone(), &[], &predicates(), None);
         assert_eq!(
             merged.block_entities, snapshot.block_entities,
             "a saved column's block entities reach its delivery"
@@ -1265,7 +1303,12 @@ mod tests {
             entities: Vec::new(),
             ticks: Vec::new(),
         });
-        let merged = merge_column(&snapshot, std::slice::from_ref(&delta), &predicates(), None);
+        let merged = merge_column(
+            snapshot.clone(),
+            std::slice::from_ref(&delta),
+            &predicates(),
+            None,
+        );
         assert_eq!(
             merged.block_entities.len(),
             2,
@@ -1368,7 +1411,7 @@ mod tests {
         let has_block_entity = mcrs_minecraft_worldgen_feature::placer::mask_of([chest.0]);
 
         let merged = merge_column(
-            &snapshot,
+            snapshot.clone(),
             std::slice::from_ref(&placed),
             &predicates(),
             Some(&has_block_entity),
@@ -1383,7 +1426,7 @@ mod tests {
             ticks: Vec::new(),
         });
         let merged = merge_column(
-            &snapshot,
+            snapshot.clone(),
             &[Arc::clone(&placed), replaced],
             &predicates(),
             Some(&has_block_entity),
@@ -1402,7 +1445,7 @@ mod tests {
             ticks: Vec::new(),
         });
         let merged = merge_column(
-            &snapshot,
+            snapshot.clone(),
             &[placed, buried],
             &predicates(),
             Some(&has_block_entity),

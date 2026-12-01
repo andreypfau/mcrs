@@ -261,8 +261,63 @@ fn descend<'a>(
 
     let mut set = ColumnHeightmapSet::new(height, min_y);
     let mut open = [wanted; SectionPos::AREA];
-    let mut remaining = SectionPos::AREA;
+    scan_down(
+        &mut set,
+        &mut open,
+        SectionPos::AREA,
+        y_sections,
+        section,
+        predicates,
+    );
+    Some(set)
+}
 
+pub fn rebuild_column_heightmaps(
+    maps: &mut ColumnHeightmapSet,
+    sections: &[Option<(BlockPalette, BiomePalette)>],
+    y_sections: &[i32],
+    predicates: &HeightmapPredicates,
+    touched: &[bool; SectionPos::AREA],
+) {
+    let floor = maps.surface.0.min_y();
+    let mut open = [HeightmapKinds::empty(); SectionPos::AREA];
+    let mut remaining = 0;
+    for (cell, (open, _)) in open
+        .iter_mut()
+        .zip(touched)
+        .enumerate()
+        .filter(|(_, (_, touched))| **touched)
+    {
+        maps.set(
+            HeightmapKinds::all(),
+            cell & SectionPos::MASK,
+            cell >> SectionPos::BITS,
+            floor,
+        );
+        *open = HeightmapKinds::all();
+        remaining += 1;
+    }
+    scan_down(
+        maps,
+        &mut open,
+        remaining,
+        y_sections,
+        |index| {
+            let (blocks, _) = sections.get(index)?.as_ref()?;
+            Some(SectionCells::Palette(&blocks.0))
+        },
+        predicates,
+    );
+}
+
+fn scan_down<'a>(
+    set: &mut ColumnHeightmapSet,
+    open: &mut [HeightmapKinds; SectionPos::AREA],
+    mut remaining: usize,
+    y_sections: &[i32],
+    section: impl Fn(usize) -> Option<SectionCells<'a>>,
+    predicates: &HeightmapPredicates,
+) {
     for (index, &section_y) in y_sections.iter().enumerate().rev() {
         if remaining == 0 {
             break;
@@ -278,7 +333,7 @@ fn descend<'a>(
             }
             let top = section_min_y + SectionPos::SIZE as i32;
             for (cell, open) in open.iter_mut().enumerate() {
-                remaining -= close(&mut set, open, cell, kinds, top) as usize;
+                remaining -= close(set, open, cell, kinds, top) as usize;
             }
             continue;
         }
@@ -292,11 +347,10 @@ fn descend<'a>(
                     continue;
                 }
                 let kinds = predicates.get(cells.get(local_y, cell));
-                remaining -= close(&mut set, open, cell, kinds, top) as usize;
+                remaining -= close(set, open, cell, kinds, top) as usize;
             }
         }
     }
-    Some(set)
 }
 
 #[inline]

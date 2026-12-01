@@ -42,11 +42,12 @@ pub fn generate_area(
         }
         for col in Bounds::around(min, max, reach).columns() {
             let deltas = store.deltas(col, rung);
-            let Some(base) = store.base(col, rung) else {
+            let Some(base) = store.base(col, rung).cloned() else {
                 continue;
             };
+            store.release_base(col, rung);
             let merged = merge_column(
-                base,
+                Arc::unwrap_or_clone(base),
                 &deltas,
                 &ctx.predicates,
                 ctx.features()

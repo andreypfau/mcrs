@@ -1,4 +1,5 @@
 use std::future::Future;
+use std::sync::Arc;
 
 use bevy_tasks::TaskPool;
 use mcrs_engine_link::Step;
@@ -343,6 +344,7 @@ impl Dispatcher<'_, '_> {
                     generation.climbed.push(v);
                     return;
                 }
+                generation.store.release_base(v, rung);
                 let predicates = ctx.predicates.clone();
                 let program = ctx.program.features.clone();
                 generation.spawn(
@@ -354,7 +356,7 @@ impl Dispatcher<'_, '_> {
                         Some(StageResult::Merged(
                             rung,
                             Box::new(merge_column(
-                                &base,
+                                Arc::unwrap_or_clone(base),
                                 &deltas,
                                 &predicates,
                                 program
