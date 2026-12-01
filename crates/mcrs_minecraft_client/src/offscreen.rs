@@ -10,7 +10,7 @@ use mcrs_minecraft_gui_render::GuiCamera;
 use crate::camera::PlayerCamera;
 use crate::config::{self, Knobs};
 
-pub const OFFSCREEN_FRAME: Duration = Duration::from_millis(50);
+pub const OFFSCREEN_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
 
 const EXPECTED: &str = "expected <width>x<height> in pixels, each above 0";
 
@@ -21,7 +21,10 @@ pub struct OffscreenPlugin;
 impl Knobs {
     pub fn offscreen(&self) -> Option<UVec2> {
         if self.knob("OFFSCREEN").is_none() {
-            return self.knob("CAPTURE").map(|_| CAPTURE_SIZE);
+            let size = self
+                .resolution()
+                .map_or(CAPTURE_SIZE, |(width, height)| UVec2::new(width, height));
+            return self.knob("CAPTURE").map(|_| size);
         }
         let (width, height) = self.pair("OFFSCREEN", 'x', EXPECTED)?;
         if width == 0 || height == 0 {
@@ -68,4 +71,40 @@ pub(crate) fn aim_at_image(
         scale_factor: 1.0,
     });
     handle
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_capture_draws_at_the_resolution_unless_the_offscreen_size_is_set() {
+        let cases: [(&[(&str, &str)], Option<UVec2>); 5] = [
+            (&[], None),
+            (&[("RESOLUTION", "640x480")], None),
+            (&[("CAPTURE", "a.png")], Some(CAPTURE_SIZE)),
+            (
+                &[("CAPTURE", "a.png"), ("RESOLUTION", "640x480")],
+                Some(UVec2::new(640, 480)),
+            ),
+            (
+                &[
+                    ("CAPTURE", "a.png"),
+                    ("RESOLUTION", "640x480"),
+                    ("OFFSCREEN", "320x200"),
+                ],
+                Some(UVec2::new(320, 200)),
+            ),
+        ];
+        for (knobs, size) in cases {
+            let pairs = knobs
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()));
+            assert_eq!(
+                Knobs::new(pairs, false, None).offscreen(),
+                size,
+                "{knobs:?}"
+            );
+        }
+    }
 }
