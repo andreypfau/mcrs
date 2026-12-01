@@ -23,6 +23,10 @@ impl PerlinNoise {
         Self(base)
     }
 
+    pub fn gradient(&self) -> &GradientNoise {
+        &self.0
+    }
+
     pub fn legacy_fill(
         &self,
         out: &mut [f32],
@@ -143,6 +147,10 @@ impl SmearedPerlinNoise {
             base,
             fudge_y_scale,
         }
+    }
+
+    pub fn gradient(&self) -> &GradientNoise {
+        &self.base
     }
 
     pub fn fudge_y_scale(&self) -> f64 {

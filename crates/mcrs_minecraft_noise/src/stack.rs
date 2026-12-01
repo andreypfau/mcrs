@@ -7,10 +7,24 @@ use crate::sample_grid::SampleGrid;
 use crate::simplex::SimplexNoise;
 
 #[derive(Clone, Debug, PartialEq)]
-struct Layer<N> {
+pub struct Layer<N> {
     noise: N,
     frequency: f64,
     amplitude: f32,
+}
+
+impl<N> Layer<N> {
+    pub fn noise(&self) -> &N {
+        &self.noise
+    }
+
+    pub fn frequency(&self) -> f64 {
+        self.frequency
+    }
+
+    pub fn amplitude(&self) -> f32 {
+        self.amplitude
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -119,6 +133,10 @@ impl<N: Noise> NoiseStack<N> {
 
     pub fn range(&self) -> Interval {
         self.range
+    }
+
+    pub fn layers(&self) -> &[Layer<N>] {
+        &self.layers
     }
 
     pub fn layer_count(&self) -> usize {

@@ -97,6 +97,10 @@ pub struct GradientNoise {
 }
 
 impl GradientNoise {
+    pub fn perms(&self) -> &[u8; 256] {
+        &self.perms
+    }
+
     pub fn from_random<T: Random>(random: &mut T) -> Self {
         Self::from_random_scaled(random, 256.0)
     }

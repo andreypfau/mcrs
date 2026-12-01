@@ -148,6 +148,34 @@ impl BlendedNoise {
         }
     }
 
+    pub fn xz_multiplier(&self) -> f64 {
+        self.inner.xz_multiplier
+    }
+
+    pub fn y_multiplier(&self) -> f64 {
+        self.inner.y_multiplier
+    }
+
+    pub fn main_xz_multiplier(&self) -> f64 {
+        self.inner.main_xz_multiplier
+    }
+
+    pub fn main_y_multiplier(&self) -> f64 {
+        self.inner.main_y_multiplier
+    }
+
+    pub fn min_limit(&self) -> &NoiseStack<SmearedPerlinNoise> {
+        &self.inner.fbm.min_limit
+    }
+
+    pub fn max_limit(&self) -> &NoiseStack<SmearedPerlinNoise> {
+        &self.inner.fbm.max_limit
+    }
+
+    pub fn main(&self) -> &NoiseStack<SmearedPerlinNoise> {
+        &self.inner.fbm.main
+    }
+
     pub fn range(&self) -> Interval {
         self.inner.range
     }
