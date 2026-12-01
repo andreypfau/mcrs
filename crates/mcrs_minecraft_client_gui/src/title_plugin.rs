@@ -46,3 +46,26 @@ impl Plugin for TitlePlugin {
             );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use mcrs_minecraft_gui_primitives::gui_test_assets::GUI;
+    use mcrs_minecraft_gui_scene::GuiSize;
+
+    use super::*;
+    use crate::menu_test_app::{click, title_app};
+
+    #[test]
+    fn a_click_in_a_resize_frame_hits_the_new_layout() {
+        let mut app = title_app();
+        app.world_mut()
+            .resource_mut::<GuiSize>()
+            .set_if_neq(GuiSize {
+                width: GUI.width,
+                height: 400,
+                scale: 1,
+            });
+        click(&mut app, 220, 205);
+        assert_eq!(app.should_exit(), Some(AppExit::Success));
+    }
+}
