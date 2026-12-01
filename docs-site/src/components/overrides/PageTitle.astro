@@ -9,7 +9,7 @@ const links = tracking.map((n) => ({ n, href: `${REPO}/issues/${n}` }));
 const text = Astro.locals.t(stability === "changing" ? "mcrs.banner.changing" : "mcrs.banner.wip");
 ---
 <Default><slot /></Default>
-{stability !== "stable" && (
+{meta?.showMetadata && stability !== "stable" && (
   <div class={`mcrs-banner ${stability}`}>
     {text} {links.map((l, i) => <>{i > 0 && ", "}<a href={l.href}>#{l.n}</a></>)}
   </div>

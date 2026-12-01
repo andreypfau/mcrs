@@ -1,11 +1,12 @@
 ---
 title: Read player data
-description: Query player components, distinguish their ids, and use the health, damage, death and respawn hooks.
+description: Query player components, distinguish their ids, change attributes and send arm swings or messages.
 sidebar:
   order: 12
 kind: how-to
 audience: [jvm]
 stability: stable
+tracking: [1072]
 sources:
   - crates/mcrs_minecraft_engine_shared/src/ability.rs
   - crates/mcrs_minecraft_game_mode/src/player_game_mode.rs
@@ -53,6 +54,15 @@ sources:
   - pr:1082
   - pr:1084
   - crates/mcrs_minecraft_engine_player/src/swing.rs
+  - crates/mcrs_minecraft_engine_player/src/lib.rs
+  - crates/mcrs_minecraft_engine_physics/src/mob_swing.rs
+  - crates/mcrs_minecraft_engine_physics/src/swing_mob.rs
+  - crates/mcrs_minecraft_replication/src/entity_codec.rs
+  - crates/mcrs_minecraft_engine_physics/src/lib.rs
+  - crates/mcrs_minecraft_server/tests/it/player_attack.rs
+  - crates/mcrs_minecraft_vanilla_player_attack/src/player_attack_plugin.rs
+  - pr:1079
+  - pr:1106
   - crates/mcrs_minecraft_server/tests/it/swing.rs
   - pr:1064
   - crates/mcrs_minecraft_engine_player/src/consume_inbound_player_spawn.rs
@@ -60,10 +70,13 @@ sources:
   - crates/mcrs_minecraft_damage/src/hurt.rs
   - crates/mcrs_minecraft_engine_player_vitals/src/signal_hits.rs
   - crates/mcrs_minecraft_client_entity/src/receive.rs
+  - crates/mcrs_minecraft_command_engine/src/plugin.rs
+  - crates/mcrs_minecraft_command_engine/src/executor.rs
+  - crates/mcrs_minecraft_command_vanilla/src/mob_hit.rs
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 
 import Status from '~/components/Status.astro';
@@ -133,31 +146,13 @@ The sprint modifier and the extra reach in creative mode (0.5 for blocks, 2.0 fo
 
 ## Send an arm swing
 
-Write `SwingPlayer::new(player, hand, animation, duration)` from `mcrs_minecraft_engine::swing` in the player's world, or use `SwingPlayer::default_main(player)` for a six-tick main-hand whack. The engine rejects spectators and dead players and applies a shared cooldown across both hands. Only current tracking observers receive the animation; this message does not deal damage. `VanillaSwingPlugin` supplies punch and piercing-weapon stab inputs, and placement and inventory plugins supply their own triggers.[^pr1064]
+Use `mcrs_minecraft_engine_player::SwingPlayer` in the player's world. `SwingPlayer::new(player, hand, animation, duration)` sends to current tracking observers, and `default_main(player)` chooses a six-tick main-hand whack. These constructors reject spectators and dead players. `VanillaSwingPlugin` supplies punch and piercing-weapon stab inputs, and placement and inventory plugins supply their own triggers.[^pr1064]
+
+`SwingPlayer::command(player, hand, animation, duration)` includes the actor exactly once, even with no observers, and accepts spectators and dead players until corpse removal. Both paths share one cooldown across both hands, suppress delivery when the player disappears in the same tick and replay nothing to a later viewer. A swing request deals no damage. Mobs have a separate ECS path through `swing_mob` in `mcrs_minecraft_engine_physics`; it replicates a swing even when the mob stands still. The `/swing` command is not registered yet.[^pr1079]
 
 This is server packet delivery. The mcrs client does not consume the swing packet or render its animation yet.
 
-## Health, damage and death
-
-`PlayerVitalsPlugin`, installed by `VanillaEntityAttributesPlugin`, gives players the same `Vitals`, `HitRecord` and `Defence` components as mobs. `Vitals` owns current health, absorption and the hurt, cooldown and death counters; maximum health comes from attributes. The persisted registry saves the health state. Food remains in `PlayerFileState` until hunger has its own owner. Creative and spectator players reject hits unless the damage type bypasses invulnerability.[^pr1082]
-
-The built-in player path currently fills only game-mode invulnerability in `Defence`. It does not populate player armour, toughness or resistance from attributes, equipment or effects.
-
-To deal damage, append `DamageRequest::new(target, hit, writer, tick, sequence)` to `PendingHits` in the player's dimension. `/damage` and `/kill` use this path too. `DamageSet` runs `Collect`, `Filter`, `Apply` and `Report` after motion in `FixedUpdate`. A system in `Filter` can edit requests with `requests_mut()` or remove them with `retain()`. The engine sorts and applies the batch in `Apply`; read `Damaged` and `Died` in `Report` for the result.[^pr1078]
-
-The player's client receives health and food updates. Viewers receive health changes and the dying pose; the dying player receives the kill packet. At login, the death-screen flag follows `immediate_respawn`; later rule changes are not sent yet. At death time 20, `HiddenPlayer` removes it from other clients, while its Bevy entity, connection and own view remain. [Inventory](/docs/en/plugins/inventory/#inventory-on-death) describes drops.
-
-`DeathMessage { player, text }` supplies the death-screen text. `VanillaDeathMessagesPlugin` writes it in `PlayerDeathSet::Describe` and broadcasts it in `Announce`, after the engine sends the kill packet in `Notify`. Vanilla text follows `show_death_messages`; turning it off also leaves the kill packet's text empty. To supply your own text, disable that plugin and write `DeathMessage` in `Describe`. Without a writer, the death-screen text is empty.[^pr1084]
-
-## Respawn through a request
-
-The engine restores a dead player only after a `RespawnRequest`:
-
-<Example file="crates/mcrs_minecraft_engine_damage/src/respawn_request.rs" from="pub struct RespawnRequest {" title="Choose the player, target dimension and transform" />
-
-`dimension` is the host's entity id for the target dimension. `VanillaRespawnPlugin` turns the client's respawn command into this request at the adjusted world spawn. Disable that plugin and write requests in the player's world to choose another policy. The engine restores vitals and food, sends the respawn and position packets, and shows the player to viewers again. A request for another dimension starts a dimension change.
-
-The vanilla policy currently treats bed and anchor spawn points as missing. Its surface search ignores the world border and caps the radius at 15. Respawn does not yet reset every effect, pose, motion, item cooldown or attribute modifier, or resend all inventory and experience state. Hunger simulation, melee attacks and environmental hit sources are separate work; the command damage path does not imply that they run.[^pr1082]
+For health, damage filters, death messages and respawn requests, see [Handle damage, death and respawn](/docs/en/plugins/damage-and-death/).
 
 ## Send a message to a player
 
@@ -169,11 +164,9 @@ A friendlier layer for this does not exist yet. We know of no issue for it, so w
 
 The server saves player data to the player files of the world folder, as [Worlds and saves](/docs/en/server/worlds/) describes. A component of your plugin goes into the player file only when the plugin registers it with `PersistScope::Persisted`, as the page on [persisted components](/docs/en/plugins/persisted-components/) explains.[^159]
 
-Next: [Test a plugin without a client](/docs/en/plugins/testing/), where a test joins a fake player and reads these components.
+Next: [Handle damage, death and respawn](/docs/en/plugins/damage-and-death/).
 
 [^158]: <Status issue={158} /> Makes the entity ids on the wire independent of the owning world.
 [^159]: <Status issue={159} /> One registry of persisted components for saving, handover and dimension travel.
-[^pr1078]: <Status pr={1078} state="works" /> Applies damage through a sorted queue and exposes the filter and report sets.
-[^pr1082]: <Status pr={1082} state="works" /> Adds player vitals, death packets and replaceable respawn requests, with incomplete resets and spawn-point rules.
-[^pr1084]: <Status pr={1084} state="works" /> Adds vanilla death drops and death messages.
 [^pr1064]: <Status pr={1064} state="works" /> Replicates player arm swings through a public request and replaceable input plugin.
+[^pr1079]: <Status pr={1079} state="works" /> Adds self-included swing requests and stationary mob swing replication.

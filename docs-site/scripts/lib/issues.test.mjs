@@ -26,5 +26,5 @@ test('no issue carries a state in the content', () => {
   assert.deepEqual(offenders(/issue=\{\d+\}\s+state=/), []);
 });
 test('no bare issue or PR links in the content', () => {
-  assert.deepEqual(offenders(/\[(PR )?#\d+\]\(https:\/\/github\.com\/andreypfau\/mcrs\/(issues|pull)\/\d+\)/), []);
+  assert.deepEqual(offenders(/\[(PR )?#\d+\]\(https:\/\/github\.com\/PfauLabs\/mcrs\/(issues|pull)\/\d+\)/), []);
 });

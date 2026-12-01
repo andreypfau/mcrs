@@ -1,0 +1,51 @@
+---
+import { getCollection } from "astro:content";
+import Status from "./Status.astro";
+import { breakingSince, inlineCode } from "~/lib/news";
+import { REPO } from "~/config.mjs";
+import { formatDate } from "~/lib/date";
+
+type Props = { id: string; kind?: never; since?: never } | { kind: "breaking"; since: string; id?: never };
+const props = Astro.props;
+const all = (await getCollection("news")).map((entry) => entry.data);
+const selected = props.kind === "breaking" ? breakingSince(all, props.since) : all.filter((entry) => entry.id === props.id);
+if (props.kind !== "breaking" && selected.length !== 1) throw new Error(`News: unknown id "${props.id}" in news.yml`);
+const locale = Astro.currentLocale === "ru" ? "ru" : "en";
+const t = Astro.locals.t;
+---
+{selected.filter((entry) => props.kind !== "breaking" || entry.breaking.length > 0).map((entry) => (
+  <section class="mcrs-news">
+    <p class="mcrs-news-range">
+      <time datetime={entry.from_date}>{formatDate(entry.from_date, locale)}</time> - <time datetime={entry.date}>{formatDate(entry.date, locale)}</time>
+      {" · "}<a href={`${REPO}/compare/${entry.from}...${entry.to}`}>{t("mcrs.news.compare")}</a>
+      {props.kind !== "breaking" && <><br />{t("mcrs.news.counts").replace("{commits}", String(entry.commits)).replace("{prs}", String(entry.prs)).replace("{authors}", String(entry.authors))}</>}
+    </p>
+    {entry.summary && <p>{inlineCode(entry.summary[locale]).map((part) => part.code ? <code>{part.text}</code> : part.text)}</p>}
+    {(props.kind === "breaking"
+      ? [{ label: t("mcrs.news.breaking"), items: entry.breaking }]
+      : [{ label: undefined, items: entry.highlights }]
+    ).filter((group) => group.items.length > 0).map((group) => <>
+      {group.label && <p class="mcrs-news-label"><strong>{group.label}</strong></p>}
+      <ul>
+        {group.items.map((item) => <li>
+          {inlineCode(item[locale]).map((part) => part.code ? <code>{part.text}</code> : part.text)}
+          {(item.prs.length > 0 || item.issues.length > 0) && <>{" ("}{[
+            ...item.prs.map((pr) => ({ pr, issue: undefined, state: item.states?.[String(pr)] ?? ("works" as const) })),
+            ...item.issues.map((issue) => ({ issue, pr: undefined, state: undefined })),
+          ].map((reference, index) => <>{index > 0 && ", "}<Status {...reference} compact /></>)}{")"}</>}
+        </li>)}
+      </ul>
+    </>)}
+    {entry.corrected && <p class="mcrs-news-range">{t("mcrs.news.corrected")} <time datetime={entry.corrected}>{formatDate(entry.corrected, locale)}</time></p>}
+    {props.kind !== "breaking" && <details>
+      <summary>{t("mcrs.news.all")} ({entry.all.length})</summary>
+      <ul>{entry.all.map(({ pr, title }) => <li><Status pr={pr} compact /> {title}</li>)}</ul>
+    </details>}
+  </section>
+))}
+<style>
+  .mcrs-news-range { color: var(--sl-color-gray-2); font-size: 0.875em; }
+  .mcrs-news-label { margin-bottom: 0.25rem; font-size: 0.875em; }
+  .mcrs-news-label + ul { margin-top: 0; }
+  .mcrs-news details { font-size: 0.875em; }
+</style>

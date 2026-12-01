@@ -6,6 +6,7 @@ sidebar:
 kind: reference
 audience: [contributor, rust]
 stability: stable
+tracking: [507, 715]
 sources:
   - docs/spec/README.md
   - docs/spec/registry.md
@@ -137,10 +138,17 @@ sources:
   - assets/minecraft/version.json
   - docs/command-dimensions.md
   - docs/entity-render.md
+  - docs/spec/block-connections.md
+  - docs/spec/block-entity-sync.md
+  - docs/spec/client-crosshair.md
+  - docs/spec/command-attribute.md
+  - docs/spec/command-data.md
+  - docs/spec/command-list.md
+  - docs/spec/dialog.md
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import { fact } from '~/lib/facts.mjs';
 
@@ -150,7 +158,7 @@ import { Aside } from '@astrojs/starlight/components';
 The files in `docs/spec/` are written for AI agents and for the people who write specifications. They follow the rules of ASD-STE100 Simplified Technical English, as `docs/spec/README.md` says. That is why they are exact and dry. Use this page to find the right file, then read the file itself.
 </Aside>
 
-The domain specifications in [docs/spec](https://github.com/andreypfau/mcrs/tree/main/docs/spec) state behavior as data: inputs, outputs, order, timing and constants. The README defines the writing conventions. A spec never describes the shape of game code. An implementer works from specs, public player-facing documentation, game-produced artifacts and permitted repository code, as the [clean-room rule](https://github.com/andreypfau/mcrs/blob/main/docs/clean-room.md) requires.
+The domain specifications in [docs/spec](https://github.com/PfauLabs/mcrs/tree/main/docs/spec) state behavior as data: inputs, outputs, order, timing and constants. The README defines the writing conventions. A spec never describes the shape of game code. An implementer works from specs, public player-facing documentation, game-produced artifacts and permitted repository code, as the [clean-room rule](https://github.com/PfauLabs/mcrs/blob/main/docs/clean-room.md) requires.
 
 A spec does not name a snapshot in its header. The project follows <code dir="auto">{fact('snapshot')}</code>, which is set in `assets/minecraft/version.json`.
 
@@ -167,13 +175,15 @@ A rule id such as `CMD-TP-013` has a domain prefix, a topic and a number. Tests 
 | Bedrock protocol | `bedrock-wire.md`, `bedrock-batch.md`, `bedrock-handshake.md`, `bedrock-game-packets.md` | `BEW-*`, `BEB-*`, `BEH-*`, `BEG-*` |
 | Whitelist, bans and operators | `whitelist.md`, `bans.md`, `loopback-operators.md` | `WL`, `BAN`, `LOOP-*` |
 | Commands: parser, tree, permissions | `command-parser.md`, `commands-packet.md`, `command-permissions.md`, `argument-block.md`, `argument-coordinates.md`, `argument-entity.md`, `argument-keywords.md`, `argument-resource.md` | `CMD`, `CMDP`, `PERM`, `ARG-*` |
-| Commands: each command | `command-execute.md`, `command-gamemode.md`, `command-teleport.md`, `command-locate.md`, `command-kill.md`, `command-damage.md`, `command-give.md`, `command-time.md`, `command-fill.md`, `command-forceload.md`, `command-gamerule.md`, `command-weather.md`, `command-tick.md`, `command-swing.md` | `CMD-*` |
+| Commands: each command | `command-attribute.md`, `command-data.md`, `command-list.md`, `command-execute.md`, `command-gamemode.md`, `command-teleport.md`, `command-locate.md`, `command-kill.md`, `command-damage.md`, `command-give.md`, `command-time.md`, `command-fill.md`, `command-forceload.md`, `command-gamerule.md`, `command-weather.md`, `command-tick.md`, `command-swing.md` | `CMD-*` |
 | Registries and data packs | `registry.md`, `registry-fields.md`, `environment-attributes.md` | `REG-*`, `ENVA` |
 | Text formats and numbers | `snbt.md`, `numeric.md` | `SNBT`, `NUM` |
 | Text component | `text-component.md` | `TXT-*` |
 | World generation support | `heightmap.md` | `HM` |
 | Section biomes | `section-biomes.md` | `BIO-SEC-*` |
 | Saves | `persistence.md` | `SAVE-*` |
+| Block connections | `block-connections.md` | `CON-*` |
+| Block entity synchronization | `block-entity-sync.md` | `BES-NET-*` |
 | Blocks: simulation, breaking, placing, drops | `block-simulation.md`, `block-breaking.md`, `client-block-breaking.md`, `block-placing.md`, `block-support.md`, `block-drops.md`, `falling-block.md`, `explosions.md` | `SIM`, `BRK-*`, `CBK-*`, `PLC-*`, `SUP-*`, `BDR-*`, `FBK-*`, `EXP-*` |
 | Loot and predicates | `loot.md`, `loot-conditions.md`, `loot-functions.md`, `block-loot.md`, `container-loot.md`, `predicates.md` | `LOOT-*`, `CTL-*`, `PRED-*` |
 | Items and inventory | `item-stack.md`, `inventory.md`, `inventory-transactions.md`, `item-entity.md` | `STK-*`, `INV-*`, `ITX-*`, `IEN-*` |
@@ -186,15 +196,17 @@ A rule id such as `CMD-TP-013` has a domain prefix, a topic and a number. Tests 
 | Client: world and entities | `client-camera.md`, `client-fog.md`, `client-entities.md`, `client-entity-definition.md`, `client-entity-render.md`, `client-player-render.md` | `CCAM`, `CFOG-*`, `CENTS`, `CENT`, `CEREN`, `CPR` |
 | Client: GUI widgets and text | `client-widget.md`, `client-list.md`, `client-edit-box.md`, `client-font.md`, `client-gui-sprite.md`, `client-tooltip.md` | `WID-*`, `LIST-*`, `SCRL-*`, `TAB-*`, `EDIT-*`, `FONT`, `GSPR`, `TIP` |
 | Client: screens, hotbar, chat, commands | `client-title-screen.md`, `client-world-screens.md`, `client-menu.md`, `client-controls.md`, `client-hotbar.md`, `client-chat.md`, `client-commands.md`, `client-game-mode-switcher.md` | `TITLE-*`, `WORLD-*`, `MENU-*`, `CTRL-*`, `CHB-*`, `CHAT`, `CCMD`, `CGMS-*` |
+| Client: crosshair | `client-crosshair.md` | `CHR-*` |
+| Server dialogs | `dialog.md` | `DLG-*` |
 | Client: health and food HUD | `client-health-hud.md` | `CHH-*` |
 | Client: inventory, container screens, creative inventory | `client-inventory.md`, `client-container-screen.md`, `client-creative-inventory.md` | `CINV-*`, `CCS-*`, `CCI-*` |
 | Block models and light | `block-model-resolution.md`, `block-face-bake.md`, `block-entity-models.md`, `block-smooth-light.md`, `client-sign-text.md` | `BMR`, `BFB`, `BEM`, `BSL`, `SIGN` |
 
-An entry here means that a specification exists, not that its behavior is implemented or ready to implement. In particular, `client-knowledge.md` and `reach.md` still have unrun experiments and rules marked `source_suggested`; their lag compensation and reach design is not a working check.
+An entry here means that a specification exists, not that its behavior is implemented or ready to implement. `client-knowledge.md` and `reach.md` still have unrun experiments and rules marked `source_suggested`. `client-crosshair.md`, `dialog.md`, `block-connections.md` and `text-component.md` also have unresolved cases. Crosshair sprite names and sizes are asset-confirmed, dialog and connection fixtures confirm some rules, and text output has fixture-confirmed rules; none of these facts makes the whole specification ready. For the implementation status of [connection acknowledgements](/docs/en/reference/glossary/) and reach checks, see [Parity with vanilla](/docs/en/concepts/parity/).
 
 Most specs list their own id prefixes in a table near the top. When that table and this page differ, the table in the file is the full list.
 
-The `docs` folder also has notes next to the specs, for example [docs/command-dimensions.md](https://github.com/andreypfau/mcrs/blob/main/docs/command-dimensions.md) and [docs/entity-render.md](https://github.com/andreypfau/mcrs/blob/main/docs/entity-render.md). Those are working notes, not specs.
+The `docs` folder also has notes next to the specs, for example [docs/command-dimensions.md](https://github.com/PfauLabs/mcrs/blob/main/docs/command-dimensions.md) and [docs/entity-render.md](https://github.com/PfauLabs/mcrs/blob/main/docs/entity-render.md). Those are working notes, not specs.
 
 ## How to read a rule
 

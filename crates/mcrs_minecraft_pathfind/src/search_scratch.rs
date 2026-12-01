@@ -1,3 +1,5 @@
+use crate::open_set::OpenSet;
+use crate::targets::Targets;
 use crate::{Node, NodeId, PathScratch};
 use mcrs_minecraft_physics::EntityCollider;
 use mcrs_voxel::BlockPos;
@@ -9,6 +11,8 @@ pub struct SearchScratch<S> {
     pub(crate) paths: PathScratch<S>,
     pub(crate) collisions: FxHashMap<[u64; 6], bool>,
     pub(crate) entities: Vec<EntityCollider>,
+    pub(crate) open: OpenSet,
+    pub(crate) targets: Targets,
 }
 impl<S> Default for SearchScratch<S> {
     fn default() -> Self {
@@ -18,6 +22,8 @@ impl<S> Default for SearchScratch<S> {
             paths: PathScratch::default(),
             collisions: FxHashMap::default(),
             entities: Vec::new(),
+            open: OpenSet::default(),
+            targets: Targets::default(),
         }
     }
 }
@@ -28,6 +34,8 @@ impl<S> SearchScratch<S> {
         self.paths.clear();
         self.collisions.clear();
         self.entities.clear();
+        self.open.clear();
+        self.targets.clear();
     }
     #[must_use]
     pub fn node(&self, id: NodeId) -> Option<&Node> {
@@ -35,6 +43,10 @@ impl<S> SearchScratch<S> {
     }
     pub fn node_mut(&mut self, id: NodeId) -> Option<&mut Node> {
         self.nodes.get_mut(id.0)
+    }
+    #[must_use]
+    pub fn nodes(&self) -> &[Node] {
+        &self.nodes
     }
     pub(crate) fn at(&mut self, position: BlockPos) -> NodeId {
         *self.positions.entry(position).or_insert_with(|| {

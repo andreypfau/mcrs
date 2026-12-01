@@ -4,7 +4,7 @@ use mcrs_voxel::BlockPos;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct NodeId(pub(crate) usize);
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Node {
     pub position: BlockPos,
@@ -20,7 +20,7 @@ pub struct Node {
 }
 impl Node {
     #[must_use]
-    pub(crate) fn new(position: BlockPos) -> Self {
+    pub fn new(position: BlockPos) -> Self {
         Self {
             position,
             g: 0.0,

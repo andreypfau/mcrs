@@ -454,11 +454,30 @@ sweep finds no collision. Else multiply `v` by `f32(1.0F / n)`, widened, and mov
 **PATH-SRC-001** (`source_suggested_black_box_confirmed`, semantic, confidence: medium). A search
 has these limits:
 
-- The path length limit is `L = max(follow_range, m)` in f32. `follow_range` is the current value
-  of the attribute. `m` is 16, or the value that the mob type sets (AIT-VAN-014).
-- The node budget is `B = int(floor(L × 16) × f)`, in f32. `f` is the node multiplier of the
-  request, 1.0 by default. `int` truncates.
+- The path length limit of the navigation is `L = max(f32(follow_range), m)` in f32.
+  `follow_range` is the current value of the attribute. `m` is 16, or the value that the mob type
+  sets (AIT-VAN-014).
+- A request can give its own `L`, an integer. The search and the search region (PATH-REQ-003)
+  then use that `L` in place of the path length limit of the navigation. The node budget does not
+  change.
+- The navigation keeps a stored budget `N`, an integer. The node budget is `B = int(N × f)`, in
+  f32. `f` is the node multiplier of the request, 1.0 by default. `int` truncates.
 - The search pops at most `B - 1` nodes. It stops before the pop that makes the count `B`.
+
+The navigation sets `N` only at these times:
+
+1. When the navigation of the mob is made, `N = floor(base × 16)` in f64. `base` is the base
+   value of the follow range. The modifiers of the follow range and `m` do not apply.
+2. When the mob type sets `m`, `N = floor(L × 16)` in f32, with the path length limit of the
+   navigation.
+3. When the follow range or the tempt range of the mob changes, `N = floor(L × 16)` in f32, with
+   the path length limit of the navigation.
+
+A change of an attribute is a new base value, a modifier that is added, replaced or removed, or
+a load of the attributes from a save. The value of the attribute can stay the same. The
+navigation sets `N` at the end of the tick of the mob, after the AI of the mob. When a mob effect
+adds or removes the modifier, the navigation sets `N` at once. Between these times, `N` does not
+follow `L`. The times of `N` and the effect of an explicit `L` come from the reference only.
 
 The follow range of a zombified piglin is not constant. Its base value is 35. A spawn adds a random
 bonus to the base, and on a high local difficulty a second bonus can multiply the value by 2 to

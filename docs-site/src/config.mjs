@@ -1,1 +1,1 @@
-export const REPO = "https://github.com/andreypfau/mcrs";
+export const REPO = "https://github.com/PfauLabs/mcrs";

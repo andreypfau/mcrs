@@ -3,7 +3,7 @@ title: Сборка и тесты
 description: Как запустить тесты mcrs локально, что проверяет CI и как перезаписать устаревший blessed-файл.
 sidebar:
   order: 2
-translated_from: 9eac02a81
+translated_from: 1cf84286c
 ---
 import { fact } from '~/lib/facts.mjs';
 import Status from '~/components/Status.astro';
@@ -12,7 +12,7 @@ import { Aside } from '@astrojs/starlight/components';
 Эта страница помогает добиться зеленых тестов на своей машине и объясняет, что CI запускает на вашем pull request. Как поставить Rust и драйвер GPU, здесь не описано.
 
 <Aside type="caution" title="WIP">
-Подробного гайда по сборке пока нет. Он появится к альфе для игроков. Пока пользуйтесь [Quick start в README](https://github.com/andreypfau/mcrs/blob/main/README.md#quick-start). Автор этой страницы ничего из нее не запускал: команды взяты из файлов репозитория, названных в источниках.
+Подробного гайда по сборке пока нет. Он появится к альфе для игроков. Пока пользуйтесь [Quick start в README](https://github.com/PfauLabs/mcrs/blob/main/README.md#quick-start). Автор этой страницы ничего из нее не запускал: команды взяты из файлов репозитория, названных в источниках.
 </Aside>
 
 ## Что где лежит в репозитории
@@ -23,7 +23,7 @@ import { Aside } from '@astrojs/starlight/components';
 | `tools/` | Инструмент обновления снапшота, фикстуры, ванильный оракул и бенчмарки. |
 | `xtask/` | Запускалка проверок, которой пользуются CI и локальные хуки. |
 | `assets/` | Файл версии, отчеты из игры и локальные датапаки. |
-| `docs/` | Спецификации и заметки по дизайну. Их перечисляет [индекс docs](https://github.com/andreypfau/mcrs/blob/main/docs/README.md). |
+| `docs/` | Спецификации и заметки по дизайну. Их перечисляет [индекс docs](https://github.com/PfauLabs/mcrs/blob/main/docs/README.md). |
 | `docs-site/` | Этот сайт. |
 
 ## Запустите тесты
@@ -47,7 +47,7 @@ cargo nextest run --profile full    # плюс исчерпывающие про
 | `ci-hosted` | Фильтр как у `ci`, для job `test` на машине GitHub. Один тест может идти 5 минут, весь прогон 30 минут. |
 | `full` | Уровень default плюс `exhaustive::` и `online::`. Им пользуются job CI по расписанию и job `worldgen-full`. |
 | `gpu` | Только тесты `gpu::`. Им нужна машина с Metal GPU. |
-| `vanilla-server` | Только тесты `vanilla_server::`. Они запускаются через [`vanilla-server/run.sh`](https://github.com/andreypfau/mcrs/blob/main/tools/vanilla-server/run.sh). |
+| `vanilla-server` | Только тесты `vanilla_server::`. Они запускаются через [`vanilla-server/run.sh`](https://github.com/PfauLabs/mcrs/blob/main/tools/vanilla-server/run.sh). |
 
 У профиля default весь прогон ограничен пятью минутами, а отдельный тест останавливается после четырех периодов по 15 секунд. Профили `full`, `gpu` и `vanilla-server` допускают пять периодов по 60 секунд на тест; `ci-hosted` также допускает 30 минут на весь прогон. Дорогие переборы помещают в `exhaustive::`, чтобы обычный прогон их пропускал.
 
@@ -56,31 +56,14 @@ cargo nextest run --profile full    # плюс исчерпывающие про
 CI и локальные хуки вызывают одну и ту же запускалку, `scripts/hooks/run-checks <trigger>`. Она собирает `xtask` и выполняет проверки, которые относятся к триггеру. Те же проверки можно запустить самому перед push:
 
 ```bash
-scripts/hooks/run-checks commit
+scripts/hooks/run-checks push
 ```
 
-У каждого триггера свой постоянный набор проверок. Чтобы увидеть все триггеры, запустите `scripts/hooks/run-checks` без аргументов.
+Триггеры, проверки, возможности и ограничения драйвера ECS-линтов описаны на странице [Проверки репозитория](/docs/ru/contributing/checks/).
 
-| Триггер | Проверки |
-|---|---|
-| `commit`, `push` | `comments`, `parity`, `fmt` |
-| `lint` | `comments`, `parity`, `fmt`, `keys` |
-| `clippy` | `clippy` |
-| `test` | Тесты измененных крейтов и тех, что от них зависят, а также doctest, если выбраны core, resource или voxel. |
-| `portability` | `no-bevy`, `layers`, `example-dependencies`, `wasm32`, `no-std` |
+## Инструменты клиента и экспериментов
 
-`fmt` и `clippy` запускают одноименные команды Cargo. Остальные проверки написаны для mcrs, а списки пакетов, по которым они идут, лежат в `xtask/src/checks.rs`.
-
-| Проверка | Что она требует |
-|---|---|
-| `comments` | Никаких комментариев в исходниках и конфигах вне `examples/`, кроме заметки `// SAFETY:` при `unsafe`-коде. Команда `cargo run -p xtask -- strip-comments` удаляет их все. |
-| `parity` | Тест, который заявляет ванильное поведение, должен загружать фикстуру, выданную игрой. За сравнение с литералом проверка выдает предупреждение. О parity-тестах рассказывает страница [Спецификации и parity-тесты](/docs/ru/contributing/specs-and-parity/). |
-| `keys` | Сгенерированные исходники ключей реестров должны совпадать с тем, что генератор пишет по сохраненным отчетам. Никогда не правьте сгенерированный файл руками. |
-| `no-bevy` | {fact('crates_no_bevy')} пакета должны собираться без Bevy. |
-| `no-std` | {fact('crates_no_std')} пакетов должны собираться под таргет без std. |
-| `wasm32` | {fact('crates_wasm32')} пакетов должны собираться под wasm32. |
-| `example-dependencies` | Пакеты в `examples/` соблюдают ограничения обычных зависимостей из `examples/dependencies.json`. При ошибке выводится цепочка зависимостей. |
-| `layers` | Крейты уровней wire и network не должны линковать игровые данные, чтобы прокси или бот могли взять только их. Крейты запекания моделей, значков предметов и рендера сущностей не должны линковать сеть, клиент или сервер, чтобы просмотрщик работал без подключения. Крейт play-пакетов не должен линковать раскладку или правила инвентаря. Крейт игровой логики инвентаря не должен зависеть от пакетной границы. Крейты инвентаря, которыми пользуется клиент (`mcrs_minecraft_engine_item`, `mcrs_minecraft_player_holders` и `mcrs_minecraft_inventory_client`), не должны линковать крейты сервера. |
+Лаунчер MCP и скриптовое управление клиентом описаны на странице [Автоматизация клиента](/docs/ru/client/automation/).
 
 ## Перезапишите устаревший blessed-файл через MCRS_BLESS
 
@@ -117,5 +100,7 @@ Job `issue-link` запускается на каждом pull request. Он п�
 <Aside type="note" title="Отчет о покрытии спецификаций">
 Отчет о правилах спецификаций, которые не называет ни один тест, запланирован.[^507] Он перечислит пробелы и ничего не уронит.
 </Aside>
+
+Дальше: [Проверки репозитория](/docs/ru/contributing/checks/).
 
 [^507]: <Status issue={507} /> Планирует отчет о правилах спецификаций, которые не проверяет ни один тест.
