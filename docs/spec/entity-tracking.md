@@ -610,6 +610,21 @@ the animal (`mob-animals.md`), not a function of the type. Thus TRK-DATA-003 doe
 The spawn bundle of a summoned pig with `{}` carries only the entry `(9, 3, 10.0)`. A pig with the
 variant `cold` also carries the entry 19. Experiment: ANIM-E9 of `mob-animals.md`.
 
+**TRK-DATA-007** (`source_suggested_black_box_confirmed`, wire, confidence: high). The chain of a
+cat is: entity, living entity, mob, ageable mob, tame mob, then the cat. The wolf has the same tame
+mob part (`mob-wolf.md`, WOLF-DATA-001). Indices 0 to 17 are those of TRK-DATA-002 and
+TRK-DATA-006. The tame mob part adds these entries:
+
+| Index | Meaning | Serializer | Default |
+|-------|---------|------------|---------|
+| 18 | tame flags: bit 0 (mask `0x01`) sitting pose, bit 2 (mask `0x04`) tame | 0 | 0 |
+| 19 | owner: an optional UUID of a living entity | 13 | absent |
+
+A cat has the sitting pose when bit 0 of its entry 18 is set. The client reads the sitting pose of
+a cat from this entry. For example, a cat that sits on a chest blocks the lid of the chest
+(`client-crosshair.md`, CHR-SHOW-002). The type artefact confirms the index and the serializer of
+each entry of `minecraft:cat`.
+
 ## 7. Updates
 
 **TRK-UPD-001** (`source_suggested_black_box_confirmed`, wire, confidence: high). Let `c` be the
