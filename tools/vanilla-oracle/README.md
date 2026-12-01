@@ -118,6 +118,12 @@ states their keys.
 ./gradlew captureClientFrames -PoracleOut=/tmp/frames -Pscene=pig_walk
 ```
 
+A scene step `{"camera_mode": "<mode>"}` sets the camera type of the client before the next capture.
+The modes are `first_person`, `third_person_back` and `third_person_front`. The scene steps
+`camera` and `capture` place the player, so in the third person modes the view sits behind or in
+front of that place. The scene runs in spectator mode, which hides the player model. A scene that
+needs the model gives the step `{"command": "gamemode creative Capture"}` first.
+
 The task opens a game window. The fixture `client_frames` copies the output to
 `crates/mcrs_minecraft_client/tests/fixtures/vanilla/frames/`.
 

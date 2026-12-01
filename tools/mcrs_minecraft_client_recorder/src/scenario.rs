@@ -150,7 +150,7 @@ impl Step {
 }
 
 fn check_input(text: &str) -> anyhow::Result<()> {
-    const KEYS: [&str; 13] = [
+    const KEYS: [&str; 14] = [
         "forward",
         "backward",
         "left",
@@ -163,6 +163,7 @@ fn check_input(text: &str) -> anyhow::Result<()> {
         "drop",
         "swap_hands",
         "inventory",
+        "perspective",
         "close",
     ];
     let words: Vec<&str> = text.split_whitespace().collect();
