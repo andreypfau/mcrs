@@ -10,6 +10,7 @@ use std::io::Cursor;
 use mcrs_minecraft_banner_pattern::BannerPattern;
 use mcrs_minecraft_item_component::ArgbColor;
 use mcrs_minecraft_item_component::AttackAnimation;
+use mcrs_minecraft_item_component::AttackRange;
 use mcrs_minecraft_item_component::AttributeId;
 use mcrs_minecraft_item_component::AttributeModifier;
 use mcrs_minecraft_item_component::AttributeModifiers;
@@ -448,6 +449,7 @@ fn read_flat_value<L: NameLookup>(
         BuiltinKey::Food => Builtin::Food(reader.food(tag)?),
         BuiltinKey::Tool => Builtin::Tool(reader.tool(tag)?),
         BuiltinKey::Equippable => Builtin::Equippable(reader.equippable(tag)?),
+        BuiltinKey::AttackRange => Builtin::AttackRange(reader.attack_range(tag)?),
         BuiltinKey::PiercingWeapon => Builtin::PiercingWeapon(reader.piercing_weapon(tag)?),
         BuiltinKey::AttackAnimation => {
             Builtin::AttackAnimation(AttackAnimation(reader.swing_animation(tag)?))
@@ -526,6 +528,56 @@ impl<L: NameLookup> Reader<'_, L> {
 
     fn float(&self, tag: &NbtTag) -> Result<f32, SavedError> {
         Ok(self.number(tag)?.to_float())
+    }
+
+    fn float_in(&self, tag: &NbtTag, min: f32, max: f32) -> Result<f32, SavedError> {
+        let value = self.float(tag)?;
+        if value.total_cmp(&min).is_ge() && value.total_cmp(&max).is_le() {
+            Ok(value)
+        } else {
+            Err(SavedError::OutOfRange(self.component))
+        }
+    }
+
+    fn float_field(
+        &self,
+        map: &NbtCompound,
+        field: &str,
+        default: f32,
+        range: RangeInclusive<f32>,
+    ) -> Result<f32, SavedError> {
+        match map.get(field) {
+            Some(tag) => self.float_in(tag, *range.start(), *range.end()),
+            None => Ok(default),
+        }
+    }
+
+    fn attack_range(&self, tag: &NbtTag) -> Result<AttackRange, SavedError> {
+        let map = self.map(tag)?;
+        let default = AttackRange::DEFAULT;
+        Ok(AttackRange {
+            min_reach: self.float_field(map, "min_reach", default.min_reach, 0.0..=64.0)?,
+            max_reach: self.float_field(map, "max_reach", default.max_reach, 0.0..=64.0)?,
+            min_creative_reach: self.float_field(
+                map,
+                "min_creative_reach",
+                default.min_creative_reach,
+                0.0..=64.0,
+            )?,
+            max_creative_reach: self.float_field(
+                map,
+                "max_creative_reach",
+                default.max_creative_reach,
+                0.0..=64.0,
+            )?,
+            hitbox_margin: self.float_field(
+                map,
+                "hitbox_margin",
+                default.hitbox_margin,
+                0.0..=1.0,
+            )?,
+            mob_factor: self.float_field(map, "mob_factor", default.mob_factor, 0.0..=2.0)?,
+        })
     }
 
     fn boolean(&self, tag: &NbtTag) -> Result<bool, SavedError> {
