@@ -20,6 +20,7 @@ mod c_comments;
 mod checks;
 mod comments;
 mod crate_map;
+mod debt;
 mod example_dependencies;
 mod git;
 mod hash_comments;
@@ -47,6 +48,9 @@ fn main() -> ExitCode {
     }
     if args == ["crate-map"] {
         return write_crate_map();
+    }
+    if args == ["lint-baseline"] {
+        return write_lint_baseline();
     }
     let trigger = match trigger::from_args(&args) {
         Ok(trigger) => trigger,
@@ -128,6 +132,20 @@ fn write_crate_map() -> ExitCode {
     match written {
         Ok(count) => {
             println!("wrote docs/crates.md with {count} crates");
+            ExitCode::SUCCESS
+        }
+        Err(problem) => {
+            eprintln!("{problem}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn write_lint_baseline() -> ExitCode {
+    let written = checks::root_of(Path::new(".")).and_then(|root| debt::write(&root));
+    match written {
+        Ok(summary) => {
+            println!("wrote the lint baseline: {summary}");
             ExitCode::SUCCESS
         }
         Err(problem) => {

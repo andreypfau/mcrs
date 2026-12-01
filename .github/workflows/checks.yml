@@ -90,7 +90,18 @@ jobs:
 
       - uses: ./.github/actions/rust
 
+      - name: read the deslop-please version of the lint baseline
+        id: deslop
+        run: echo "version=$(sed -n 's/^pub const DESLOP_PLEASE_VERSION: &str = "\(.*\)";/\1/p' xtask/src/debt.rs)" >> "$GITHUB_OUTPUT"
+
+      - name: install deslop-please
+        uses: taiki-e/install-action@f7e5d7c961414b23f5b25b2da9294395d08513ad
+        with:
+          tool: deslop-please@${{ steps.deslop.outputs.version }}
+
       - name: run the checks
+        env:
+          CHECKS_DEBT_GROWTH: ${{ contains(github.event.pull_request.labels.*.name, 'debt-growth') && 'allowed' || '' }}
         run: scripts/hooks/run-checks lint
 
   self-hosted:

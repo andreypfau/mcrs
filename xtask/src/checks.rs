@@ -412,6 +412,7 @@ pub fn run(ctx: &Context, check: Check) -> Outcome {
         Check::Layers => layers(ctx),
         Check::ExampleDependencies => crate::example_dependencies::check(&ctx.root),
         Check::CrateMap => crate::crate_map::check(&ctx.root),
+        Check::Debt => crate::debt::check(&ctx.root, &ctx.head, ctx.base()?),
         Check::NoStd => build_for(
             ctx,
             "wasm32v1-none",
