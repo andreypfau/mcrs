@@ -1,12 +1,20 @@
 use bevy::math::{IRect, IVec2};
 use bevy::prelude::*;
+use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_client_world::GuiTick;
+use mcrs_minecraft_client_world::block_target::Target;
+use mcrs_minecraft_client_world::column_store::ColumnStore;
+use mcrs_minecraft_client_world::frame_target::{FrameTarget, FrameTargetSystems};
 use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_damage::AttackCounter;
 use mcrs_minecraft_damage::attack_delay;
+use mcrs_minecraft_entity::entity_type_keys::EntityType;
 use mcrs_minecraft_entity_attribute::AttributeInstances;
 use mcrs_minecraft_entity_attribute::attribute_keys::Attribute;
+use mcrs_minecraft_entity_visual::{ClientEntity, Living, SyncedData};
 use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
+use mcrs_minecraft_volume::BlockVolume;
+use mcrs_voxel::BlockStateId;
 
 use mcrs_minecraft_gui_scene::DebugOverlay;
 use mcrs_minecraft_gui_scene::GuiBand;
@@ -19,6 +27,7 @@ use mcrs_minecraft_gui_scene::{GuiLayer, spawn_layer};
 
 use crate::hud_visibility::{HudVisibility, hud_hidden};
 use crate::level_loading_screen::LevelLoadingScreen;
+use crate::spectator_blocks::SpectatorBlocks;
 
 const CROSSHAIR: IVec2 = IVec2::splat(15);
 const INDICATOR_FULL: IVec2 = IVec2::splat(16);
@@ -27,6 +36,9 @@ const INDICATOR_LEFT_OF_CENTRE: i32 = 8;
 const INDICATOR_BELOW_CENTRE: i32 = 9;
 const PROGRESS_STEPS: f32 = 17.0;
 const FULL_SPRITE_DELAY_LIMIT: f32 = 5.0;
+
+const CHEST_BOAT_SUFFIX: &str = "_chest_boat";
+const CHEST_RAFT_SUFFIX: &str = "_chest_raft";
 
 const FULLY_CHARGED: AttackCharge = AttackCharge {
     counter: u32::MAX,
@@ -37,7 +49,18 @@ pub struct CrosshairPlugin;
 
 impl Plugin for CrosshairPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_layer::<CrosshairLayer>)
+        app.init_resource::<CrosshairAim>()
+            .init_resource::<SpectatorBlocks>()
+            .add_systems(Startup, spawn_layer::<CrosshairLayer>)
+            .add_systems(
+                PostUpdate,
+                (
+                    index_spectator_blocks.run_if(resource_exists_and_changed::<Blocks>),
+                    aim_crosshair,
+                )
+                    .chain()
+                    .after(FrameTargetSystems),
+            )
             .add_systems(
                 PostUpdate,
                 draw_crosshair
@@ -47,6 +70,7 @@ impl Plugin for CrosshairPlugin {
                             .or_else(any_component_removed::<LevelLoadingScreen>)
                             .or_else(resource_exists_and_changed::<DebugOverlay>)
                             .or_else(resource_exists_and_changed::<HudVisibility>)
+                            .or_else(resource_changed::<CrosshairAim>)
                             .or_else(any_match_filter::<Added<Player>>)
                             .or_else(
                                 any_match_filter::<(
@@ -64,6 +88,7 @@ impl Plugin for CrosshairPlugin {
                             .or_else(any_component_removed::<AttackCounter>)
                             .or_else(any_component_removed::<AttributeInstances>),
                     )
+                    .after(aim_crosshair)
                     .in_set(GuiPhase::Draw),
             );
     }
@@ -142,10 +167,64 @@ fn charging(
     })
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Aim {
+    #[default]
     Other,
     LivingInReach,
+}
+
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct CrosshairAim {
+    spectator_target: bool,
+    aim: Aim,
+}
+
+fn index_spectator_blocks(blocks: Res<Blocks>, mut table: ResMut<SpectatorBlocks>) {
+    *table = SpectatorBlocks::of(&blocks.0);
+}
+
+fn aim_crosshair(
+    player: Query<(&FrameTarget, &PlayerGameMode), With<Player>>,
+    entities: Query<(&ClientEntity, &SyncedData, Has<Living>)>,
+    blocks: Option<Res<Blocks>>,
+    store: Option<Res<ColumnStore>>,
+    table: Res<SpectatorBlocks>,
+    mut aim: ResMut<CrosshairAim>,
+) {
+    let Ok((FrameTarget(target), PlayerGameMode(mode))) = player.single() else {
+        aim.set_if_neq(CrosshairAim::default());
+        return;
+    };
+    let entity = match target {
+        Some(Target::Entity(hit)) => entities.get(hit.entity).ok(),
+        _ => None,
+    };
+    let living = entity.is_some_and(|(_, data, living)| living && data.health > 0.0);
+    let spectator_target = *mode == GameMode::Spectator
+        && match (target, entity) {
+            (Some(Target::Entity(_)), Some((client, ..))) => carries_chest(client.kind),
+            (Some(Target::Block(hit)), _) => blocks.zip(store).is_some_and(|(blocks, store)| {
+                let block_at = |pos| store.block(pos).unwrap_or(BlockStateId::AIR);
+                table.is_target(&blocks.0, hit.pos, block_at)
+            }),
+            _ => false,
+        };
+    aim.set_if_neq(CrosshairAim {
+        spectator_target,
+        aim: if living {
+            Aim::LivingInReach
+        } else {
+            Aim::Other
+        },
+    });
+}
+
+fn carries_chest(kind: EntityType) -> bool {
+    let id = kind.as_static_str();
+    matches!(kind, EntityType::ChestMinecart | EntityType::HopperMinecart)
+        || id.ends_with(CHEST_BOAT_SUFFIX)
+        || id.ends_with(CHEST_RAFT_SUFFIX)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -228,6 +307,7 @@ fn draw_crosshair(
         With<Player>,
     >,
     tick: Option<Res<GuiTick>>,
+    aim: Res<CrosshairAim>,
     level_loading: Query<(), With<LevelLoadingScreen>>,
     overlay: Option<Res<DebugOverlay>>,
     hud: Option<Res<HudVisibility>>,
@@ -243,14 +323,14 @@ fn draw_crosshair(
         hud_hidden: hud_hidden(hud.as_deref()),
         first_person: true,
         game_mode: *game_mode,
-        spectator_target: false,
+        spectator_target: aim.spectator_target,
         crosshair_3d: overlay.is_some_and(|overlay| overlay.0),
     };
     if !crosshair_shows(view) {
         return;
     }
     let attack = AttackCharge::of(counter, attributes, tick.as_deref());
-    let indicator = attack_indicator(AttackIndicatorOption::Crosshair, attack, Aim::Other);
+    let indicator = attack_indicator(AttackIndicatorOption::Crosshair, attack, aim.aim);
     push_crosshair(*size, indicator, out);
 }
 
@@ -260,6 +340,8 @@ mod tests {
     use mcrs_minecraft_entity::attribute_bases;
     use mcrs_minecraft_entity::entity_type_keys::EntityType;
     use mcrs_minecraft_entity_attribute::InstanceEdit;
+
+    use mcrs_minecraft_client_world::block_target::EntityHit;
 
     use crate::hud_visibility::HudVisibilityPlugin;
 
@@ -483,6 +565,70 @@ mod tests {
             shown(&mut app),
             drawn(480, 270, Indicator::Bar { progress: 0 })
         );
+    }
+
+    fn aim_at(app: &mut App, player: Entity, kind: EntityType, health: Option<f32>) {
+        let mut target = app.world_mut().spawn((
+            ClientEntity {
+                network_id: 1,
+                uuid: mcrs_minecraft_protocol::uuid::Uuid::from_u128(1),
+                kind,
+            },
+            SyncedData {
+                health: health.unwrap_or(1.0),
+                ..SyncedData::default()
+            },
+        ));
+        if health.is_some() {
+            target.insert(Living::default());
+        }
+        let entity = target.id();
+        app.world_mut().get_mut::<FrameTarget>(player).unwrap().0 =
+            Some(Target::Entity(EntityHit {
+                entity,
+                point: bevy::math::DVec3::ZERO,
+            }));
+    }
+
+    #[test]
+    fn chr_atk_002_the_full_sprite_shows_on_a_living_entity_with_health() {
+        let cases = [
+            (
+                "a pig with health",
+                EntityType::Pig,
+                Some(10.0),
+                Indicator::Full,
+            ),
+            ("a dead pig", EntityType::Pig, Some(0.0), Indicator::Hidden),
+            ("a boat", EntityType::OakBoat, None, Indicator::Hidden),
+        ];
+        for (name, kind, health, expected) in cases {
+            let (mut app, player) = crosshair_app();
+            app.world_mut().resource_mut::<GuiTick>().0 = 13;
+            aim_at(&mut app, player, kind, health);
+            app.update();
+            assert_eq!(shown(&mut app), drawn(480, 270, expected), "{name}");
+        }
+    }
+
+    #[test]
+    fn chr_show_002_a_spectator_sees_the_crosshair_on_an_entity_with_a_chest() {
+        let cases = [
+            (EntityType::ChestMinecart, true),
+            (EntityType::HopperMinecart, true),
+            (EntityType::OakChestBoat, true),
+            (EntityType::BambooChestRaft, true),
+            (EntityType::OakBoat, false),
+            (EntityType::Minecart, false),
+        ];
+        for (kind, shows) in cases {
+            let (mut app, player) = crosshair_app();
+            app.world_mut().resource_mut::<GuiTick>().0 = 13;
+            app.world_mut().get_mut::<PlayerGameMode>(player).unwrap().0 = GameMode::Spectator;
+            aim_at(&mut app, player, kind, None);
+            app.update();
+            assert_eq!(!shown(&mut app).is_empty(), shows, "{kind:?}");
+        }
     }
 
     fn press_f1(app: &mut App) {

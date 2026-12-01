@@ -4541,6 +4541,7 @@ version = "0.5.8"
 dependencies = [
  "bevy",
  "getrandom 0.4.1",
+ "mcrs_minecraft_block",
  "mcrs_minecraft_block_entity",
  "mcrs_minecraft_chat",
  "mcrs_minecraft_chat_client",

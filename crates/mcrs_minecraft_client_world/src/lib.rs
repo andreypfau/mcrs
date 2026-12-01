@@ -31,6 +31,7 @@ pub mod dimension;
 pub mod dimension_switch;
 pub mod extent;
 pub mod food_level;
+pub mod frame_target;
 pub mod game_mode;
 pub mod game_packets;
 mod gui_tick;

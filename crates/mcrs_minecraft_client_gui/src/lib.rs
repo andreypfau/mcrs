@@ -126,6 +126,7 @@ mod show_title_screen;
 pub mod shown_drag_preview;
 pub mod sign_text;
 pub mod slot_icon_plugin;
+mod spectator_blocks;
 mod tab_bar_draw;
 mod title_draw;
 mod title_plugin;
