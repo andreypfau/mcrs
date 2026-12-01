@@ -6,7 +6,7 @@ sidebar:
 kind: tutorial
 audience: [jvm, rust]
 stability: changing
-tracking: [521]
+tracking: [115, 521, 660, 895, 896, 981, 1007, 1041]
 sources:
   - crates/mcrs_minecraft_inventory_server/src/inventory_input.rs
   - crates/mcrs_minecraft_inventory_server/src/inventory_server_plugin.rs
@@ -76,10 +76,34 @@ sources:
   - crates/mcrs_minecraft_engine_player/src/swing.rs
   - crates/mcrs_minecraft_item_stack/src/saved.rs
   - crates/mcrs_minecraft_item_stack/src/wire_value.rs
+  - crates/mcrs_minecraft_item_component/src/count.rs
+  - crates/mcrs_minecraft_item_component/src/kind.rs
+  - crates/mcrs_minecraft_item_component/src/lib.rs
+  - crates/mcrs_minecraft_item/src/stack.rs
+  - docs/rfd/0008-item-stack-model.md
+  - crates/mcrs_minecraft_item_component/src/item_template.rs
+  - crates/mcrs_minecraft_item_stack/src/item_stack.rs
+  - crates/mcrs_minecraft_item_stack/src/stack_with_table.rs
+  - crates/mcrs_minecraft_item_stack/src/wire_stack.rs
+  - crates/mcrs_minecraft_item_stack/src/wire_stack_with_length.rs
+  - crates/mcrs_minecraft_item_stack/src/hashed_stack.rs
+  - crates/mcrs_minecraft_inventory_server/src/set_creative_mode_slot.rs
+  - crates/mcrs_minecraft_protocol_game/src/serverbound.rs
+  - crates/mcrs_minecraft_protocol_game/tests/it/item/wire_frame.rs
+  - crates/mcrs_minecraft_gui_screen/src/screen_entry.rs
+  - crates/mcrs_minecraft_client_gui/src/creative_screen_state.rs
+  - crates/mcrs_minecraft_client_gui/src/menu_screen_kind.rs
+  - crates/mcrs_minecraft_client_gui/src/inventory_clicks.rs
+  - crates/mcrs_minecraft_client_gui/src/click_state.rs
+  - crates/mcrs_minecraft_inventory_client_view/src/slot_view.rs
+  - pr:1135
+  - pr:1137
+  - pr:1186
+  - pr:1187
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 
 import Status from '~/components/Status.astro';
@@ -98,6 +122,12 @@ The system `apply_inventory_input` of the same crate applies these messages in t
 A request meets two checks, and each is a place where your plugin can say no. First the engine raises `RequestCheck` on the player, and an observer can deny the request. Then it plans the operations against the `SlotPolicy` of each holder, the entity that owns the slots, and one refused take or place rejects the whole request. Either way no slot changes. At the end the engine writes and triggers `RequestResult`, whose `outcome` is `Ok(())`, `Refusal::Denied` or `Refusal::Rejected`.
 
 The close request, which moves the stacks of the cursor and the crafting grid back when a menu closes, skips `RequestCheck`, and take gates do not apply to it.
+
+### Stacks at the packet boundary
+
+The requests use `ItemStack` from `mcrs_minecraft_item_stack`. `Count` in `mcrs_minecraft_item_component` holds 1 to 99; an empty slot is `None`. `ItemTemplate` holds the item, count and patch, and `ItemStack::normalize(template, prototypes)` removes patch entries that do not change the prototype. Read effective components through `StackWithTable`, which implements `StackView` over the stack and item table. A component absent from both patch and prototype stays absent for a presence predicate.[^pr1186] The component crate also owns `Kind`, component values and component type ids. The old `ProtoStack` model still exists in `mcrs_minecraft_item`; [RFD 8](https://github.com/PfauLabs/mcrs/blob/main/docs/rfd/0008-item-stack-model.md) records the remaining migration.
+
+`WireStack` and `WireStackWithLength` find a stack's byte bounds without registries; their `read` methods take names and return `Result<Option<ItemTemplate>, WireError>`. The creative-slot packet uses `WireStackWithLength` and checks each component's declared length. A decode failure closes the connection, while a semantic read refusal, such as count 100, drops that creative request.[^pr1137] Container clicks carry registry-free `HashedStack` values. An unknown item id there reaches stack matching and causes a slot resync instead of a packet decode rejection.[^pr1135]
 
 ## Lock a slot with the slot policy
 
@@ -143,7 +173,7 @@ The holder of the shop has `SlotPolicy::locked()`. A click on a button entry mov
 
 `examples/inventory_minigame` is one headless app. Its `main.rs` adds `ItemPlugin`, `VanillaInventoryPlugin`, `KitPlugin`, `ArenaRulesPlugin` and `ShopPlugin` to one `App` with `add_plugins`. The crate links no packet edge, so there is no client and no packet. The integration test stands in for them. It spawns a `Player`, triggers `EnterGame` and `OpenShop`, sends requests with `HolderCommandsExt::request` and writes `EntryPressed` by hand.
 
-A take from the locked slot fails with `Reason::TakeDenied`, and a take from slot 10 commits. A frozen player gets `Refusal::Denied` with the source of the arena plugin, which differs from the vanilla source. Pressing the offer gives the stack, and the shop holder goes away with the shop menu. The [README of the example](https://github.com/andreypfau/mcrs/blob/main/examples/inventory_minigame/README.md) lists the commands that run the app and the test.
+A take from the locked slot fails with `Reason::TakeDenied`, and a take from slot 10 commits. A frozen player gets `Refusal::Denied` with the source of the arena plugin, which differs from the vanilla source. Pressing the offer gives the stack, and the shop holder goes away with the shop menu. The [README of the example](https://github.com/PfauLabs/mcrs/blob/main/examples/inventory_minigame/README.md) lists the commands that run the app and the test.
 
 A server has no such single world. Its plugin `VanillaItemEntityPlugin` adds a dimension builder that puts the item engine, `VanillaInventoryPlugin` and the packet edge into every dimension world.
 
@@ -155,7 +185,7 @@ So the players, their slot policies, `RequestCheck` and `EntryPressed` live in t
 
 `VanillaDeathDropsPlugin` reads `Died` and drops the main inventory, then the off hand and armour from feet to head. Stacks with a vanishing enchantment effect are deleted. `keep_inventory` or spectator mode preserves these slots. The plugin reads the dimension's current game rules; disable it to replace this policy.[^pr1084]
 
-Cursor and crafting-grid stacks drop later, when the dead player is hidden after the death delay, leaves, or respawns, whichever happens first. This also happens with `keep_inventory` enabled. These drops do not go through an inventory click request, so `RequestCheck` is not their cancellation hook. [Read player data](/docs/en/plugins/players/#health-damage-and-death) covers the death and respawn messages.
+Cursor and crafting-grid stacks drop later, when the dead player is hidden after the death delay, leaves, or respawns, whichever happens first. This also happens with `keep_inventory` enabled. These drops do not go through an inventory click request, so `RequestCheck` is not their cancellation hook. [Handle damage, death and respawn](/docs/en/plugins/damage-and-death/) covers the death and respawn messages.
 
 ## Hand drops and arm swings
 
@@ -165,7 +195,9 @@ A successful vanilla hand-drop request emits `SwingPlayer` for the main hand, wi
 
 The mcrs client takes clicks in its inventory screen.[^129] It draws the eight generic container screens with item tooltips, drag previews and double clicks, so a player sees a menu your plugin opens.[^130] In creative mode the inventory key opens the creative screen with tabs, scrolling, search and stack clicks.[^131] The remaining screen limits are on [The client today](/docs/en/client/overview/#what-is-missing). The player inventory issue still covers agreement with a vanilla client and persistence across a rejoin.[^521]
 
-Next: [Paper to mcrs](/docs/en/plugins/paper-to-mcrs/) has the table of Paper events and what mcrs has for them. [Intercept chat](/docs/en/plugins/chat-event/) shows the other events a plugin can cancel.
+Container and creative screens are entities on `ScreenStack` from `mcrs_minecraft_gui_screen`; `ScreenEntry` controls how a new screen replaces existing ones. [The client today](/docs/en/client/overview/#what-is-missing) describes inventory screen changes when the creative ability changes.[^pr1187]
+
+Next: [Dimensions are separate worlds](/docs/en/plugins/dimensions/).
 
 [^pr767]: <Status pr={767} state="works" /> Adds the vanilla inventory plugin and the `InventoryInput` message.
 [^pr846]: <Status pr={846} state="works" /> Adds the slot policy for the player inventory and `RequestCheck`, where an observer can deny an inventory request.
@@ -178,3 +210,7 @@ Next: [Paper to mcrs](/docs/en/plugins/paper-to-mcrs/) has the table of Paper ev
 [^pr1084]: <Status pr={1084} state="works" /> Adds death drops, including cursor and crafting-grid stacks, and shares `EnchantmentEffects` with the armour take rule.
 [^pr1064]: <Status pr={1064} state="works" /> Replicates player swings for hand drops, attacks and accepted placements.
 [^pr1063]: <Status pr={1063} state="works" /> Adds typed item animation inputs and the pure swing kernel.
+[^pr1186]: <Status pr={1186} state="works" /> Adds prototype-aware stacks and correct component-presence predicates.
+[^pr1137]: <Status pr={1137} state="works" /> Checks the creative-slot wire frame before semantic reading.
+[^pr1135]: <Status pr={1135} state="works" /> Moves container-click hashes to the registry-free stack type.
+[^pr1187]: <Status pr={1187} state="works" /> [Client inventory screen rules](/docs/en/client/overview/#what-is-missing).

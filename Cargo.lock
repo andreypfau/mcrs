@@ -12279,10 +12279,17 @@ name = "xtask"
 version = "0.5.8"
 dependencies = [
  "proc-macro2",
- "ra-ap-rustc_lexer",
  "serde",
  "serde_json",
  "syn 2.0.115",
+ "xtask_comments",
+]
+
+[[package]]
+name = "xtask_comments"
+version = "0.5.8"
+dependencies = [
+ "ra-ap-rustc_lexer",
 ]
 
 [[package]]

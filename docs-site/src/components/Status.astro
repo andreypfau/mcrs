@@ -1,8 +1,8 @@
 ---
 import { getEntry } from "astro:content";
 import { REPO } from "~/config.mjs";
-interface Props { issue?: number; pr?: number; state?: "works" | "partial" | "wip" | "undecided" | "declined"; doc?: string }
-const { issue, pr, doc } = Astro.props;
+interface Props { issue?: number; pr?: number; state?: "works" | "partial" | "wip" | "undecided" | "declined"; doc?: string; compact?: boolean }
+const { issue, pr, doc, compact = false } = Astro.props;
 let state = Astro.props.state;
 if (issue !== undefined) {
   if (state) throw new Error(`Status: the state of issue #${issue} comes from src/data/issues.yml, write <Status issue={${issue}} />`);
@@ -13,8 +13,13 @@ if (issue !== undefined) {
 const href = issue ? `${REPO}/issues/${issue}` : pr ? `${REPO}/pull/${pr}` : doc ? `${REPO}/blob/main/${doc}` : undefined;
 const text = issue ? `#${issue}` : pr ? `#${pr}` : doc?.split("/").pop() ?? "";
 ---
-{state && <span class={`mcrs-status ${state}`}>{Astro.locals.t(`mcrs.state.${state}`)}</span>}
-{href && <a href={href} class="mcrs-status-link">{text}</a>}
+{compact ? <span class="mcrs-status-compact">
+  {href && <a href={href} class="mcrs-status-link">{text}</a>}
+  {state && state !== "works" && <> <span class={`mcrs-status ${state}`}>{Astro.locals.t(`mcrs.state.${state}`)}</span></>}
+</span> : <>
+  {state && <span class={`mcrs-status ${state}`}>{Astro.locals.t(`mcrs.state.${state}`)}</span>}
+  {href && <a href={href} class="mcrs-status-link">{text}</a>}
+</>}
 <style>
   .mcrs-status { display: inline-block; margin-inline-end: 0.35em; padding: 0 0.5em; border-radius: 0.8em; font-size: 0.8em; font-weight: 600; border: 1px solid currentColor; }
   .works { background: var(--mcrs-ok); color: #fff; border-color: var(--mcrs-ok); }
@@ -22,4 +27,5 @@ const text = issue ? `#${issue}` : pr ? `#${pr}` : doc?.split("/").pop() ?? "";
   .wip { background: var(--sl-color-gray-3); color: var(--sl-color-white); border-color: var(--sl-color-gray-3); }
   .undecided, .declined { background: transparent; color: var(--sl-color-gray-2); }
   .declined { border-style: dashed; }
+  .mcrs-status-compact .mcrs-status { margin-inline-end: 0; }
 </style>

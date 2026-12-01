@@ -6,7 +6,7 @@ sidebar:
 kind: how-to
 audience: [jvm, rust]
 stability: changing
-tracking: [285, 579]
+tracking: [285, 667, 908, 912, 1072, 1101]
 sources:
   - crates/mcrs_minecraft_command_engine/src/app_commands.rs
   - crates/mcrs_minecraft_command_engine/src/registrar.rs
@@ -26,10 +26,14 @@ sources:
   - pr:1078
   - pr:1082
   - issue:283
+  - crates/mcrs_minecraft_command_engine/src/plugin.rs
+  - crates/mcrs_minecraft_command_engine/src/executor.rs
+  - crates/mcrs_minecraft_engine_damage/src/damage_plugin.rs
+  - crates/mcrs_minecraft_engine_damage/src/apply_hits.rs
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 
 import Status from '~/components/Status.astro';
@@ -74,11 +78,11 @@ The handler of the `echo` command looks like this:
 
 The first parameter of a handler is `In<Call<...>>`, and every other parameter is a normal system parameter. The handler returns a `CommandResult`, which is either the number the command reports on success or a failure. It sends text through `CommandOutput`, and `Feedback` says who hears that text: only the source, or the source and all operators.
 
-A handler does not change a player directly, because the player can be in another dimension, which the handler cannot reach. The handler writes an effect through `CommandOutput::effect`, and the world applies the effects after the call, in the order they were written. Register the effect type with `add_command_effect`. This is how `teleport` and `gamemode` change players in other dimensions. The reasons are in [docs/command-dimensions.md](https://github.com/andreypfau/mcrs/blob/main/docs/command-dimensions.md) and on the page [Dimensions](/docs/en/plugins/dimensions/).
+A handler does not change a player directly, because the player can be in another dimension, which the handler cannot reach. The handler writes an effect through `CommandOutput::effect`, and the world applies the effects after the call, in the order they were written. Register the effect type with `add_command_effect`. This is how `teleport` and `gamemode` change players in other dimensions. The reasons are in [docs/command-dimensions.md](https://github.com/PfauLabs/mcrs/blob/main/docs/command-dimensions.md) and on the page [Dimensions](/docs/en/plugins/dimensions/).
 
 You can also stop a command before it runs. The server raises `CommandEvent` in the world of the source dimension before it runs a command line. An observer, which is a function that Bevy calls when the event fires, can set `cancelled`, and then the command does not run. This is the command side of the planned public, cancellable player events.[^283]
 
-The vanilla `/damage` and `/kill` effects enqueue hits for players and mobs. Damage applies later in `DamageSet::Apply`, after motion, so the command reply is not a notification that health already changed. `/damage` builds its reply from the kernel's `preview`; consumers should read `Damaged` or `Died` for the applied result.[^pr1078][^pr1082] A command that selects several mobs enumerates mobs within one tile by network entity id, rather than by insertion order.[^pr1077]
+[Handle damage, death and respawn](/docs/en/plugins/damage-and-death/) explains when `/damage` and `/kill` take effect and how to observe or cancel their hits. A command that selects several mobs enumerates mobs within one tile by network entity id, rather than by insertion order.[^pr1077]
 
 ## What does not work yet
 
@@ -90,11 +94,9 @@ The command tree has these known limits today:[^285]
 - The plan asks that a vanilla client sees and completes a command registered by a test plugin, and that a player below the level neither sees nor runs it. The merged PR covers the tree and the level filter. Check what is left before you rely on more.[^285]
 </Aside>
 
-Next: [Intercept chat](/docs/en/plugins/chat-event/).
+Next: [Read player data](/docs/en/plugins/players/).
 
 [^pr579]: <Status pr={579} state="works" /> Adds the typed command tree, the vanilla commands and the client chat screen.
 [^285]: <Status issue={285} /> Tracks the command tree with permission levels and the commands packet.
 [^283]: <Status issue={283} /> Tracks public player events that a plugin can cancel.
 [^pr1077]: <Status pr={1077} state="works" /> Moves vanilla command targets to ECS mobs and changes their order within a tile.
-[^pr1078]: <Status pr={1078} state="works" /> Defers command hits to the sorted damage apply step.
-[^pr1082]: <Status pr={1082} state="works" /> Routes player targets through the same damage path as mobs.

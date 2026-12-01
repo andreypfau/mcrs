@@ -2,11 +2,11 @@
 title: Cells and the road to many nodes
 description: How a world is split into cells today, and the design for 10 000 players in one dimension that is still a goal.
 sidebar:
-  order: 6
+  order: 4
 kind: explanation
 audience: [contributor, rust]
 stability: wip
-tracking: [181, 351]
+tracking: [61, 151, 152, 153, 154, 155, 156, 160, 162, 163, 164, 165, 166, 167, 181]
 sources:
   - docs/cells.md
   - docs/replication.md
@@ -27,14 +27,14 @@ sources:
   - issue:167
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import Status from '~/components/Status.astro';
 import { Aside } from '@astrojs/starlight/components';
 
 <Aside type="caution" title="WIP">
-This page describes a direction. One process with cells exists in code, and several nodes do not.[^181] The source note [`docs/cells.md`](https://github.com/andreypfau/mcrs/blob/main/docs/cells.md) is a working note and has no authority. Its status block lists the parts that the entity design in `docs/physics-architecture.md` replaced. Where this page and a note disagree, the code and the newer note win.
+This page describes a direction. One process with cells exists in code, and several nodes do not.[^181] The source note [`docs/cells.md`](https://github.com/PfauLabs/mcrs/blob/main/docs/cells.md) is a working note and has no authority. Its status block lists the parts that the entity design in `docs/physics-architecture.md` replaced. Where this page and a note disagree, the code and the newer note win.
 </Aside>
 
 ## The target is ten thousand players in one dimension
@@ -56,7 +56,7 @@ The design rests on four ideas, and each is a small crate in the `mcrs_engine_*`
 
 A cell also holds a halo, which is a copy of the columns of its neighbours within two columns. With the halo a cell never changes a column it does not own. Where the far end of a link runs is called its placement, and the placement is `Inline` or `Thread`.
 
-Do not confuse a cell with a shard. A cell is a unit of placement, a shard is the unit of causality described in [the sharding note](https://github.com/andreypfau/mcrs/blob/main/docs/minecraft-bevy-sharding-architecture.md), and one cell holds many shards.
+Do not confuse a cell with a shard. A cell is a unit of placement, a shard is the unit of causality described in [the sharding note](https://github.com/PfauLabs/mcrs/blob/main/docs/minecraft-bevy-sharding-architecture.md), and one cell holds many shards.
 
 Work inside a cell can already run in parallel, as [How a tick runs in parallel](/docs/en/concepts/parallel-tick/) shows. Cells are units of balance and placement. Moving a cell between processes or machines remains part of the design.
 
@@ -81,7 +81,7 @@ All of this is optional. The design asks that a user can drop cells, the muxer a
 
 Between that and the full layout there is a middle mode: the full engine with one cell per world and every link inline. It is deterministic, and it is the mode of the tests.
 
-Next: [Roadmap](/docs/en/project/roadmap/).
+Next: [Parity with vanilla](/docs/en/concepts/parity/).
 
 [^181]: <Status issue={181} /> The direction: one dimension on many nodes for thousands of players.
 [^351]: <Status issue={351} /> The decision that ten thousand players are spread over one dimension.

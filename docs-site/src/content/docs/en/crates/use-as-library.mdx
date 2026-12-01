@@ -6,7 +6,7 @@ sidebar:
 kind: how-to
 audience: [rust, jvm]
 stability: wip
-tracking: [321, 287]
+tracking: [60, 287, 291, 293, 294, 321]
 sources:
   - crates/mcrs_minecraft_network/src/server.rs
   - crates/mcrs_minecraft_network/Cargo.toml
@@ -24,10 +24,36 @@ sources:
   - issue:287
   - issue:288
   - issue:437
+  - examples/worldgen_preview/README.md
+  - crates/mcrs_minecraft_worldgen_generator/src/world_tables.rs
+  - crates/mcrs_minecraft_worldgen_generator/src/dimension_plan.rs
+  - crates/mcrs_minecraft_worldgen_generator/src/generate_area.rs
+  - crates/mcrs_minecraft_datapack/src/root.rs
+  - crates/mcrs_minecraft_item_component/src/lib.rs
+  - crates/mcrs_minecraft_item_component/src/count.rs
+  - crates/mcrs_minecraft_item_stack/src/item_stack.rs
+  - crates/mcrs_minecraft_item_stack/src/stack_view.rs
+  - crates/mcrs_minecraft_item_stack/src/wire_stack.rs
+  - crates/mcrs_minecraft_item_stack/src/wire_stack_with_length.rs
+  - crates/mcrs_minecraft_item_stack/src/hashed_stack.rs
+  - crates/mcrs_minecraft_item/src/lib.rs
+  - docs/rfd/0008-item-stack-model.md
+  - crates/mcrs_minecraft_text_flatten/src/lib.rs
+  - crates/mcrs_minecraft_text_flatten/src/flatten.rs
+  - crates/mcrs_minecraft_text_flatten/src/projection.rs
+  - crates/mcrs_minecraft_text_flatten/src/text_host.rs
+  - crates/mcrs_minecraft_lang/src/template.rs
+  - crates/mcrs_raknet/src/lib.rs
+  - crates/mcrs_minecraft_game_rule/src/preset.rs
+  - crates/mcrs_minecraft_game_rule/src/mcrs_game_rule.rs
+  - crates/mcrs_voxel/src/vertical_window.rs
+  - crates/mcrs_minecraft_pathfind/src/lib.rs
+  - crates/mcrs_minecraft_client_world/src/column.rs
+  - crates/mcrs_minecraft_client_world/src/column_decode_error.rs
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import { fact } from '~/lib/facts.mjs';
 
@@ -37,14 +63,14 @@ import Status from '~/components/Status.astro';
 You can use an mcrs crate in your own Rust project today through a git dependency with a pinned commit and a nightly compiler. The crates are not on crates.io. This docs check did not test the route in a clean external project, so the setup below remains WIP with known limits.
 
 <Aside type="caution" title="WIP">
-Publishing the protocol, network and game data crates waits for a decision.[^321] The question is whether publishing and stable Rust are goals at all while the project follows one game snapshot at a time. Six library examples under `examples/` each have a test of their dependency tree.[^288] Minimal server, lobby and arena examples are planned.[^287]
+Publishing the protocol, network and game data crates waits for a decision.[^321] The question is whether publishing and stable Rust are goals at all while the project follows one game snapshot at a time. Seven library examples under `examples/` each have a test of their dependency tree.[^288] Minimal server, lobby and arena examples are planned.[^287]
 </Aside>
 
 ## 1. Add a git dependency with a pinned rev
 
 ```toml
 [dependencies]
-mcrs_minecraft_protocol = { git = "https://github.com/andreypfau/mcrs", rev = "51d45c26ae772bd71fb1e02caae8cab2e5ad4495", default-features = false }
+mcrs_minecraft_protocol = { git = "https://github.com/PfauLabs/mcrs", rev = "51d45c26ae772bd71fb1e02caae8cab2e5ad4495", default-features = false }
 ```
 
 Cargo finds the crate by its name inside the repository, so the same `git` URL works for every mcrs crate. Use one `rev` for all of them in your dependency tree.
@@ -53,7 +79,7 @@ Do not write `branch = "main"`. The `main` branch moves to the next game snapsho
 
 ## 2. Install a nightly compiler
 
-The repository pins `nightly-2026-09-02` in [`rust-toolchain.toml`](https://github.com/andreypfau/mcrs/blob/main/rust-toolchain.toml). This pin does not follow a git dependency. Install a nightly yourself and pin it in your project, ideally the same date.
+The repository pins `nightly-2026-09-02` in [`rust-toolchain.toml`](https://github.com/PfauLabs/mcrs/blob/main/rust-toolchain.toml). This pin does not follow a git dependency. Install a nightly yourself and pin it in your project, ideally the same date.
 
 Stable compiler support for the lower layers has not been verified here. It is part of the publishing question, so use the pinned nightly for this route.[^321]
 
@@ -61,7 +87,7 @@ Stable compiler support for the lower layers has not been verified here. It is p
 
 The crates are grouped into layers, from the wire protocol at layer 1 up to the applications at layer 7. The wire, data and rules crates are intended to work without Bevy. For `mcrs_minecraft_protocol`, `default-features = false` in the dependency line above leaves its optional Bevy integration off.
 
-CI checks {fact('crates_no_bevy')} package names with `cargo check --no-default-features`. The list is `NO_BEVY_PACKAGES` in [`xtask/src/checks.rs`](https://github.com/andreypfau/mcrs/blob/main/xtask/src/checks.rs), and the [crate map](/docs/en/crates/overview/) marks each of them.
+CI checks {fact('crates_no_bevy')} package names with `cargo check --no-default-features`. The list is `NO_BEVY_PACKAGES` in [`xtask/src/checks.rs`](https://github.com/PfauLabs/mcrs/blob/main/xtask/src/checks.rs), and the [crate map](/docs/en/crates/overview/) marks each of them.
 
 Layer 4 uses Bevy to schedule the rules. The higher layers contain both pure behavior crates and Bevy plugins, so check the crate's manifest. Below the engine, `mcrs_minecraft_assets` still requires Bevy even with default features off.
 
@@ -75,13 +101,25 @@ cargo tree -e normal --prefix none | grep -i -E "bevy|tokio" || echo "no bevy, n
 
 If Bevy shows up for a crate from the no-Bevy list, that is a bug in mcrs, so please open an issue. The same command shows tokio, which is an optional feature below layer 2.
 
+## Library entry points
+
+For a terrain tool, call `WorldTables::build` with parsed registries, blocks and templates, then `DimensionPlan::build` for a seed and dimension. Both builders return typed errors. Its `fill_context` feeds `generate_area`, which returns the filled columns of a rectangle. The library reads no files; [worldgen_preview](https://github.com/PfauLabs/mcrs/blob/main/examples/worldgen_preview/README.md) loads packs and writes PNG views. `DirectoryPacks::with_pack` stacks extra standard packs in caller order.
+
+For the item stack model and its codecs, see [Inventory](/docs/en/plugins/inventory/#stacks-at-the-packet-boundary) and the remaining migration in [RFD 8](https://github.com/PfauLabs/mcrs/blob/main/docs/rfd/0008-item-stack-model.md).
+
+For client column ingestion, `Column::decode` in `mcrs_minecraft_client_world` returns a typed `ColumnDecodeError`, so a host can match section, light and unknown-biome failures.
+
+For text, `mcrs_minecraft_text_flatten::flatten` takes `Projection::Drawn` or `Projection::Plain` and a `TextHost`; `NoHost` supplies the empty host. `mcrs_minecraft_lang::template_pieces` returns a `Result` for translation templates.
+
+Several lower-layer APIs are usable before their engine integration: `mcrs_raknet` has a sans-I/O transport and an optional `tokio` UDP driver; `GameRulePreset` and `McrsGameRule` provide game-rule values; `VerticalWindow` and `VerticalGridPolicy` translate coordinates and select a window; `mcrs_minecraft_pathfind` provides path-type tables and queries. The server does not yet use these for Bedrock transport, rule presets, vertical rebasing or path search.
+
 ## What does not work yet
 
 The crates are not all ready to publish or package. A crate that reads files outside its own folder at build time needs those files to be packaged too. Known cases are `crates/mcrs_minecraft_core/src/version.rs`, which reads `assets/minecraft/version.json`, and the Bevy integration in `crates/mcrs_minecraft_network/src/server.rs`, which embeds `assets/mcrs/server-icon.png`. A git dependency works because Cargo checks out the whole repository.[^321]
 
 Several public protocol and network APIs still return `anyhow` errors. Framing already has a typed `FrameError` with `is_incomplete()`, and `PacketDecoder::try_next_packet()` returns `Ok(None)` when it needs more bytes. A caller can distinguish an incomplete frame from a malformed one without matching error text.
 
-The programs under [`examples/`](https://github.com/andreypfau/mcrs/tree/main/examples) are workspace members and take their dependencies with `workspace = true`, so they need the repository's workspace. The smallest tutorial is [Parse SNBT in your own project](/docs/en/crates/hello-nbt/). Its external-project setup was not retested in this docs check either.
+The programs under [`examples/`](https://github.com/PfauLabs/mcrs/tree/main/examples) are workspace members and take their dependencies with `workspace = true`, so they need the repository's workspace. The smallest tutorial is [Parse SNBT in your own project](/docs/en/crates/hello-nbt/). Its external-project setup was not retested in this docs check either.
 
 The API is not stable. Types change with every game snapshot, so pin a rev and read the changes before you move it.
 

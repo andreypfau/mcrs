@@ -2,11 +2,11 @@
 title: Parity with vanilla
 description: What "matches vanilla" means in mcrs, the three levels of it, and how each claim is checked.
 sidebar:
-  order: 3
+  order: 5
 kind: explanation
 audience: [contributor, jvm, rust]
 stability: changing
-tracking: [367, 272]
+tracking: [272, 507, 656, 715]
 sources:
   - docs/spec/README.md
   - docs/spec/registry.md
@@ -21,10 +21,14 @@ sources:
   - issue:272
   - issue:190
   - pr:1086
+  - pr:1106
+  - crates/mcrs_minecraft_network/src/play_pings.rs
+  - crates/mcrs_minecraft_vanilla_player_attack/src/in_attack_reach.rs
+  - crates/mcrs_minecraft_server/tests/it/player_attack.rs
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import { fact } from '~/lib/facts.mjs';
 import Status from '~/components/Status.astro';
@@ -40,7 +44,7 @@ A bare "matches vanilla" is too vague to test, so mcrs makes every subsystem dec
 | semantic | the gameplay result matches, the order of work inside a tick may not | lighting, fluids, redstone, neighbour updates, random behaviour (distributions, not vanilla's random sequence) |
 | intentional deviation | vanilla is accidental or pathological, so mcrs differs on purpose and writes it down | each one has an entry in the spec, with the rule, the reference behaviour, the reason, what the client sees, the bug report of the game if there is one, and what a differential test does |
 
-The project has three tiers of determinism because neither extreme works.[^367] Matching the reference everywhere would mean copying the order in which Java iterates hash maps, while matching it nowhere would make parity untestable. The full table per subsystem is in section 2 of [the sharding design note](https://github.com/andreypfau/mcrs/blob/main/docs/minecraft-bevy-sharding-architecture.md).
+The project has three tiers of determinism because neither extreme works.[^367] Matching the reference everywhere would mean copying the order in which Java iterates hash maps, while matching it nowhere would make parity untestable. The full table per subsystem is in section 2 of [the sharding design note](https://github.com/PfauLabs/mcrs/blob/main/docs/minecraft-bevy-sharding-architecture.md).
 
 <Aside type="note" title="Semantic now, exact later">
 Redstone, fluids and block updates are semantic for now. Their queues keep the fields vanilla orders by, which are the due tick, the priority and the insertion sequence, and the order is one replaceable policy per domain. Moving to vanilla's tick-for-tick order is a change of that policy, tested against recorded fixtures.[^272] Redstone itself does not exist yet.[^190]
@@ -48,7 +52,7 @@ Redstone, fluids and block updates are semantic for now. Their queues keep the f
 
 ## Each rule in a specification has a kind
 
-A specification in `docs/spec/` states behaviour as rules. Each rule has a kind, and the kinds are defined in [`docs/spec/README.md`](https://github.com/andreypfau/mcrs/blob/main/docs/spec/README.md).
+A specification in `docs/spec/` states behaviour as rules. Each rule has a kind, and the kinds are defined in [`docs/spec/README.md`](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/README.md).
 
 | Kind | What the rule states |
 |---|---|
@@ -74,9 +78,14 @@ The third is the provenance labels. Each rule carries a label that says where it
 
 Specification authors may read the game's code and implementers may not, and one person does not hold both roles for one behaviour. A person who read the code for a behaviour can still deliver its implementation by giving the implementer role to an AI agent that has no access to the game's code. [Clean-room in practice](/docs/en/contributing/clean-room/) has the full rule. The artefacts the game produces are allowed evidence: the data pack, the reports, the oracle dumps and captured packets. [Specs and parity tests](/docs/en/contributing/specs-and-parity/) shows how to add a rule or a parity test.
 
-The owner also allows GrimAC as a source for authors of the client knowledge and reach specifications, under the same clean-room split. Rules from that source carry the provenance label `design`: they are mcrs choices and do not establish vanilla parity. These specifications describe planned lag compensation. Their experiments have not run, and the new design is not implemented.[^1086]
+The owner also allows GrimAC as a source for authors of the client knowledge and reach specifications, under the same clean-room split. Rules from that source carry the provenance label `design`: they are mcrs choices and do not establish vanilla parity.[^1086]
+
+[Connection acknowledgement](/docs/en/reference/glossary/) tracking and the baseline melee reach check are implemented. The reach specification also records black-box confirmations of some vanilla distance bounds. Reach against what a client saw and tracking applied changes beyond movement prediction remain unfinished. [The specification index](/docs/en/reference/specs/) lists readiness limits. The [lag-compensation note](https://github.com/PfauLabs/mcrs/blob/main/docs/lag-compensation.md) lists the implemented pieces and the open work.[^pr1106]
+
+Next: [One game version at a time](/docs/en/concepts/one-version/).
 
 [^367]: <Status issue={367} /> The decision that defines the three tiers of determinism.
 [^272]: <Status issue={272} /> Tracks recording vanilla outcomes as fixtures.
 [^190]: <Status issue={190} /> Tracks redstone circuits that behave as in vanilla.
 [^1086]: <Status pr={1086} state="works" /> Adds the client knowledge and reach specifications and their design note.
+[^pr1106]: <Status pr={1106} state="works" /> Adds acknowledgement tracking, baseline attacks and recorded reach bounds without completing lag compensation.

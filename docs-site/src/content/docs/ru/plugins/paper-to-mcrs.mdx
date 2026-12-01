@@ -3,7 +3,7 @@ title: Paper и Minestom в терминах mcrs
 description: Таблица соответствий от понятий Paper, Velocity и Minestom к mcrs и Bevy, с состоянием каждой строки.
 sidebar:
   order: 4
-translated_from: 9eac02a81
+translated_from: 1cf84286c
 ---
 
 import Status from '~/components/Status.astro';
@@ -19,10 +19,10 @@ import { Aside } from '@astrojs/starlight/components';
 
 | JVM | mcrs | Состояние | Заметки |
 |---|---|---|---|
-| `JavaPlugin`, `onEnable` | `impl Plugin for X` с `fn build(&self, app: &mut App)` | <Status issue={279} /> | Как и в Minestom, свой `main` пишете вы, см. [src/main.rs](https://github.com/andreypfau/mcrs/blob/main/src/main.rs). Ни `plugin.yml`, ни отдельного jar нет |
+| `JavaPlugin`, `onEnable` | `impl Plugin for X` с `fn build(&self, app: &mut App)` | <Status issue={279} /> | Как и в Minestom, свой `main` пишете вы, см. [src/main.rs](https://github.com/PfauLabs/mcrs/blob/main/src/main.rs). Ни `plugin.yml`, ни отдельного jar нет |
 | `onDisable` | Хука нет. Остановка идет через сообщение `ShutdownRequest` | <Status state="partial" doc="crates/mcrs_minecraft_engine_server/src/shutdown.rs" /> | Запрос отправляет код, который встраивает сервер, либо этот код вызывает `request_shutdown` у `ServerThread`. Плагин не ставит обработчик сигналов |
-| `depend:` и `softdepend:` | Группа плагинов: если плагину нужен другой, он падает в `build` и называет недостающий | <Status issue={279} /> | См. `MinecraftServerPlugins` в [lib.rs](https://github.com/andreypfau/mcrs/blob/main/crates/mcrs_minecraft_server/src/lib.rs) |
-| Отключить встроенную часть | `server.disable::<SomePlugin>()` на группе плагинов | <Status issue={282} /> | Используется в [`main.rs`](https://github.com/andreypfau/mcrs/blob/main/src/main.rs), чтобы выключить мозг мобов |
+| `depend:` и `softdepend:` | Группа плагинов: если плагину нужен другой, он падает в `build` и называет недостающий | <Status issue={279} /> | См. `MinecraftServerPlugins` в [lib.rs](https://github.com/PfauLabs/mcrs/blob/main/crates/mcrs_minecraft_server/src/lib.rs) |
+| Отключить встроенную часть | `server.disable::<SomePlugin>()` на группе плагинов | <Status issue={282} /> | Используется в [`main.rs`](https://github.com/PfauLabs/mcrs/blob/main/src/main.rs), чтобы выключить мозг мобов |
 | `/reload`, PlugMan | Нет. Код не перезагружается | <Status issue={316} /> | Планируется только перезагрузка датапаков |
 | NMS, CraftBukkit | Любой публичный крейт библиотечных слоев | <Status issue={437} /> | Фасада между вашим кодом и движком нет, поэтому эти крейты - одновременно NMS и API |
 | Статический `Bukkit.getServer()` | Нет. `Res<T>`, `Query<..>` и `Commands` берутся как параметры системы | <Status issue={437} /> | Статический доступ отклонили |
@@ -39,9 +39,9 @@ import { Aside } from '@astrojs/starlight/components';
 | `PlayerJoinEvent`, `PlayerQuitEvent` | Внутренние сообщения шины `InboundPlayerSpawn` и `InboundPlayerDespawn` | <Status issue={283} /> | Публичного события пока нет. Публичные события входа и выхода запланированы |
 | `BlockBreakEvent`, `BlockPlaceEvent` | Публичное сообщение `UseItemOnRequest` для установки и публичный набор `BlockBreakSet`, после которого ставится своя система | <Status issue={283} /> | Отменяемых событий пока нет. Запрос на ломание внутренний, а отклонить установку можно, только заменив `VanillaBlockPlacePlugin`. Подробнее на странице [Встроиться в установку, ломание и дроп блоков](/docs/ru/plugins/blocks/) |
 | `InventoryClickEvent`, `setCancelled(true)` | Наблюдатель `RequestCheck`, который вызывает `deny(Denial { source, code })`, или `Gate` в `SlotPolicy` держателя | <Status pr={846} state="works" /> | Клик приходит как запрос к инвентарю. В отказе указан источник запросов плагина. Клик по кнопке меню приходит как `EntryPressed`. Подробнее на странице [Инвентарь](/docs/ru/plugins/inventory/) |
-| `EntityDamageEvent` | Система в `DamageSet::Filter` меняет или убирает значения `DamageRequest` в `PendingHits` | <Status pr={1078} state="works" /> | Работает для мобов и игроков. `Damaged` сообщает о принятом ударе; подробности на странице [Чтение данных игрока](/docs/ru/plugins/players/#здоровье-урон-и-смерть) |
-| `PlayerDeathEvent` | Читайте `Died`; замените `VanillaDeathDropsPlugin` или `VanillaDeathMessagesPlugin` | <Status pr={1084} state="works" /> | Свой текст смерти пишется как `DeathMessage` в `PlayerDeathSet::Describe`. Дроп и `keep_inventory` разобраны на странице [Инвентарь](/docs/ru/plugins/inventory/#инвентарь-при-смерти) |
-| `PlayerRespawnEvent` | Пишите `RespawnRequest { player, dimension, transform }` в мире игрока | <Status pr={1082} state="works" /> | Для своей точки возрождения замените `VanillaRespawnPlugin`; это запрос, а не отменяемое событие |
+| `EntityDamageEvent` | Система фильтрации `PendingHits` | <Status pr={1106} state="works" /> | Наборы фильтрации и сообщения о результате для игроков и мобов разобраны на странице [Урон, смерть и возрождение](/docs/ru/plugins/damage-and-death/) |
+| `PlayerDeathEvent` | `Died` | <Status pr={1084} state="works" /> | Замена сообщений описана в разделе [Смерть игрока](/docs/ru/plugins/damage-and-death/#смерть-игрока), а дроп и `keep_inventory` на странице [Инвентарь](/docs/ru/plugins/inventory/#инвентарь-при-смерти) |
+| `PlayerRespawnEvent` | `RespawnRequest` | <Status pr={1082} state="works" /> | Замена ванильных правил выбора точки описана в разделе [Возрождение через запрос](/docs/ru/plugins/damage-and-death/#возрождение-через-запрос) |
 | `Bukkit.createInventory`, `openInventory` | Значение `MenuLayout`, полученное из `MenuLayout::of(MenuType::Generic9x3)` как `Some(layout)`, поверх сущности-держателя со `Slots`, открытое через `open_titled_menu` из `MenuCommandsExt` | <Status pr={977} state="works" /> | Записи-кнопки из `MenuButtons` не двигают стек и пишут `EntryPressed`. `close_menu` заменяет `closeInventory`. Клиент mcrs рисует восемь типовых экранов контейнеров и принимает в них клики (<Status issue={130} />). Подробнее на странице [Инвентарь](/docs/ru/plugins/inventory/) |
 | `ProtocolLib`, слушатели пакетов | `On<Received<P>>` над типизированными игровыми пакетами | <Status state="partial" /> | Типизирована примерно половина пакетов, см. README. Единый путь типизированного приема: <Status issue={57} /> |
 | Дерево `EventNode` в Minestom | Дерева событий нет, есть только наблюдатели и расписания Bevy | <Status state="undecided" /> | Issue нет. Этот паттерн не копируйте |
@@ -51,7 +51,7 @@ import { Aside } from '@astrojs/starlight/components';
 | JVM | mcrs | Состояние | Заметки |
 |---|---|---|---|
 | `runTaskTimer` | Система в `FixedUpdate`, по умолчанию 20 тиков в секунду (`DEFAULT_TPS`) | <Status state="works" doc="crates/mcrs_minecraft_engine_server/src/runner.rs" /> | Состояние храните в ресурсе или `Local<T>`. Планированием занимается Bevy, собственного планировщика в mcrs нет |
-| `runTaskLater` | Счетчик или таймер в ресурсе или компоненте, либо `Res<Time<Fixed>>` | <Status state="works" /> | Пишется вручную, готовых хелперов нет |
+| `runTaskLater` | Счетчик тиков или `GameTime` в измерении; `Res<Time<Fixed>>` в главном приложении | <Status state="works" /> | Пишется вручную, готовых хелперов нет |
 | `runTask` для возврата в главный поток | Не нужен. Главного потока в смысле Bukkit нет | <Status issue={357} /> | См. [От объектов к данным](/docs/ru/plugins/mental-model/) |
 | `runTaskAsynchronously` | Пулы задач Bevy есть, но документированного паттерна для плагинов нет | <Status state="partial" /> | Issue нет. Параллельность обеспечивает планировщик |
 
@@ -60,7 +60,7 @@ import { Aside } from '@astrojs/starlight/components';
 | JVM | mcrs | Состояние | Заметки |
 |---|---|---|---|
 | `Player`, `Entity` как объекты | Идентификатор `Entity` и компоненты `Player`, `GameProfile`, `PlayerGameMode`, `Transform`, `Vitals`; мобы тоже сущности | <Status pr={1082} state="works" /> | `Entity` действует в одном мире, `PlayerSession` сохраняется при смене измерения, UUID профиля переживает переподключение, а в пакетах используется отдельный сетевой id (<Status issue={158} />) |
-| `player.sendMessage(Component)` | Сообщение `OutboundPlayerPacket`, собранное через `bus::to` и хелпер `system_chat` | <Status state="partial" /> | Это низкий уровень, и `player.send()` нет |
+| `player.sendMessage(Component)` | Сообщение `OutboundPlayerPacket`, собранное через `mcrs_minecraft_engine_shared::to` и хелпер `system_chat` | <Status state="partial" /> | Это низкий уровень, и `player.send()` нет |
 | `Bukkit.getOnlinePlayers()` | `Query<&GameProfile, With<Player>>` внутри измерения | <Status state="partial" /> | Игроки живут в мирах измерений, общей коллекции нет (<Status issue={154} />) |
 | `world.getBlockAt(..).setType(..)` | Сообщение `BlockSetRequest` и API томов `WorldView` | <Status state="partial" /> | Работает внутри одного измерения. Единый API доступа к миру - это <Status issue={486} /> |
 | `World` и `createWorld` для мини-игр | Миры измерений фиксируются на старте | <Status issue={546} /> | Создание и удаление мира во время работы запланировано |
@@ -84,7 +84,7 @@ import { Aside } from '@astrojs/starlight/components';
 
 | JVM | mcrs | Состояние | Заметки |
 |---|---|---|---|
-| `config.yml`, `saveDefaultConfig()` | Поля структуры плагина. Бинарник читает переменные окружения `MCRS_*` | <Status state="partial" /> | Настройка идет только через плагин (<Status issue={278} />). Настройки бинарника описаны в [server_settings.rs](https://github.com/andreypfau/mcrs/blob/main/crates/mcrs_minecraft_server_settings/src/server_settings.rs). Формата конфигурационного файла для плагина пока нет |
+| `config.yml`, `saveDefaultConfig()` | Поля структуры плагина. Бинарник читает переменные окружения `MCRS_*` | <Status state="partial" /> | Настройка идет только через плагин (<Status issue={278} />). Настройки бинарника описаны в [server_settings.rs](https://github.com/PfauLabs/mcrs/blob/main/crates/mcrs_minecraft_server_settings/src/server_settings.rs). Формата конфигурационного файла для плагина пока нет |
 | `PersistentDataContainer` | Собственный компонент, зарегистрированный через `register_persisted` | <Status issue={159} /> | Сохраняются только компоненты игроков. Как зарегистрировать компонент и выбрать, пишет ли сервер его в файл игрока, показано на странице [Компонент игрока между перезапусками и переходами](/docs/ru/plugins/persisted-components/) |
 
 ## Сеть и прокси
@@ -104,3 +104,5 @@ import { Aside } from '@astrojs/starlight/components';
 | MockBukkit | Интеграционные тесты с `PlayServer` и `host_app` в `crates/mcrs_minecraft_server/tests/it/` | <Status issue={266} /> | Тестовое окружение не вынесено в отдельный крейт |
 
 Состояние каждой области показано на странице [Статус](/docs/ru/start/status/).
+
+Дальше: [Первый плагин: счетчик тиков](/docs/ru/plugins/first-plugin/).
