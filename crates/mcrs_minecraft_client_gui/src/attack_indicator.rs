@@ -7,7 +7,7 @@ use mcrs_minecraft_damage::attack_delay;
 use mcrs_minecraft_entity_attribute::AttributeInstances;
 use mcrs_minecraft_entity_attribute::attribute_keys::Attribute;
 
-use crate::crosshair::Aim;
+use crate::aim::Aim;
 
 pub(crate) const INDICATOR_FULL: IVec2 = IVec2::splat(16);
 pub(crate) const INDICATOR_BAR: IVec2 = IVec2::new(16, 4);

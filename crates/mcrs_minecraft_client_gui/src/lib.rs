@@ -1,6 +1,7 @@
 #![recursion_limit = "256"]
 
 mod accessibility_settings_screen;
+mod aim;
 mod attack_indicator;
 pub mod chat;
 pub mod chat_input;

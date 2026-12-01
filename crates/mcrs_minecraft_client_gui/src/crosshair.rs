@@ -30,6 +30,7 @@ use mcrs_minecraft_gui_scene::inverted_sprite;
 use mcrs_minecraft_gui_scene::layer_stale;
 use mcrs_minecraft_gui_scene::{GuiLayer, spawn_layer};
 
+use crate::aim::Aim;
 use crate::attack_indicator::{
     AttackCharge, INDICATOR_BAR, INDICATOR_BELOW_CENTRE, INDICATOR_FULL, INDICATOR_LEFT_OF_CENTRE,
     Indicator, attack_indicator, charging,
@@ -108,13 +109,6 @@ struct CrosshairView {
     game_mode: GameMode,
     spectator_target: bool,
     crosshair_3d: bool,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Aim {
-    #[default]
-    Other,
-    LivingInReach,
 }
 
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
