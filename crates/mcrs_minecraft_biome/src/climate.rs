@@ -234,26 +234,24 @@ struct Tree {
     farthest_offset: i64,
 }
 
-impl Tree {
-    fn push(&mut self, space: &[Parameter; 7]) {
-        let [.., offset] = space;
-        for ((min, max), parameter) in self.min.iter_mut().zip(&mut self.max).zip(space) {
-            min.push(parameter.min);
-            max.push(parameter.max);
-        }
-        for parameter in space {
-            self.reach = self
-                .reach
-                .max(parameter.min.saturating_abs())
-                .max(parameter.max.saturating_abs());
-        }
-        let squared = saturating_add_square(0, offset.distance(0));
-        self.farthest_offset = self.farthest_offset.max(squared);
-        self.offset.push(squared);
-        self.value.push(0);
-        self.children_start.push(0);
-        self.children_count.push(0);
+fn push_node(tree: &mut Tree, space: &[Parameter; 7]) {
+    let [.., offset] = space;
+    for ((min, max), parameter) in tree.min.iter_mut().zip(&mut tree.max).zip(space) {
+        min.push(parameter.min);
+        max.push(parameter.max);
     }
+    for parameter in space {
+        tree.reach = tree
+            .reach
+            .max(parameter.min.saturating_abs())
+            .max(parameter.max.saturating_abs());
+    }
+    let squared = saturating_add_square(0, offset.distance(0));
+    tree.farthest_offset = tree.farthest_offset.max(squared);
+    tree.offset.push(squared);
+    tree.value.push(0);
+    tree.children_start.push(0);
+    tree.children_count.push(0);
 }
 
 fn flatten<T>(root: Node<T>) -> Tree
@@ -261,7 +259,7 @@ where
     T: Copy + Into<u32>,
 {
     let mut tree = Tree::default();
-    tree.push(root.space());
+    push_node(&mut tree, root.space());
     let mut queue = std::collections::VecDeque::from([(root, 0usize)]);
     while let Some((node, at)) = queue.pop_front() {
         match node {
@@ -280,7 +278,7 @@ where
                     *slot_count = children.len() as u32;
                 }
                 for child in &children {
-                    tree.push(child.space());
+                    push_node(&mut tree, child.space());
                 }
                 for (offset, child) in children.into_iter().enumerate() {
                     queue.push_back((child, start + offset));
@@ -294,14 +292,12 @@ where
 const EXACT_REACH: i64 = 1 << 28;
 const EXACT_OFFSET: i64 = 1 << 62;
 
-impl Tree {
-    fn is_exact_for(&self, target: &Coords) -> bool {
-        self.reach <= EXACT_REACH
-            && self.farthest_offset <= EXACT_OFFSET
-            && target
-                .iter()
-                .all(|coord| coord.saturating_abs() <= EXACT_REACH)
-    }
+fn is_exact_for(tree: &Tree, target: &Coords) -> bool {
+    tree.reach <= EXACT_REACH
+        && tree.farthest_offset <= EXACT_OFFSET
+        && target
+            .iter()
+            .all(|coord| coord.saturating_abs() <= EXACT_REACH)
 }
 
 #[derive(Clone, Copy)]
@@ -322,7 +318,7 @@ fn children<'t>(
     tree: &'t Tree,
     at: usize,
     target: &Coords,
-    add_square: impl Fn(i64, i64) -> Option<i64>,
+    add_gap: impl Fn(i64, Parameter, i64) -> Option<i64>,
 ) -> Option<Children<'t>> {
     let start = *tree.children_start.get(at)? as usize;
     let range = start..start + *tree.children_count.get(at)? as usize;
@@ -333,29 +329,7 @@ fn children<'t>(
     for ((min, max), &target) in tree.min.iter().zip(&tree.max).zip(target) {
         let (min, max) = (min.get(range.clone())?, max.get(range.clone())?);
         for ((total, &min), &max) in distances.iter_mut().zip(min).zip(max) {
-            *total = add_square(*total, Parameter { min, max }.distance(target))?;
-        }
-    }
-    Some(Children {
-        counts: tree.children_count.get(range.clone())?,
-        values: tree.value.get(range.clone())?,
-        range,
-        distances,
-    })
-}
-
-#[inline]
-fn exact_children<'t>(tree: &'t Tree, at: usize, target: &Coords) -> Option<Children<'t>> {
-    let start = *tree.children_start.get(at)? as usize;
-    let range = start..start + *tree.children_count.get(at)? as usize;
-    let mut distances = [0i64; CHILDREN_PER_NODE];
-    let used = distances.get_mut(..range.len())?;
-    used.copy_from_slice(tree.offset.get(range.clone())?);
-    for ((min, max), &target) in tree.min.iter().zip(&tree.max).zip(target) {
-        let (min, max) = (min.get(range.clone())?, max.get(range.clone())?);
-        for ((total, &min), &max) in used.iter_mut().zip(min).zip(max) {
-            let gap = (target - max + 1).max(min - target).max(0);
-            *total += gap * gap;
+            *total = add_gap(*total, Parameter { min, max }, target)?;
         }
     }
     Some(Children {
@@ -367,8 +341,8 @@ fn exact_children<'t>(tree: &'t Tree, at: usize, target: &Coords) -> Option<Chil
 }
 
 fn search(tree: &Tree, at: usize, target: &Coords, best: Option<(u32, i64)>) -> Option<(u32, i64)> {
-    let Some(children) = children(tree, at, target, |total, distance| {
-        Some(saturating_add_square(total, distance))
+    let Some(children) = children(tree, at, target, |total, parameter, target| {
+        Some(saturating_add_square(total, parameter.distance(target)))
     }) else {
         return best;
     };
@@ -432,8 +406,15 @@ fn search_unique(
     arithmetic: Arithmetic,
 ) -> Option<()> {
     let children = match arithmetic {
-        Arithmetic::Checked => children(tree, at, target, checked_add_square)?,
-        Arithmetic::Exact => exact_children(tree, at, target)?,
+        Arithmetic::Checked => children(tree, at, target, |total, parameter, target| {
+            checked_add_square(total, parameter.distance(target))
+        })?,
+        Arithmetic::Exact => children(tree, at, target, |total, parameter, target| {
+            let gap = (target - parameter.max + 1)
+                .max(parameter.min - target)
+                .max(0);
+            Some(total + gap * gap)
+        })?,
     };
     for (((child, &distance), &grandchildren), &value) in children
         .range
@@ -583,7 +564,7 @@ fn group_nearest<T>(
         let point = seed
             .and_then(|slot| list.values.get(slot as usize))
             .map(|(point, _)| point);
-        let arithmetic = if group.tree.is_exact_for(&coords) {
+        let arithmetic = if is_exact_for(&group.tree, &coords) {
             Arithmetic::Exact
         } else {
             Arithmetic::Checked
