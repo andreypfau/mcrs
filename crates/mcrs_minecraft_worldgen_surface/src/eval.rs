@@ -55,9 +55,11 @@ pub struct MaterialScratch {
     residual: Residual,
     residual_states: Vec<(i32, i32, SettledState)>,
     gradients: Vec<GradientFill>,
+    section_biomes: Vec<u16>,
 }
 
 const SHORT_RUN: i32 = 8;
+const BIOME_STRIDE: i32 = 16;
 
 const CELL_UNKNOWN: u8 = 0;
 const CELL_OPEN: u8 = 1;
@@ -106,6 +108,33 @@ struct Piece {
 struct Pending {
     piece: Piece,
     pc: usize,
+}
+
+struct BiomeRun {
+    top: i32,
+    biome: Option<u16>,
+}
+
+impl BiomeRun {
+    fn extend(&mut self, biome: u16, y: i32, piece: Piece, pc: usize, pending: &mut Vec<Pending>) {
+        match self.biome {
+            Some(above) if above != biome => {
+                pending.push(Pending {
+                    piece: Piece {
+                        lo: y + 1,
+                        hi: self.top,
+                        biome: Some(above),
+                        ..piece
+                    },
+                    pc,
+                });
+                self.top = y;
+            }
+            Some(_) => return,
+            None => self.top = y,
+        }
+        self.biome = Some(biome);
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -626,33 +655,41 @@ where
 
     fn push_by_biome(&mut self, piece: Piece, pc: usize, pending: &mut Vec<Pending>) {
         let start = pending.len();
-        let mut top = piece.hi;
-        let mut above = (self.biome_at)(self.block_x, piece.hi, self.block_z);
-        for y in (piece.lo..piece.hi).rev() {
-            let biome = (self.biome_at)(self.block_x, y, self.block_z);
-            if biome != above {
-                pending.push(Pending {
-                    piece: Piece {
-                        lo: y + 1,
-                        hi: top,
-                        biome: Some(above),
-                        ..piece
-                    },
-                    pc,
-                });
-                top = y;
-                above = biome;
+        let mut biomes = std::mem::take(&mut self.scratch.section_biomes);
+        let mut current = BiomeRun {
+            top: piece.hi,
+            biome: None,
+        };
+        let mut hi = piece.hi;
+        while hi >= piece.lo {
+            let lo = (hi & !(BIOME_STRIDE - 1)).max(piece.lo);
+            let known = (self.reachable_at)(self.block_x, self.block_z, lo, hi, &mut biomes);
+            match biomes.as_slice() {
+                &[biome] if known => current.extend(biome, hi, piece, pc, pending),
+                _ => {
+                    for y in (lo..=hi).rev() {
+                        let biome = (self.biome_at)(self.block_x, y, self.block_z);
+                        current.extend(biome, y, piece, pc, pending);
+                    }
+                }
             }
+            let Some(next) = lo.checked_sub(1) else {
+                break;
+            };
+            hi = next;
         }
-        pending.push(Pending {
-            piece: Piece {
-                lo: piece.lo,
-                hi: top,
-                biome: Some(above),
-                ..piece
-            },
-            pc,
-        });
+        if let Some(biome) = current.biome {
+            pending.push(Pending {
+                piece: Piece {
+                    lo: piece.lo,
+                    hi: current.top,
+                    biome: Some(biome),
+                    ..piece
+                },
+                pc,
+            });
+        }
+        self.scratch.section_biomes = biomes;
         if let Some(pieces) = pending.get_mut(start..) {
             pieces.reverse();
         }
