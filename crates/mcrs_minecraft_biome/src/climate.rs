@@ -230,6 +230,8 @@ struct Tree {
     value: Vec<u32>,
     children_start: Vec<u32>,
     children_count: Vec<u32>,
+    reach: i64,
+    farthest_offset: i64,
 }
 
 impl Tree {
@@ -239,8 +241,15 @@ impl Tree {
             min.push(parameter.min);
             max.push(parameter.max);
         }
-        self.offset
-            .push(saturating_add_square(0, offset.distance(0)));
+        for parameter in space {
+            self.reach = self
+                .reach
+                .max(parameter.min.saturating_abs())
+                .max(parameter.max.saturating_abs());
+        }
+        let squared = saturating_add_square(0, offset.distance(0));
+        self.farthest_offset = self.farthest_offset.max(squared);
+        self.offset.push(squared);
         self.value.push(0);
         self.children_start.push(0);
         self.children_count.push(0);
@@ -282,6 +291,25 @@ where
     tree
 }
 
+const EXACT_REACH: i64 = 1 << 28;
+const EXACT_OFFSET: i64 = 1 << 62;
+
+impl Tree {
+    fn is_exact_for(&self, target: &Coords) -> bool {
+        self.reach <= EXACT_REACH
+            && self.farthest_offset <= EXACT_OFFSET
+            && target
+                .iter()
+                .all(|coord| coord.saturating_abs() <= EXACT_REACH)
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Arithmetic {
+    Checked,
+    Exact,
+}
+
 struct Children<'t> {
     range: Range<usize>,
     distances: [i64; CHILDREN_PER_NODE],
@@ -306,6 +334,28 @@ fn children<'t>(
         let (min, max) = (min.get(range.clone())?, max.get(range.clone())?);
         for ((total, &min), &max) in distances.iter_mut().zip(min).zip(max) {
             *total = add_square(*total, Parameter { min, max }.distance(target))?;
+        }
+    }
+    Some(Children {
+        counts: tree.children_count.get(range.clone())?,
+        values: tree.value.get(range.clone())?,
+        range,
+        distances,
+    })
+}
+
+#[inline]
+fn exact_children<'t>(tree: &'t Tree, at: usize, target: &Coords) -> Option<Children<'t>> {
+    let start = *tree.children_start.get(at)? as usize;
+    let range = start..start + *tree.children_count.get(at)? as usize;
+    let mut distances = [0i64; CHILDREN_PER_NODE];
+    let used = distances.get_mut(..range.len())?;
+    used.copy_from_slice(tree.offset.get(range.clone())?);
+    for ((min, max), &target) in tree.min.iter().zip(&tree.max).zip(target) {
+        let (min, max) = (min.get(range.clone())?, max.get(range.clone())?);
+        for ((total, &min), &max) in used.iter_mut().zip(min).zip(max) {
+            let gap = (target - max + 1).max(min - target).max(0);
+            *total += gap * gap;
         }
     }
     Some(Children {
@@ -379,8 +429,12 @@ fn search_unique(
     target: &Coords,
     best: &mut Option<Nearest>,
     bound: i64,
+    arithmetic: Arithmetic,
 ) -> Option<()> {
-    let children = children(tree, at, target, checked_add_square)?;
+    let children = match arithmetic {
+        Arithmetic::Checked => children(tree, at, target, checked_add_square)?,
+        Arithmetic::Exact => exact_children(tree, at, target)?,
+    };
     for (((child, &distance), &grandchildren), &value) in children
         .range
         .zip(&children.distances)
@@ -402,7 +456,7 @@ fn search_unique(
         }
         let nearest = best.map_or(i64::MAX, Nearest::distance);
         if grandchildren != 0 {
-            search_unique(tree, child, target, best, bound)?;
+            search_unique(tree, child, target, best, bound, arithmetic)?;
         } else if distance < nearest {
             *best = Some(Nearest::Unique {
                 slot: value,
@@ -529,7 +583,19 @@ fn group_nearest<T>(
         let point = seed
             .and_then(|slot| list.values.get(slot as usize))
             .map(|(point, _)| point);
-        search_unique(&group.tree, 0, &coords, best, group.bound(point, &coords))?;
+        let arithmetic = if group.tree.is_exact_for(&coords) {
+            Arithmetic::Exact
+        } else {
+            Arithmetic::Checked
+        };
+        search_unique(
+            &group.tree,
+            0,
+            &coords,
+            best,
+            group.bound(point, &coords),
+            arithmetic,
+        )?;
         if let Some(Nearest::Unique { slot, .. }) = *best {
             *seed = Some(slot);
         }
@@ -1112,6 +1178,49 @@ mod tests {
                     cursor.find_slot(target),
                     table.nearest_from(target, &mut last),
                     "the outlier is pruned by the full search"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn entries_at_the_edge_of_the_exact_range_keep_the_checked_answer() {
+        let edge = EXACT_REACH;
+        let at = |temperature: i64, depth: i64| ParameterPoint {
+            temperature: Parameter {
+                min: temperature,
+                max: temperature,
+            },
+            depth: Parameter {
+                min: depth,
+                max: depth,
+            },
+            erosion: Parameter {
+                min: -edge,
+                max: edge,
+            },
+            ..point(0.0, 0.0)
+        };
+        let mut values: Vec<(ParameterPoint, usize)> = (0..40)
+            .map(|slot| (at(edge - slot as i64 * 3, 0), slot))
+            .collect();
+        values.push((at(-edge, 5), 40));
+        values.push((at(edge + 1, 0), 41));
+        let table = ParameterList::new(values);
+        assert!(!table.depth_groups.is_empty(), "the grouped search is on");
+        let mut cursor = table.cursor();
+        let mut last = None;
+        for temperature in [-edge, -edge + 1, 0, edge - 100, edge, edge + 1] {
+            for erosion in [-edge, 0, edge] {
+                let target = TargetPoint {
+                    temperature,
+                    erosion,
+                    ..TargetPoint::new(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+                };
+                assert_eq!(
+                    cursor.find_slot(target),
+                    table.nearest_from(target, &mut last),
+                    "at temperature {temperature}, erosion {erosion}"
                 );
             }
         }
