@@ -11,6 +11,7 @@ use crate::field::{BlockSnapshot, CellIndex, FieldLayout, LightField, block_in};
 use crate::level::{BlockColumn, LightLevel};
 use crate::region::{ErasePlan, Influence, Regions, SectionErase};
 use crate::relax::relax;
+use crate::spread_table::SpreadTable;
 use crate::world::{Edit, LightWorld, Section, SkyFloor};
 use mcrs_minecraft_chunk::LightStorage;
 use mcrs_minecraft_core::{BoundingBox, Direction};
@@ -464,9 +465,10 @@ impl LightJob {
         drop(seed);
         let relax_span = tracing::info_span!("light_relax").entered();
 
+        let table = SpreadTable::new(&layout, &blocks, &registry);
         let (block_rounds, sky_rounds) = rayon::join(
-            || relax(&block_field, &blocks, &registry, block_seeds),
-            || relax(&sky_field, &blocks, &registry, sky_seeds),
+            || relax(&block_field, &table, &blocks, &registry, block_seeds),
+            || relax(&sky_field, &table, &blocks, &registry, sky_seeds),
         );
 
         drop(relax_span);
