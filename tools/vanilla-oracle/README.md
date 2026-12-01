@@ -124,7 +124,7 @@ The modes are `first_person`, `third_person_back` and `third_person_front`. The 
 front of that place. The scene runs in spectator mode, which hides the player model. A scene that
 needs the model gives the step `{"command": "gamemode creative Capture"}` first.
 
-The task opens a game window. The fixture `client_frames` copies the output to
+The game window is created hidden and stays hidden: a mixin cancels the call that shows it, and the frames render to an offscreen target. The fixture `client_frames` copies the output to
 `crates/mcrs_minecraft_client/tests/fixtures/vanilla/frames/`.
 
 ## Client recordings

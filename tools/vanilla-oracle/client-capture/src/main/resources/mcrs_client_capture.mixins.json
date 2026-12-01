@@ -4,7 +4,8 @@
 	"compatibilityLevel": "JAVA_25",
 	"client": [
 		"PacketUtilsMixin",
-		"ClientLevelMixin"
+		"ClientLevelMixin",
+		"WindowMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
