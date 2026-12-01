@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 use mcrs_minecraft_block::definition::{BlockDefinitions, BlockEntry, BlockStateFlags};
+use mcrs_minecraft_core::Direction;
 use mcrs_voxel::{BlockPos, BlockStateId};
 
 const MENU_BLOCKS: [&str; 21] = [
@@ -35,13 +36,24 @@ const SHULKER_BOX_SUFFIX: &str = "_shulker_box";
 const COPPER_CHEST_SUFFIX: &str = "copper_chest";
 const LECTERN: &str = "minecraft:lectern";
 const HAS_BOOK: &str = "has_book";
+const FACING: &str = "facing";
+const TYPE: &str = "type";
+const LEFT: &str = "left";
+const RIGHT: &str = "right";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum SpectatorBlock {
     #[default]
     Other,
     Target,
-    Chest,
+    Chest(Option<OtherHalf>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct OtherHalf {
+    dx: i32,
+    dz: i32,
+    state: BlockStateId,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,12 +98,48 @@ impl SpectatorBlocks {
         {
             SpectatorBlock::Other => false,
             SpectatorBlock::Target => true,
-            SpectatorBlock::Chest => !definitions
-                .state(block_at(pos.offset(0, 1, 0)))
-                .flags
-                .contains(BlockStateFlags::REDSTONE_CONDUCTOR),
+            SpectatorBlock::Chest(other) => {
+                let blocked = |at: BlockPos| lid_blocked(definitions, at, &block_at);
+                !blocked(pos)
+                    && !other.is_some_and(|half| {
+                        let at = pos.offset(half.dx, 0, half.dz);
+                        block_at(at) == half.state && blocked(at)
+                    })
+            }
         }
     }
+}
+
+fn lid_blocked(
+    definitions: &BlockDefinitions,
+    pos: BlockPos,
+    block_at: &impl Fn(BlockPos) -> BlockStateId,
+) -> bool {
+    definitions
+        .state(block_at(pos.offset(0, 1, 0)))
+        .flags
+        .contains(BlockStateFlags::REDSTONE_CONDUCTOR)
+}
+
+fn other_half(entry: &BlockEntry, state: BlockStateId) -> Option<OtherHalf> {
+    let facing = Direction::HORIZONTAL.into_iter().find(|direction| {
+        entry
+            .value_of(state, FACING)
+            .is_some_and(|v| v.renders_to(direction.name()))
+    })?;
+    let (other, toward) = if entry.value_of(state, TYPE)?.renders_to(LEFT) {
+        (RIGHT, facing.clockwise())
+    } else if entry.value_of(state, TYPE)?.renders_to(RIGHT) {
+        (LEFT, facing.clockwise().opposite())
+    } else {
+        return None;
+    };
+    let step = toward.normal();
+    Some(OtherHalf {
+        dx: step.x,
+        dz: step.z,
+        state: entry.with_text(state, TYPE, other)?,
+    })
 }
 
 fn block_role(id: &str) -> BlockRole {
@@ -110,7 +158,7 @@ fn state_role(entry: &BlockEntry, state: BlockStateId, role: BlockRole) -> Spect
     match role {
         BlockRole::Other => SpectatorBlock::Other,
         BlockRole::Target => SpectatorBlock::Target,
-        BlockRole::Chest => SpectatorBlock::Chest,
+        BlockRole::Chest => SpectatorBlock::Chest(other_half(entry, state)),
         BlockRole::Lectern => {
             if entry
                 .value_of(state, HAS_BOOK)
@@ -152,6 +200,66 @@ mod tests {
             .collect();
         files.sort();
         build_block_definitions(&names, files).unwrap().0
+    }
+
+    #[test]
+    fn chr_show_002_the_other_half_of_a_double_chest() {
+        let definitions = definitions();
+        let table = SpectatorBlocks::of(&definitions);
+        let chest = definitions.block("minecraft:chest").unwrap();
+        let stone = definitions.default_state("minecraft:stone").unwrap();
+        let air = definitions.default_state("minecraft:air").unwrap();
+        let half = |facing: &str, kind: &str| {
+            let state = chest
+                .with_text(chest.default_state_id, "facing", facing)
+                .unwrap();
+            chest.with_text(state, "type", kind).unwrap()
+        };
+        let at = BlockPos::new(0, 0, 0);
+        #[rustfmt::skip]
+        let cases = [
+            ("north left, partner east", "north", "left", 1, 0, "right"),
+            ("north right, partner west", "north", "right", -1, 0, "left"),
+            ("south left, partner west", "south", "left", -1, 0, "right"),
+            ("west left, partner north", "west", "left", 0, -1, "right"),
+            ("east right, partner north", "east", "right", 0, -1, "left"),
+            ("east left, partner south", "east", "left", 0, 1, "right"),
+        ];
+        for (name, facing, kind, dx, dz, other_kind) in cases {
+            for (partner_blocked, expected) in [(true, false), (false, true)] {
+                let own = half(facing, kind);
+                let partner = half(facing, other_kind);
+                let partner_at = at.offset(dx, 0, dz);
+                let block_at = |pos: BlockPos| {
+                    if pos == at {
+                        own
+                    } else if pos == partner_at {
+                        partner
+                    } else if pos == partner_at.offset(0, 1, 0) && partner_blocked {
+                        stone
+                    } else {
+                        air
+                    }
+                };
+                assert_eq!(
+                    table.is_target(&definitions, at, block_at),
+                    expected,
+                    "{name}"
+                );
+            }
+        }
+        let lone = half("north", "left");
+        let wrong_facing = half("south", "right");
+        let block_at = |pos: BlockPos| match (pos.x, pos.y) {
+            (0, 0) => lone,
+            (1, 0) => wrong_facing,
+            (1, 1) => stone,
+            _ => air,
+        };
+        assert!(
+            table.is_target(&definitions, at, block_at),
+            "a mismatched neighbour is no half"
+        );
     }
 
     #[test]
