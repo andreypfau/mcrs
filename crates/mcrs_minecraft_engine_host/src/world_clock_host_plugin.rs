@@ -94,14 +94,6 @@ fn send_every_clock(
     writer.write(set_time(*game_time, updates));
 }
 
-#[cfg_attr(
-    mcrs_lint,
-    expect(
-        mcrs::alloc_in_tick,
-        reason = "runs once at the end of a pause, and the clock updates move into the outbound packet"
-    )
-)]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(1))]
 fn send_time_after_pause(
     clocks: Res<WorldClocks>,
     advance_time: Res<AdvanceTime>,

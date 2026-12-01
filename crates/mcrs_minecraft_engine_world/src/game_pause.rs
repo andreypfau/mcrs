@@ -44,6 +44,7 @@ pub fn game_tick_runs(pause: Option<Res<GamePause>>) -> bool {
 }
 
 #[must_use]
+#[cfg_attr(mcrs_lint, mcrs::event_condition)]
 pub fn pause_ends(pause: Option<Res<GamePause>>) -> bool {
     pause.is_some_and(|pause| *pause == GamePause::Ending)
 }
