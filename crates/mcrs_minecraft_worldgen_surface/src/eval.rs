@@ -4,6 +4,7 @@ use crate::compile::{
 };
 use crate::noise_band::NoiseBand;
 use crate::residual::{Fill, GradientFill, Residual, Segment};
+use crate::settled_state::SettledState;
 use glam::IVec3;
 use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_noise::interval::Interval;
@@ -64,14 +65,6 @@ const BIOME_STRIDE: i32 = 16;
 const CELL_UNKNOWN: u8 = 0;
 const CELL_OPEN: u8 = 1;
 const CELL_CLOSED: u8 = 2;
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum SettledState {
-    Block(Option<VoxelId>),
-    Bandlands,
-    Resume(usize),
-    Gradient(usize),
-}
 
 #[derive(Clone, Copy)]
 struct BandAnswer {

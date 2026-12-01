@@ -15,10 +15,12 @@ mod noise_band;
 mod oracle;
 pub mod proto;
 mod residual;
+mod settled_state;
 
 pub use compile::{MaterialInputs, SurfaceNoise};
-pub use eval::{MaterialEval, MaterialScratch, NO_WATER, SettledState};
+pub use eval::{MaterialEval, MaterialScratch, NO_WATER};
 pub use proto::{MaterialConditionHolder, MaterialRuleHolder};
+pub use settled_state::SettledState;
 
 mcrs_minecraft_registries::resolve_as_is!(
     crate::proto::MaterialRuleHolder,
