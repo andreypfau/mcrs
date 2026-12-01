@@ -176,7 +176,7 @@ mod tests {
         use bevy::input::{ButtonState, InputPlugin};
         use bevy::time::Real;
         use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
-        use mcrs_minecraft_client_widget::{GuiRect, Widget};
+        use mcrs_minecraft_client_widget::{GuiRect, Widget, WidgetValue};
         use mcrs_minecraft_client_world::session::{
             LocalServer, LocalServerPhase, LocalWorldOrigin,
         };
@@ -696,6 +696,21 @@ mod tests {
             hold_key(&mut app, KeyCode::ShiftLeft, Key::Shift);
             click(&mut app, 100, 85);
             assert_eq!(gui_scale(&app), (3, "GUI Scale: 3".to_owned()));
+        }
+
+        #[test]
+        fn a_wheel_scale_change_updates_the_open_cycle_button() {
+            let mut app = game_app();
+            open_sub_screen(&mut app, &[VIDEO_BUTTON]);
+            resize_window(&mut app, 1920, 1080);
+            ctrl_wheel(&mut app, -1.0);
+            let stored = app.world().resource::<ClientOptions>().gui_scale;
+            assert_ne!(stored, 0, "the wheel moved the scale off Auto");
+            let menu = shown_menu(app.world()).unwrap();
+            assert_eq!(
+                menu.widgets.value(video_settings_screen::GUI_SCALE),
+                Some(WidgetValue::Choice(stored as usize))
+            );
         }
 
         #[test]

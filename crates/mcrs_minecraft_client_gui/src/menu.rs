@@ -39,6 +39,7 @@ impl Menu {
                 widget.caption.clone_from(&placed.caption);
             }
         }
+        self.widgets.adopt_values(&built.widgets);
         self.tooltips = built.tooltips;
         self.hints = built.hints;
     }
