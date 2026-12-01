@@ -33,6 +33,7 @@ use mcrs_minecraft_gui_scene::GuiLayer;
 use mcrs_minecraft_gui_scene::GuiPointer;
 use mcrs_minecraft_gui_scene::GuiQuad;
 use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::QuadSink;
 use mcrs_minecraft_gui_scene::WHITE;
 use mcrs_minecraft_gui_scene::gui_clock;
 use mcrs_minecraft_gui_screen::{FigurePlacement, ShowsFigure};
@@ -193,7 +194,7 @@ fn creative_screen(
     let state = frame.state;
     let tab = state.selected_tab();
     let visible = frame.content.visible_tabs();
-    let out = layer.redraw();
+    let mut out = layer.redraw();
     for other in unselected_tabs(visible, state.selected()) {
         out.push(local_sprite(
             top_left,
@@ -201,7 +202,12 @@ fn creative_screen(
             other.tab().unselected_sprite().path(),
         ));
     }
-    menu_screen::background(frame.atlas, top_left, tab.kind.background().part(), out);
+    menu_screen::background(
+        frame.atlas,
+        top_left,
+        tab.kind.background().part(),
+        &mut out,
+    );
     if let Some(placement) = frame.figure {
         out.push(GuiQuad::Figure {
             rect: placement.rect,
@@ -213,7 +219,7 @@ fn creative_screen(
             state.search_box(),
             frame.atlas,
             frame.font,
-            out,
+            &mut out,
         );
     }
     let len = state.content(frame.content).len();
@@ -235,7 +241,7 @@ fn creative_screen(
             (top_left + point(CreativeGeometry::TITLE)).as_vec2(),
             frame.language.get(tab.title_key),
             LABEL_COLOR,
-            out,
+            &mut out,
         );
     }
     draw_tab_icon(frame, icons, layer, top_left, state.selected());

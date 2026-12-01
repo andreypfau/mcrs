@@ -13,8 +13,8 @@ use mcrs_minecraft_gui_primitives::tile_texture;
 use mcrs_minecraft_gui_primitives::{LineGap, Tooltip};
 use mcrs_minecraft_gui_scene::GuiBand;
 use mcrs_minecraft_gui_scene::GuiLayer;
-use mcrs_minecraft_gui_scene::GuiQuad;
 use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::QuadSink;
 use mcrs_minecraft_gui_scene::gui_clock;
 use mcrs_minecraft_gui_screen::TopScreen;
 use mcrs_minecraft_gui_screen::WorldShown;
@@ -44,7 +44,7 @@ pub fn draw_menu(
     size: GuiSize,
     atlas: &GuiAtlasLayout,
     font: &Font,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) -> bool {
     draw_separators(menu, world, size, atlas, out);
     let shown = menu.widgets.iter().filter(|widget| {
@@ -64,7 +64,7 @@ pub(crate) fn draw_widget(
     now_ms: u64,
     atlas: &GuiAtlasLayout,
     font: &Font,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) -> bool {
     if widget.kind().is_scroll_container() {
         draw_scroll_area(menu, world, widget, now_ms, atlas, font, out)
@@ -111,13 +111,13 @@ pub(crate) fn draw(
         return;
     };
     let (menu, mut layer, mut tooltip) = top.into_inner();
-    let out = layer.redraw();
+    let mut out = layer.redraw();
     tooltip.clear();
     let (Some(mut menu), Some(atlas), Some(font)) = (menu, atlas, font) else {
         return;
     };
     let now_ms = gui_clock(&time);
-    let scrolls = draw_menu(&menu, *world, now_ms, *size, &atlas, &font, out);
+    let scrolls = draw_menu(&menu, *world, now_ms, *size, &atlas, &font, &mut out);
     if scrolls {
         layer.redraw_at(now_ms);
     }
@@ -133,7 +133,7 @@ fn draw_separators(
     world: WorldShown,
     size: GuiSize,
     atlas: &GuiAtlasLayout,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     let Some(separators) = menu.separators else {
         return;
@@ -170,6 +170,7 @@ mod tests {
     use mcrs_minecraft_gui_primitives::gui_test_assets::corpus_font;
     use mcrs_minecraft_gui_primitives::irect;
     use mcrs_minecraft_gui_primitives::shadow_color;
+    use mcrs_minecraft_gui_scene::GuiQuad;
     use mcrs_minecraft_gui_scene::WHITE;
 
     const GUI: GuiSize = GuiSize {

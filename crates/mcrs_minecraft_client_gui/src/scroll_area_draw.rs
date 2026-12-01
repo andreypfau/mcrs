@@ -13,6 +13,7 @@ use mcrs_minecraft_gui_primitives::draw_text;
 use mcrs_minecraft_gui_primitives::tile_texture;
 use mcrs_minecraft_gui_primitives::{irect, point};
 use mcrs_minecraft_gui_scene::GuiQuad;
+use mcrs_minecraft_gui_scene::QuadSink;
 use mcrs_minecraft_gui_scene::WHITE;
 use mcrs_minecraft_gui_screen::WorldShown;
 
@@ -26,7 +27,7 @@ pub(crate) fn draw_scroll_area(
     now_ms: u64,
     atlas: &GuiAtlasLayout,
     font: &Font,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) -> bool {
     let rect = irect(widget.rect());
     let frame = widget.list_frame();
@@ -57,11 +58,9 @@ pub(crate) fn draw_scroll_area(
     });
     for member in members {
         if let WidgetPlacement::Area { shift, .. } = menu.widgets.placement(member) {
-            let start = out.len();
+            let start = out.written();
             scrolls |= draw_leaf(menu, member, now_ms, atlas, font, out);
-            if let Some(quads) = out.get_mut(start..) {
-                shift_up(quads, shift);
-            }
+            shift_up(out.since_mut(start), shift);
         }
     }
     out.push(GuiQuad::EndClip);
@@ -93,7 +92,7 @@ fn draw_rows(
     list: &SelectionList,
     atlas: &GuiAtlasLayout,
     font: &Font,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     let area = irect(widget.rect());
     let shift = widget

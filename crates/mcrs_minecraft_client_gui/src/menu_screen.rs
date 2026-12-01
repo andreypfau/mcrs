@@ -18,6 +18,7 @@ use mcrs_minecraft_gui_primitives::SlotIcon;
 use mcrs_minecraft_gui_primitives::{irect, point};
 use mcrs_minecraft_gui_scene::GuiLayer;
 use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::QuadSink;
 use mcrs_minecraft_gui_scene::WHITE;
 use mcrs_minecraft_gui_scene::{GuiQuad, sprite};
 
@@ -73,18 +74,18 @@ pub(crate) fn menu_screen(
     let top_left = point(corner);
     let pointer = GuiPoint::new(cursor.x, cursor.y);
     let inventory = geometry.is_inventory();
-    let out = layer.redraw();
+    let mut out = layer.redraw();
     for part in geometry.background() {
-        background(atlas, top_left, part, out);
+        background(atlas, top_left, part, &mut out);
     }
     if let Some(rect) = figure {
         out.push(GuiQuad::Figure { rect });
     }
     if inventory {
-        recipe_book(out, corner, pointer);
+        recipe_book(&mut out, corner, pointer);
     }
     if let Some(positions) = geometry.labels() {
-        labels.draw(font, top_left, &geometry, positions, out);
+        labels.draw(font, top_left, &geometry, positions, &mut out);
     }
     let clicked = geometry.clicked_at(corner, pointer);
     let highlight = match clicked {
@@ -175,7 +176,7 @@ pub(crate) fn draw_carried(
     }
 }
 
-fn recipe_book(out: &mut Vec<GuiQuad>, corner: GuiPoint, pointer: GuiPoint) {
+fn recipe_book(out: &mut impl QuadSink, corner: GuiPoint, pointer: GuiPoint) {
     let button = recipe_book_button(corner);
     let button_area = irect(button);
     out.push(sprite(
@@ -193,7 +194,7 @@ pub(crate) fn background(
     atlas: &GuiAtlasLayout,
     top_left: IVec2,
     part: BackgroundPart,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     let Some(region) = background_region(part.texture).and_then(|name| atlas.find_region(name))
     else {

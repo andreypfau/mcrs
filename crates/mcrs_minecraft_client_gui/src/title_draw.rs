@@ -16,6 +16,7 @@ use mcrs_minecraft_gui_scene::GuiFade;
 use mcrs_minecraft_gui_scene::GuiLayer;
 use mcrs_minecraft_gui_scene::GuiQuad;
 use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::QuadSink;
 use mcrs_minecraft_gui_scene::WHITE;
 use mcrs_minecraft_gui_scene::gui_clock;
 use mcrs_minecraft_gui_screen::TopScreen;
@@ -41,7 +42,7 @@ pub(crate) fn draw(
     mut texts: Local<TitleTexts>,
     mut logo: Local<Option<GuiTextureId>>,
 ) {
-    let out = layer.redraw();
+    let mut out = layer.redraw();
     let (Some(atlas), Some(font)) = (atlas, font) else {
         return;
     };
@@ -67,7 +68,7 @@ pub(crate) fn draw(
         logo,
         IRect::new(centre - 128, 30, centre + 128, 74),
         44.0 / 64.0,
-        out,
+        &mut out,
     );
     let edition = IRect::new(centre - 64, 67, centre + 64, 81);
     draw_top(
@@ -75,11 +76,11 @@ pub(crate) fn draw(
         GuiTextureId::TitleEdition,
         edition,
         14.0 / 16.0,
-        out,
+        &mut out,
     );
     for TitleText { text, at } in &texts.lines {
         let origin = Vec2::new(at.x as f32, at.y as f32);
-        draw_str(&font, origin, text, WHITE, false, out);
+        draw_str(&font, origin, text, WHITE, false, &mut out);
     }
 }
 
@@ -106,7 +107,7 @@ fn draw_top(
     texture: GuiTextureId,
     rect: IRect,
     share: f32,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     let Some(region) = atlas.texture(texture) else {
         return;

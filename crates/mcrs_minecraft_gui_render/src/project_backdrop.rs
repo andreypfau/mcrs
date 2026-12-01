@@ -8,6 +8,7 @@ use mcrs_minecraft_gui_scene::GuiBand;
 use mcrs_minecraft_gui_scene::GuiLayer;
 use mcrs_minecraft_gui_scene::GuiQuad;
 use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::QuadSink;
 use mcrs_minecraft_gui_screen::Backdrop;
 use mcrs_minecraft_gui_screen::BackdropInset;
 use mcrs_minecraft_gui_screen::TopScreen;
@@ -62,7 +63,7 @@ fn backdrop_quad(backdrop: Backdrop, world: WorldShown) -> BackdropQuad {
     }
 }
 
-fn draw_backdrop(quad: BackdropQuad, rect: IRect, atlas: &GuiAtlasLayout, out: &mut Vec<GuiQuad>) {
+fn draw_backdrop(quad: BackdropQuad, rect: IRect, atlas: &GuiAtlasLayout, out: &mut impl QuadSink) {
     match quad {
         BackdropQuad::None => {}
         BackdropQuad::Texture(texture) => {
@@ -110,14 +111,14 @@ pub fn project_backdrop(
         .flat_map(|children| children.iter())
         .find(|&child| layers.contains(child));
     if let Some((mut layer, _)) = child.and_then(|child| layers.get_mut(child).ok()) {
-        draw_backdrop(quad, rect, &atlas, layer.redraw());
+        draw_backdrop(quad, rect, &atlas, &mut layer.redraw());
         return;
     }
     if quad == BackdropQuad::None {
         return;
     }
     let mut layer = GuiLayer::new(GuiBand::Screen, 0);
-    draw_backdrop(quad, rect, &atlas, layer.redraw());
+    draw_backdrop(quad, rect, &atlas, &mut layer.redraw());
     commands.spawn((BackdropLayer, layer, ChildOf(screen)));
 }
 

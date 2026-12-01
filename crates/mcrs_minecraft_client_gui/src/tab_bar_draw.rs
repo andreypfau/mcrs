@@ -11,6 +11,7 @@ use mcrs_minecraft_gui_primitives::draw_str;
 use mcrs_minecraft_gui_primitives::tile_texture;
 use mcrs_minecraft_gui_primitives::{irect, point};
 use mcrs_minecraft_gui_scene::GuiQuad;
+use mcrs_minecraft_gui_scene::QuadSink;
 
 const HEADER_TILE: i32 = 16;
 const BACKGROUND_TILE: i32 = 32;
@@ -21,7 +22,7 @@ pub(crate) fn draw_tab_bar(
     now_ms: u64,
     atlas: &GuiAtlasLayout,
     font: &Font,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) -> bool {
     let WidgetKind::TabBar(bar) = widget.kind() else {
         return false;

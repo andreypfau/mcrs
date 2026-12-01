@@ -12,9 +12,10 @@ use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
 use mcrs_minecraft_gui_scene::GuiBand;
 use mcrs_minecraft_gui_scene::GuiPhase;
 use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::QuadSink;
 use mcrs_minecraft_gui_scene::layer_stale;
+use mcrs_minecraft_gui_scene::sprite;
 use mcrs_minecraft_gui_scene::{GuiLayer, spawn_layer};
-use mcrs_minecraft_gui_scene::{GuiQuad, sprite};
 
 use crate::hud_visibility::{HudVisibility, hud_hidden};
 use crate::level_loading_screen::LevelLoadingScreen;
@@ -114,7 +115,7 @@ fn draw_health_hud(
     size: Res<GuiSize>,
     mut layer: Single<&mut GuiLayer, With<HealthLayer>>,
 ) {
-    let out = layer.redraw();
+    let mut out = layer.redraw();
     let Ok((mode, vitals, food, attributes, hardcore)) = player.single() else {
         return;
     };
@@ -132,11 +133,11 @@ fn draw_health_hud(
         hardcore: hardcore.copied().unwrap_or_default(),
         tick: ticks.0,
     };
-    push_hearts(hearts, *size, out);
-    push_food_bar(food.food, *size, out);
+    push_hearts(hearts, *size, &mut out);
+    push_food_bar(food.food, *size, &mut out);
 }
 
-fn push_hearts(hearts: Hearts, size: GuiSize, quads: &mut Vec<GuiQuad>) {
+fn push_hearts(hearts: Hearts, size: GuiSize, quads: &mut impl QuadSink) {
     let limit = max_health_limit();
     let health = displayed_health(hearts.health);
     let health_limit = hearts.max_health.clamp(0.0, limit).max(health as f32);
@@ -172,7 +173,7 @@ fn push_hearts(hearts: Hearts, size: GuiSize, quads: &mut Vec<GuiQuad>) {
     }
 }
 
-fn push_food_bar(food: i32, size: GuiSize, quads: &mut Vec<GuiQuad>) {
+fn push_food_bar(food: i32, size: GuiSize, quads: &mut impl QuadSink) {
     let right = size.width.div_euclid(2) + HALF_HOTBAR_WIDTH - ICON.x;
     let top = size.height - ROW_ZERO_ABOVE_BOTTOM;
     for index in 0..ICONS_PER_ROW {
@@ -217,6 +218,7 @@ fn shake(tick: u64, heart: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mcrs_minecraft_gui_scene::GuiQuad;
 
     enum Bar {
         Hearts(Hearts),

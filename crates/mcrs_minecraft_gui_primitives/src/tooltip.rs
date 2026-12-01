@@ -8,8 +8,8 @@ use mcrs_minecraft_font::{Font, Span};
 use crate::text_draw;
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_atlas::GuiSpriteId;
-use mcrs_minecraft_gui_scene::GuiQuad;
 use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::QuadSink;
 
 const LINE: i32 = 10;
 const OFFSET: i32 = 12;
@@ -148,7 +148,7 @@ pub(crate) fn draw(
     gui: GuiSize,
     atlas: &GuiAtlasLayout,
     font: &Font,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     let Some(lines) = tooltip.lines() else {
         return;

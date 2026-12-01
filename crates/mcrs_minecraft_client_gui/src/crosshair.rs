@@ -26,6 +26,7 @@ use mcrs_minecraft_gui_scene::GuiBand;
 use mcrs_minecraft_gui_scene::GuiPhase;
 use mcrs_minecraft_gui_scene::GuiQuad;
 use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::QuadSink;
 use mcrs_minecraft_gui_scene::inverted_sprite;
 use mcrs_minecraft_gui_scene::layer_stale;
 use mcrs_minecraft_gui_scene::{GuiLayer, spawn_layer};
@@ -227,7 +228,7 @@ fn crosshair_shows(view: CrosshairView) -> bool {
         && !view.crosshair_3d
 }
 
-fn push_crosshair(size: GuiSize, indicator: Indicator, quads: &mut Vec<GuiQuad>) {
+fn push_crosshair(size: GuiSize, indicator: Indicator, quads: &mut impl QuadSink) {
     let crosshair_at = IVec2::new(
         (size.width - CROSSHAIR.x).div_euclid(2),
         (size.height - CROSSHAIR.y).div_euclid(2),
@@ -283,7 +284,7 @@ fn draw_crosshair(
     size: Res<GuiSize>,
     mut layer: Single<&mut GuiLayer, With<CrosshairLayer>>,
 ) {
-    let out = layer.redraw();
+    let mut out = layer.redraw();
     let Ok((PlayerGameMode(game_mode), counter, attributes)) = player.single() else {
         return;
     };
@@ -300,7 +301,7 @@ fn draw_crosshair(
     }
     let attack = AttackCharge::of(counter, attributes, tick.as_deref());
     let indicator = attack_indicator(attack, aim.aim);
-    push_crosshair(*size, indicator, out);
+    push_crosshair(*size, indicator, &mut out);
 }
 
 #[cfg(test)]

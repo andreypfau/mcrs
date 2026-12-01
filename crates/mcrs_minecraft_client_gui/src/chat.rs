@@ -25,6 +25,7 @@ use mcrs_minecraft_gui_scene::GuiPhase;
 use mcrs_minecraft_gui_scene::GuiPointer;
 use mcrs_minecraft_gui_scene::GuiQuad;
 use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::QuadSink;
 use mcrs_minecraft_gui_scene::WHITE;
 use mcrs_minecraft_gui_scene::gui_clock;
 use mcrs_minecraft_gui_scene::layer_stale;
@@ -76,7 +77,7 @@ pub(crate) fn chat_lines<'c>(
     lines: &'c mcrs_minecraft_chat_client::ChatLines<Vec<Span>>,
     events: &'c SpanEvents,
     mut pointer: Option<ChatPointer<'_>>,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
     font: &Font,
 ) -> Option<&'c Hover> {
     let open = pointer.is_some();
@@ -161,7 +162,7 @@ fn scroll_bar(
     lines: &mcrs_minecraft_chat_client::ChatLines<Vec<Span>>,
     shown: usize,
     bottom: i32,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     let count = lines.lines().len();
     if count > shown {
@@ -250,7 +251,7 @@ fn input_box(
     screen: &ChatScreen,
     now_ms: u64,
     runs: &mut Vec<EditBoxRun>,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     out.push(GuiQuad::Fill {
         rect: IRect::new(2, size.height - 14, size.width - 2, size.height - 2),
@@ -288,7 +289,7 @@ pub fn draw(
     mut runs: Local<Vec<EditBoxRun>>,
 ) {
     let (layer, tooltip) = &mut *layer;
-    let out = layer.redraw();
+    let mut out = layer.redraw();
     tooltip.clear();
     let (Some(atlas), Some(font), Some(language)) = (atlas, font, language) else {
         return;
@@ -316,12 +317,12 @@ pub fn draw(
         &lines.lines,
         &lines.events,
         pointer,
-        out,
+        &mut out,
         font,
     );
     if let Some((text, alpha)) = chat.overlay.shown(tick.0, 0.0).filter(|_| !hud_hidden) {
         let spans = text_spans(text, &language, u32::from(alpha) << 24 | 0x00FF_FFFF);
-        draw_centered_text(font, size.width / 2, size.height - 72, &spans, out);
+        draw_centered_text(font, size.width / 2, size.height - 72, &spans, &mut out);
     }
     let Some(screen) = input else {
         return;
@@ -329,9 +330,9 @@ pub fn draw(
     let screen = *screen;
     let now_ms = gui_clock(&time);
     let blink = screen.next_blink_ms(now_ms);
-    input_box(size, &atlas, font, screen, now_ms, &mut runs, out);
+    input_box(size, &atlas, font, screen, now_ms, &mut runs, &mut out);
     if let Some(rows) = chat_suggestions::list_rows(size, font, screen) {
-        chat_suggestions::suggestion_list(font, screen, &rows, out);
+        chat_suggestions::suggestion_list(font, screen, &rows, &mut out);
         let tip = chat_suggestions::row_at(rows.rect, mouse).and(screen.suggestion_tooltip());
         if let Some(tip) = tip {
             tooltip.request(mouse, |rows| {
@@ -342,7 +343,7 @@ pub fn draw(
             });
         }
     } else {
-        chat_suggestions::hint_lines(size, font, &language, screen, out);
+        chat_suggestions::hint_lines(size, font, &language, screen, &mut out);
     }
     if let Some(hover) = hovered {
         tooltip.request(mouse, |rows| {

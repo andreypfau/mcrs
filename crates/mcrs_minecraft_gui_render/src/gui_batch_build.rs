@@ -117,7 +117,7 @@ pub(crate) fn build_gui_batch(
                 damage: entry.overlay.durability,
             };
             decorations_buffer.clear();
-            decorations(origin, &decorated, font, &mut decorations_buffer);
+            decorations(origin, &decorated, font, &mut *decorations_buffer);
             for &decoration in decorations_buffer.iter() {
                 emitter.emit(decoration, None);
             }

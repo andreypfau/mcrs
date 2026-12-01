@@ -28,6 +28,7 @@ use mcrs_minecraft_gui_scene::GuiBand;
 use mcrs_minecraft_gui_scene::GuiLayer;
 use mcrs_minecraft_gui_scene::GuiPhase;
 use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::QuadSink;
 use mcrs_minecraft_gui_scene::layer_stale;
 use mcrs_minecraft_gui_scene::sprite;
 use mcrs_minecraft_gui_scene::{DebugModifier, DebugOverlayToggle};
@@ -285,7 +286,7 @@ fn draw_switcher(
     stacks: &IconStacks,
 ) {
     let (cx, cy) = (size.width / 2, size.height / 2);
-    let out = layer.redraw();
+    let mut out = layer.redraw();
     out.push(sprite(
         IVec2::new(cx - 62, cy - SLOT_AREA_PADDED - 27),
         IVec2::new(125, 75),
@@ -296,8 +297,8 @@ fn draw_switcher(
         .iter()
         .find(|(mode, _)| *mode == selected)
         .map_or(&[][..], |(_, name)| name.as_slice());
-    draw_centered_text(font, cx, cy - SLOT_AREA_PADDED - 20, name, out);
-    draw_centered_text(font, cx, cy + 5, &text.hint, out);
+    draw_centered_text(font, cx, cy - SLOT_AREA_PADDED - 20, name, &mut out);
+    draw_centered_text(font, cx, cy + 5, &text.hint, &mut out);
     for (index, (&mode, stack)) in ICONS.iter().zip(stacks).enumerate() {
         let at = IVec2::new(
             cx - ALL_SLOTS_WIDTH / 2 + index as i32 * SLOT_AREA_PADDED,
