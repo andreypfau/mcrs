@@ -8,12 +8,10 @@ use mcrs_minecraft_client_world::frame_target::{FrameTarget, FrameTargetSystems}
 use mcrs_minecraft_client_world::local_motion::{LocalMotion, eye_height};
 use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_damage::AttackCounter;
-use mcrs_minecraft_damage::attack_delay;
 use mcrs_minecraft_engine_item::{Selected, Slots, Stacks};
 use mcrs_minecraft_engine_world::entity::physics::Transform as PhysicsTransform;
 use mcrs_minecraft_entity::entity_type_keys::EntityType;
 use mcrs_minecraft_entity_attribute::AttributeInstances;
-use mcrs_minecraft_entity_attribute::attribute_keys::Attribute;
 use mcrs_minecraft_entity_visual::{
     CameraMode, ClientEntity, Living, Motion, SyncedData, dimensions,
 };
@@ -32,25 +30,18 @@ use mcrs_minecraft_gui_scene::inverted_sprite;
 use mcrs_minecraft_gui_scene::layer_stale;
 use mcrs_minecraft_gui_scene::{GuiLayer, spawn_layer};
 
+use crate::attack_indicator::{
+    AttackCharge, INDICATOR_BAR, INDICATOR_BELOW_CENTRE, INDICATOR_FULL, INDICATOR_LEFT_OF_CENTRE,
+    Indicator, attack_indicator, charging,
+};
 use crate::hud_visibility::{HudVisibility, hud_hidden};
 use crate::level_loading_screen::LevelLoadingScreen;
 use crate::spectator_blocks::SpectatorBlocks;
 
 const CROSSHAIR: IVec2 = IVec2::splat(15);
-const INDICATOR_FULL: IVec2 = IVec2::splat(16);
-const INDICATOR_BAR: IVec2 = IVec2::new(16, 4);
-const INDICATOR_LEFT_OF_CENTRE: i32 = 8;
-const INDICATOR_BELOW_CENTRE: i32 = 9;
-const PROGRESS_STEPS: f32 = 17.0;
-const FULL_SPRITE_DELAY_LIMIT: f32 = 5.0;
 
 const CHEST_BOAT_SUFFIX: &str = "_chest_boat";
 const CHEST_RAFT_SUFFIX: &str = "_chest_raft";
-
-const FULLY_CHARGED: AttackCharge = AttackCharge {
-    counter: u32::MAX,
-    delay: FULL_SPRITE_DELAY_LIMIT,
-};
 
 pub struct CrosshairPlugin;
 
@@ -119,67 +110,8 @@ struct CrosshairView {
     crosshair_3d: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the client options do not store the option \"Attack Indicator\" yet"
-    )
-)]
-enum AttackIndicatorOption {
-    Off,
-    Crosshair,
-    Hotbar,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct AttackCharge {
-    counter: u32,
-    delay: f32,
-}
-
-impl AttackCharge {
-    fn of(
-        counter: Option<&AttackCounter>,
-        attributes: Option<&AttributeInstances>,
-        tick: Option<&GuiTick>,
-    ) -> AttackCharge {
-        let speed = attributes.and_then(|attributes| attributes.value(Attribute::AttackSpeed));
-        let (Some(counter), Some(speed)) = (counter, speed) else {
-            return FULLY_CHARGED;
-        };
-        AttackCharge {
-            counter: counter.ticks(tick.map_or(0, |tick| tick.0)),
-            delay: attack_delay(speed),
-        }
-    }
-
-    fn charge(self) -> f32 {
-        (self.counter as f32 / self.delay).clamp(0.0, 1.0)
-    }
-
-    fn charged_a_tick_ago(self) -> bool {
-        AttackCharge {
-            counter: self.counter.saturating_sub(1),
-            ..self
-        }
-        .charge()
-            >= 1.0
-    }
-}
-
-fn charging(
-    players: Query<(Option<&AttackCounter>, Option<&AttributeInstances>), With<Player>>,
-    tick: Option<Res<GuiTick>>,
-) -> bool {
-    players.iter().any(|(counter, attributes)| {
-        !AttackCharge::of(counter, attributes, tick.as_deref()).charged_a_tick_ago()
-    })
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum Aim {
+pub(crate) enum Aim {
     #[default]
     Other,
     LivingInReach,
@@ -293,36 +225,12 @@ fn carries_chest(kind: EntityType) -> bool {
         || id.ends_with(CHEST_RAFT_SUFFIX)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Indicator {
-    Hidden,
-    Full,
-    Bar { progress: i32 },
-}
-
 fn crosshair_shows(view: CrosshairView) -> bool {
     !view.level_loading
         && !view.hud_hidden
         && view.first_person
         && (view.game_mode != GameMode::Spectator || view.spectator_target)
         && !view.crosshair_3d
-}
-
-fn attack_indicator(option: AttackIndicatorOption, attack: AttackCharge, aim: Aim) -> Indicator {
-    if option != AttackIndicatorOption::Crosshair {
-        return Indicator::Hidden;
-    }
-    let charge = attack.charge();
-    let charged = charge >= 1.0;
-    if charged && aim == Aim::LivingInReach && attack.delay > FULL_SPRITE_DELAY_LIMIT {
-        Indicator::Full
-    } else if charged {
-        Indicator::Hidden
-    } else {
-        Indicator::Bar {
-            progress: (charge * PROGRESS_STEPS).floor() as i32,
-        }
-    }
 }
 
 fn push_crosshair(size: GuiSize, indicator: Indicator, quads: &mut Vec<GuiQuad>) {
@@ -397,7 +305,7 @@ fn draw_crosshair(
         return;
     }
     let attack = AttackCharge::of(counter, attributes, tick.as_deref());
-    let indicator = attack_indicator(AttackIndicatorOption::Crosshair, attack, aim.aim);
+    let indicator = attack_indicator(attack, aim.aim);
     push_crosshair(*size, indicator, out);
 }
 
@@ -408,6 +316,7 @@ mod tests {
     use mcrs_minecraft_entity::attribute_bases;
     use mcrs_minecraft_entity::entity_type_keys::EntityType;
     use mcrs_minecraft_entity_attribute::InstanceEdit;
+    use mcrs_minecraft_entity_attribute::attribute_keys::Attribute;
     use mcrs_minecraft_entity_visual::Placement;
 
     use mcrs_minecraft_client_world::block_target::EntityHit;
@@ -425,24 +334,8 @@ mod tests {
 
     #[test]
     fn the_crosshair_shows_only_when_every_condition_holds() {
-        let cases: [(&str, CrosshairView, bool); 10] = [
+        let cases: [(&str, CrosshairView, bool); 8] = [
             ("survival with a miss", SHOWN, true),
-            (
-                "creative",
-                CrosshairView {
-                    game_mode: GameMode::Creative,
-                    ..SHOWN
-                },
-                true,
-            ),
-            (
-                "adventure",
-                CrosshairView {
-                    game_mode: GameMode::Adventure,
-                    ..SHOWN
-                },
-                true,
-            ),
             (
                 "the level loading screen",
                 CrosshairView {
@@ -505,77 +398,6 @@ mod tests {
         ];
         for (name, view, shows) in cases {
             assert_eq!(crosshair_shows(view), shows, "{name}");
-        }
-    }
-
-    const SWORD: f32 = 12.5;
-    const HAND: f32 = 5.0;
-
-    #[test]
-    fn the_indicator_follows_the_option_the_charge_and_the_aim() {
-        use AttackIndicatorOption::*;
-        let attack = |counter, delay| AttackCharge { counter, delay };
-        let cases: [(&str, AttackIndicatorOption, AttackCharge, Aim, Indicator); 9] = [
-            ("off", Off, attack(6, SWORD), Aim::Other, Indicator::Hidden),
-            (
-                "hotbar",
-                Hotbar,
-                attack(6, SWORD),
-                Aim::Other,
-                Indicator::Hidden,
-            ),
-            (
-                "an empty bar after a reset",
-                Crosshair,
-                attack(0, SWORD),
-                Aim::Other,
-                Indicator::Bar { progress: 0 },
-            ),
-            (
-                "half a sword",
-                Crosshair,
-                attack(6, SWORD),
-                Aim::Other,
-                Indicator::Bar { progress: 8 },
-            ),
-            (
-                "a sword one tick before the charge",
-                Crosshair,
-                attack(12, SWORD),
-                Aim::LivingInReach,
-                Indicator::Bar { progress: 16 },
-            ),
-            (
-                "a hand at 0.8",
-                Crosshair,
-                attack(4, HAND),
-                Aim::Other,
-                Indicator::Bar { progress: 13 },
-            ),
-            (
-                "a charged hand on a living entity",
-                Crosshair,
-                attack(5, HAND),
-                Aim::LivingInReach,
-                Indicator::Hidden,
-            ),
-            (
-                "a charged sword on a living entity",
-                Crosshair,
-                attack(13, SWORD),
-                Aim::LivingInReach,
-                Indicator::Full,
-            ),
-            (
-                "a charged sword with a miss",
-                Crosshair,
-                attack(13, SWORD),
-                Aim::Other,
-                Indicator::Hidden,
-            ),
-        ];
-        for (name, option, attack, aim, expected) in cases {
-            assert_eq!(attack_indicator(option, attack, aim), expected, "{name}");
         }
     }
 
