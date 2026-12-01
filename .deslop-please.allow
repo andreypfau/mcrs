@@ -49,7 +49,6 @@ field-leak mcrs_minecraft_entity_render::impostor_atlas::ImpostorAtlas::pairs
 field-leak mcrs_minecraft_goals::look_at_player::LookAtPlayerGoal::gate
 field-leak mcrs_minecraft_inventory_client_view::client_view::ClientView::cursor
 field-leak mcrs_minecraft_item_stack::prototype::Prototype::components
-field-leak mcrs_minecraft_light_engine::field::LightField::layout
 field-leak mcrs_minecraft_light_render::volume::Volume::atlas
 field-leak mcrs_minecraft_light_render::volume::Volume::pool
 field-leak mcrs_minecraft_light_render::volume::Volume::scratch
