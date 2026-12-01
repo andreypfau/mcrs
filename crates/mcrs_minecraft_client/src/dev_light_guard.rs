@@ -186,10 +186,73 @@ fn collect(mut guard: ResMut<LightGuard>, mut finished: Local<Vec<Report>>) {
     }
 }
 
-#[expect(
-    clippy::excessive_nesting,
-    reason = "early return stays beside the loop that fills the report"
-)]
+const FAULT_LIMIT: usize = 64;
+
+const STEPS: [IVec3; 6] = [
+    IVec3::X,
+    IVec3::NEG_X,
+    IVec3::Z,
+    IVec3::NEG_Z,
+    IVec3::Y,
+    IVec3::NEG_Y,
+];
+
+struct Grid<'a> {
+    world: &'a Neighbourhood,
+    air: &'a [bool],
+    bottom: i32,
+    top: i32,
+}
+
+impl Grid<'_> {
+    fn is_air(&self, at: IVec3) -> bool {
+        self.air
+            .get(self.block(at) as usize)
+            .copied()
+            .unwrap_or(false)
+    }
+
+    fn block(&self, at: IVec3) -> u16 {
+        self.world
+            .block(BlockPos::new(at.x, at.y, at.z))
+            .map_or(0, |state| state.number())
+    }
+
+    fn sky(&self, at: IVec3) -> u8 {
+        self.world
+            .light(BlockPos::new(at.x, at.y, at.z))
+            .unwrap_or(0x0f)
+            & 0x0f
+    }
+
+    fn scan(&self, at: IVec3, faults: &mut Vec<Fault>) {
+        if !self.is_air(at) {
+            return;
+        }
+        let here = self.sky(at);
+        for step in STEPS {
+            if faults.len() >= FAULT_LIMIT {
+                return;
+            }
+            let toward = at + step;
+            if toward.y < self.bottom || toward.y > self.top || !self.is_air(toward) {
+                continue;
+            }
+            let neighbour_sky = self.sky(toward);
+            if here.abs_diff(neighbour_sky) > 1 {
+                faults.push(Fault {
+                    at,
+                    sky: here,
+                    state: self.block(at),
+                    toward,
+                    neighbour_sky,
+                    neighbour_state: self.block(toward),
+                });
+            }
+        }
+    }
+}
+
 fn check(pos: ColumnPos, handle: Weak<Column>, world: Neighbourhood, air: Arc<[bool]>) -> Report {
     let mut faults = Vec::new();
     let Some(extent) = world.extent() else {
@@ -199,66 +262,27 @@ fn check(pos: ColumnPos, handle: Weak<Column>, world: Neighbourhood, air: Arc<[b
             faults,
         };
     };
-    let is_air = |state: u16| air.get(state as usize).copied().unwrap_or(false);
-    let block = |at: IVec3| {
-        world
-            .block(BlockPos::new(at.x, at.y, at.z))
-            .map_or(0, |state| state.number())
-    };
-    let sky = |at: IVec3| world.light(BlockPos::new(at.x, at.y, at.z)).unwrap_or(0x0f) & 0x0f;
     let bottom = extent.min_section_y * SECTION_SIZE as i32;
-    let top = bottom + extent.sections as i32 * SECTION_SIZE as i32 - 1;
-
-    for y in bottom..=top {
+    let grid = Grid {
+        world: &world,
+        air: &air,
+        bottom,
+        top: bottom + extent.sections as i32 * SECTION_SIZE as i32 - 1,
+    };
+    for y in grid.bottom..=grid.top {
         for local_z in 0..SECTION_SIZE as i32 {
             for local_x in 0..SECTION_SIZE as i32 {
-                let at = IVec3::new(
-                    pos.x * SECTION_SIZE as i32 + local_x,
-                    y,
-                    pos.z * SECTION_SIZE as i32 + local_z,
+                grid.scan(
+                    IVec3::new(
+                        pos.x * SECTION_SIZE as i32 + local_x,
+                        y,
+                        pos.z * SECTION_SIZE as i32 + local_z,
+                    ),
+                    &mut faults,
                 );
-                if !is_air(block(at)) {
-                    continue;
-                }
-                let here = sky(at);
-                for step in [
-                    IVec3::X,
-                    IVec3::NEG_X,
-                    IVec3::Z,
-                    IVec3::NEG_Z,
-                    IVec3::Y,
-                    IVec3::NEG_Y,
-                ] {
-                    let toward = at + step;
-                    if toward.y < bottom || toward.y > top {
-                        continue;
-                    }
-                    if !is_air(block(toward)) {
-                        continue;
-                    }
-                    let neighbour_sky = sky(toward);
-                    if here.abs_diff(neighbour_sky) > 1 {
-                        faults.push(Fault {
-                            at,
-                            sky: here,
-                            state: block(at),
-                            toward,
-                            neighbour_sky,
-                            neighbour_state: block(toward),
-                        });
-                        if faults.len() >= 64 {
-                            return Report {
-                                pos,
-                                handle,
-                                faults,
-                            };
-                        }
-                    }
-                }
             }
         }
     }
-
     Report {
         pos,
         handle,

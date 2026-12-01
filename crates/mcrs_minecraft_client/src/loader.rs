@@ -3,6 +3,7 @@ use std::collections::BinaryHeap;
 use bevy::platform::collections::HashSet;
 use bevy::prelude::*;
 use bevy::tasks::{Task, futures::check_ready};
+use mcrs_minecraft_client_world::column::Column;
 use mcrs_minecraft_client_world::column_change::ColumnChange;
 use mcrs_minecraft_client_world::column_store::ColumnStore;
 use mcrs_minecraft_client_world::columns::Columns;
@@ -439,10 +440,6 @@ impl Loader {
         self.faces.free(held.faces);
     }
 
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "diagonal neighbours stay beside the arrival that stales them"
-    )]
     pub(crate) fn adopt<'a>(
         &mut self,
         changes: impl IntoIterator<Item = &'a ColumnChange>,
@@ -460,14 +457,7 @@ impl Loader {
                     self.trace.push(TraceEvent::Forget(pos));
                     self.columns -= 1;
                     tints.forget(pos);
-                    for (sy, section) in column.sections() {
-                        if section.is_some() {
-                            self.sections_total -= 1;
-                        }
-                        let at = [pos.x, sy, pos.z];
-                        self.sections.depart(at);
-                        self.evict(at, drawn);
-                    }
+                    self.depart_column(pos, column, drawn);
                 }
                 &ColumnChange::Arrived(pos, ref column) => {
                     #[cfg(feature = "dev")]
@@ -475,13 +465,7 @@ impl Loader {
                         .push(TraceEvent::mark(pos, ColumnStage::Received));
                     self.columns += 1;
                     tints.owe(pos);
-                    for (_, section) in column.sections() {
-                        let Some(section) = section else { continue };
-                        self.sections_total += 1;
-                        for &state in &section.states {
-                            catalog.owe(state.number());
-                        }
-                    }
+                    self.count_sections(column, catalog);
                     if let Some(extent) = extent {
                         self.enqueue_around(pos, extent, store, focus);
                     }
@@ -492,15 +476,43 @@ impl Loader {
                     catalog.owe(state.number());
                     self.mark_stale_around(at);
                 }
-                &ColumnChange::Relit(pos, ref rows) => {
-                    for &sy in rows {
-                        for dy in -1..=1 {
-                            for dz in -1..=1 {
-                                for dx in -1..=1 {
-                                    self.stale.insert([pos.x + dx, sy + dy, pos.z + dz]);
-                                }
-                            }
-                        }
+                &ColumnChange::Relit(pos, ref rows) => self.stale_lit_rows(pos, rows),
+            }
+        }
+    }
+
+    fn depart_column(
+        &mut self,
+        pos: ColumnPos,
+        column: &Column,
+        drawn: &mut Messages<SectionDrawn>,
+    ) {
+        for (sy, section) in column.sections() {
+            if section.is_some() {
+                self.sections_total -= 1;
+            }
+            let at = [pos.x, sy, pos.z];
+            self.sections.depart(at);
+            self.evict(at, drawn);
+        }
+    }
+
+    fn count_sections(&mut self, column: &Column, catalog: &mut BlockCatalog) {
+        for (_, section) in column.sections() {
+            let Some(section) = section else { continue };
+            self.sections_total += 1;
+            for &state in &section.states {
+                catalog.owe(state.number());
+            }
+        }
+    }
+
+    fn stale_lit_rows(&mut self, pos: ColumnPos, rows: &[i32]) {
+        for &sy in rows {
+            for dy in -1..=1 {
+                for dz in -1..=1 {
+                    for dx in -1..=1 {
+                        self.stale.insert([pos.x + dx, sy + dy, pos.z + dz]);
                     }
                 }
             }
