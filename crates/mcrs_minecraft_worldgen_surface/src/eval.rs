@@ -54,6 +54,7 @@ pub struct MaterialScratch {
     band_values: Vec<f32>,
     residual: Residual,
     residual_states: Vec<(i32, i32, SettledState)>,
+    gradients: Vec<GradientFill>,
 }
 
 const SHORT_RUN: i32 = 8;
@@ -67,6 +68,7 @@ pub enum SettledState {
     Block(Option<VoxelId>),
     Bandlands,
     Resume(usize),
+    Gradient(usize),
 }
 
 #[derive(Clone, Copy)]
@@ -397,6 +399,7 @@ where
         out: &mut Vec<(i32, i32, SettledState)>,
     ) {
         out.clear();
+        self.scratch.gradients.clear();
         self.close_window();
         if self.scratch.bypass_shortcuts {
             return;
@@ -544,30 +547,36 @@ where
     }
 
     fn expand_gradient(
-        &self,
+        &mut self,
         fill: GradientFill,
         lo: i32,
         hi: i32,
         out: &mut Vec<(i32, i32, SettledState)>,
     ) {
-        for y in (lo..=hi).rev() {
-            let probability = remap(
-                f64::from(y),
-                f64::from(fill.true_at_and_below),
-                f64::from(fill.false_at_and_above),
-                1.0,
-                0.0,
-            );
-            let state = if self
-                .program
-                .random_at(fill.random, IVec3::new(self.block_x, y, self.block_z))
-                .is_some_and(|mut draw| f64::from(draw.next_f32()) < probability)
-            {
-                fill.whenever
-            } else {
-                fill.otherwise
-            };
-            out.push((y, y, state));
+        let id = self.scratch.gradients.len();
+        self.scratch.gradients.push(fill);
+        out.push((lo, hi, SettledState::Gradient(id)));
+    }
+
+    pub fn draw_gradient(&self, id: usize, y: i32) -> SettledState {
+        let Some(&fill) = self.scratch.gradients.get(id) else {
+            return SettledState::Block(None);
+        };
+        let probability = remap(
+            f64::from(y),
+            f64::from(fill.true_at_and_below),
+            f64::from(fill.false_at_and_above),
+            1.0,
+            0.0,
+        );
+        if self
+            .program
+            .random_at(fill.random, IVec3::new(self.block_x, y, self.block_z))
+            .is_some_and(|mut draw| f64::from(draw.next_f32()) < probability)
+        {
+            fill.whenever
+        } else {
+            fill.otherwise
         }
     }
 
@@ -834,7 +843,10 @@ where
                         .unwrap_or_default()
                         .iter()
                         .find(|&&(lo, hi, _)| lo <= y && y <= hi)
-                        .map_or(SettledState::Resume(target), |&(_, _, state)| state),
+                        .map_or(SettledState::Resume(target), |&(_, _, state)| match state {
+                            SettledState::Gradient(id) => self.draw_gradient(id, y),
+                            state => state,
+                        }),
                     None => SettledState::Block(None),
                 };
                 match out.get_mut(start..).and_then(<[_]>::last_mut) {
@@ -1805,10 +1817,15 @@ mod tests {
             for y in lo..=hi {
                 eval.update_y(21 - y, y - 9, NO_WATER, y);
                 let expected = eval.apply();
+                let state = match state {
+                    SettledState::Gradient(id) => eval.draw_gradient(id, y),
+                    state => state,
+                };
                 let got = match state {
                     SettledState::Block(block) => block,
                     SettledState::Resume(pc) => eval.apply_from(pc),
                     SettledState::Bandlands => eval.bandlands(),
+                    SettledState::Gradient(_) => None,
                 };
                 assert_eq!(got, expected, "settled state differs at y {y}");
                 covered += 1;

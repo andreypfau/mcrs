@@ -212,13 +212,14 @@ pub fn apply_material_surface(
                         }
                         let mut span = None;
                         let mut state = if run < settled.len() && y <= settled[run].1 {
-                            match settled[run].2 {
+                            let (entry, entry_bottom) = match settled[run].2 {
+                                SettledState::Gradient(id) => (eval.draw_gradient(id, y), y),
+                                entry => (entry, settled[run].0),
+                            };
+                            match entry {
                                 SettledState::Block(state) => {
                                     span = Some(
-                                        settled[run]
-                                            .0
-                                            .max(run_bottom)
-                                            .max(column.present_bottom(y)),
+                                        entry_bottom.max(run_bottom).max(column.present_bottom(y)),
                                     );
                                     state
                                 }
@@ -226,6 +227,10 @@ pub fn apply_material_surface(
                                 SettledState::Resume(guard) => {
                                     eval.update_y(depth_above, depth_below, water_level, y);
                                     eval.apply_from(guard)
+                                }
+                                SettledState::Gradient(_) => {
+                                    eval.update_y(depth_above, depth_below, water_level, y);
+                                    eval.apply()
                                 }
                             }
                         } else {

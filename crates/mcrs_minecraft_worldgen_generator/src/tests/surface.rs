@@ -182,6 +182,34 @@ pub(super) fn surfaced_column(
     y_sections: &[i32],
     bypass_shortcuts: bool,
 ) -> ColumnBlocks {
+    surfaced_column_with(
+        router,
+        material,
+        ids,
+        (section_x, section_z),
+        y_sections,
+        bypass_shortcuts,
+        Carved::No,
+    )
+}
+
+#[cfg(test)]
+#[derive(Clone, Copy, PartialEq)]
+enum Carved {
+    No,
+    Lattice,
+}
+
+#[cfg(test)]
+fn surfaced_column_with(
+    router: &NoiseRouter,
+    material: &MaterialProgram,
+    ids: &HashMap<String, u16>,
+    (section_x, section_z): (i32, i32),
+    y_sections: &[i32],
+    bypass_shortcuts: bool,
+    carved: Carved,
+) -> ColumnBlocks {
     let table = table_over(ids);
 
     let mut column = ColumnBlocks::new(y_sections);
@@ -208,6 +236,28 @@ pub(super) fn surfaced_column(
         y_sections,
     );
 
+    let mut mask = CarvingMask::new(-63, 319 - 7);
+    if carved == Carved::Lattice {
+        for x in 0..16 {
+            for z in 0..16 {
+                for y in -63..=312 {
+                    if (x * 31 + y * 17 + z * 13_i32).rem_euclid(5) == 0 {
+                        mask.carve(x, y, z);
+                    }
+                }
+            }
+        }
+    }
+    let carver_ids = ModernCarverBlockIds::for_test(Vec::new());
+    let mut carving = TerrainCarving::new(
+        &mask,
+        &carver_ids,
+        &mut filled.fluid,
+        router,
+        section_x,
+        section_z,
+    );
+
     let mut scratch = MaterialScratch::default();
     scratch.bypass_shortcuts(bypass_shortcuts);
     apply_material_surface(
@@ -222,7 +272,7 @@ pub(super) fn surfaced_column(
         &surface_ids(ids),
         &surface_states(),
         &mut scratch,
-        None,
+        (carved == Carved::Lattice).then_some(&mut carving),
     );
     column
 }
@@ -242,6 +292,46 @@ fn only_a_whole_column_is_surfaced() {
     holed.remove(6);
     holed.push(20);
     assert!(!spans(&holed));
+}
+
+#[test]
+fn bypassing_every_shortcut_writes_the_same_blocks_under_carving() {
+    let ids = biome_ids();
+    let (router, material) = overworld_material_router(845, &ids);
+    let y_sections: Vec<i32> = (-4..20).collect();
+    let mut carved_changes = 0;
+    for index in 0..24_i32 {
+        let section_x = (index * 7_919).rem_euclid(4_001) - 2_000;
+        let section_z = (index * 6_271).rem_euclid(4_001) - 2_000;
+        let column = |bypass, carved| {
+            surfaced_column_with(
+                &router,
+                &material,
+                &ids,
+                (section_x, section_z),
+                &y_sections,
+                bypass,
+                carved,
+            )
+        };
+        let memoised = column(false, Carved::Lattice);
+        let bypassed = column(true, Carved::Lattice);
+        let uncarved = column(false, Carved::No);
+        for (section, section_y) in y_sections.iter().enumerate() {
+            let cells = memoised.section_cells(section).iter();
+            let others = bypassed.section_cells(section).iter();
+            let plain = uncarved.section_cells(section).iter();
+            for (at, ((left, right), plain)) in cells.zip(others).zip(plain).enumerate() {
+                assert_eq!(
+                    left.get(),
+                    right.get(),
+                    "section {section_y} block {at} of {section_x},{section_z} differs under carving"
+                );
+                carved_changes += usize::from(left.get() != plain.get());
+            }
+        }
+    }
+    assert!(carved_changes > 0, "the carving lattice changed no block");
 }
 
 #[test]
