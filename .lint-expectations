@@ -8,7 +8,7 @@ clippy::disallowed_macros 15
 clippy::disallowed_methods 26
 clippy::disallowed_types 23
 clippy::excessive_nesting 51
-clippy::expect_used 81
+clippy::expect_used 80
 clippy::indexing_slicing 56
 clippy::large_enum_variant 4
 clippy::len_without_is_empty 4
@@ -21,11 +21,11 @@ clippy::trivially_copy_pass_by_ref 2
 clippy::type_complexity 3
 clippy::unreachable 3
 clippy::unwrap_used 86
-mcrs::alloc_in_tick 70
+mcrs::alloc_in_tick 69
 mcrs::blocking_in_system 30
 mcrs::exclusive_system 10
 mcrs::marker_toggle 2
-mcrs::missed_set_if_neq 17
+mcrs::missed_set_if_neq 15
 mcrs::time_clock_mismatch 2
 mcrs::too_many_arguments 77
 mcrs::ungated_system 16

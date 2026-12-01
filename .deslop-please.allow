@@ -163,7 +163,6 @@ module-cycle mcrs_minecraft_client_gui::container_draw,mcrs_minecraft_client_gui
 module-cycle mcrs_minecraft_client_jar::data,mcrs_minecraft_client_jar::native
 module-cycle mcrs_minecraft_client_widget::tab,mcrs_minecraft_client_widget::tab_bar,mcrs_minecraft_client_widget::widget,mcrs_minecraft_client_widget::widget_kind
 module-cycle mcrs_minecraft_client_widget::widgets,mcrs_minecraft_client_widget::widgets_draw,mcrs_minecraft_client_widget::widgets_edit,mcrs_minecraft_client_widget::widgets_focus
-module-cycle mcrs_minecraft_client_world::block_breaking,mcrs_minecraft_client_world::frame_target
 module-cycle mcrs_minecraft_command::permission,mcrs_minecraft_command::source
 module-cycle mcrs_minecraft_command_argument_entity::bounds,mcrs_minecraft_command_argument_entity::option_map,mcrs_minecraft_command_argument_entity::options,mcrs_minecraft_command_argument_entity::scalar_option,mcrs_minecraft_command_argument_entity::selector,mcrs_minecraft_command_argument_entity::type_option
 module-cycle mcrs_minecraft_command_vanilla::execute,mcrs_minecraft_command_vanilla::execute_view
@@ -299,7 +298,6 @@ wide-directory crates/mcrs_minecraft_command_argument/src/
 wide-directory crates/mcrs_minecraft_command_engine/src/
 wide-directory crates/mcrs_minecraft_command_vanilla/src/
 wide-directory crates/mcrs_minecraft_core/src/
-wide-directory crates/mcrs_minecraft_damage/src/
 wide-directory crates/mcrs_minecraft_engine_columns/src/
 wide-directory crates/mcrs_minecraft_engine_edge/src/
 wide-directory crates/mcrs_minecraft_engine_entity_motion/src/
