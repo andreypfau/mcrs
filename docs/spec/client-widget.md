@@ -236,7 +236,7 @@ Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
      units.
   6. In a world, the client draws the world and then the HUD before the background of the
      screen. Each background of this rule and of WID-SCR-008 draws over them. The exception is
-     the level loading screen: the HUD does not draw (WID-SCR-008).
+     the level loading screen: the HUD does not draw (`client-hotbar.md`, CHB-HUD-003).
 - **Postconditions:**
   - in the vanilla resource pack, each pixel of the two textures is `40000000`. The texture
     darkens the content behind it by the alpha 64/255;

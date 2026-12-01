@@ -200,7 +200,7 @@ Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
 - **Inputs:** a frame in a world; the camera mode; the HUD game mode; the frame target; the 3D
   crosshair entry.
 - **Behavior:** the HUD draws the crosshair when all these conditions are true:
-  1. The level loading screen does not show.
+  1. The level loading screen does not show (`client-hotbar.md`, CHB-HUD-003).
   2. The HUD is not hidden.
   3. The camera mode is first person.
   4. The HUD game mode is not spectator, or the frame target is a spectator target
