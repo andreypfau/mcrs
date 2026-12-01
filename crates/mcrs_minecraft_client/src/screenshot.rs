@@ -140,6 +140,7 @@ struct Settling {
     settle: Settle,
     timed: usize,
     requested: bool,
+    timings: Option<Task<()>>,
 }
 
 #[cfg_attr(
@@ -170,6 +171,13 @@ fn capture_scene(
     mut settling: Local<Settling>,
 ) {
     if captured.is_some() {
+        if settling
+            .timings
+            .as_mut()
+            .is_some_and(|task| check_ready(task).is_none())
+        {
+            return;
+        }
         commands.write_message(AppExit::Success);
         return;
     }
@@ -208,13 +216,11 @@ fn capture_scene(
     }
     let timings = capture.0.with_extension("tsv");
     let rows = timing_rows(&gpu, &cpu);
-    IoTaskPool::get()
-        .spawn(async move {
-            if let Err(err) = std::fs::write(&timings, rows) {
-                error!("cannot write {}: {err}", timings.display());
-            }
-        })
-        .detach();
+    settling.timings = Some(IoTaskPool::get().spawn(async move {
+        if let Err(err) = std::fs::write(&timings, rows) {
+            error!("cannot write {}: {err}", timings.display());
+        }
+    }));
     info!(path = %capture.0.display(), "capturing the settled scene");
     commands
         .spawn(screenshot(&gui))
