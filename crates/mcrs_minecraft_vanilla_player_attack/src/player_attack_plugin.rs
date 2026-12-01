@@ -4,14 +4,15 @@ use bevy_app::Plugin;
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::schedule::SystemCondition;
 use bevy_ecs::schedule::common_conditions::on_message;
+use mcrs_minecraft_damage::AttackCounter;
 use mcrs_minecraft_engine_damage::DamageSet;
 use mcrs_minecraft_engine_damage::Damaged;
 use mcrs_minecraft_engine_damage::PendingHits;
 use mcrs_minecraft_engine_shared::OutboundPlayerPacket;
 use mcrs_minecraft_engine_world::entity::player::Player;
 
-use crate::AttackCounter;
 use crate::attack_counter::reset_on_punch;
+use crate::attack_counter::start_counting;
 use crate::attack_knockbacks::AttackKnockbacks;
 use crate::attack_knockbacks::has_attack_knockbacks;
 use crate::attack_packet::on_attack;
@@ -29,6 +30,7 @@ impl Plugin for PlayerAttackPlugin {
             .init_resource::<AttackKnockbacks>()
             .add_message::<OutboundPlayerPacket>()
             .add_message::<Damaged>()
+            .add_observer(start_counting)
             .add_observer(on_attack)
             .add_observer(reset_on_punch)
             .add_systems(

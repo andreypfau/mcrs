@@ -1,6 +1,11 @@
 use bevy::math::{IRect, IVec2};
 use bevy::prelude::*;
+use mcrs_minecraft_client_world::GuiTick;
 use mcrs_minecraft_client_world::player::Player;
+use mcrs_minecraft_damage::AttackCounter;
+use mcrs_minecraft_damage::attack_delay;
+use mcrs_minecraft_entity_attribute::AttributeInstances;
+use mcrs_minecraft_entity_attribute::attribute_keys::Attribute;
 use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
 
 use mcrs_minecraft_gui_scene::DebugOverlay;
@@ -41,9 +46,21 @@ impl Plugin for CrosshairPlugin {
                             .or_else(any_component_removed::<LevelLoadingScreen>)
                             .or_else(resource_exists_and_changed::<DebugOverlay>)
                             .or_else(any_match_filter::<Added<Player>>)
-                            .or_else(any_match_filter::<(With<Player>, Changed<PlayerGameMode>)>)
+                            .or_else(
+                                any_match_filter::<(
+                                    With<Player>,
+                                    Or<(
+                                        Changed<PlayerGameMode>,
+                                        Changed<AttackCounter>,
+                                        Changed<AttributeInstances>,
+                                    )>,
+                                )>,
+                            )
+                            .or_else(resource_changed::<GuiTick>.and_then(charging))
                             .or_else(any_component_removed::<Player>)
-                            .or_else(any_component_removed::<PlayerGameMode>),
+                            .or_else(any_component_removed::<PlayerGameMode>)
+                            .or_else(any_component_removed::<AttackCounter>)
+                            .or_else(any_component_removed::<AttributeInstances>),
                     )
                     .in_set(GuiPhase::Draw),
             );
@@ -85,9 +102,42 @@ struct AttackCharge {
 }
 
 impl AttackCharge {
+    fn of(
+        counter: Option<&AttackCounter>,
+        attributes: Option<&AttributeInstances>,
+        tick: Option<&GuiTick>,
+    ) -> AttackCharge {
+        let speed = attributes.and_then(|attributes| attributes.value(Attribute::AttackSpeed));
+        let (Some(counter), Some(speed)) = (counter, speed) else {
+            return FULLY_CHARGED;
+        };
+        AttackCharge {
+            counter: counter.ticks(tick.map_or(0, |tick| tick.0)),
+            delay: attack_delay(speed),
+        }
+    }
+
     fn charge(self) -> f32 {
         (self.counter as f32 / self.delay).clamp(0.0, 1.0)
     }
+
+    fn charged_a_tick_ago(self) -> bool {
+        AttackCharge {
+            counter: self.counter.saturating_sub(1),
+            ..self
+        }
+        .charge()
+            >= 1.0
+    }
+}
+
+fn charging(
+    players: Query<(Option<&AttackCounter>, Option<&AttributeInstances>), With<Player>>,
+    tick: Option<Res<GuiTick>>,
+) -> bool {
+    players.iter().any(|(counter, attributes)| {
+        !AttackCharge::of(counter, attributes, tick.as_deref()).charged_a_tick_ago()
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -167,14 +217,22 @@ fn push_crosshair(size: GuiSize, indicator: Indicator, quads: &mut Vec<GuiQuad>)
 }
 
 fn draw_crosshair(
-    player: Query<&PlayerGameMode, With<Player>>,
+    player: Query<
+        (
+            &PlayerGameMode,
+            Option<&AttackCounter>,
+            Option<&AttributeInstances>,
+        ),
+        With<Player>,
+    >,
+    tick: Option<Res<GuiTick>>,
     level_loading: Query<(), With<LevelLoadingScreen>>,
     overlay: Option<Res<DebugOverlay>>,
     size: Res<GuiSize>,
     mut layer: Single<&mut GuiLayer, With<CrosshairLayer>>,
 ) {
     let out = layer.redraw();
-    let Ok(PlayerGameMode(game_mode)) = player.single() else {
+    let Ok((PlayerGameMode(game_mode), counter, attributes)) = player.single() else {
         return;
     };
     let view = CrosshairView {
@@ -188,13 +246,17 @@ fn draw_crosshair(
     if !crosshair_shows(view) {
         return;
     }
-    let indicator = attack_indicator(AttackIndicatorOption::Crosshair, FULLY_CHARGED, Aim::Other);
+    let attack = AttackCharge::of(counter, attributes, tick.as_deref());
+    let indicator = attack_indicator(AttackIndicatorOption::Crosshair, attack, Aim::Other);
     push_crosshair(*size, indicator, out);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mcrs_minecraft_entity::attribute_bases;
+    use mcrs_minecraft_entity::entity_type_keys::EntityType;
+    use mcrs_minecraft_entity_attribute::InstanceEdit;
 
     const SHOWN: CrosshairView = CrosshairView {
         level_loading: false,
@@ -359,6 +421,63 @@ mod tests {
         for (name, option, attack, aim, expected) in cases {
             assert_eq!(attack_indicator(option, attack, aim), expected, "{name}");
         }
+    }
+
+    fn crosshair_app() -> (App, Entity) {
+        let mut app = App::new();
+        app.add_plugins(CrosshairPlugin)
+            .insert_resource(GuiSize {
+                width: 480,
+                height: 270,
+                scale: 1,
+            })
+            .insert_resource(GuiTick(0))
+            .init_resource::<Time<Real>>();
+        let mut attributes = AttributeInstances::new(attribute_bases(EntityType::Player).unwrap());
+        let _ = attributes.apply(Attribute::AttackSpeed, &InstanceEdit::SetBase(1.6));
+        let player = app
+            .world_mut()
+            .spawn((Player, PlayerGameMode(GameMode::Survival), attributes))
+            .id();
+        (app, player)
+    }
+
+    fn shown(app: &mut App) -> Vec<GuiQuad> {
+        let mut layer = app
+            .world_mut()
+            .query_filtered::<&GuiLayer, With<CrosshairLayer>>();
+        layer.single(app.world()).unwrap().quads().to_vec()
+    }
+
+    #[test]
+    fn chr_src_004_the_indicator_shows_the_charge_of_the_client_attack_counter() {
+        let (mut app, player) = crosshair_app();
+        app.update();
+        assert_eq!(
+            shown(&mut app),
+            drawn(480, 270, Indicator::Bar { progress: 0 })
+        );
+
+        app.world_mut().resource_mut::<GuiTick>().0 = 6;
+        app.update();
+        assert_eq!(
+            shown(&mut app),
+            drawn(480, 270, Indicator::Bar { progress: 8 })
+        );
+
+        app.world_mut().resource_mut::<GuiTick>().0 = 13;
+        app.update();
+        assert_eq!(shown(&mut app), drawn(480, 270, Indicator::Hidden));
+
+        app.world_mut()
+            .get_mut::<AttackCounter>(player)
+            .unwrap()
+            .reset_at = 13;
+        app.update();
+        assert_eq!(
+            shown(&mut app),
+            drawn(480, 270, Indicator::Bar { progress: 0 })
+        );
     }
 
     fn drawn(width: i32, height: i32, indicator: Indicator) -> Vec<GuiQuad> {

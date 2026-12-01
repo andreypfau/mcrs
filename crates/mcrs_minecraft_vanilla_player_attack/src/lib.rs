@@ -11,7 +11,6 @@ mod knock_back;
 mod player_attack_plugin;
 
 pub use attack_amount::attack_amount;
-pub use attack_counter::AttackCounter;
 pub use attack_strength::attack_strength;
 pub use in_attack_reach::in_attack_reach;
 pub use player_attack_plugin::PlayerAttackPlugin;

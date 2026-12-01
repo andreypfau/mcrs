@@ -10,6 +10,7 @@ use bevy_ecs::query::With;
 use bevy_ecs::system::Query;
 use bevy_ecs::system::Res;
 use bevy_ecs::system::ResMut;
+use mcrs_minecraft_damage::AttackCounter;
 use mcrs_minecraft_damage::DamageSource;
 use mcrs_minecraft_damage::Hit;
 use mcrs_minecraft_damage::Vitals;
@@ -46,7 +47,6 @@ use mcrs_minecraft_protocol_game::serverbound::ServerboundAttack;
 use mcrs_minecraft_registries::CurrentRegistries;
 use mcrs_minecraft_text::Text;
 
-use crate::AttackCounter;
 use crate::attack_amount;
 use crate::attack_knockback::AttackKnockback;
 use crate::attack_knockbacks::AttackKnockbacks;

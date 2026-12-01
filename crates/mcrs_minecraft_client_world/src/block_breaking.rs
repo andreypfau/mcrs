@@ -4,6 +4,7 @@ use mcrs_minecraft_block::block_keys::Block;
 use mcrs_minecraft_block::definition::{BlockDefinitions, Blocks};
 use mcrs_minecraft_block::fluid_keys::Fluid;
 use mcrs_minecraft_core::Direction;
+use mcrs_minecraft_damage::AttackCounter;
 use mcrs_minecraft_engine_world::entity::physics::Transform as PhysicsTransform;
 use mcrs_minecraft_entity::entity_type_keys::EntityType;
 use mcrs_minecraft_entity_attribute::AttributeInstances;
@@ -21,11 +22,13 @@ use mcrs_minecraft_protocol_game::serverbound::{
 use mcrs_minecraft_volume::BlockVolume;
 use mcrs_voxel::{BlockPos, BlockStateId};
 
+use crate::attack_counter_plugin::{self, AttackCounterPlugin};
 use crate::attack_input::AttackInput;
 use crate::block_prediction::BlockPredictions;
 use crate::block_target::{BlockHit, EntityBox, Reach, Target, target};
 use crate::column_store::ColumnStore;
 use crate::game_mode::PermissionLevel;
+use crate::gui_tick::GuiTick;
 use crate::hotbar_sync::SendSelectedSlot;
 use crate::local_motion::{self, LocalMotion};
 use crate::local_player::LocalPlayerTick;
@@ -51,6 +54,9 @@ pub struct BlockBreakingPlugin;
 
 impl Plugin for BlockBreakingPlugin {
     fn build(&self, app: &mut App) {
+        if !app.is_plugin_added::<AttackCounterPlugin>() {
+            app.add_plugins(AttackCounterPlugin);
+        }
         app.init_resource::<AttackInput>()
             .init_resource::<Attack>()
             .init_resource::<ScriptedInput>()
@@ -199,6 +205,8 @@ struct ClientWorld<'a, 'w, 's> {
     targets: &'a Query<'w, 's, Targets, Without<Player>>,
     attacker: Option<Mut<'a, LocalMotion>>,
     attack_knockback: f32,
+    counter: Option<Mut<'a, AttackCounter>>,
+    tick: Option<&'a GuiTick>,
     store: &'a mut ColumnStore,
     predictions: &'a mut BlockPredictions,
     blocks: &'a BlockDefinitions,
@@ -246,13 +254,25 @@ impl BreakWorld for ClientWorld<'_, '_, '_> {
                 self.connection.write_packet(&ServerboundAttack {
                     entity_id: VarInt(target.network_id),
                 });
+                self.reset_counter();
                 if target.kind == EntityType::Player
                     && let Some(attacker) = self.attacker.as_mut()
                 {
                     knock_back_attacker(&mut attacker.0, self.attack_knockback);
                 }
             }
-            Outgoing::Punch => self.connection.write_packet(&ServerboundPunch),
+            Outgoing::Punch => {
+                self.connection.write_packet(&ServerboundPunch);
+                self.reset_counter();
+            }
+        }
+    }
+}
+
+impl ClientWorld<'_, '_, '_> {
+    fn reset_counter(&mut self) {
+        if let Some(counter) = self.counter.as_mut() {
+            attack_counter_plugin::reset(counter, self.tick);
         }
     }
 }
@@ -310,9 +330,11 @@ fn attack(
             Option<&AttributeInstances>,
             Option<&PlayerGameMode>,
             Option<&PermissionLevel>,
+            Option<&mut AttackCounter>,
         ),
         With<Player>,
     >,
+    tick: Option<Res<GuiTick>>,
     connection: Option<Single<(&mut ClientConnection, &ConnectionState)>>,
     blocks: Option<Res<Blocks>>,
     store: Option<ResMut<ColumnStore>>,
@@ -320,7 +342,7 @@ fn attack(
     targets: Query<Targets, Without<Player>>,
 ) {
     let input = input.take().with(scripted.attack);
-    let (transform, motion, instances, mode, permission) = player.into_inner();
+    let (transform, motion, instances, mode, permission, counter) = player.into_inner();
     let (
         Some(reach),
         Some(connection),
@@ -358,6 +380,8 @@ fn attack(
         targets: &targets,
         attacker: motion,
         attack_knockback,
+        counter,
+        tick: tick.as_deref(),
         store: &mut store,
         predictions: &mut predictions,
         blocks: &blocks,

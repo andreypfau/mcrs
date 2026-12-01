@@ -1,10 +1,12 @@
 use bevy::prelude::*;
+use mcrs_minecraft_damage::AttackCounter;
 
+use crate::attack_counter_plugin::LastMainHandKind;
 use crate::last_sent_hotbar_slot::LastSentHotbarSlot;
 use crate::player_load::PlayerLoad;
 
 #[derive(Component)]
-#[require(LastSentHotbarSlot, PlayerLoad)]
+#[require(LastSentHotbarSlot, PlayerLoad, AttackCounter, LastMainHandKind)]
 pub struct Player;
 
 pub fn look_direction(yaw: f32, pitch: f32) -> Vec3 {

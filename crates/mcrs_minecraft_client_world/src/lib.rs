@@ -3,6 +3,7 @@ pub mod apply_entity_data;
 pub mod arrivals;
 #[cfg(not(target_family = "wasm"))]
 pub mod asset_source;
+pub mod attack_counter_plugin;
 pub mod attack_input;
 mod attribute_packets;
 pub mod block_breaking;

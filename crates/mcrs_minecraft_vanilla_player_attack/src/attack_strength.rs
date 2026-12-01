@@ -1,10 +1,10 @@
-const TICKS_PER_SECOND: f64 = 20.0;
+use mcrs_minecraft_damage::attack_delay;
+
 const HALF_TICK: f32 = 0.5;
 
 #[must_use]
 pub fn attack_strength(counter: u32, attack_speed: f64) -> f32 {
-    let delay = (1.0 / attack_speed * TICKS_PER_SECOND) as f32;
-    ((counter as f32 + HALF_TICK) / delay).clamp(0.0, 1.0)
+    ((counter as f32 + HALF_TICK) / attack_delay(attack_speed)).clamp(0.0, 1.0)
 }
 
 #[cfg(test)]
