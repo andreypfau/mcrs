@@ -219,6 +219,14 @@ pub fn build_dense_heightmaps<'a>(
     )
 }
 
+fn uniform(cells: &[Cell<VoxelId>]) -> Option<VoxelId> {
+    let first = cells.first()?.get();
+    let difference = cells
+        .iter()
+        .fold(0u16, |bits, cell| bits | (cell.get().0 ^ first.0));
+    (difference == 0).then_some(first)
+}
+
 enum SectionCells<'a> {
     Dense(&'a [Cell<VoxelId>]),
     Palette(&'a PalettedContainer<VoxelId, { SectionPos::SIZE }>),
@@ -228,8 +236,20 @@ impl SectionCells<'_> {
     fn homogeneous(&self) -> Option<VoxelId> {
         match self {
             SectionCells::Palette(PalettedContainer::Homogeneous(id)) => Some(*id),
-            _ => None,
+            SectionCells::Dense(cells) => uniform(cells),
+            SectionCells::Palette(_) => None,
         }
+    }
+
+    fn uniform_row(&self, local_y: usize) -> Option<VoxelId> {
+        let SectionCells::Dense(cells) = self else {
+            return None;
+        };
+        uniform(
+            cells
+                .get(local_y * SectionPos::AREA..)?
+                .get(..SectionPos::AREA)?,
+        )
     }
 
     #[inline]
@@ -332,9 +352,7 @@ fn scan_down<'a>(
                 continue;
             }
             let top = section_min_y + SectionPos::SIZE as i32;
-            for (cell, open) in open.iter_mut().enumerate() {
-                remaining -= close(set, open, cell, kinds, top) as usize;
-            }
+            remaining -= close_all(set, open, kinds, top);
             continue;
         }
         for local_y in (0..SectionPos::SIZE).rev() {
@@ -342,6 +360,14 @@ fn scan_down<'a>(
                 break;
             }
             let top = section_min_y + local_y as i32 + 1;
+            if let Some(id) = cells.uniform_row(local_y) {
+                let kinds = predicates.get(id);
+                if kinds.is_empty() {
+                    continue;
+                }
+                remaining -= close_all(set, open, kinds, top);
+                continue;
+            }
             for (cell, open) in open.iter_mut().enumerate() {
                 if open.is_empty() {
                     continue;
@@ -351,6 +377,18 @@ fn scan_down<'a>(
             }
         }
     }
+}
+
+fn close_all(
+    set: &mut ColumnHeightmapSet,
+    open: &mut [HeightmapKinds; SectionPos::AREA],
+    kinds: HeightmapKinds,
+    top: i32,
+) -> usize {
+    open.iter_mut()
+        .enumerate()
+        .map(|(cell, open)| close(set, open, cell, kinds, top) as usize)
+        .sum()
 }
 
 #[inline]
