@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use mcrs_minecraft_noise::interval::Interval;
 use mcrs_minecraft_noise::sample_grid::SampleGrid;
 use mcrs_minecraft_worldgen_density::cell::CellBounds;
-use mcrs_minecraft_worldgen_density::compile::build_router;
+use mcrs_minecraft_worldgen_density::compile::{CompileError, build_router};
 use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_density::router::{
     FINAL_DENSITY, NoiseGeneratorSettings, NoiseRouter, RouterBlocks,
@@ -30,7 +30,7 @@ fn settings() -> NoiseGeneratorSettings {
     corpus::read("noise_settings", &rl!("minecraft:overworld").to_buf())
 }
 
-fn router(seed: u64) -> NoiseRouter {
+fn router(seed: u64) -> Result<NoiseRouter, CompileError> {
     build_router(
         &settings(),
         &corpus::registry("density_function"),
@@ -38,10 +38,9 @@ fn router(seed: u64) -> NoiseRouter {
         seed,
         BLOCKS,
     )
-    .unwrap()
 }
 
-fn material_router(seed: u64) -> (NoiseRouter, MaterialProgram) {
+fn material_router(seed: u64) -> Result<(NoiseRouter, MaterialProgram), CompileError> {
     let rules: BTreeMap<_, MaterialRuleHolder> = corpus::registry("material_rule");
     let conditions: BTreeMap<_, MaterialConditionHolder> = corpus::registry("material_condition");
     let inputs = MaterialInputs {
@@ -58,25 +57,28 @@ fn material_router(seed: u64) -> (NoiseRouter, MaterialProgram) {
         BLOCKS,
         &inputs,
     )
-    .unwrap()
 }
 
-fn corner_hull(values: &[f32], stride: usize, size: IVec3, at: IVec3, out: &mut [(f32, f32)]) {
+fn corner_hull(
+    values: &[f32],
+    stride: usize,
+    size: IVec3,
+    at: IVec3,
+    out: &mut [(f32, f32)],
+) -> Option<()> {
     let index = |x: i32, y: i32, z: i32| (y + (x + z * size.x) * size.y) as usize;
-    for (k, bound) in out.iter_mut().enumerate() {
-        let row = &values[k * stride..(k + 1) * stride];
+    let corners =
+        (0..2).flat_map(|dz| (0..2).flat_map(move |dx| (0..2).map(move |dy| (dx, dy, dz))));
+    for (row, bound) in values.chunks(stride).zip(out.iter_mut()) {
         let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
-        for dz in 0..2 {
-            for dx in 0..2 {
-                for dy in 0..2 {
-                    let v = row[index(at.x + dx, at.y + dy, at.z + dz)];
-                    lo = lo.min(v);
-                    hi = hi.max(v);
-                }
-            }
+        for (dx, dy, dz) in corners.clone() {
+            let v = *row.get(index(at.x + dx, at.y + dy, at.z + dz))?;
+            lo = lo.min(v);
+            hi = hi.max(v);
         }
         *bound = (lo, hi);
     }
+    Some(())
 }
 
 fn lattice_size(cell: IVec3, height: i32) -> IVec3 {
@@ -85,52 +87,40 @@ fn lattice_size(cell: IVec3, height: i32) -> IVec3 {
 
 #[test]
 fn a_settled_cell_bound_contains_every_block_density_in_it() {
-    let router = router(845);
+    let router = router(845).expect("the overworld router compiles");
     let mut terms = Vec::new();
     let checked = check_root(&router, None, FINAL_DENSITY, |corners, min, max| {
         router.final_density_cell_bounds(corners, min, max, &mut terms)
-    });
+    })
+    .expect("the overworld router has a cell lattice");
     assert!(checked > 0, "no cell produced a bound");
 }
 
 #[test]
 fn a_settled_vein_cell_bound_contains_every_block_density_in_it() {
-    let (router, material) = material_router(845);
+    let (router, material) = material_router(845).expect("the overworld material compiles");
     let veins = material.veins();
     assert!(!veins.is_empty(), "the overworld ships ore veins");
     for (index, vein) in veins.iter().enumerate() {
         let bounds: &CellBounds = material.vein_cell_bounds(index).unwrap();
         let mut terms = Vec::new();
-        let checked = check_root(
-            &router,
-            Some(&material),
-            vein.density,
-            |corners, min, max| bounds.eval(router.program(), corners, min, max, &mut terms),
-        );
+        let checked = check_root(&router, Some(bounds), vein.density, |corners, min, max| {
+            bounds.eval(router.program(), corners, min, max, &mut terms)
+        })
+        .expect("a vein bound has a cell lattice");
         assert!(checked > 0, "vein {index} produced no bound");
     }
 }
 
 fn check_root(
     router: &NoiseRouter,
-    material: Option<&MaterialProgram>,
+    bounds: Option<&CellBounds>,
     root: usize,
     mut eval: impl FnMut(&[Interval], IVec3, IVec3) -> Option<Interval>,
-) -> usize {
-    let bounds = if root == FINAL_DENSITY {
-        None
-    } else {
-        let material = material.expect("a vein root is bounded by the material program");
-        let veins = material.veins();
-        Some(
-            material
-                .vein_cell_bounds(veins.iter().position(|v| v.density == root).unwrap())
-                .unwrap(),
-        )
-    };
+) -> Option<usize> {
     let (cell, inputs) = match bounds {
-        None => (router.cell_size().unwrap(), router.cell_inputs()),
-        Some(bounds) => (bounds.cell_size().unwrap(), bounds.inputs()),
+        None => (router.cell_size()?, router.cell_inputs()),
+        Some(bounds) => (bounds.cell_size()?, bounds.inputs()),
     };
     let height = router.noise.height as i32;
     let size = lattice_size(cell, height);
@@ -146,7 +136,7 @@ fn check_root(
         for cx in 0..size.x - 1 {
             for cy in 0..size.y - 1 {
                 let at = IVec3::new(cx, cy, cz);
-                corner_hull(&values, volume.len(), size, at, &mut hull);
+                corner_hull(&values, volume.len(), size, at, &mut hull)?;
                 for (slot, &(lo, hi)) in corners.iter_mut().zip(hull.iter()) {
                     *slot = Interval::of(lo, hi);
                 }
@@ -169,5 +159,5 @@ fn check_root(
             }
         }
     }
-    checked
+    Some(checked)
 }
