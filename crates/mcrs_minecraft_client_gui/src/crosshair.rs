@@ -14,7 +14,9 @@ use mcrs_minecraft_engine_world::entity::physics::Transform as PhysicsTransform;
 use mcrs_minecraft_entity::entity_type_keys::EntityType;
 use mcrs_minecraft_entity_attribute::AttributeInstances;
 use mcrs_minecraft_entity_attribute::attribute_keys::Attribute;
-use mcrs_minecraft_entity_visual::{ClientEntity, Living, Motion, SyncedData, dimensions};
+use mcrs_minecraft_entity_visual::{
+    CameraMode, ClientEntity, Living, Motion, SyncedData, dimensions,
+};
 use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
 use mcrs_minecraft_item_component::AttackRange;
 use mcrs_minecraft_physics::Aabb;
@@ -78,6 +80,7 @@ impl Plugin for CrosshairPlugin {
                             .or_else(any_component_removed::<LevelLoadingScreen>)
                             .or_else(resource_exists_and_changed::<DebugOverlay>)
                             .or_else(resource_exists_and_changed::<HudVisibility>)
+                            .or_else(resource_exists_and_changed::<CameraMode>)
                             .or_else(resource_changed::<CrosshairAim>)
                             .or_else(any_match_filter::<Added<Player>>)
                             .or_else(
@@ -374,6 +377,7 @@ fn draw_crosshair(
     level_loading: Query<(), With<LevelLoadingScreen>>,
     overlay: Option<Res<DebugOverlay>>,
     hud: Option<Res<HudVisibility>>,
+    mode: Option<Res<CameraMode>>,
     size: Res<GuiSize>,
     mut layer: Single<&mut GuiLayer, With<CrosshairLayer>>,
 ) {
@@ -384,7 +388,7 @@ fn draw_crosshair(
     let view = CrosshairView {
         level_loading: !level_loading.is_empty(),
         hud_hidden: hud_hidden(hud.as_deref()),
-        first_person: true,
+        first_person: mode.is_none_or(|mode| mode.is_first_person()),
         game_mode: *game_mode,
         spectator_target: aim.spectator_target,
         crosshair_3d: overlay.is_some_and(|overlay| overlay.0),
@@ -837,6 +841,22 @@ mod tests {
 
         press_f1(&mut app);
         assert_eq!(shown(&mut app), shown_crosshair);
+    }
+
+    #[test]
+    fn chr_show_001_the_crosshair_hides_in_third_person() {
+        let (mut app, _) = crosshair_app();
+        app.insert_resource(CameraMode::FirstPerson);
+        app.world_mut().resource_mut::<GuiTick>().0 = 13;
+        app.update();
+        for _ in 0..8 {
+            app.update();
+        }
+        assert_eq!(shown(&mut app), drawn(480, 270, Indicator::Hidden));
+
+        app.insert_resource(CameraMode::ThirdPersonBack);
+        app.update();
+        assert_eq!(shown(&mut app), []);
     }
 
     fn drawn(width: i32, height: i32, indicator: Indicator) -> Vec<GuiQuad> {

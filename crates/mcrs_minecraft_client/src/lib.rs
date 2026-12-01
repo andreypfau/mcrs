@@ -22,6 +22,7 @@ use bevy::prelude::*;
 pub mod app_nap;
 mod block_catalog;
 pub mod camera;
+pub mod camera_mode_keys;
 pub mod cave;
 mod client_core_plugins;
 mod client_terrain_plugin;
@@ -125,6 +126,7 @@ impl PluginGroup for ClientPlugins {
             .add(vanilla::VanillaAssetsPlugin)
             .add(input::ClientInputPlugin)
             .add(hand_keys_plugin::HandKeysPlugin)
+            .add(camera_mode_keys::CameraModeKeysPlugin)
             .add(options::ClientOptionsPlugin {
                 options: self.0.options(),
                 file: self.0.options_file(),
