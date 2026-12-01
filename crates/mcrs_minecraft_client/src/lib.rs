@@ -68,6 +68,7 @@ pub mod headless;
 pub mod input;
 pub mod light_volume;
 mod loader;
+pub mod local_player_body;
 #[cfg(all(feature = "singleplayer", not(target_family = "wasm")))]
 pub mod local_server;
 mod mesh_queue;

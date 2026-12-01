@@ -1,0 +1,159 @@
+use bevy::prelude::*;
+use mcrs_minecraft_client_world::player::Player;
+use mcrs_minecraft_client_world::previous_position::PreviousPosition;
+use mcrs_minecraft_client_world::session::InSession;
+use mcrs_minecraft_engine_world::entity::physics::Transform as PhysicsTransform;
+use mcrs_minecraft_entity::entity_type_keys::EntityType;
+use mcrs_minecraft_entity_render::{EntitySlotSystems, EntityViews, FramePosed};
+use mcrs_minecraft_entity_visual::{
+    CameraEntity, CameraMode, Living, Motion, Placement, SyncedData, host_living_entity,
+};
+use mcrs_minecraft_network::event::Received;
+use mcrs_minecraft_network::join::ServerProfile;
+use mcrs_minecraft_protocol_game::clientbound::ClientboundLogin;
+
+pub struct LocalPlayerBodyPlugin;
+
+impl Plugin for LocalPlayerBodyPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<CameraMode>()
+            .add_observer(spawn_local_player_body)
+            .add_systems(
+                PostUpdate,
+                place_local_player_body.before(EntitySlotSystems),
+            );
+    }
+}
+
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LocalPlayerBody;
+
+fn spawn_local_player_body(
+    event: On<Received<ClientboundLogin>>,
+    profiles: Query<&ServerProfile>,
+    bodies: Query<(), With<LocalPlayerBody>>,
+    mut commands: Commands,
+) {
+    if !bodies.is_empty() {
+        return;
+    }
+    let Some(host) = profiles.get(event.entity).ok().and_then(|profile| {
+        host_living_entity(EntityType::Player, profile.id, Placement::default())
+    }) else {
+        return;
+    };
+    commands.spawn((
+        host,
+        LocalPlayerBody,
+        CameraEntity,
+        EntityViews(0),
+        FramePosed,
+        InSession(event.entity),
+    ));
+}
+
+#[must_use]
+fn views_of(mode: CameraMode, invisible: bool) -> EntityViews {
+    if mode.is_first_person() || invisible {
+        EntityViews(0)
+    } else {
+        EntityViews::WORLD
+    }
+}
+
+fn place_local_player_body(
+    time: Res<Time<Fixed>>,
+    mode: Res<CameraMode>,
+    player: Single<(&PhysicsTransform, &PreviousPosition, &SyncedData), With<Player>>,
+    body: Single<
+        (&mut Motion, &mut Living, &mut SyncedData, &mut EntityViews),
+        (With<LocalPlayerBody>, Without<Player>),
+    >,
+) {
+    let (transform, previous, source) = player.into_inner();
+    let (mut motion, mut living, mut data, mut views) = body.into_inner();
+    let yaw = transform.rotation.yaw();
+    let placement = Placement::new(
+        previous.lerp(transform.translation, time.overstep_fraction_f64()),
+        yaw,
+        transform.rotation.pitch(),
+    );
+    if motion.current != placement || motion.previous != placement {
+        motion.snap(placement);
+    }
+    if living.body_yaw != yaw || living.head_yaw != yaw {
+        living.body_yaw = yaw;
+        living.head_yaw = yaw;
+        living.previous_body_yaw = yaw;
+        living.previous_head_yaw = yaw;
+    }
+    data.reborrow()
+        .map_unchanged(|data| &mut data.pose)
+        .set_if_neq(source.pose);
+    views.set_if_neq(views_of(*mode, source.is_invisible()));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::math::DVec3;
+    use mcrs_minecraft_client_world::player_at::player_at;
+
+    fn app_with_body() -> (App, Entity, Entity) {
+        let mut app = App::new();
+        app.init_resource::<Time<Fixed>>()
+            .init_resource::<CameraMode>()
+            .add_systems(PostUpdate, place_local_player_body);
+        let player = app
+            .world_mut()
+            .spawn((
+                player_at(DVec3::new(10.0, 64.0, -3.0), 90.0, 15.0),
+                SyncedData::default(),
+            ))
+            .id();
+        let body = app
+            .world_mut()
+            .spawn((
+                host_living_entity(EntityType::Player, Default::default(), Placement::default())
+                    .unwrap(),
+                LocalPlayerBody,
+                EntityViews(0),
+            ))
+            .id();
+        (app, player, body)
+    }
+
+    #[test]
+    fn the_body_draws_in_third_person_at_the_player_and_hides_in_first_person() {
+        let (mut app, _, body) = app_with_body();
+        let views = |app: &App| app.world().get::<EntityViews>(body).copied();
+        app.update();
+        assert_eq!(views(&app), Some(EntityViews(0)));
+        for (mode, expected) in [
+            (CameraMode::ThirdPersonBack, EntityViews::WORLD),
+            (CameraMode::ThirdPersonFront, EntityViews::WORLD),
+            (CameraMode::FirstPerson, EntityViews(0)),
+        ] {
+            *app.world_mut().resource_mut::<CameraMode>() = mode;
+            app.update();
+            assert_eq!(views(&app), Some(expected), "{mode:?}");
+        }
+        let motion = app.world().get::<Motion>(body).unwrap();
+        assert_eq!(motion.current.position, DVec3::new(10.0, 64.0, -3.0));
+        assert_eq!(motion.current.yaw, 90.0);
+        assert_eq!(motion.current.pitch, 15.0);
+        assert_eq!(app.world().get::<Living>(body).unwrap().body_yaw, 90.0);
+    }
+
+    #[test]
+    fn an_invisible_player_shows_no_body_in_third_person() {
+        let (mut app, player, body) = app_with_body();
+        *app.world_mut().resource_mut::<CameraMode>() = CameraMode::ThirdPersonBack;
+        app.world_mut()
+            .get_mut::<SyncedData>(player)
+            .unwrap()
+            .shared_flags = 0x20;
+        app.update();
+        assert_eq!(app.world().get::<EntityViews>(body), Some(&EntityViews(0)));
+    }
+}
