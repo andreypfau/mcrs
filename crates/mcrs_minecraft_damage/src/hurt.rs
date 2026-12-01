@@ -40,6 +40,26 @@ pub fn hurt(
     report
 }
 
+#[must_use]
+pub fn preview(
+    vitals: &Vitals,
+    defence: &Defence,
+    types: &DamageTypeRules,
+    rules: &HurtRules,
+    hit: Hit,
+) -> HitReport {
+    let mut vitals = *vitals;
+    hurt(
+        &mut vitals,
+        &mut HitRecord::default(),
+        defence,
+        types,
+        rules,
+        hit,
+        0,
+    )
+}
+
 fn shielded(defence: &Defence, tags: DamageTags, hit: &Hit) -> bool {
     !tags.contains(DamageTags::BYPASSES_INVULNERABILITY)
         && (defence.ability_invulnerable || defence.invulnerable && !hit.source.by_creative_player)
@@ -75,9 +95,8 @@ fn cool_down(vitals: &mut Vitals, defence: &Defence, tags: DamageTags, amount: f
 
 fn apply(vitals: &mut Vitals, defence: &Defence, tags: DamageTags, damage: f32) -> HitReport {
     let applied = reduce(damage, defence, tags);
-    let health = (applied - vitals.absorption).max(0.0);
+    let health = absorb(vitals, applied);
     let absorbed = applied - health;
-    vitals.absorption -= absorbed;
     let lost = health.min(vitals.health);
     if health != 0.0 {
         vitals.health = (vitals.health - health).max(0.0);
@@ -91,19 +110,30 @@ fn apply(vitals: &mut Vitals, defence: &Defence, tags: DamageTags, damage: f32) 
     }
 }
 
+fn absorb(vitals: &mut Vitals, applied: f32) -> f32 {
+    let health = (applied - vitals.absorption).max(0.0);
+    let absorbed = applied - health;
+    vitals.absorption -= absorbed;
+    health
+}
+
 fn reduce(damage: f32, defence: &Defence, tags: DamageTags) -> f32 {
     let mut damage = damage;
     if !tags.contains(DamageTags::BYPASSES_ARMOR) {
         damage = armored(damage, defence);
     }
+    resisted(damage, defence, tags)
+}
+
+fn resisted(damage: f32, defence: &Defence, tags: DamageTags) -> f32 {
     let bypass = DamageTags::BYPASSES_EFFECTS.union(DamageTags::BYPASSES_RESISTANCE);
-    if let Some(amplifier) = defence.resistance
-        && !tags.intersects(bypass)
-    {
-        let share = RESISTANCE_LEVELS - (i32::from(amplifier) + 1) * RESISTANCE_STEP;
-        damage = (damage * share as f32 / REDUCTION_SCALE).max(0.0);
+    match defence.resistance {
+        Some(amplifier) if !tags.intersects(bypass) => {
+            let share = RESISTANCE_LEVELS - (i32::from(amplifier) + 1) * RESISTANCE_STEP;
+            (damage * share as f32 / REDUCTION_SCALE).max(0.0)
+        }
+        _ => damage,
     }
-    damage
 }
 
 fn armored(damage: f32, defence: &Defence) -> f32 {
