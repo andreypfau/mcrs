@@ -79,6 +79,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
     timeout-minutes: 60
     steps:
       - name: check out the commit under test with its history
@@ -101,8 +104,13 @@ jobs:
 
       - name: run the checks
         env:
-          CHECKS_DEBT_GROWTH: ${{ contains(github.event.pull_request.labels.*.name, 'debt-growth') && 'allowed' || '' }}
-        run: scripts/hooks/run-checks lint
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -n "${PR}" ] && gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" --jq '.labels[].name' | grep -qx debt-growth; then
+            export CHECKS_DEBT_GROWTH=allowed
+          fi
+          scripts/hooks/run-checks lint
 
   self-hosted:
     needs: changes
