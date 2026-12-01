@@ -207,13 +207,18 @@ impl LightJob {
                 && sky_frontier
                     .is_some_and(|frontier| frontier.clears(section_pos.y << SectionPos::BITS))
             {
-                for local in LocalPos::all() {
-                    sky_field.set(section_base | local.index() as u32, LightLevel::MAX);
-                }
+                sky_field.set_section(section_index, LightLevel::MAX);
                 return (block_seeds, sky_seeds);
             }
 
             let uniform_emission = source.uniform_block().map(|block| registry.emission(block));
+            let has_emitter = !dark && source.emits_light(&registry);
+            let emission_at = |local: LocalPos| {
+                if !has_emitter {
+                    return LightLevel::ZERO;
+                }
+                uniform_emission.unwrap_or_else(|| registry.emission(source.block_at(local)))
+            };
 
             let boxed = match (&erase_plan, erase) {
                 (_, SectionErase::All) => Some(None),
@@ -237,7 +242,7 @@ impl LightJob {
                     (erased_lo, erased_hi) = (bounds.min.y, bounds.max.y);
                 }
                 let partial = bounds.is_some();
-                let emits = !dark && (partial || source.emits_light(&registry));
+                let emits = !dark && (partial || has_emitter);
                 let mut floor = [i32::MAX; SectionPos::AREA];
                 if let Some(floors) = floors {
                     for (column, floor) in floor.iter_mut().enumerate() {
@@ -248,26 +253,23 @@ impl LightJob {
                     }
                 }
                 if !partial && !dark && !emits && !fresh {
-                    for local in LocalPos::all() {
-                        block_field.set(section_base | local.index() as u32, LightLevel::ZERO);
-                    }
+                    block_field.set_section(section_index, LightLevel::ZERO);
                 }
                 if !partial
                     && floors.is_some()
                     && sky_frontier.is_some_and(|frontier| frontier.clears(base_y))
                 {
-                    for local in LocalPos::all() {
-                        let index = section_base | local.index() as u32;
-                        if emits {
-                            let emission = uniform_emission
-                                .unwrap_or_else(|| registry.emission(source.block_at(local)));
+                    if emits {
+                        for local in LocalPos::all() {
+                            let index = section_base | local.index() as u32;
+                            let emission = emission_at(local);
                             block_field.set(index, emission);
                             if !emission.is_zero() {
                                 block_seeds.push(index);
                             }
                         }
-                        sky_field.set(index, LightLevel::MAX);
                     }
+                    sky_field.set_section(section_index, LightLevel::MAX);
                     return (block_seeds, sky_seeds);
                 }
                 let lowest = floor.iter().copied().min().unwrap_or(i32::MAX);
@@ -288,11 +290,7 @@ impl LightJob {
                         };
                         if erased_y && erased_column {
                             if emits {
-                                let emission = uniform_emission.unwrap_or_else(|| {
-                                    registry.emission(
-                                        source.block_at(LocalPos::from_index(local_index)),
-                                    )
-                                });
+                                let emission = emission_at(LocalPos::from_index(local_index));
                                 block_field.set(index, emission);
                                 if !emission.is_zero() {
                                     block_seeds.push(index);
@@ -339,8 +337,7 @@ impl LightJob {
                 };
                 if erased {
                     if !dark {
-                        let emission = uniform_emission
-                            .unwrap_or_else(|| registry.emission(source.block_at(local)));
+                        let emission = emission_at(local);
                         block_field.set(index, emission);
                         if !emission.is_zero() {
                             block_seeds.push(index);

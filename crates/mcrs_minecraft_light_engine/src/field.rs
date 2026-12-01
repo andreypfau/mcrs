@@ -265,6 +265,22 @@ impl LightField {
         }
     }
 
+    pub fn set_section(&self, section_index: usize, level: LightLevel) {
+        let base = section_index * SectionPos::VOLUME;
+        let Some(section) = self.cells.get(base..base + SectionPos::VOLUME) else {
+            return;
+        };
+        // SAFETY: `AtomicU8` has the size and alignment of `u8` and the slice is in bounds. A seed task
+        // writes only the cells of its own section, and no task reads a cell of another section before relaxing.
+        unsafe {
+            core::ptr::write_bytes(
+                section.as_ptr().cast::<u8>().cast_mut(),
+                level.get(),
+                SectionPos::VOLUME,
+            );
+        }
+    }
+
     #[inline]
     pub fn raise(&self, index: CellIndex, level: LightLevel) -> bool {
         self.cells
