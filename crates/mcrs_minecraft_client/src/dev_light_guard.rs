@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::ops::ControlFlow;
 use std::sync::{Arc, Weak};
 
 use bevy::platform::collections::{HashMap, HashSet};
@@ -225,14 +226,14 @@ impl Grid<'_> {
             & 0x0f
     }
 
-    fn scan(&self, at: IVec3, faults: &mut Vec<Fault>) {
+    fn scan(&self, at: IVec3, faults: &mut Vec<Fault>) -> ControlFlow<()> {
         if !self.is_air(at) {
-            return;
+            return ControlFlow::Continue(());
         }
         let here = self.sky(at);
         for step in STEPS {
             if faults.len() >= FAULT_LIMIT {
-                return;
+                return ControlFlow::Break(());
             }
             let toward = at + step;
             if toward.y < self.bottom || toward.y > self.top || !self.is_air(toward) {
@@ -250,6 +251,25 @@ impl Grid<'_> {
                 });
             }
         }
+        ControlFlow::Continue(())
+    }
+
+    fn scan_column(&self, pos: ColumnPos, faults: &mut Vec<Fault>) -> ControlFlow<()> {
+        for y in self.bottom..=self.top {
+            for local_z in 0..SECTION_SIZE as i32 {
+                for local_x in 0..SECTION_SIZE as i32 {
+                    self.scan(
+                        IVec3::new(
+                            pos.x * SECTION_SIZE as i32 + local_x,
+                            y,
+                            pos.z * SECTION_SIZE as i32 + local_z,
+                        ),
+                        faults,
+                    )?;
+                }
+            }
+        }
+        ControlFlow::Continue(())
     }
 }
 
@@ -269,20 +289,7 @@ fn check(pos: ColumnPos, handle: Weak<Column>, world: Neighbourhood, air: Arc<[b
         bottom,
         top: bottom + extent.sections as i32 * SECTION_SIZE as i32 - 1,
     };
-    for y in grid.bottom..=grid.top {
-        for local_z in 0..SECTION_SIZE as i32 {
-            for local_x in 0..SECTION_SIZE as i32 {
-                grid.scan(
-                    IVec3::new(
-                        pos.x * SECTION_SIZE as i32 + local_x,
-                        y,
-                        pos.z * SECTION_SIZE as i32 + local_z,
-                    ),
-                    &mut faults,
-                );
-            }
-        }
-    }
+    let _ = grid.scan_column(pos, &mut faults);
     Report {
         pos,
         handle,
