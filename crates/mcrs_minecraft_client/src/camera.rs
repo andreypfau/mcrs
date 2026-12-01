@@ -305,17 +305,11 @@ fn place_camera(
         eye
     } else {
         let direction = look_direction(yaw, pitch).as_dvec3().normalize();
-        let aspect = match projection.as_ref() {
-            Projection::Perspective(perspective) => perspective.aspect_ratio,
-            _ => 16.0 / 9.0,
-        };
         let view = View {
             position: eye,
             direction,
-            aspect,
         };
-        let distance =
-            third_person.distance(instances, view, fov_degrees.max(f32::from(options.fov)));
+        let distance = third_person.distance(instances, view);
         eye - direction * f64::from(distance)
     };
     let placed = Transform {

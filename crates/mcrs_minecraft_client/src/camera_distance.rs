@@ -12,8 +12,7 @@ use mcrs_minecraft_entity_visual::CameraMode;
 use mcrs_minecraft_volume::BlockVolume;
 use mcrs_voxel::BlockPos;
 
-const NEAR_PLANE_HALF_HEIGHT: f32 = 0.05;
-const MIN_CORNER_OFFSET: f32 = 0.1;
+const CORNER_OFFSET: f64 = 0.1;
 const DEFAULT_SCALE: f32 = 1.0;
 const DEFAULT_CAMERA_DISTANCE: f32 = 4.0;
 const FULL: &[Aabb] = &[Aabb {
@@ -22,12 +21,12 @@ const FULL: &[Aabb] = &[Aabb {
 }];
 const CORNERS: [DVec3; 8] = [
     DVec3::new(-1.0, -1.0, -1.0),
-    DVec3::new(-1.0, -1.0, 1.0),
-    DVec3::new(-1.0, 1.0, -1.0),
-    DVec3::new(-1.0, 1.0, 1.0),
     DVec3::new(1.0, -1.0, -1.0),
-    DVec3::new(1.0, -1.0, 1.0),
+    DVec3::new(-1.0, 1.0, -1.0),
     DVec3::new(1.0, 1.0, -1.0),
+    DVec3::new(-1.0, -1.0, 1.0),
+    DVec3::new(1.0, -1.0, 1.0),
+    DVec3::new(-1.0, 1.0, 1.0),
     DVec3::new(1.0, 1.0, 1.0),
 ];
 
@@ -87,17 +86,12 @@ impl ThirdPerson<'_> {
         self.mode.as_deref().copied().unwrap_or_default()
     }
 
-    pub(crate) fn distance(
-        &self,
-        instances: Option<&AttributeInstances>,
-        view: View,
-        fov_degrees: f32,
-    ) -> f32 {
+    pub(crate) fn distance(&self, instances: Option<&AttributeInstances>, view: View) -> f32 {
         let limit = distance_limit(instances);
         let (Some(blocks), Some(store)) = (self.blocks.as_deref(), self.store.as_deref()) else {
             return limit;
         };
-        pulled_distance(view, fov_degrees, limit, |pos| {
+        pulled_distance(view, limit, |pos| {
             visual_shape_at(blocks, &self.shapes, store, pos)
         })
     }
@@ -128,7 +122,6 @@ fn visual_shape_at<'s>(
 pub(crate) struct View {
     pub position: DVec3,
     pub direction: DVec3,
-    pub aspect: f32,
 }
 
 #[must_use]
@@ -150,31 +143,21 @@ pub(crate) fn distance_limit(instances: Option<&AttributeInstances>) -> f32 {
 }
 
 #[must_use]
-fn corner_offset(fov_degrees: f32, aspect: f32) -> f32 {
-    let height = NEAR_PLANE_HALF_HEIGHT * (fov_degrees.to_radians() / 2.0).tan();
-    let width = height * aspect;
-    let diagonal = (NEAR_PLANE_HALF_HEIGHT.powi(2) + height.powi(2) + width.powi(2)).sqrt();
-    diagonal.max(MIN_CORNER_OFFSET)
-}
-
-#[must_use]
 pub(crate) fn pulled_distance<'s>(
     view: View,
-    fov_degrees: f32,
     limit: f32,
     visual_at: impl Fn(BlockPos) -> &'s [Aabb],
 ) -> f32 {
-    let offset = f64::from(corner_offset(fov_degrees, view.aspect));
     let mut distance = limit;
     for corner in CORNERS {
-        let start = view.position + corner * offset;
+        let start = view.position + corner * CORNER_OFFSET;
         let reach = Reach {
             block: f64::from(distance),
             entity: 0.0,
         };
         let hit = target(start, -view.direction, reach, &visual_at, []);
         if let Some(Target::Block(hit)) = hit {
-            distance = distance.min(hit.point.distance(start) as f32);
+            distance = distance.min(hit.point.distance(view.position) as f32);
         }
     }
     distance
@@ -184,39 +167,67 @@ pub(crate) fn pulled_distance<'s>(
 mod tests {
     use super::*;
 
-    const WIDE: f32 = 16.0 / 9.0;
+    #[derive(Clone, Copy)]
+    enum Solid {
+        Nowhere,
+        Layer(i32),
+        Everywhere,
+    }
 
     fn view(direction: DVec3) -> View {
         View {
-            position: DVec3::new(0.5, 1.62, 0.5),
+            position: DVec3::new(0.5, 1.62, 1.0),
             direction,
-            aspect: WIDE,
         }
     }
 
     #[test]
     fn camera_distance_is_pulled_in_by_a_wall() {
+        let wall_distance = (4.0_f32 + 0.02).sqrt();
         let cases = [
-            ("open space", DVec3::Z, None, 4.0, 4.0),
-            ("wall 2 blocks behind", DVec3::Z, Some(-2), 4.0, 1.4),
+            ("open space", DVec3::Z, Solid::Nowhere, 4.0, 4.0),
+            (
+                "wall 2 blocks behind",
+                DVec3::Z,
+                Solid::Layer(-2),
+                4.0,
+                wall_distance,
+            ),
             (
                 "wall in front, mirrored view",
                 DVec3::NEG_Z,
-                Some(2),
+                Solid::Layer(3),
                 4.0,
-                1.4,
+                wall_distance,
             ),
-            ("short attribute limit", DVec3::Z, Some(-2), 1.0, 1.0),
+            (
+                "eye inside a block",
+                DVec3::Z,
+                Solid::Everywhere,
+                4.0,
+                0.03_f32.sqrt(),
+            ),
+            ("short limit", DVec3::Z, Solid::Layer(-2), 1.0, 1.0),
+            ("attribute distance 8", DVec3::Z, Solid::Nowhere, 8.0, 8.0),
+            (
+                "scale 2 times distance 4",
+                DVec3::Z,
+                Solid::Nowhere,
+                2.0 * 4.0,
+                8.0,
+            ),
+            ("distance 0", DVec3::Z, Solid::Nowhere, 0.0, 0.0),
         ];
-        for (name, direction, wall_cell, limit, expected) in cases {
+        for (name, direction, solid, limit, expected) in cases {
             let visual_at = |pos: BlockPos| -> &'static [Aabb] {
-                if Some(pos.as_ivec3().z) == wall_cell {
-                    FULL
-                } else {
-                    &[]
-                }
+                let blocked = match solid {
+                    Solid::Nowhere => false,
+                    Solid::Layer(z) => pos.as_ivec3().z == z,
+                    Solid::Everywhere => true,
+                };
+                if blocked { FULL } else { &[] }
             };
-            let distance = pulled_distance(view(direction), 70.0, limit, visual_at);
+            let distance = pulled_distance(view(direction), limit, visual_at);
             assert!((distance - expected).abs() < 1e-4, "{name}: {distance}");
         }
     }
