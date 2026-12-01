@@ -22,7 +22,7 @@ pub use gui_layer::{GuiLayer, GuiLayerOrder, spawn_layer};
 pub use gui_phase::GuiPhase;
 pub use gui_pointer::{GuiPointer, GuiPointerPlugin};
 pub use gui_pointer_systems::GuiPointerSystems;
-pub use gui_quad::{GuiQuad, WHITE, sprite};
+pub use gui_quad::{GuiQuad, WHITE, inverted_sprite, sprite};
 pub use gui_scene_plugin::GuiScenePlugin;
 pub use gui_size::{GuiSize, window_framebuffer};
 pub use layer_due::{gui_clock, layer_due};

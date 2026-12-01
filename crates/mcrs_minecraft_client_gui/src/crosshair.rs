@@ -1,0 +1,438 @@
+use bevy::math::{IRect, IVec2};
+use bevy::prelude::*;
+use mcrs_minecraft_client_world::player::Player;
+use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
+
+use mcrs_minecraft_gui_scene::DebugOverlay;
+use mcrs_minecraft_gui_scene::GuiBand;
+use mcrs_minecraft_gui_scene::GuiPhase;
+use mcrs_minecraft_gui_scene::GuiQuad;
+use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::inverted_sprite;
+use mcrs_minecraft_gui_scene::layer_stale;
+use mcrs_minecraft_gui_scene::{GuiLayer, spawn_layer};
+
+use crate::level_loading_screen::LevelLoadingScreen;
+
+const CROSSHAIR: IVec2 = IVec2::splat(15);
+const INDICATOR_FULL: IVec2 = IVec2::splat(16);
+const INDICATOR_BAR: IVec2 = IVec2::new(16, 4);
+const INDICATOR_LEFT_OF_CENTRE: i32 = 8;
+const INDICATOR_BELOW_CENTRE: i32 = 9;
+const PROGRESS_STEPS: f32 = 17.0;
+const FULL_SPRITE_DELAY_LIMIT: f32 = 5.0;
+
+const FULLY_CHARGED: AttackCharge = AttackCharge {
+    counter: u32::MAX,
+    delay: FULL_SPRITE_DELAY_LIMIT,
+};
+
+pub struct CrosshairPlugin;
+
+impl Plugin for CrosshairPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Startup, spawn_layer::<CrosshairLayer>)
+            .add_systems(
+                PostUpdate,
+                draw_crosshair
+                    .run_if(
+                        layer_stale::<CrosshairLayer>()
+                            .or_else(any_match_filter::<Added<LevelLoadingScreen>>)
+                            .or_else(any_component_removed::<LevelLoadingScreen>)
+                            .or_else(resource_exists_and_changed::<DebugOverlay>)
+                            .or_else(any_match_filter::<Added<Player>>)
+                            .or_else(any_match_filter::<(With<Player>, Changed<PlayerGameMode>)>)
+                            .or_else(any_component_removed::<Player>)
+                            .or_else(any_component_removed::<PlayerGameMode>),
+                    )
+                    .in_set(GuiPhase::Draw),
+            );
+    }
+}
+
+#[derive(Component, Default)]
+#[require(GuiLayer = GuiLayer::new(GuiBand::Hud, 0))]
+pub struct CrosshairLayer;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct CrosshairView {
+    level_loading: bool,
+    hud_hidden: bool,
+    first_person: bool,
+    game_mode: GameMode,
+    spectator_target: bool,
+    crosshair_3d: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the client options do not store the option \"Attack Indicator\" yet"
+    )
+)]
+enum AttackIndicatorOption {
+    Off,
+    Crosshair,
+    Hotbar,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct AttackCharge {
+    counter: u32,
+    delay: f32,
+}
+
+impl AttackCharge {
+    fn charge(self) -> f32 {
+        (self.counter as f32 / self.delay).clamp(0.0, 1.0)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Aim {
+    Other,
+    LivingInReach,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Indicator {
+    Hidden,
+    Full,
+    Bar { progress: i32 },
+}
+
+fn crosshair_shows(view: CrosshairView) -> bool {
+    !view.level_loading
+        && !view.hud_hidden
+        && view.first_person
+        && (view.game_mode != GameMode::Spectator || view.spectator_target)
+        && !view.crosshair_3d
+}
+
+fn attack_indicator(option: AttackIndicatorOption, attack: AttackCharge, aim: Aim) -> Indicator {
+    if option != AttackIndicatorOption::Crosshair {
+        return Indicator::Hidden;
+    }
+    let charge = attack.charge();
+    let charged = charge >= 1.0;
+    if charged && aim == Aim::LivingInReach && attack.delay > FULL_SPRITE_DELAY_LIMIT {
+        Indicator::Full
+    } else if charged {
+        Indicator::Hidden
+    } else {
+        Indicator::Bar {
+            progress: (charge * PROGRESS_STEPS).floor() as i32,
+        }
+    }
+}
+
+fn push_crosshair(size: GuiSize, indicator: Indicator, quads: &mut Vec<GuiQuad>) {
+    let crosshair_at = IVec2::new(
+        (size.width - CROSSHAIR.x).div_euclid(2),
+        (size.height - CROSSHAIR.y).div_euclid(2),
+    );
+    quads.push(inverted_sprite(crosshair_at, CROSSHAIR, "hud/crosshair"));
+    let at = IVec2::new(
+        size.width.div_euclid(2) - INDICATOR_LEFT_OF_CENTRE,
+        size.height.div_euclid(2) + INDICATOR_BELOW_CENTRE,
+    );
+    match indicator {
+        Indicator::Hidden => {}
+        Indicator::Full => quads.push(inverted_sprite(
+            at,
+            INDICATOR_FULL,
+            "hud/crosshair_attack_indicator_full",
+        )),
+        Indicator::Bar { progress } => {
+            quads.push(inverted_sprite(
+                at,
+                INDICATOR_BAR,
+                "hud/crosshair_attack_indicator_background",
+            ));
+            if progress > 0 {
+                quads.push(GuiQuad::Clip {
+                    rect: IRect::from_corners(at, at + IVec2::new(progress, INDICATOR_BAR.y)),
+                });
+                quads.push(inverted_sprite(
+                    at,
+                    INDICATOR_BAR,
+                    "hud/crosshair_attack_indicator_progress",
+                ));
+                quads.push(GuiQuad::EndClip);
+            }
+        }
+    }
+}
+
+fn draw_crosshair(
+    player: Query<&PlayerGameMode, With<Player>>,
+    level_loading: Query<(), With<LevelLoadingScreen>>,
+    overlay: Option<Res<DebugOverlay>>,
+    size: Res<GuiSize>,
+    mut layer: Single<&mut GuiLayer, With<CrosshairLayer>>,
+) {
+    let out = layer.redraw();
+    let Ok(PlayerGameMode(game_mode)) = player.single() else {
+        return;
+    };
+    let view = CrosshairView {
+        level_loading: !level_loading.is_empty(),
+        hud_hidden: false,
+        first_person: true,
+        game_mode: *game_mode,
+        spectator_target: false,
+        crosshair_3d: overlay.is_some_and(|overlay| overlay.0),
+    };
+    if !crosshair_shows(view) {
+        return;
+    }
+    let indicator = attack_indicator(AttackIndicatorOption::Crosshair, FULLY_CHARGED, Aim::Other);
+    push_crosshair(*size, indicator, out);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SHOWN: CrosshairView = CrosshairView {
+        level_loading: false,
+        hud_hidden: false,
+        first_person: true,
+        game_mode: GameMode::Survival,
+        spectator_target: false,
+        crosshair_3d: false,
+    };
+
+    #[test]
+    fn the_crosshair_shows_only_when_every_condition_holds() {
+        let cases: [(&str, CrosshairView, bool); 10] = [
+            ("survival with a miss", SHOWN, true),
+            (
+                "creative",
+                CrosshairView {
+                    game_mode: GameMode::Creative,
+                    ..SHOWN
+                },
+                true,
+            ),
+            (
+                "adventure",
+                CrosshairView {
+                    game_mode: GameMode::Adventure,
+                    ..SHOWN
+                },
+                true,
+            ),
+            (
+                "the level loading screen",
+                CrosshairView {
+                    level_loading: true,
+                    ..SHOWN
+                },
+                false,
+            ),
+            (
+                "the hidden HUD",
+                CrosshairView {
+                    hud_hidden: true,
+                    ..SHOWN
+                },
+                false,
+            ),
+            (
+                "third person",
+                CrosshairView {
+                    first_person: false,
+                    ..SHOWN
+                },
+                false,
+            ),
+            (
+                "spectator without a spectator target",
+                CrosshairView {
+                    game_mode: GameMode::Spectator,
+                    ..SHOWN
+                },
+                false,
+            ),
+            (
+                "spectator on a spectator target",
+                CrosshairView {
+                    game_mode: GameMode::Spectator,
+                    spectator_target: true,
+                    ..SHOWN
+                },
+                true,
+            ),
+            (
+                "the 3D crosshair entry",
+                CrosshairView {
+                    crosshair_3d: true,
+                    ..SHOWN
+                },
+                false,
+            ),
+            (
+                "a spectator target with the 3D crosshair entry",
+                CrosshairView {
+                    game_mode: GameMode::Spectator,
+                    spectator_target: true,
+                    crosshair_3d: true,
+                    ..SHOWN
+                },
+                false,
+            ),
+        ];
+        for (name, view, shows) in cases {
+            assert_eq!(crosshair_shows(view), shows, "{name}");
+        }
+    }
+
+    const SWORD: f32 = 12.5;
+    const HAND: f32 = 5.0;
+
+    #[test]
+    fn the_indicator_follows_the_option_the_charge_and_the_aim() {
+        use AttackIndicatorOption::*;
+        let attack = |counter, delay| AttackCharge { counter, delay };
+        let cases: [(&str, AttackIndicatorOption, AttackCharge, Aim, Indicator); 9] = [
+            ("off", Off, attack(6, SWORD), Aim::Other, Indicator::Hidden),
+            (
+                "hotbar",
+                Hotbar,
+                attack(6, SWORD),
+                Aim::Other,
+                Indicator::Hidden,
+            ),
+            (
+                "an empty bar after a reset",
+                Crosshair,
+                attack(0, SWORD),
+                Aim::Other,
+                Indicator::Bar { progress: 0 },
+            ),
+            (
+                "half a sword",
+                Crosshair,
+                attack(6, SWORD),
+                Aim::Other,
+                Indicator::Bar { progress: 8 },
+            ),
+            (
+                "a sword one tick before the charge",
+                Crosshair,
+                attack(12, SWORD),
+                Aim::LivingInReach,
+                Indicator::Bar { progress: 16 },
+            ),
+            (
+                "a hand at 0.8",
+                Crosshair,
+                attack(4, HAND),
+                Aim::Other,
+                Indicator::Bar { progress: 13 },
+            ),
+            (
+                "a charged hand on a living entity",
+                Crosshair,
+                attack(5, HAND),
+                Aim::LivingInReach,
+                Indicator::Hidden,
+            ),
+            (
+                "a charged sword on a living entity",
+                Crosshair,
+                attack(13, SWORD),
+                Aim::LivingInReach,
+                Indicator::Full,
+            ),
+            (
+                "a charged sword with a miss",
+                Crosshair,
+                attack(13, SWORD),
+                Aim::Other,
+                Indicator::Hidden,
+            ),
+        ];
+        for (name, option, attack, aim, expected) in cases {
+            assert_eq!(attack_indicator(option, attack, aim), expected, "{name}");
+        }
+    }
+
+    fn drawn(width: i32, height: i32, indicator: Indicator) -> Vec<GuiQuad> {
+        let size = GuiSize {
+            width,
+            height,
+            scale: 1,
+        };
+        let mut quads = Vec::new();
+        push_crosshair(size, indicator, &mut quads);
+        quads
+    }
+
+    fn at(x: i32, y: i32, size: IVec2, region: &'static str) -> GuiQuad {
+        inverted_sprite(IVec2::new(x, y), size, region)
+    }
+
+    #[test]
+    fn the_crosshair_and_the_indicator_sit_at_the_centre() {
+        let crosshair = |x, y| at(x, y, CROSSHAIR, "hud/crosshair");
+        let background = at(
+            232,
+            144,
+            INDICATOR_BAR,
+            "hud/crosshair_attack_indicator_background",
+        );
+        let cases = [
+            (480, 270, Indicator::Hidden, vec![crosshair(232, 127)]),
+            (
+                481,
+                271,
+                Indicator::Full,
+                vec![
+                    crosshair(233, 128),
+                    at(
+                        232,
+                        144,
+                        INDICATOR_FULL,
+                        "hud/crosshair_attack_indicator_full",
+                    ),
+                ],
+            ),
+            (
+                480,
+                270,
+                Indicator::Bar { progress: 0 },
+                vec![crosshair(232, 127), background],
+            ),
+            (
+                480,
+                270,
+                Indicator::Bar { progress: 8 },
+                vec![
+                    crosshair(232, 127),
+                    background,
+                    GuiQuad::Clip {
+                        rect: IRect::new(232, 144, 240, 148),
+                    },
+                    at(
+                        232,
+                        144,
+                        INDICATOR_BAR,
+                        "hud/crosshair_attack_indicator_progress",
+                    ),
+                    GuiQuad::EndClip,
+                ],
+            ),
+        ];
+        for (width, height, indicator, expected) in cases {
+            assert_eq!(
+                drawn(width, height, indicator),
+                expected,
+                "{width}x{height} {indicator:?}"
+            );
+        }
+    }
+}

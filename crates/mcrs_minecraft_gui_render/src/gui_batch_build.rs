@@ -228,6 +228,30 @@ impl BatchEmitter<'_> {
                     kind: GuiDrawKind::FullBlue,
                 });
             }
+            GuiQuad::InvertedSprite { rect, region } => {
+                let end = vertices.len() as u32;
+                close_flat(&mut self.flat_start, end, &mut self.batch.draws);
+                let sprite = GuiQuad::Sprite {
+                    rect,
+                    region,
+                    color: WHITE,
+                };
+                push_flat_quad(
+                    vertices,
+                    self.atlas,
+                    self.blank,
+                    self.cache,
+                    sprite,
+                    self.clips.last().copied(),
+                );
+                let range = end..vertices.len() as u32;
+                if !range.is_empty() {
+                    self.batch.draws.push(GuiDraw {
+                        range,
+                        kind: GuiDrawKind::Invert,
+                    });
+                }
+            }
             GuiQuad::Clip { rect } => {
                 let inner = self
                     .clips
@@ -371,6 +395,7 @@ pub(crate) fn push_flat_quad(
         }
         GuiQuad::Icon { .. }
         | GuiQuad::Highlight { .. }
+        | GuiQuad::InvertedSprite { .. }
         | GuiQuad::Clip { .. }
         | GuiQuad::EndClip
         | GuiQuad::Figure { .. } => return,
@@ -388,6 +413,7 @@ pub(crate) fn push_flat_quad(
 mod tests {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
+    use mcrs_minecraft_gui_scene::{inverted_sprite, sprite};
     use mcrs_minecraft_item_component::{Count, Kind};
     use mcrs_minecraft_item_icon::{IconSources, resolve};
     use mcrs_minecraft_item_stack::ItemStack;
@@ -396,6 +422,7 @@ mod tests {
     use mcrs_minecraft_model::item_model_asset::DisplayContext;
     use mcrs_minecraft_model::item_model_context::ItemModelContext;
     use mcrs_minecraft_resource::ResourceLocation;
+    use std::ops::Range;
 
     use mcrs_minecraft_gui_primitives::gui_test_assets::{ATLAS, MODELS, TABLE, corpus_font};
     use mcrs_minecraft_gui_screen::GuiScreenPlugin;
@@ -548,5 +575,34 @@ mod tests {
                 "{overlays:?}: two digits with their shadows, two triangles each"
             );
         }
+    }
+
+    #[test]
+    fn an_inverted_sprite_draws_alone_in_its_place_between_flat_quads() {
+        let mut layer = GuiLayer::new(GuiBand::Hud, 0);
+        let size = IVec2::splat(15);
+        layer.push(sprite(IVec2::ZERO, size, "hud/hotbar"));
+        layer.push(inverted_sprite(IVec2::ONE, size, "hud/crosshair"));
+        layer.push(inverted_sprite(IVec2::ONE, size, "hud/crosshair"));
+        layer.push(sprite(IVec2::ZERO, size, "hud/hotbar"));
+        let mut world = World::new();
+        world.spawn(layer);
+        insert_batch_inputs(&mut world);
+        world.run_system_once(build_gui_batch).unwrap();
+        let draws: Vec<(GuiDrawKind, Range<u32>)> = world
+            .resource::<GuiBatch>()
+            .draws
+            .iter()
+            .map(|draw| (draw.kind, draw.range.clone()))
+            .collect();
+        assert_eq!(
+            draws,
+            [
+                (GuiDrawKind::Flat, 0..6),
+                (GuiDrawKind::Invert, 6..12),
+                (GuiDrawKind::Invert, 12..18),
+                (GuiDrawKind::Flat, 18..24),
+            ]
+        );
     }
 }

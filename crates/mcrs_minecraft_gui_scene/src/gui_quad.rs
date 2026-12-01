@@ -11,6 +11,10 @@ pub enum GuiQuad {
         region: &'static str,
         color: u32,
     },
+    InvertedSprite {
+        rect: IRect,
+        region: &'static str,
+    },
     Fill {
         rect: IRect,
         color: u32,
@@ -54,5 +58,12 @@ pub fn sprite(at: IVec2, size: IVec2, region: &'static str) -> GuiQuad {
         rect: IRect::from_corners(at, at + size),
         region,
         color: WHITE,
+    }
+}
+
+pub fn inverted_sprite(at: IVec2, size: IVec2, region: &'static str) -> GuiQuad {
+    GuiQuad::InvertedSprite {
+        rect: IRect::from_corners(at, at + size),
+        region,
     }
 }
