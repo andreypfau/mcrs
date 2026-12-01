@@ -615,9 +615,7 @@ fn fill_blocks(
     } = fill;
     density.clear();
     density.resize(volume.len(), 0.0);
-    noise_router
-        .program()
-        .fill(ws, volume, FINAL_DENSITY, density);
+    noise_router.fill_final_density(ws, volume, density);
     if let Some(beard) = beard {
         beard.fill(volume, density, beard_scratch);
     }

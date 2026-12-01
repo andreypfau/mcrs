@@ -104,8 +104,11 @@ fn dense_dump() -> Dump {
 }
 
 pub(crate) fn overworld_router(seed: u64) -> NoiseRouter {
-    let settings: NoiseGeneratorSettings =
-        corpus::read("noise_settings", &rl!("minecraft:overworld").to_buf());
+    dimension_router(&rl!("minecraft:overworld").to_buf(), seed)
+}
+
+pub(crate) fn dimension_router(settings: &ResourceLocationBuf, seed: u64) -> NoiseRouter {
+    let settings: NoiseGeneratorSettings = corpus::read("noise_settings", settings);
     let registry: BTreeMap<ResourceLocationBuf, DensityFunctionHolder> =
         corpus::registry("density_function");
     let noises: BTreeMap<ResourceLocationBuf, NoiseParam> = corpus::registry("noise");
@@ -121,7 +124,7 @@ pub(crate) fn overworld_router(seed: u64) -> NoiseRouter {
             lava: VoxelId(3),
         },
     )
-    .expect("overworld router")
+    .expect("the noise router builds")
 }
 
 fn fill(router: &NoiseRouter, root: usize, v: &DumpVolume) -> Vec<f32> {

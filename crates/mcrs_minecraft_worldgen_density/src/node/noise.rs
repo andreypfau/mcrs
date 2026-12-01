@@ -28,6 +28,18 @@ impl NoiseFunctionParams {
         }
     }
 
+    pub fn noise(&self) -> &NoiseStack<Octave> {
+        &self.noise
+    }
+
+    pub fn xz_scale(&self) -> f64 {
+        self.xz_scale
+    }
+
+    pub fn y_scale(&self) -> f64 {
+        self.y_scale
+    }
+
     pub fn range(&self) -> mcrs_minecraft_noise::interval::Interval {
         self.noise.range()
     }

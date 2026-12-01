@@ -108,6 +108,18 @@ impl RoundKind {
 
 pub type NodeId = u32;
 
+#[cfg(feature = "jit")]
+pub(crate) const CELL_CORNERS: [IVec3; 8] = [
+    IVec3::new(0, 0, 0),
+    IVec3::new(0, 0, 1),
+    IVec3::new(1, 0, 0),
+    IVec3::new(1, 0, 1),
+    IVec3::new(0, 1, 0),
+    IVec3::new(0, 1, 1),
+    IVec3::new(1, 1, 0),
+    IVec3::new(1, 1, 1),
+];
+
 #[inline]
 pub(crate) fn drops_offset(offset: f32) -> bool {
     offset == 0.0 && offset.is_sign_positive()
@@ -462,6 +474,8 @@ pub struct Workspace {
     nested: Option<Box<Workspace>>,
     #[cfg(any(test, feature = "eval-count"))]
     count: EvalCount,
+    #[cfg(feature = "jit")]
+    jit: crate::jit_scratch::JitScratch,
 }
 
 #[cfg(any(test, feature = "eval-count"))]
@@ -559,6 +573,16 @@ impl Program {
 
     pub fn is_empty(&self) -> bool {
         self.nodes.is_empty()
+    }
+
+    #[cfg(feature = "jit")]
+    pub(crate) fn with_roots(&self, roots: Vec<NodeId>) -> Program {
+        Program::new(
+            self.nodes.to_vec(),
+            self.axes.to_vec(),
+            self.ranges.to_vec(),
+            roots,
+        )
     }
 
     #[inline]
@@ -896,6 +920,47 @@ impl Program {
             }
         }
         coverage
+    }
+
+    #[cfg(feature = "jit")]
+    pub(crate) fn cell_corners(
+        &self,
+        ws: &mut Workspace,
+        volume: &SampleGrid,
+        target: NodeId,
+        cells: &[usize],
+        corners: &mut [f32],
+    ) -> bool {
+        let Some(plan) = self.plan_of(target) else {
+            return false;
+        };
+        if ws.lattices.len() < self.cell_count {
+            ws.lattices.resize_with(self.cell_count, Lattice::default);
+        }
+        self.fill_lattices(ws, volume, plan);
+        let min = volume.min_block();
+        let (corners, _) = corners.as_chunks_mut::<8>();
+        for (&cell, out) in cells.iter().zip(corners) {
+            let Some(Lattice {
+                volume: Some(lattice),
+                direct: false,
+                values,
+                ..
+            }) = ws.lattices.get(cell)
+            else {
+                return false;
+            };
+            let step = lattice.step_block();
+            let offset = min - lattice.min_block();
+            let x = numeric::floor_div(offset.x, step.x);
+            let y = numeric::floor_div(offset.y, step.y);
+            let z = numeric::floor_div(offset.z, step.z);
+            for (slot, corner) in out.iter_mut().zip(CELL_CORNERS) {
+                let index = lattice.index_unchecked(x + corner.x, y + corner.y, z + corner.z);
+                *slot = values.get(index).copied().unwrap_or_default();
+            }
+        }
+        true
     }
 
     fn plan_of(&self, target: NodeId) -> Option<&Plan> {
@@ -1777,6 +1842,11 @@ impl Plan {
 impl Workspace {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    #[cfg(feature = "jit")]
+    pub(crate) fn jit_scratch(&mut self) -> &mut crate::jit_scratch::JitScratch {
+        &mut self.jit
     }
 
     #[cfg(any(test, feature = "eval-count"))]

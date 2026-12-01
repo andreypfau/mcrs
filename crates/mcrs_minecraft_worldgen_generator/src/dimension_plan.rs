@@ -215,6 +215,13 @@ fn noise_parts(
     let (router, material) =
         build_router(inputs.registries, settings, inputs.seed, &inputs.blocks.0)
             .map_err(PlanError::RouterCompile)?;
+    #[cfg(feature = "jit")]
+    let router = {
+        let mut router = router;
+        let kernels = router.compile_jit();
+        tracing::info!(%dimension, ?kernels, "compiled the density kernels");
+        router
+    };
     tracing::info!(%dimension, seed = inputs.seed, "compiled the dimension noise router");
     Ok(GeneratorParts {
         generator: PlannedGenerator::Noise {

@@ -220,6 +220,18 @@ impl ColumnBound {
                 .all(|(&seeded, row)| program.fill_seeded(ws, volume, seeded, &seed, row))
     }
 
+    #[cfg(feature = "jit")]
+    pub(crate) fn seed_of<'a>(
+        &self,
+        scratch: &'a ColumnBoundScratch,
+        node: NodeId,
+    ) -> Option<(&'a SampleGrid, &'a [f32])> {
+        let plane = scratch.plane.as_ref()?;
+        let k = self.frontier.iter().position(|&id| id == node)?;
+        let count = plane.len();
+        Some((plane, scratch.frontier.get(k * count..(k + 1) * count)?))
+    }
+
     fn band_is_air(
         &self,
         program: &Program,
