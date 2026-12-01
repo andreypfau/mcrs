@@ -110,9 +110,10 @@ fn follow_world_pause(
     top: Query<&WorldPause, With<TopScreen>>,
     mut pause: ResMut<LocalWorldPause>,
 ) {
+    let in_play = !joined.is_empty();
     let paused = server.is_some()
         && !settings.0.open_to_lan
-        && !joined.is_empty()
+        && in_play
         && top.iter().any(|screen| *screen == WorldPause::Pause);
     let wish = if paused {
         PauseWish::Pause
@@ -122,8 +123,10 @@ fn follow_world_pause(
     if pause.0 == wish {
         return;
     }
-    if let Some(mut server) = server {
-        server.thread.set_paused(wish);
+    match server {
+        Some(mut server) if in_play => server.thread.set_paused(wish),
+        Some(_) => return,
+        None => {}
     }
     pause.0 = wish;
 }

@@ -5,9 +5,10 @@ use bevy::input::InputPlugin;
 use bevy::prelude::*;
 use bevy::time::{TimePlugin, TimeUpdateStrategy};
 use mcrs_minecraft_client::test_support::update_until;
-use mcrs_minecraft_client_world::GuiTick;
 use mcrs_minecraft_client_world::session::LocalServerStopped;
+use mcrs_minecraft_client_world::{GuiTick, LocalWorldPause};
 use mcrs_minecraft_engine_shared::GameTime;
+use mcrs_minecraft_engine_world::game_pause::PauseWish;
 use mcrs_minecraft_gui_screen::{GuiScreenPlugin, ScreenEntry, WorldPause};
 use mcrs_minecraft_network::client::LeaveRequest;
 
@@ -120,13 +121,25 @@ fn a_screen_that_pauses_stops_the_world_ticks_of_the_local_world_until_it_closes
     app.world_mut()
         .spawn((ScreenEntry::default(), WorldPause::Pause));
     app.update();
+    pass_server_ticks(app);
+    let paused = Sides::read(app);
     app.world_mut().write_message(LeaveRequest);
     update_until(app, |app| {
-        !app.world()
+        let stopped = !app
+            .world()
             .resource::<Messages<LocalServerStopped>>()
-            .is_empty()
+            .is_empty();
+        assert!(
+            stopped || app.world().resource::<LocalWorldPause>().0 == PauseWish::Pause,
+            "the pause that the server received stays while the host leaves"
+        );
+        stopped
     });
     let left = Sides::read(app);
+    assert_eq!(
+        left.game_time, paused.game_time,
+        "the server runs no game tick after the host leaves in a pause"
+    );
     for _ in 0..4 {
         app.update();
     }
