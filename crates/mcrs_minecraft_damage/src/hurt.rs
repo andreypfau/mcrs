@@ -29,9 +29,7 @@ pub fn hurt(
     let HurtRules {} = rules;
     let damage_type = hit.source.damage_type;
     let tags = types.tags(damage_type);
-    let invulnerable = !tags.contains(DamageTags::BYPASSES_INVULNERABILITY)
-        && (defence.ability_invulnerable || defence.invulnerable && !hit.source.by_creative_player);
-    if !vitals.is_alive() || invulnerable || defence.immune.intersects(tags) {
+    if !vitals.is_alive() || shielded(defence, tags, &hit) || defence.immune.intersects(tags) {
         return HitReport::REJECTED;
     }
     record.strike();
@@ -42,24 +40,9 @@ pub fn hurt(
     report
 }
 
-#[must_use]
-pub fn preview(
-    vitals: &Vitals,
-    defence: &Defence,
-    types: &DamageTypeRules,
-    rules: &HurtRules,
-    hit: Hit,
-) -> HitReport {
-    let mut vitals = *vitals;
-    hurt(
-        &mut vitals,
-        &mut HitRecord::default(),
-        defence,
-        types,
-        rules,
-        hit,
-        0,
-    )
+fn shielded(defence: &Defence, tags: DamageTags, hit: &Hit) -> bool {
+    !tags.contains(DamageTags::BYPASSES_INVULNERABILITY)
+        && (defence.ability_invulnerable || defence.invulnerable && !hit.source.by_creative_player)
 }
 
 fn clean(amount: f32) -> f32 {

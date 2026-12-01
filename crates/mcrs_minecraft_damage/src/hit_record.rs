@@ -40,7 +40,7 @@ impl HitRecord {
         self.strikes
     }
 
-    pub fn strike(&mut self) {
+    pub(crate) fn strike(&mut self) {
         self.strikes = self.strikes.wrapping_add(1);
     }
 

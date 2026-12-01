@@ -30,7 +30,6 @@ pub use hit_record::HitRecord;
 pub use hit_record::LastHit;
 pub use hit_report::HitReport;
 pub use hurt::hurt;
-pub use hurt::preview;
 pub use hurt_rules::HurtRules;
 pub use knockback::knockback;
 pub use vitals::Vitals;
