@@ -1,8 +1,8 @@
-crates: { value: 187, how: "find crates -mindepth 1 -maxdepth 1 -type d | wc -l" }
-crates_no_bevy: { value: 142, how: "length of NO_BEVY_PACKAGES in xtask/src/checks.rs" }
-crates_no_std: { value: 20, how: "length of NO_STD_PACKAGES in xtask/src/checks.rs" }
+crates: { value: 206, how: "find crates -mindepth 1 -maxdepth 1 -type d | wc -l" }
+crates_no_bevy: { value: 147, how: "length of NO_BEVY_PACKAGES in xtask/src/checks.rs" }
+crates_no_std: { value: 22, how: "length of NO_STD_PACKAGES in xtask/src/checks.rs" }
 crates_wasm32: { value: 11, how: "length of WASM32_PACKAGES in xtask/src/checks.rs" }
 fixtures: { value: 57, how: "jq length tools/fixtures.json" }
-root_commands: { value: 20, how: "count literal(NodeId::ROOT, ...) in crates/mcrs_minecraft_command_vanilla and crates/mcrs_minecraft_command_world, minus the alias tp (21 names)" }
-docs_commit: { value: "9eac02a81", how: "the origin/main commit that the last docs update checked against; move it with every update" }
-docs_commit_date: { value: "2026-11-23", how: "git show -s --format=%cs <docs_commit>" }
+root_commands: { value: 22, how: "count literal(NodeId::ROOT, ...) in crates/mcrs_minecraft_command_vanilla and crates/mcrs_minecraft_command_world, minus the alias tp (23 names)" }
+docs_commit: { value: "1cf84286c", how: "the origin/main commit that the last docs update checked against; move it with every update" }
+docs_commit_date: { value: "2026-11-29", how: "git show -s --format=%cs <docs_commit>" }

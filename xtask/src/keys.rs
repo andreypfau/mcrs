@@ -1,4 +1,3 @@
-use crate::checks::Outcome;
 use crate::scope::{self, Head};
 use std::path::Path;
 
@@ -104,7 +103,7 @@ pub(crate) fn check(
     head: &Head,
     changed: &[String],
     generate: impl FnOnce() -> Result<bool, String>,
-) -> Outcome {
+) -> Result<String, String> {
     if !regenerates(changed) {
         return Ok("no generator input or output changed; not regenerated".to_owned());
     }

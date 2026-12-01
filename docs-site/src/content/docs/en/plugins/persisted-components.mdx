@@ -2,10 +2,11 @@
 title: Keep a player component across restarts and moves
 description: Register a component of your plugin so that the server writes it to the player file and carries it across a dimension change and a cell crossing.
 sidebar:
-  order: 13
+  order: 14
 kind: how-to
 audience: [jvm, rust]
 stability: stable
+tracking: [168, 738, 910]
 sources:
   - crates/mcrs_minecraft_engine_shared/src/persisted_registry.rs
   - crates/mcrs_minecraft_engine_player/src/persistence.rs
@@ -27,8 +28,8 @@ sources:
   - pr:1082
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 
 import Status from '~/components/Status.astro';
@@ -42,7 +43,7 @@ A cell owns a box of a world, and a player who walks out of the box moves to the
 
 The server moves a player between worlds as a snapshot. When the player leaves a world for another dimension or another cell, the old world captures the registered components of the player and despawns the entity, and the new world applies the snapshot to a new entity. The same registry decides what goes into the player file.[^159]
 
-Register the component in the `build` of your plugin with `register_persisted`, and add the plugin with `add_persistence_plugin`. Both come from the trait `PersistedAppExt` of `mcrs_minecraft_engine`:[^pr744]
+Register the component in the `build` of your plugin with `register_persisted`, and add the plugin with `add_persistence_plugin`. Both come from the trait `PersistedAppExt` of `mcrs_minecraft_engine_shared`:[^pr744]
 
 <Example file="crates/mcrs_minecraft_engine_shared/src/persisted_registry.rs" from="pub trait PersistedAppExt" title="PersistedAppExt" />
 
@@ -90,7 +91,7 @@ A test can drive the registry directly. It applies a `PersistedSnapshot` that ho
 
 After the move, the part of the snapshot that goes to the file in the End holds the same items. For your own component, add your plugin with `add_persistence_plugin`, put your key into the snapshot and compare what comes back. Use `capture_file` for a `Persisted` component and `capture` for a `TravelOnly` one, because only `capture` includes the travel-only keys. The harness `PlayServer` lives in the integration tests of the server crate, as [Test a plugin without a client](/docs/en/plugins/testing/) explains.
 
-Next: [Dimensions are separate worlds](/docs/en/plugins/dimensions/) explains why a player changes dimension through a message.
+Next: [Test a plugin without a client](/docs/en/plugins/testing/).
 
 [^159]: <Status issue={159} /> One registry of persisted components for saving, handover and dimension travel.
 [^pr744]: <Status pr={744} state="works" /> Saves worlds and players, and adds the registry of persisted player components.

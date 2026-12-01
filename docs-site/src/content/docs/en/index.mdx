@@ -6,13 +6,23 @@ sidebar:
 kind: landing
 audience: [jvm, contributor, rust, admin, player, observer]
 stability: stable
+tracking: [180, 181, 182]
 sources:
   - README.md
   - issue:437
+  - Cargo.toml
+  - docs/rfd/0002-mission-principles-values.md
+  - crates/mcrs_minecraft_worldgen_generator/src/tests/biome_parity.rs
+  - crates/mcrs_minecraft_server/tests/it/anvil_block_states.rs
+  - crates/mcrs_minecraft_region_disk/src/lib.rs
+  - crates/mcrs_minecraft_server/tests/it/login_handshake_e2e.rs
+  - crates/mcrs_minecraft_client/src/native.rs
+  - docs-site/src/data/facts.yml
+  - issue:82
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 485b34f36
-  date: 2026-11-19
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import { fact } from '~/lib/facts.mjs';
 
@@ -43,8 +53,10 @@ mcrs is not the Java server rewritten in Rust. It decides from scratch how the g
 
 ## Where the project stands
 
-World generation matches the real game on reference dumps, and the client renders that world. The server saves changed chunks to region files, and there is no online mode.[^82] We checked this on 2026-11-19 at commit `485b34f36`, against game snapshot {fact('snapshot')}. The [Status](/docs/en/start/status/) page has the full table.
+World generation matches the real game on reference dumps, and the client renders that world. The server saves changed chunks to region files, and there is no online mode.[^82] These statements were checked against the source on 2026-11-30 at commit `1cf84286c`, against game snapshot {fact('snapshot')}. The [Status](/docs/en/start/status/) page has the full table.
 
 You can ask questions and read progress reports on [Discord](https://discord.gg/ged3nMRzwG).
+
+Read [News](/docs/en/project/news/) for the latest documentation update and the [archive](/docs/en/project/news-archive/) for earlier updates.
 
 [^82]: <Status issue={82} /> Tracks online mode: encryption and session authentication.

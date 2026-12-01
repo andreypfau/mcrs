@@ -6,7 +6,7 @@ sidebar:
 kind: explanation
 audience: [contributor, rust]
 stability: changing
-tracking: [16, 330, 337, 344, 506]
+tracking: [17, 18, 330, 331, 332, 334, 335, 336, 337, 344, 346, 506, 1059, 1150, 1202]
 sources:
   - docs/entity-render.md
   - docs/entity-render-budget.md
@@ -53,10 +53,27 @@ sources:
   - issue:16
   - issue:37
   - issue:506
+  - crates/mcrs_minecraft_client_gui/src/creative_screen_state.rs
+  - crates/mcrs_minecraft_client_gui/src/creative_screen_plugin.rs
+  - crates/mcrs_minecraft_client_gui/src/creative_screen_view_tests.rs
+  - crates/mcrs_minecraft_gui_screen/src/shows_figure.rs
+  - crates/mcrs_minecraft_gui_screen/src/screen_entry.rs
+  - crates/mcrs_minecraft_gui_screen/src/screen_stack.rs
+  - crates/mcrs_minecraft_font/src/text.rs
+  - crates/mcrs_minecraft_text_flatten/src/flatten.rs
+  - crates/mcrs_minecraft_client_widget/src/edit_box.rs
+  - crates/mcrs_minecraft_client_gui/src/edit_box_draw.rs
+  - docs/rfd/0005-gui-crates.md
+  - pr:1149
+  - pr:1157
+  - pr:1159
+  - pr:1177
+  - pr:1179
+  - pr:1187
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -65,16 +82,16 @@ import Status from '~/components/Status.astro';
 This page is a map for a contributor who wants to read the renderer. It gives the idea of each part in a few lines and sends you to the notes that hold the rules and the numbers, so it does not repeat them.
 
 <Aside type="caution" title="WIP">
-The renderer is being restructured, and its notes are working notes that can change. They are not a stable contract yet. The restart is a series of tasks, from layouts shared by Rust and WGSL to tinted overlays folded into one sprite.[^16][^37] The result will be measured against the baseline from before the restructure.[^330] Expect this page to change with that work.
+The renderer is being restructured. Its working notes can change and are not a stable contract yet. The tasks include layouts shared by Rust and WGSL and tinted overlays folded into one sprite.[^16][^37] The result will be measured against the baseline from before the restructure.[^330] This page will change with that work.
 </Aside>
 
-Two crates do the drawing. `mcrs_minecraft_render` draws the terrain and the sky, and `mcrs_minecraft_entity_render` draws the mobs. The renderer is layer 6 in the [crate map](/docs/en/crates/overview/), so it works on the data of the layers below and has no network, client or server code.
+World rendering uses `mcrs_minecraft_render` for the terrain and sky and `mcrs_minecraft_entity_render` for mobs. These crates are layer 6 in the [crate map](/docs/en/crates/overview/), so they work on the data of the layers below and have no network, client or server code. The GUI has its own [reusable crates](#reusable-gui-crates).
 
 ## Terrain lives in a few large GPU buffers
 
 The renderer writes chunk meshes into three large geometry buffers called arenas, which hold quads, models and faces. An allocator packs blocks toward offset zero, and an arena grows in steps with spare capacity as geometry arrives.
 
-The frame is a chain of render systems that run in a fixed order. They upload the changed geometry, run the cull, draw the sky into the world image, and draw the opaque terrain into a gbuffer, a set of images that keep the surface of each pixel. Then they run the occlusion test with a second opaque pass, draw the mobs, light the gbuffer in one pass, and draw the clouds and the blended terrain in a forward pass. A last pass presents the world image in the window.
+The frame is a chain of render systems that run in a fixed order. They upload the changed geometry, run the cull, draw the sky into the world image, and draw the opaque terrain into a gbuffer, a set of images that keep the surface of each pixel. Then they run the occlusion test with a second opaque pass, draw the mobs, light the gbuffer in one pass, and draw the clouds and the blended terrain in a forward pass. A last pass presents the world image to the camera's target, which can be a window or an off-screen image.
 
 ## The GPU chooses what to draw
 
@@ -112,7 +129,15 @@ A mob that is far away does not need its full rig, the set of bones that poses t
 
 A player draws through the same passes. Its skin is a layer of the entity textures that the renderer writes when the skin arrives, so a new skin needs no rebuild. A player with a skin keeps the full rig at each distance, because a baked view would keep an old skin. The server sends the pose of each player, and the client draws another player sneaking, swimming, crawling, sleeping, gliding or in a spin attack with the animations in `assets/mcrs/entity/animations/player.animation.json`. The camera and the ray that finds the target block follow the eye height of the pose of the local player.[^970] A program with no server, such as a world viewer, adds a player with `host_living_entity` from `mcrs_minecraft_entity_visual`, moves it through its `Motion` component, and gives it a model with the `PlayerModel` component and a skin with the `PlayerSkin` component. The rules are in `docs/spec/client-player-render.md`.
 
-The survival inventory screen draws the local player through the same passes. The cull, the pose and the expand run a second time for this figure view, and `FigureDraw` draws its faces into a render pass of the host.
+The survival inventory screen and the survival tab of the creative inventory draw the local player through the same passes. `ShowsFigure` on the top screen supplies its `FigurePlacement`. The cull, the pose and the expand run a second time for this figure view, and `FigureDraw` draws its faces into a render pass of the host.
+
+## Reusable GUI crates
+
+The [crate map](/docs/en/crates/overview/) lists the reusable GUI crates and their responsibilities.
+
+Chat, container and creative screens and the game mode switcher use screen entities with an Escape policy. The remaining client screens still use `Screen`; the [GUI split RFD](https://github.com/PfauLabs/mcrs/blob/main/docs/rfd/0005-gui-crates.md) lists the later migration steps. Changes between creative and survival inventories follow the [client screen rules](/docs/en/client/overview/#what-is-missing).
+
+Chat, screens and tooltips flatten text through `mcrs_minecraft_text_flatten`. Selector text stays literal; unresolved score and NBT content display nothing. A malformed translation template displays the whole template. Chat and creative search use the same edit-box drawing model, with a caret that blinks from the time the box gains focus.
 
 ## Name tags and sign text
 
@@ -124,14 +149,14 @@ Signs share the font and glyph atlas with name tags. Standing and wall signs dra
 
 ## Health and death use GUI plugins
 
-`HealthHudPlugin` derives the hearts and food bar from the local player's `Vitals`, `FoodLevel` and maximum-health attribute each frame. `DeathScreenPlugin` follows `PlayerKilled` and sends `RequestRespawn` from its button. Both are removable GUI plugins, and the native entry point adds them. The browser entry point does not add them yet. [The client today](/docs/en/client/overview/#health-death-and-headless-clients) lists the display limits and the headless API; the HUD rules are in [`docs/spec/client-health-hud.md`](https://github.com/andreypfau/mcrs/blob/main/docs/spec/client-health-hud.md).[^1085]
+The health HUD draws hearts and food from the local player's `Vitals`, `FoodLevel` and maximum-health attribute, and the death screen's button requests respawn. [Health and death](/docs/en/client/overview/#health-and-death) lists the display limits; the [crate map](/docs/en/crates/overview/) lists the GUI crates, and the HUD rules are in [`docs/spec/client-health-hud.md`](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/client-health-hud.md).[^1085]
 
 ## Where the rules are
 
 | Topic | File |
 |---|---|
-| Entity rendering design | [`docs/entity-render.md`](https://github.com/andreypfau/mcrs/blob/main/docs/entity-render.md) |
-| Workload model and budget of entities | [`docs/entity-render-budget.md`](https://github.com/andreypfau/mcrs/blob/main/docs/entity-render-budget.md) |
+| Entity rendering design | [`docs/entity-render.md`](https://github.com/PfauLabs/mcrs/blob/main/docs/entity-render.md) |
+| Workload model and budget of entities | [`docs/entity-render-budget.md`](https://github.com/PfauLabs/mcrs/blob/main/docs/entity-render-budget.md) |
 | What the client can do today | [The client today](/docs/en/client/overview/) |
 
 Two more pieces of work are planned: a bound on memory at 96 columns, and rendering inside a host application that owns the window and the camera.[^337][^506]

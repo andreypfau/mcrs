@@ -1,0 +1,88 @@
+---
+title: Repository checks
+description: The xtask trigger and check reference, with the ECS lint driver's scope and limits.
+sidebar:
+  order: 3
+kind: reference
+audience: [contributor]
+stability: changing
+tracking: [524, 1182, 1183]
+sources:
+  - AGENTS.md
+  - scripts/hooks/run-checks
+  - xtask/src/trigger.rs
+  - xtask/src/checks.rs
+  - xtask/src/comments.rs
+  - xtask/src/parity/mod.rs
+  - xtask/src/parity/rules.rs
+  - xtask/src/parity/claims.rs
+  - xtask/src/crate_map.rs
+  - xtask/src/keys.rs
+  - xtask/src/example_dependencies.rs
+  - examples/dependencies.json
+  - docs/crates.md
+  - crates/mcrs_minecraft_client/Cargo.toml
+  - .cargo/config.toml
+  - scripts/rustc-wrapper
+  - docs/ecs-lint.md
+  - lints/src/mcrs_lint_driver.rs
+  - lints/src/ecs_lint.rs
+  - lints/src/anchors.rs
+  - lints/src/system_rules.rs
+  - lints/src/signature_rules.rs
+  - lints/src/body_scan.rs
+  - lints/src/dep_reach.rs
+  - lints/src/event_conditions.rs
+  - lints/fixture/app/src/tick_rules.rs
+  - lints/fixture/app/src/signatures.rs
+  - lints/fixture/base/src/lib.rs
+  - issue:1183
+verified:
+  snapshot: 26.4-snapshot-7
+  commit: 1cf84286c
+  date: 2026-11-30
+---
+import { fact } from '~/lib/facts.mjs';
+import Status from '~/components/Status.astro';
+
+Use this reference to look up which checks an xtask trigger runs and what each check requires. [Build and test](/docs/en/contributing/build-and-test/) explains how to run the checks and what CI runs on a pull request.
+
+## Triggers
+
+Each trigger runs a fixed set of checks. Run `scripts/hooks/run-checks` with no argument to see all triggers.
+
+| Trigger | Checks |
+|---|---|
+| `commit` | `comments`, `parity`, `fmt` |
+| `push` | `comments`, `parity`, `fmt`, `ecs-lint` |
+| `lint` | `comments`, `parity`, `fmt`, `keys`, `crate-map`, `ecs-lint` |
+| `clippy` | `clippy` |
+| `test` | The tests of changed crates and their dependents, plus doctests when core, resource or voxel is selected. |
+| `portability` | `no-bevy`, `layers`, `example-dependencies`, `wasm32`, `no-std` |
+
+## Checks
+
+`fmt` checks formatting with rustfmt for the changed files on `edit`, the staged contents on `commit`, and Cargo for the whole workspace on other triggers. `clippy` checks all workspace targets twice: once with the default features and once with `mcrs_minecraft_client/dev`. The client does not enable `dev` by default. The other checks are specific to mcrs, and the package lists they use are in `xtask/src/checks.rs`.
+
+| Check | What it requires |
+|---|---|
+| `comments` | No comments in checked source and config files outside `examples/`, except `// SAFETY:` notes around Rust `unsafe` code. Files on the generated-file exemption list are skipped. `cargo run -p xtask -- strip-comments` removes prohibited comments. |
+| `parity` | Tests in parity files must load game fixtures; literal expectations fail the check. Vanilla claims against literals outside parity files give warnings when they load no fixture. [Specs and parity](/docs/en/contributing/specs-and-parity/) explains parity tests. |
+| `crate-map` | `docs/crates.md` must match the descriptions in all manifests under `crates/`. This is the package map to read before adding a helper or a type. |
+| `ecs-lint` | Build the rustc driver in `lints/`, check its fixture, then check all workspace targets with warnings denied and the driver selected explicitly. |
+| `keys` | When generator inputs or outputs change, the generated registry key sources must match what the generator writes from the stored reports. Never edit a generated file by hand. |
+| `no-bevy` | {fact('crates_no_bevy')} packages must build without Bevy. |
+| `no-std` | {fact('crates_no_std')} packages must build for a target without std. |
+| `wasm32` | {fact('crates_wasm32')} packages must build for wasm32. |
+| `example-dependencies` | Each package under `examples/` obeys its normal dependency policy in `examples/dependencies.json`. A failure shows the dependency path. |
+| `layers` | The wire and network crates must not link game data, so a proxy or a bot can use them alone. The model bake, item icon and entity renderer crates must not link the network, a client or a server, so a viewer works with no connection. The play-state packet crate must not link inventory layout or rules. The inventory gameplay crate must not depend on the packet edge. The inventory crates that a client uses (`mcrs_minecraft_engine_item`, `mcrs_minecraft_player_holders` and `mcrs_minecraft_inventory_client`) must not link a crate of the server. |
+
+## ECS lint driver
+
+The Cargo workspace wrapper in `.cargo/config.toml` uses the built ECS lint driver for workspace crates during `cargo check`, builds and tests. If the driver is absent, or its toolchain differs, it falls back to rustc. Clippy uses its own wrapper, so `ecs-lint` runs a separate check.
+
+The driver checks system access, run conditions, blocking calls and allocation paths. It follows calls into dependencies with lint facts, but does not yet follow calls into crates without Bevy, where the kernels live.[^1183] An `alloc_in_tick` expectation must state its site count with `mcrs::alloc_sites(N)`; a changed count fails. Tracked local collections that grow and macro allocation sites count too. Project run conditions that fire on events or pending work use `mcrs::event_condition`. Setup, rule definitions and limits are in [the ECS lint guide](https://github.com/PfauLabs/mcrs/blob/main/docs/ecs-lint.md).
+
+Next: [Clean-room in practice](/docs/en/contributing/clean-room/).
+
+[^1183]: <Status issue={1183} /> Tracks the ECS lint following calls into crates without Bevy.

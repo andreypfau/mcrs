@@ -22,6 +22,9 @@ sources:
   - crates/mcrs_minecraft_damage/src/defence.rs
   - crates/mcrs_minecraft_engine_damage/src/damage_plugin.rs
   - crates/mcrs_minecraft_engine_damage/src/apply_hits.rs
+  - crates/mcrs_minecraft_network/src/play_pings.rs
+  - crates/mcrs_minecraft_engine_shared/src/bus.rs
+  - docs/lag-compensation.md
   - crates/mcrs_minecraft_volume/src/lib.rs
   - crates/mcrs_minecraft_engine_server/src/runner.rs
   - tools/captures.json
@@ -38,8 +41,8 @@ sources:
   - crates/mcrs_minecraft_client/src/dev.rs
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import { fact } from '~/lib/facts.mjs';
 import Status from '~/components/Status.astro';
@@ -59,7 +62,7 @@ Some of the scaling terms, such as shard, cell and tile, come from the design in
 | ECS, entity, component, system | ECS is short for entity component system. In Bevy an entity is an id, a component is data stored on that id, and a system is a function that runs over every entity that has the data it needs. | Nothing close. A Minestom `Entity` is an object with methods, and here the same thing is split into data and functions. |
 | Bevy plugin | A plugin is a unit that adds systems and data to the app. The server is a group of plugins named `MinecraftServerPlugins`, and you can switch parts of it off with `disable`. | A Paper plugin, except that it adds functions to the app where a Paper plugin listens for events. Minestom extensions are nearer. |
 | Crate | A crate is a Rust package. A crate that is specific to the game is named `mcrs_minecraft_<name>`, and a crate for a generic concept is named `mcrs_<name>`. | A Maven or Gradle module. |
-| Layer 1 to 7 | The project has seven layers: wire, network, game data and rules, engine, vanilla, rendering and applications. A layer should depend only on the layers below it, as the ["Layers" section of AGENTS.md](https://github.com/andreypfau/mcrs/blob/main/AGENTS.md#layers) says. | - |
+| Layer 1 to 7 | The project has seven layers: wire, network, game data and rules, engine, vanilla, rendering and applications. A layer should depend only on the layers below it, as the ["Layers" section of AGENTS.md](https://github.com/PfauLabs/mcrs/blob/main/AGENTS.md#layers) says. | - |
 | Kernel | A kernel is the pure Rust logic of one domain, such as blocks, physics, AI or light, and it uses neither Bevy nor tokio. The host gives it a view of the world. | - |
 | Driver | A driver is the code that owns the shards of a domain. It steps them and delivers the messages between them in a stable order. | - |
 
@@ -83,11 +86,12 @@ Some of the scaling terms, such as shard, cell and tile, come from the design in
 | Tile delta, tile stream | A tile delta is the entity events of one tile in one tick. A tile stream is a snapshot followed by deltas in tick order. | Entity tracker updates, loosely. |
 | Tier | A tier is a player-update speed. Nearby players update in a fast tier and distant players in a slow tier. Mobs use type-based tracking separately. | - |
 | Cap, budget | The cap limits the players one client sees, and the budget limits bytes per second spent on players. Mobs count toward neither. | - |
-| Subject, viewer | A subject is an entity that is seen, and a viewer is a client that sees it. Both terms come from [`replication.md`](https://github.com/andreypfau/mcrs/blob/main/docs/replication.md). | - |
+| Subject, viewer | A subject is an entity that is seen, and a viewer is a client that sees it. Both terms come from [`replication.md`](https://github.com/PfauLabs/mcrs/blob/main/docs/replication.md). | - |
 | Section, column | A section is 16x16x16 blocks, and a column is a stack of sections. | Minestom `Chunk`, which holds `Section`s. |
 | Row | A row is one record in a particular table, such as a body-grid row or an AI player-table row. These tables are views for their consumers. Players and mobs are Bevy entities with components; a row does not own their health. | - |
-| Entity UUID, writer key | `EntityUuid` is the stable UUID used to order entities. `WriterKey` identifies a source of writes. Damage requests sort by target UUID, writer key, write tick and sequence. A Bevy `Entity` id is local to a world and is a different kind of id. | - |
-| Vitals, defence | `Vitals` is the shared health state of a player or mob. `Defence` holds the inputs that reduce or reject a hit. [Read player data](/docs/en/plugins/players/#health-damage-and-death) describes the damage pipeline. | - |
+| Entity UUID, writer key | `EntityUuid` is the stable UUID used to order entities. `WriterKey` identifies a source of writes. A Bevy `Entity` id is local to a world and is a different kind of id. | - |
+| Acknowledged tick | `PlayPings` owns the last play tick acknowledged by one connection. This counts connection flushes, not server ticks. An inbound packet carries the acknowledgement and arrival time captured when it arrived. Counters from different connections cannot be compared. | - |
+| Vitals, defence | `Vitals` is the shared health state of a player or mob. `Defence` holds the inputs that reduce or reject a hit. [Handle damage, death and respawn](/docs/en/plugins/damage-and-death/) describes the damage pipeline. | - |
 | Brain, goals, wait | The brain is the mob AI stage, and its kernel wakes only the mobs that a timer or a fact names. Goals are picked by tile, and waits replace per-tick checks. | Paper mob goals (`Mob`, `Goal`), loosely. |
 | Volume | A volume is one API for blocks, heights and biomes. Worldgen, the client and the kernels all use it. | Minestom `Block.Getter`, loosely. |
 | Collision table | The collision table holds the shapes and state flags of blocks for the physics kernel. | - |
@@ -98,19 +102,19 @@ Some of the scaling terms, such as shard, cell and tile, come from the design in
 |---|---|---|
 | Exact parity | Exact parity means that observable behavior matches vanilla very closely. It applies to the protocol, saves, player movement and generation. | - |
 | Semantic parity | Semantic parity means that the meaning and the result match, while the order inside a tick can differ. It applies to redstone, fluids and block updates. | - |
-| Intentional deviation | An intentional deviation is a deliberate difference from vanilla that is recorded, as [`spec/README.md`](https://github.com/andreypfau/mcrs/blob/main/docs/spec/README.md) describes. | - |
+| Intentional deviation | An intentional deviation is a deliberate difference from vanilla that is recorded, as [`spec/README.md`](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/README.md) describes. | - |
 | Quirk | A quirk is an accident of the game that mcrs keeps on purpose, because the vanilla client, a data pack or a save file depends on it. Only the owner decides that a rule is a quirk. [Specs](/docs/en/reference/specs/) lists the other kinds of rules. | - |
 | Spec rule id | A spec rule id, such as `CMD-TP-013`, is the id of one rule in a spec. Tests and issues cite it. | - |
 | Provenance label | A provenance label, such as `source_suggested`, states the origin of a spec rule. [Specs](/docs/en/reference/specs/) lists the labels. | - |
 | Oracle, oracle dump | An oracle dump is the output of a real vanilla run, taken with `tools/vanilla-oracle`. Rust tests compare their own output to it element by element. | - |
 | Fixture, capture, recapture | A fixture is a reference file for tests, a capture is the command that takes it, and a recapture takes it again. `MCRS_BLESS=1` rewrites the expected file of some tests. | - |
-| Corpus | The corpus is the game data version that the fixtures are tied to, recorded in [`captures.json`](https://github.com/andreypfau/mcrs/blob/main/tools/captures.json). The word also names the Molang test corpus. | - |
+| Corpus | The corpus is the game data version that the fixtures are tied to, recorded in [`captures.json`](https://github.com/PfauLabs/mcrs/blob/main/tools/captures.json). The word also names the Molang test corpus. | - |
 
 ## Process
 
 | Term | Meaning | Closest in Paper or Minestom |
 |---|---|---|
-| Clean-room | In the clean-room process a spec author, who may see the game code, writes the behavior down, and an implementer, who reads only specs and game artifacts, writes the code. Names from the game code do not go in the repository, as [`clean-room.md`](https://github.com/andreypfau/mcrs/blob/main/docs/clean-room.md) explains. | - |
+| Clean-room | In the clean-room process a spec author, who may see the game code, writes the behavior down, and an implementer, who reads only specs and game artifacts, writes the code. Names from the game code do not go in the repository, as [`clean-room.md`](https://github.com/PfauLabs/mcrs/blob/main/docs/clean-room.md) explains. | - |
 | Spec issue, plugin issue | A spec issue and a plugin issue form a pair. The spec comes first, in `docs/spec/`, and the implementation follows and cites rule ids. | - |
 | Snapshot | A snapshot is a test version of the game. mcrs follows the newest one, which is now <code dir="auto">{fact('snapshot')}</code>. | - |
 | DataVersion | DataVersion is the data format version of a save. When it does not match, the world does not load, because there are no data fixers (<Status issue={388} />). | Same idea as in Paper. |
