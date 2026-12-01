@@ -203,7 +203,12 @@ fn a_louder_barrier_widens_the_shell_and_stays_exact() {
     check_parity(&loud);
 }
 
-#[expect(clippy::excessive_nesting, reason = "a mismatch names its cell")]
+fn zxy(min: IVec3, max: IVec3) -> impl Iterator<Item = IVec3> {
+    (min.z..=max.z).flat_map(move |z| {
+        (min.x..=max.x).flat_map(move |x| (min.y..=max.y).map(move |y| IVec3::new(x, y, z)))
+    })
+}
+
 fn check_parity(router: &NoiseRouter) {
     let mut ws = Workspace::new();
     let cell = router.cell_size().unwrap();
@@ -233,61 +238,44 @@ fn check_parity(router: &NoiseRouter) {
         let mut oracle_ws = Workspace::new();
         let mut fast_ws = Workspace::new();
 
-        for z in 0..volume.size().z {
-            for x in 0..volume.size().x {
-                for y in 0..volume.size().y {
-                    let at = IVec3::new(volume.block_x(x), volume.block_y(y), volume.block_z(z));
-                    let d = f64::from(density[volume.index_unchecked(x, y, z)]);
-                    for d in [d.min(0.0), 0.0] {
-                        let want = oracle.substance(
-                            at.x,
-                            at.y,
-                            at.z,
-                            d,
-                            &mut point_barrier(router, &mut oracle_ws),
-                        );
-                        let got = fast.substance_settled(
-                            at.x,
-                            at.y,
-                            at.z,
-                            d,
-                            &mut point_barrier(router, &mut fast_ws),
-                        );
-                        assert_eq!(got, want, "block {at} with d={d}");
-                        checked += 1;
-                    }
-                }
+        for IVec3 { x, y, z } in zxy(IVec3::ZERO, volume.size() - IVec3::ONE) {
+            let at = IVec3::new(volume.block_x(x), volume.block_y(y), volume.block_z(z));
+            let d = f64::from(density[volume.index_unchecked(x, y, z)]);
+            for d in [d.min(0.0), 0.0] {
+                let want = oracle.substance(
+                    at.x,
+                    at.y,
+                    at.z,
+                    d,
+                    &mut point_barrier(router, &mut oracle_ws),
+                );
+                let got = fast.substance_settled(
+                    at.x,
+                    at.y,
+                    at.z,
+                    d,
+                    &mut point_barrier(router, &mut fast_ws),
+                );
+                assert_eq!(got, want, "block {at} with d={d}");
+                checked += 1;
             }
         }
 
-        for cz in 0..volume.size().z / cell.z {
-            for cx in 0..volume.size().x / cell.x {
-                for cy in 0..volume.size().y / cell.y {
-                    let min = volume.min_block() + IVec3::new(cx, cy, cz) * cell;
-                    let max = min + cell - IVec3::ONE;
-                    let Some(settled) = fast.settle(min, max) else {
-                        continue;
-                    };
-                    settled_cells += 1;
-                    for z in min.z..=max.z {
-                        for x in min.x..=max.x {
-                            for y in min.y..=max.y {
-                                let want = oracle.substance(
-                                    x,
-                                    y,
-                                    z,
-                                    0.0,
-                                    &mut point_barrier(router, &mut oracle_ws),
-                                );
-                                assert_eq!(
-                                    Some(settled.at(y)),
-                                    want,
-                                    "cell {min}..{max} settled {settled:?}, block ({x}, {y}, {z})"
-                                );
-                            }
-                        }
-                    }
-                }
+        for cell_pos in zxy(IVec3::ZERO, volume.size() / cell - IVec3::ONE) {
+            let min = volume.min_block() + cell_pos * cell;
+            let max = min + cell - IVec3::ONE;
+            let Some(settled) = fast.settle(min, max) else {
+                continue;
+            };
+            settled_cells += 1;
+            for IVec3 { x, y, z } in zxy(min, max) {
+                let want =
+                    oracle.substance(x, y, z, 0.0, &mut point_barrier(router, &mut oracle_ws));
+                assert_eq!(
+                    Some(settled.at(y)),
+                    want,
+                    "cell {min}..{max} settled {settled:?}, block ({x}, {y}, {z})"
+                );
             }
         }
     }
