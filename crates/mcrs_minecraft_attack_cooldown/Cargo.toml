@@ -1,6 +1,6 @@
 [package]
 name = "mcrs_minecraft_attack_cooldown"
-description = "The attack counter of a player and the charge it gives, without Bevy"
+description = "The attack counter of a player and the charge it gives, shared by the server attack and the client"
 version.workspace = true
 edition.workspace = true
 
