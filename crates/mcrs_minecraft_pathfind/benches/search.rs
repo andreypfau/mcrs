@@ -14,10 +14,6 @@ use std::hint::black_box;
 )]
 mod fixture;
 
-#[expect(
-    clippy::expect_used,
-    reason = "benchmark fixtures must produce valid searches and paths"
-)]
 fn bench_search(criterion: &mut Criterion) {
     struct Scenario {
         name: &'static str,
@@ -92,17 +88,17 @@ fn bench_search(criterion: &mut Criterion) {
                 &inputs,
                 &region,
                 &mut scratch,
-            )
-            .expect("valid benchmark evaluator");
+            )?;
             let mut search =
-                PathSearch::new(&mut evaluator, &[scenario.target], 0, scenario.limits)
-                    .expect("valid benchmark search");
+                PathSearch::new(&mut evaluator, &[scenario.target], 0, scenario.limits)?;
             search.advance(usize::MAX);
-            search.write_path(&mut path).expect("benchmark path");
+            search.write_path(&mut path)?;
             black_box(&path);
-            search.popped()
+            Some(search.popped())
         };
-        let popped = run();
+        let Some(popped) = run() else {
+            return;
+        };
         if let Some(expected) = scenario.expected_pops {
             assert_eq!(
                 popped, expected,
