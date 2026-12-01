@@ -68,10 +68,20 @@ Make a work list from this. It holds:
 3. A row of `docs-site/src/data/status.yml` whose area a merged pull request touches.
 4. A page with an `Example` whose file was renamed or deleted, or whose anchor text changed (the build fails by itself, but check before).
 5. The references that mirror the whole code: `reference/env-vars` (a new or removed `MCRS_*`), `reference/commands` (a new command), `crates/overview` (a new, removed or renamed crate, and the fact `crates`), `reference/specs` (a new file in `docs/spec/`).
-6. `project/news`: a new entry if there is a new tag, and an update of the section "since the last tag".
+6. A new frozen entry in `docs-site/src/data/news.yml` and its heading in `project/news`, by the section "News entry" below.
 7. A changed `assets/minecraft/version.json`: go through `contributing/new-snapshot.mdx`, section "Docs checklist".
 
 For each item read the diff (`git diff $BASE..origin/main -- <file>`) or the description of the pull request (`gh pr view N -R andreypfau/mcrs`). The commit title is not enough.
+
+## News entry
+
+1. FROM is the `to` of the newest entry in `docs-site/src/data/news.yml`. TO is the `origin/main` commit of this run, the same as `docs_commit`. If FROM equals TO, add nothing.
+2. If a tag lies inside FROM..TO, write two entries: FROM..<tag commit> with `tag`, then <tag commit>..TO. Keep the data newest first; do not create an empty range when TO is the tag commit.
+3. Compute counts, never remember them. Run `node docs-site/scripts/news-range.mjs FROM TO` from the repository root for each range. The script gets `commits` from `git rev-list --count FROM..TO` and `all`, `prs` and distinct `authors` from `gh pr list -R PfauLabs/mcrs --state merged --base main --search "merged:>=<date of FROM>" --limit 1000 --json number,title,author,mergeCommit`, keeping only rows whose `mergeCommit.oid` is in `git rev-list FROM..TO`. Keep every title verbatim and untranslated. Set `date` and `from_date` from `git show -s --format=%cs`; `id` is the date of TO, with a suffix if another entry has that date.
+4. Read the body of each kept pull request. Lead with up to about ten important changes for players, admins and library consumers, fewer when the range is mostly internal work. Describe what the reader can now do or what behavior changed in plain words. Follow with important developer changes, also in plain words. Keep internal refactors, test-only work and minor details only in `all`, preserving its original pull request titles. Do not turn a headline into a list of types, fields or enum variants, and do not invent performance gains. While the core has no external consumers, leave `breaking: []`, keep `project/breaking` a hidden draft, and do not add links to it or maintain migration instructions. Existing breaking data stays frozen and is not displayed in news.
+5. Each highlight is one sentence of at most 40 words in both `en` and `ru`. Issue and pull request numbers belong only in `prs` and `issues`; ordinary numeric values remain in the sentence. Both arrays and both languages are required. Apply the state table of step 5 to the claim, not the whole area: a tested feature delivered by a merged PR is `works` even if follow-up issues remain; narrow the claim and name those limits. Use `partial` or `wip` in `states` only when the claim itself needs that state; a specification alone is not working behavior. Keep at most 30 highlights without filling a quota. Check each name, command, default and number against the code at TO before writing it; what cannot be checked goes into the report, not into the entry.
+6. `project/news` in both languages shows only the current documentation update, with a date heading and `<News id="..." />` for each range of that update. Move all earlier entries to `project/news-archive`, newest first, each inside `<details>` with its date range in `<summary>`. Keep ISO dates in English headings and use `dd.MM.yyyy` in Russian. Keep a short link to the archive on the news page; totals and compare links belong to each entry.
+7. Never edit or recount an older entry. The only exception is a statement that was wrong when written: fix it, set `corrected: <today>` on the entry, and name the correction in the report. A later change is an item in a newer entry.
 
 ## Step 3. A decision for each page
 
@@ -152,11 +162,13 @@ Answer options: create as proposed, create without moving the old text, do not c
 
 Write each thing the way the sections "Components" and "Style" of `docs-site/src/content/docs/en/contributing/docs.mdx` say. Write a state of an area as a row in `docs-site/src/data/status.yml` by the `status` schema of `docs-site/src/content.config.ts`. Run only commands for the reader that you ran in this run.
 
+The status page starts with short `summary` text from selected status rows, naming only implemented features. Keep each summary consistent with its row's evidence and `works` text; it does not claim that the whole area is complete. The detailed table and its limits stay in a closed disclosure, with works before partial and WIP.
+
 ### Status for an issue
 
 The state lives in `issues.yml`. In the text you write `<Status issue={N} />`, and the component takes the badge from the registry. A new issue first gets a line in the registry. A change of state is one line in the registry.
 
-There is no form without a badge anywhere, the lists "what to follow" included. Do not write a number as plain text (`#N`, "PR #N", "issue #N"), and do not put "PR" before a pull request badge. Do not write the state in words next to the badge ("is open", "(closed)", "a closed decision"): the badge shows it.
+Outside `News`, there is no form without a badge, the lists "what to follow" included. `News` alone uses compact links: the number for `works`, and the number followed by its badge for another state. Do not write a number as plain text (`#N`, "PR #N", "issue #N"), and do not put "PR" before a pull request badge. Do not write the state in words next to the badge ("is open", "(closed)", "a closed decision"): the badge shows it.
 
 The badge stands next to the statement it belongs to. In one paragraph an issue gets its badge once, at the first mention.
 
@@ -180,8 +192,10 @@ A closed issue without a test gets `partial`, not `works`, and goes into the rep
 - `docs_commit` and `docs_commit_date` in `docs-site/src/data/facts.yml` (the banner on the home page): the short hash of `origin/main` that the whole run checked against, and its date from `git show -s --format=%cs <hash>`. Move them in every run, even if no page changed. `npm test` fails if the date does not match the commit.
 - `sources`: add the files the new text relies on. Replace a renamed file with its new path. Take paths from `git ls-files`, not from the text of an issue.
 - `stability` and `tracking`: when the tracked issue is closed and the text no longer changes, the page becomes `stable` and `tracking` becomes empty. A page that is not `stable` always has `tracking`.
+- Preserve `show_metadata: false` on the introduction and status summary. Their metadata remains available to checks but is hidden from readers. On other pages, sources, verification and related issues share one collapsed footer block.
 - The RU page is edited in the same commit as the EN page: the same structure, the same order, no content that EN does not have. `translated_from` gets the same hash as `verified.commit`.
-- A RU file carries only `title`, `description`, `sidebar` and `translated_from`. The rest is inherited from EN, and any other field fails the build.
+- A RU file carries `title`, `description`, `sidebar` and `translated_from`, plus `draft: true` when its English pair is a draft. The metadata is inherited from EN.
+- Display Russian dates as `dd.MM.yyyy`, including news ranges and verification dates. Keep ISO dates in frontmatter, YAML data and identifiers.
 
 ## Step 7. Content and style
 
@@ -210,12 +224,13 @@ This pass covers only the text this run added or changed, never the whole site. 
 ATTR=$(mktemp) && echo '*.mdx diff=markdown' > "$ATTR"
 DIFF=$(mktemp -t docs-run).diff
 git -c core.attributesFile="$ATTR" diff -W $RUN_START -- docs-site/src/content/docs > "$DIFF"     # MDX: the whole section around each change
-git diff -U8 $RUN_START -- docs-site/src/data/status.yml docs-site/src/content/i18n >> "$DIFF"    # data: the whole row around each change
+git diff -U8 $RUN_START -- docs-site/src/data/status.yml docs-site/src/data/news.yml docs-site/src/content/i18n >> "$DIFF"    # data: the whole row around each change; news: only the new entry is in scope
 ```
 
 The diff covers commits and the working tree together. In it:
 
 - A block is a run of lines between two blank lines: a paragraph (one line, since the site has no hard wrap), a whole list, a whole table, the body of an `Aside`. In `status.yml` it is one row, from `- id:` to the next one.
+- In `news.yml`, only the new entry is in scope; leave older entries frozen unless this run reports a correction of a statement that was wrong when written.
 - In scope: every block with an added line (`+`), and every block right before or after a removed line (`-`), because a removal can break the flow of its neighbors. The whole block is in scope, not only the changed line.
 - Context only: the rest of the section. Read it to judge tone and repetition, but do not edit it.
 
@@ -254,6 +269,7 @@ End the answer with a report in this form:
 
 - Base and head: `<BASE>..<HEAD>`, the number of commits, the number of pull requests looked at.
 - A table "page, what changed, cause (pull request or issue)".
+- News: each new range and its measured counts, highlights, breaking items and `all` rows; any older entry corrected with `corrected`, and why its statement was wrong when written.
 - Issues whose state changed: number, before, after, by which sign.
 - Pages checked without text edits (only `verified` moved).
 - New pages and sections: what the analyst proposed, what the user approved, refused or postponed, what was created and what moved where.

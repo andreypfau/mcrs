@@ -4,7 +4,7 @@ import { parse } from 'yaml';
 import { suspicious } from './lib/issues.mjs';
 
 const registry = parse(readFileSync(new URL('../src/data/issues.yml', import.meta.url), 'utf8'));
-const list = JSON.parse(execFileSync('gh', ['issue', 'list', '-R', 'andreypfau/mcrs', '--state', 'all', '--limit', '2000', '--json', 'number,state'], { encoding: 'utf8' }));
+const list = JSON.parse(execFileSync('gh', ['issue', 'list', '-R', 'PfauLabs/mcrs', '--state', 'all', '--limit', '2000', '--json', 'number,state'], { encoding: 'utf8' }));
 const gh = Object.fromEntries(list.map((i) => [i.number, i.state]));
 const rows = suspicious(registry, gh);
 

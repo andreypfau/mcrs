@@ -26,6 +26,7 @@ export default defineConfig({
       components: {
         PageTitle: "./src/components/overrides/PageTitle.astro",
         Footer: "./src/components/overrides/Footer.astro",
+        LastUpdated: "./src/components/overrides/LastUpdated.astro",
         PageSidebar: "./src/components/overrides/PageSidebar.astro",
       },
       plugins: [starlightLinksValidator({ errorOnFallbackPages: false })],

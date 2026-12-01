@@ -2,11 +2,11 @@
 title: How a tick runs in parallel
 description: How mcrs runs work in parallel by the data it touches, with tiles, a frozen snapshot and one result on any thread count.
 sidebar:
-  order: 2
+  order: 3
 kind: explanation
 audience: [jvm, contributor, rust]
 stability: changing
-tracking: [181, 190, 367, 364]
+tracking: [153, 160, 181, 190, 1110, 1180]
 sources:
   - docs/physics-architecture.md
   - docs/minecraft-bevy-sharding-architecture.md
@@ -29,6 +29,12 @@ sources:
   - crates/mcrs_minecraft_damage/src/hurt.rs
   - crates/mcrs_minecraft_engine_entity_motion_replication/src/mob_news.rs
   - pr:1078
+  - pr:1106
+  - docs/lag-compensation.md
+  - crates/mcrs_minecraft_network/src/play_pings.rs
+  - crates/mcrs_minecraft_server/tests/it/player_attack.rs
+  - crates/mcrs_minecraft_engine_shared/src/bus.rs
+  - crates/mcrs_minecraft_engine_edge/src/dim_inputs.rs
   - issue:367
   - issue:364
   - issue:181
@@ -37,10 +43,13 @@ sources:
   - issue:365
   - issue:320
   - issue:324
+  - crates/mcrs_minecraft_command_engine/src/plugin.rs
+  - crates/mcrs_minecraft_command_engine/src/executor.rs
+  - crates/mcrs_minecraft_command_vanilla/src/mob_hit.rs
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import Status from '~/components/Status.astro';
 import Example from '~/components/Example.astro';
@@ -52,7 +61,7 @@ mcrs runs work in parallel according to the data it reads and writes. This page 
 
 mcrs is built on Bevy ECS, short for entity component system. In an ECS, behaviour is a set of functions called systems, and each system is one transformation over every entity that has the data it names. Bevy runs two systems at the same time when their data access does not overlap, so you write no lock for this. The Bevy scheduler finds the conflicts when it builds the schedule graph. The compiler does not check them.
 
-System sets, which are named groups of systems, fix the order between the groups. The project also checks the schedule for ambiguity, as section 13 of [the sharding design note](https://github.com/andreypfau/mcrs/blob/main/docs/minecraft-bevy-sharding-architecture.md) describes. The tick is split into a few phases with few sync points.[^364]
+System sets, which are named groups of systems, fix the order between the groups. The project also checks the schedule for ambiguity, as section 13 of [the sharding design note](https://github.com/PfauLabs/mcrs/blob/main/docs/minecraft-bevy-sharding-architecture.md) describes. The tick is split into a few phases with few sync points.[^364]
 
 ## Entities read a frozen grid and write their own components
 
@@ -60,23 +69,19 @@ One system can still have many entities to process. The motion pass splits its B
 
 1. Before the pass, one owner system updates `BodyGrid`, the spatial lookup of bodies grouped by tile. It applies the changes from the previous pass and edits made outside it.
 2. `MotionStep` uses `par_iter_mut` to step mobs, items and falling blocks. Each entity reads the grid and the blocks without changing them, and writes its own motion components.
-3. The pass collects movers, grid edits, crowd damage candidates and expiries. Later systems consume these results; damage applies after the motion pass.
+3. The pass collects movers, grid edits, crowd damage candidates and expiries. Later systems consume these results; damage produced by this pass applies after it.
 
 No entity reads another entity's new motion state during the pass. The design note calls this Jacobi: all entities read the same frozen grid while computing their own next state. Tiles group spatial data and replication interest; they do not hold authoritative mob rows.
 
 Players are Bevy entities too. The AI builds a player table from their components, and the player publisher queries those components to produce tile events. Such tables and body rows are projections for a consumer, not another player entity or another health model. Player movement uses a separate path from `MotionStep`.
 
-## Hits apply after motion in a fixed order
+## Hits have two apply points
 
-`DamagePlugin` chains `DamageSet::Collect`, `Filter`, `Apply` and `Report` in `TickSet::WorldWrite`, after the motion pass. Hit sources append `DamageRequest` values to `PendingHits`. A plugin can change or remove requests in `Filter`, before the engine sorts them by the target's `EntityUuid`, `WriterKey`, write tick and sequence and applies them in `Apply`.
-
-Players and mobs share the same `Vitals` component and damage kernel. Accepted hits produce `Damaged`, and a death also produces `Died`. The next tick advances the hurt and damage cooldown counters. [Read player data](/docs/en/plugins/players/#health-damage-and-death) describes the plugin hooks and the current limits.
-
-Mob defence includes armour, toughness and fire or fall immunities derived from attributes and entity data. A hit that lowers a resting mob's health is replicated even when the mob does not move. The kernel can calculate resistance, but no effect system fills it on the server yet.[^pr1078]
+Packet and command hits apply before simulation so knockback can affect the same tick's motion; hits produced by motion apply afterward. Each batch has its own ordering policy, filter and report sets, described in [Handle damage, death and respawn](/docs/en/plugins/damage-and-death/).[^pr1078][^pr1106]
 
 ## The result is the same on any thread count
 
-Damage ordering uses the entity UUID, not a network id or the order in which worker threads finish. The checks below compare runs of the same scene with different thread counts; they do not prove that every subsystem is identical across architectures.
+The checks below compare runs of the same scene with different thread counts; they do not prove that every subsystem is identical across architectures.
 
 The project sorts determinism into three tiers:[^367]
 
@@ -115,6 +120,8 @@ The example checks the design and makes no claim about speed. It needs a nightly
 | Redstone | not started: <Status issue={190} /> |
 | One dimension on many machines | goal: <Status issue={181} /> |
 
+The ECS lint driver's checks and limits are described in [Repository checks](/docs/en/contributing/checks/).
+
 <Aside type="caution" title="WIP">
 Redstone and the many-node layout are directions and do not exist yet. Redstone will be semantic first, which means the results and delays match vanilla and the order inside a tick may differ.[^190] The exact order would come later as a change of one ordering policy. Do not plan a farm around it yet. Today the project has no redstone at all.
 </Aside>
@@ -134,3 +141,4 @@ Next: [Cells and the road to many nodes](/docs/en/concepts/scaling/).
 [^320]: <Status issue={320} /> Tracks the measurement of the idle server tick.
 [^324]: <Status issue={324} /> Tracks fixed component sizes and a count of section memory.
 [^pr1078]: <Status pr={1078} state="works" /> Adds the sorted damage step, mob defence and health replication for resting mobs.
+[^pr1106]: <Status pr={1106} state="works" /> Adds [pre-motion packet damage](/docs/en/plugins/damage-and-death/).

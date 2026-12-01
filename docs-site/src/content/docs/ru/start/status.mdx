@@ -1,18 +1,25 @@
 ---
 title: "Статус: что работает сегодня"
-description: Единственная полная таблица того, что mcrs умеет и не умеет, со ссылкой на issue для каждого пробела.
+description: Краткая сводка работающих возможностей и подробная таблица по областям с оставшимися ограничениями.
 sidebar:
   order: 3
-translated_from: 9eac02a81
+translated_from: 1cf84286c
 ---
 
 import Status from '~/components/Status.astro';
 import StatusRows from '~/components/StatusRows.astro';
 import { Aside } from '@astrojs/starlight/components';
 
-Это единственная полная таблица статуса в документации, на других страницах показана ее часть. У каждой строки есть дата и проверка, которую можно запустить.
+В сводке перечислены реализованные возможности. В подробной таблице собраны ограничения по областям и issue с оставшейся работой.
 
-## Что значат состояния
+## Статус по областям
+
+<StatusRows areas="worldgen,client,network,persistence,gameplay,physics,datapacks" summary />
+
+<details>
+<summary>Подробный статус по областям и ограничения</summary>
+
+### Что значат состояния
 
 | Состояние | Значение |
 |---|---|
@@ -26,9 +33,11 @@ import { Aside } from '@astrojs/starlight/components';
 Слово "запланировано" в issue задает направление. Срока у него нет, и это не обещание. Состояние issue тоже не говорит о состоянии кода. Закрытая issue не всегда значит "сделано", а часть возможностей уже есть в коде, хотя их issue еще открыты.
 </Aside>
 
-## Статус по областям
+### Подробная таблица
 
 <StatusRows areas="worldgen,lighting,client,protocol,network,persistence,gameplay,commands,entities,physics,datapacks,molang,tools,library" />
+
+</details>
 
 ## Что не планируется
 
@@ -40,12 +49,12 @@ import { Aside } from '@astrojs/starlight/components';
 
 Чтобы следить за проектом, читать код не обязательно.
 
-- Вся работа видна в [репозитории на GitHub](https://github.com/andreypfau/mcrs).
+- Вся работа видна в [репозитории на GitHub](https://github.com/PfauLabs/mcrs).
 - Чтобы следить за одной issue, откройте ее из таблицы и нажмите Watch справа. Нужен аккаунт GitHub, и при каждом изменении issue вам придет письмо.
-- [Последние изменения в коде](https://github.com/andreypfau/mcrs/commits/main) и [релизы](https://github.com/andreypfau/mcrs/releases) тоже лежат на GitHub.
+- [Последние изменения в коде](https://github.com/PfauLabs/mcrs/commits/main) и [релизы](https://github.com/PfauLabs/mcrs/releases) тоже лежат на GitHub.
 - Вопросы и отчеты о ходе работы есть в [Discord](https://discord.gg/ged3nMRzwG).
-- Направление задают три issue: про библиотеку, про работу на многих нодах и про геймплей.[^180][^181][^182]
-- Решения с причинами записаны в issue с меткой [`decision`](https://github.com/andreypfau/mcrs/issues?q=label%3Adecision).
+- Направление задают четыре issue: библиотека, работа на многих узлах, геймплей и код библиотеки без разделяемого владения и блокировок.[^180][^181][^182][^566]
+- Решения с причинами записаны в issue с меткой [`decision`](https://github.com/PfauLabs/mcrs/issues?q=label%3Adecision).
 
 Эту страницу мы вручную проверяем раз в месяц и при каждом новом теге.
 
@@ -55,3 +64,4 @@ import { Aside } from '@astrojs/starlight/components';
 [^180]: <Status issue={180} /> Направление: mcrs как библиотека, от прокси до полного сервера.
 [^181]: <Status issue={181} /> Направление: одно измерение на многих узлах для тысяч игроков.
 [^182]: <Status issue={182} /> Направление: геймплей ванили и тесты поведения на масштабируемой архитектуре.
+[^566]: <Status issue={566} /> Направление: код библиотеки без разделяемого владения, блокировок, трейт-объектов и аллокаций на горячем пути.

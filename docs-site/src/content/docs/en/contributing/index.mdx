@@ -29,15 +29,18 @@ sources:
   - issue:293
   - issue:289
   - issue:507
+  - docs/rfd/0001-requests-for-discussion.md
+  - docs/rfd/0002-mission-principles-values.md
+  - docs/rfd/0003-using-llms.md
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import Status from '~/components/Status.astro';
 import { Aside } from '@astrojs/starlight/components';
 
-mcrs accepts outside pull requests. This page helps you choose a role, follow the clean-room rule and take a change from an issue to a merge. Read [CONTRIBUTING.md](https://github.com/andreypfau/mcrs/blob/main/CONTRIBUTING.md) before starting: its rules apply to contributors outside the team, including draft PRs. The team is the logins in [.github/CODEOWNERS](https://github.com/andreypfau/mcrs/blob/main/.github/CODEOWNERS). Code owners are exempt from CONTRIBUTING.md and may override AGENTS.md for a task.
+mcrs accepts outside pull requests. This page helps you choose a role, follow the clean-room rule and take a change from an issue to a merge. Read [CONTRIBUTING.md](https://github.com/PfauLabs/mcrs/blob/main/CONTRIBUTING.md) before starting: its rules apply to contributors outside the team, including draft PRs. The team is the logins in [.github/CODEOWNERS](https://github.com/PfauLabs/mcrs/blob/main/.github/CODEOWNERS). Code owners are exempt from CONTRIBUTING.md and may override AGENTS.md for a task.
 
 ## Pick a role
 
@@ -58,13 +61,13 @@ A specification author may read the game's code; the owner must approve a named 
 
 The repository also holds no names of classes, methods or fields of the game's code. Eight names are exempt because the community uses them as common terms: `ResourceKey`, `TagKey`, `BlockPos`, `SectionPos`, `ColumnPos`, `PalettedContainer`, `LootContext` and `NumberProvider`. A tool that runs inside the game and drives the vanilla client, such as `tools/vanilla-client`, may also name the client classes it calls.
 
-The full rules are in [docs/clean-room.md](https://github.com/andreypfau/mcrs/blob/main/docs/clean-room.md), and [Clean-room in practice](/docs/en/contributing/clean-room/) retells them.
+The full rules are in [docs/clean-room.md](https://github.com/PfauLabs/mcrs/blob/main/docs/clean-room.md), and [Clean-room in practice](/docs/en/contributing/clean-room/) retells them.
 
 ### If you have read the game's code
 
 If you have read the game's code for a behavior, you can write its specification. You do not write its implementation here by hand.
 
-You can still deliver the implementation by giving it to an AI agent. You read the specification and make sure that it is correct, and you make sure that the agent has no access to the game's code or to pieces of it. mcrs does not restrict AI contributions. We welcome them, provided that you know how the game is structured. The conditions are in the section "Exception: an AI agent writes the code" of [docs/clean-room.md](https://github.com/andreypfau/mcrs/blob/main/docs/clean-room.md#exception-an-ai-agent-writes-the-code).
+You can still deliver the implementation by giving it to an AI agent. You read the specification and make sure that it is correct, and you make sure that the agent has no access to the game's code or to pieces of it. mcrs does not restrict AI contributions. We welcome them, provided that you know how the game is structured. The conditions are in the section "Exception: an AI agent writes the code" of [docs/clean-room.md](https://github.com/PfauLabs/mcrs/blob/main/docs/clean-room.md#exception-an-ai-agent-writes-the-code).
 
 These precautions make sure that nobody copies code or algorithms from the original game, or from modifications of it, by accident. If you are not sure whether you have read the code about a task, say so in the issue.
 
@@ -88,7 +91,7 @@ A rule violation gets a comment naming the rule and a 72-hour window to fix it b
 1. Find or open an issue. A new issue uses one of two forms: a task, which asks for the goal, the settled decision, the observable result, what is out of scope, the check and the specification, or a bug report. A new game behavior needs two issues. The first asks for the specification, and the second asks for the implementation and cites the rule IDs of the specification. The section "A new behaviour" of `docs/clean-room.md` describes the pair.
 2. Write the specification, or implement an existing one. Implementation starts only when the specification is ready, which means that its section "Unresolved" is empty and no rule has the label `source_suggested`. A test names the rule ID it checks.
 3. Run the tests with the commands below.
-4. Open a PR. The [pull request template](https://github.com/andreypfau/mcrs/blob/main/.github/pull_request_template.md) starts with the line `Closes #N` for your issue. It then asks what you changed and why, what a player, a test or a number shows now, how you checked it, and whether the docs are updated. CI fails a PR whose description has no `Closes`, `Fixes`, `Resolves` or `Refs` line, unless the PR has the label `no-issue`.
+4. Open a PR. The [pull request template](https://github.com/PfauLabs/mcrs/blob/main/.github/pull_request_template.md) starts with the line `Closes #N` for your issue. It then asks what you changed and why, what a player, a test or a number shows now, how you checked it, and whether the docs are updated. CI fails a PR whose description has no `Closes`, `Fixes`, `Resolves` or `Refs` line, unless the PR has the label `no-issue`.
 5. Wait for CI. The `issue-link` check always applies; Rust jobs run when the change needs them. [Build and test](/docs/en/contributing/build-and-test/) explains each of them.
 
 ```bash
@@ -97,26 +100,30 @@ cargo nextest run --workspace       # everything, before a push
 cargo nextest run --profile full    # plus the exhaustive sweeps
 ```
 
-These three commands come from the [README Development section](https://github.com/andreypfau/mcrs/blob/main/README.md#development). They need the `cargo-nextest` runner installed, and the first run downloads the game's client jar to get the data pack.
+These three commands come from the [README Development section](https://github.com/PfauLabs/mcrs/blob/main/README.md#development). They need the `cargo-nextest` runner installed, and the first run downloads the game's client jar to get the data pack.
 
-The section "Working discipline" of [AGENTS.md](https://github.com/andreypfau/mcrs/blob/main/AGENTS.md) gives the general scope rules. One issue is one pull request, and a new subsystem needs a published RFD with crate names, layers and migration path before its first code PR. Its general split threshold is about 3k added lines, generated data excluded, or more than one crate group. Outside contributors use the stricter 1000-line and one-group limits above. A `refactor` PR changes no behavior.
+The section "Working discipline" of [AGENTS.md](https://github.com/PfauLabs/mcrs/blob/main/AGENTS.md) gives the general scope rules. One issue is one pull request, and a new subsystem needs a published RFD with crate names, layers and migration path before its first code PR. Its general split threshold is about 3k added lines, generated data excluded, or more than one crate group. Outside contributors use the stricter 1000-line and one-group limits above. A `refactor` PR changes no behavior.
+
+[RFD 1: Requests for Discussion](https://github.com/PfauLabs/mcrs/blob/main/docs/rfd/0001-requests-for-discussion.md) defines the process and states. [RFD 2: Mission, principles and values](https://github.com/PfauLabs/mcrs/blob/main/docs/rfd/0002-mission-principles-values.md) guides choices that an existing rule does not settle.
 
 <Aside type="caution" title="WIP">
-The detailed setup guide is not written yet. It will appear before the alpha for players. Until then use the [README Quick start](https://github.com/andreypfau/mcrs/blob/main/README.md#quick-start) and the technical notes linked from this section.
+The detailed setup guide is not written yet. It will appear before the alpha for players. Until then use the [README Quick start](https://github.com/PfauLabs/mcrs/blob/main/README.md#quick-start) and the technical notes linked from this section.
 </Aside>
 
 ## Work with a coding agent
 
-The instructions for coding agents live in the repository. [AGENTS.md](https://github.com/andreypfau/mcrs/blob/main/AGENTS.md) is the instruction file for every agent, and `CLAUDE.md` is a link to it. It holds the rules that apply everywhere: layers, clean-room, style, tests and the path to `main`. The more specific material sits in four places.
+The instructions for coding agents live in the repository. [AGENTS.md](https://github.com/PfauLabs/mcrs/blob/main/AGENTS.md) is the instruction file for every agent, and `CLAUDE.md` is a link to it. It holds the rules that apply everywhere: layers, clean-room, style, tests and the path to `main`. The more specific material sits in four places.
 
 | Path | What is there |
 |---|---|
-| [.agents/skills](https://github.com/andreypfau/mcrs/tree/main/.agents/skills) | Skills that `AGENTS.md` names with "Load `<name>`", such as `rust-style` and `efficient-testing`. `.claude/skills/` links to the same folders. |
-| [.agents/rules](https://github.com/andreypfau/mcrs/tree/main/.agents/rules) | One rule file per domain: `codec`, `memory`, `rendering` and `simulation`. The header of a rule lists the crate paths it covers. `.claude/rules/` links to them. |
-| [.claude/agents](https://github.com/andreypfau/mcrs/tree/main/.claude/agents) | The roles `implementer`, `spec-author` and `reviewer`, and two read-only helpers: `Explore` finds code, and `log-reader` reports the failures in a test or CI log. Each file sets the model of its role. |
-| [.claude/hooks/cargo-guard.sh](https://github.com/andreypfau/mcrs/blob/main/.claude/hooks/cargo-guard.sh) | A Claude Code hook that rejects `cargo test`. [Build and test](/docs/en/contributing/build-and-test/) says why. |
+| [.agents/skills](https://github.com/PfauLabs/mcrs/tree/main/.agents/skills) | Skills that `AGENTS.md` names with "Load `<name>`", such as `rust-style` and `efficient-testing`. `.claude/skills/` links to the same folders. |
+| [.agents/rules](https://github.com/PfauLabs/mcrs/tree/main/.agents/rules) | One rule file per domain: `codec`, `memory`, `rendering` and `simulation`. The header of a rule lists the crate paths it covers. `.claude/rules/` links to them. |
+| [.claude/agents](https://github.com/PfauLabs/mcrs/tree/main/.claude/agents) | The roles `implementer`, `spec-author` and `reviewer`, and two read-only helpers: `Explore` finds code, and `log-reader` reports the failures in a test or CI log. Each file sets the model of its role. |
+| [.claude/hooks/cargo-guard.sh](https://github.com/PfauLabs/mcrs/blob/main/.claude/hooks/cargo-guard.sh) | A Claude Code hook that rejects `cargo test`. [Build and test](/docs/en/contributing/build-and-test/) says why. |
 
 Claude Code loads the skills, the rules and the roles by itself. With another tool you do the same by hand. Where `AGENTS.md` says "Load `<name>`", read `.agents/skills/<name>/SKILL.md`. Before you edit a crate, read the rule of its domain. To give an agent a role, copy the text of that role from `.claude/agents/` into the brief of the agent.
+
+[RFD 3: Using LLMs in mcrs](https://github.com/PfauLabs/mcrs/blob/main/docs/rfd/0003-using-llms.md) states what agents handle and what remains a person's decision, including public APIs and permission to push, open a PR or merge. Read it when directing an agent.
 
 The agent roles keep the two clean-room roles apart. The `spec-author` writes behavior and no implementation code, and the `implementer` never reads decompiled, deobfuscated or mapped game code.
 
@@ -135,7 +142,7 @@ These four issues fit a first pull request. [First tasks](/docs/en/contributing/
 
 ## Where to ask
 
-Questions go to [Discord](https://discord.gg/ged3nMRzwG) or to the issue you work on. Decisions are recorded in issues with the label [decision](https://github.com/andreypfau/mcrs/issues?q=is%3Aissue+label%3Adecision).
+Questions go to [Discord](https://discord.gg/ged3nMRzwG) or to the issue you work on. Decisions are recorded in issues with the label [decision](https://github.com/PfauLabs/mcrs/issues?q=is%3Aissue+label%3Adecision).
 
 [^295]: <Status issue={295} /> Typed packets for cookies, transfer, custom query and player chat.
 [^293]: <Status issue={293} /> An echo chat bot that uses the network layer only.

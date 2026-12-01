@@ -1,0 +1,27 @@
+---
+title: Архив новостей
+description: Прежние обновления документации в раскрывающихся блоках по датам.
+sidebar:
+  order: 5
+translated_from: 1cf84286c
+---
+import News from '~/components/News.astro';
+import Status from '~/components/Status.astro';
+
+Последнее обновление находится в [новостях](/docs/ru/project/news/). Раскройте диапазон дат, чтобы прочитать прежнее обновление.
+
+<details>
+<summary>14.10.2026 - 23.11.2026</summary>
+
+<News id="2026-11-23" />
+
+</details>
+
+<details>
+<summary>v0.5.8, 14.10.2026</summary>
+
+Коммит `bf147fb2c`.
+
+Версия workspace теперь 0.5.8, а CI запускает мутационное тестирование только по запросу. Для авторов плагинов ничего не ломается. Крейты по-прежнему не опубликованы (<Status issue={321} />).
+
+</details>

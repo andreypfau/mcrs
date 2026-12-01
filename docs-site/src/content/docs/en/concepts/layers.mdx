@@ -6,7 +6,7 @@ sidebar:
 kind: explanation
 audience: [rust, jvm, contributor]
 stability: changing
-tracking: [180, 321, 287]
+tracking: [60, 180, 287, 321, 460, 545, 566, 784]
 sources:
   - README.md
   - AGENTS.md
@@ -23,10 +23,19 @@ sources:
   - issue:288
   - docs/swing.md
   - docs/damage.md
+  - docs/crates.md
+  - crates/mcrs_minecraft_engine/src/lib.rs
+  - crates/mcrs_minecraft_worldgen_generator/src/world_tables.rs
+  - crates/mcrs_minecraft_worldgen_generator/src/dimension_plan.rs
+  - examples/worldgen_preview/README.md
+  - crates/mcrs_raknet/Cargo.toml
+  - crates/mcrs_raknet/src/lib.rs
+  - docs/rfd/0005-gui-crates.md
+  - crates/mcrs_minecraft_font/Cargo.toml
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import { fact } from '~/lib/facts.mjs';
 import Status from '~/components/Status.astro';
@@ -46,9 +55,15 @@ mcrs is a repository of {fact('crates')} crates, sorted into seven layers. Each 
 | 6 | Rendering | meshing and pipelines over layer 3 data; no network, client or server |
 | 7 | Applications | the server binary, the client, the examples and the tools |
 
-Every crate lives under [`crates/`](https://github.com/andreypfau/mcrs/tree/main/crates). A crate specific to the game is named `mcrs_minecraft_<name>`. A crate for a concept that does not depend on the game is named `mcrs_<name>`, such as the engine core crates `mcrs_engine_cell`, `mcrs_engine_link`, `mcrs_engine_muxer` and `mcrs_engine_store`, or `mcrs_molang` and `mcrs_voxel`. The [crate map](/docs/en/crates/overview/) lists every crate with its layer.
+Every crate lives under [`crates/`](https://github.com/PfauLabs/mcrs/tree/main/crates). A crate specific to the game is named `mcrs_minecraft_<name>`. A crate for a concept that does not depend on the game is named `mcrs_<name>`, such as `mcrs_molang` and `mcrs_voxel`. The [crate map](/docs/en/crates/overview/) lists every crate with its layer.
 
 Bevy is an optional feature below layer 4, and tokio is optional below layer 2, because only the network layer talks to tokio. CI checks some boundaries through `layers` in `xtask/src/checks.rs`. The check keeps game data out of `mcrs_minecraft_protocol` and `mcrs_minecraft_network`, and keeps the network, client and server out of model baking, item icons and entity rendering. It also rejects inventory layout or rules in `mcrs_minecraft_protocol_game`, and server crates in the inventory crates a client uses, such as `mcrs_minecraft_inventory_client`.
+
+`mcrs_raknet` is a separate transport library without Bevy. Its core takes packets, buffers and timestamps from the caller; an optional `tokio` feature adds a UDP driver. It is not connected to the Minecraft server's login path, so this transport alone does not give the server Bedrock support.
+
+The engine is split by data ownership; the [crate map](/docs/en/crates/overview/) gives the current boundaries.
+
+The [crate map](/docs/en/crates/overview/) also describes the GUI boundaries and Bevy requirements.
 
 ## Kernels hold the rules, drivers run them
 
@@ -56,21 +71,23 @@ Layer 3 can stay free of Bevy because the rules of the game and the code that sc
 
 A kernel is plain Rust that owns the rules of one domain, such as block updates, lighting, world generation or entity motion. It uses no Bevy and no tokio. One step of a kernel is a function call. State and a view of the world go in, and writes and messages come out into buffers that the caller owns. The same inputs give the same outputs.
 
-A driver runs a kernel. In layer 4 the driver is a Bevy plugin that reads the world, calls the kernel and writes the result back. Bevy stays the scheduler between systems, and mcrs adds no scheduler of its own between them. That decision is in section 13 of [the sharding design note](https://github.com/andreypfau/mcrs/blob/main/docs/minecraft-bevy-sharding-architecture.md). Without Bevy a driver is a loop, which is why a bot, a map tool or a test can use a kernel directly.
+A driver runs a kernel. In layer 4 the driver is a Bevy plugin that reads the world, calls the kernel and writes the result back. Bevy stays the scheduler between systems, and mcrs adds no scheduler of its own between them. That decision is in section 13 of [the sharding design note](https://github.com/PfauLabs/mcrs/blob/main/docs/minecraft-bevy-sharding-architecture.md). Without Bevy a driver is a loop, which is why a bot, a map tool or a test can use a kernel directly.
 
 For example, `mcrs_minecraft_swing` decides whether an arm swing can start, and `mcrs_minecraft_damage` calculates a hit. Both build without std or Bevy. Their engine plugins connect these rules to components, tick phases and packets.
+
+World generation uses the same kernel and driver boundary, with the standalone API described in [Use the crates in your project](/docs/en/crates/use-as-library/#library-entry-points).
 
 If you come from Paper, think of a kernel as the logic of a vanilla system with the server object removed, so you can call it from any place. The driver is the part that knows about ticks.
 
 ## What "a set of parts" means today
 
-The project aims for "Minecraft as a set of crates". This is how far that goes on 2026-11-23.
+The project aims for "Minecraft as a set of crates". This is how far that goes on 2026-11-30.
 
 In CI, {fact('crates_no_bevy')} packages build without Bevy, and a check in `xtask/src/checks.rs` fails when a crate below layer 4 requires Bevy. {fact('crates_no_std')} packages also build without std, for the target `wasm32v1-none`, and {fact('crates_wasm32')} build for a browser, for the target `wasm32-unknown-unknown`.
 
 The crates are not published on crates.io. Two things block that: some crates embed files from outside their folder, and the protocol and network APIs return `anyhow` errors.[^321] A git dependency works, and [Use the crates in your project](/docs/en/crates/use-as-library/) covers that route.
 
-The first library examples live in [`examples/`](https://github.com/andreypfau/mcrs/tree/main/examples). Each one is a workspace package with a list of crates it must not link in `examples/dependencies.json`, and CI fails when one of those crates enters its dependency tree.[^288]
+The first library examples live in [`examples/`](https://github.com/PfauLabs/mcrs/tree/main/examples). Each one is a workspace package with a list of crates it must not link in `examples/dependencies.json`, and CI fails when one of those crates enters its dependency tree.[^288]
 
 | Example | What it shows |
 |---|---|
@@ -80,6 +97,7 @@ The first library examples live in [`examples/`](https://github.com/andreypfau/m
 | `loot_validate` | checks the loot tables of a data pack without the engine |
 | `inventory_minigame` | runs the inventory plugins without the packet edge of the inventory |
 | `inventory_bot_click` | joins a server as a bot without a window, a renderer or a GUI crate, and clicks in its inventory menu |
+| `worldgen_preview` | generates an area from data packs and writes PNG maps and slices without a server or client |
 
 There is still no proxy, lobby or map renderer to copy, and the one bot, `inventory_bot_click`, only runs a fixed script of inventory clicks. The planned `hello_server`, `lobby` and `arena` are the smallest servers that run the engine with no vanilla behaviour.[^287]
 
@@ -89,7 +107,7 @@ The public API of layers 1 to 4 is not stable. Every `pub` item there will becom
 The layer table describes the design. CI checks only the boundaries named on this page, so treat the rest of the table as a direction.[^180] The status of each area is on [Status](/docs/en/start/status/).
 </Aside>
 
-Next: [How a tick runs in parallel](/docs/en/concepts/parallel-tick/).
+Next: [World data: sections, columns, entities](/docs/en/concepts/world-and-entities/).
 
 [^180]: <Status issue={180} /> The direction: mcrs as a library, from a proxy to a full server.
 [^321]: <Status issue={321} /> Tracks the work that lets the protocol, network and game data crates be published.

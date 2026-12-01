@@ -2,16 +2,21 @@
 import { getCollection } from "astro:content";
 import Status from "./Status.astro";
 import { interpolate } from "~/lib/facts.mjs";
-interface Props { areas: string }
+interface Props { areas: string; summary?: boolean }
+const summary = Astro.props.summary ?? false;
 const ids = Astro.props.areas.split(",").map((s) => s.trim()).filter(Boolean);
 const all = await getCollection("status");
 const rows = ids.map((id) => {
   const r = all.find((e) => e.id === id);
   if (!r) throw new Error(`StatusRows: unknown area "${id}" in status.yml`);
   return r;
-});
+}).filter((row) => !summary || row.data.summary);
+if (!summary) {
+  const order = ["works", "partial", "wip"];
+  rows.sort((a, b) => order.indexOf(a.data.state) - order.indexOf(b.data.state));
+}
 const l = Astro.currentLocale === "ru" ? "ru" : "en";
-const head = (["area", "state", "works", "missing"] as const).map((k) => Astro.locals.t(`mcrs.table.${k}`));
+const head = (summary ? ["area", "works"] as const : ["area", "state", "works", "missing"] as const).map((k) => Astro.locals.t(`mcrs.table.${k}`));
 ---
 <table>
   <thead><tr>{head.map((h) => <th>{h}</th>)}</tr></thead>
@@ -19,9 +24,11 @@ const head = (["area", "state", "works", "missing"] as const).map((k) => Astro.l
     {rows.map((r) => (
       <tr>
         <td>{r.data.title[l]}</td>
-        <td><Status state={r.data.state} /></td>
-        <td>{interpolate(r.data.works[l])}</td>
-        <td>{interpolate(r.data.missing[l])} {r.data.issues.map((n) => <Status issue={n} />)}</td>
+        {summary ? <td>{interpolate(r.data.summary?.[l] ?? "")}</td> : <>
+          <td><Status state={r.data.state} /></td>
+          <td>{interpolate(r.data.works[l])}</td>
+          <td>{interpolate(r.data.missing[l])} {r.data.issues.map((n) => <Status issue={n} />)}</td>
+        </>}
       </tr>
     ))}
   </tbody>

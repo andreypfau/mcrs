@@ -2,11 +2,11 @@
 title: "World data: sections, columns, entities"
 description: How a world is laid out in memory, how code reads it through volumes, and why mobs are ECS entities.
 sidebar:
-  order: 5
+  order: 2
 kind: explanation
 audience: [rust, contributor, jvm]
 stability: wip
-tracking: [324]
+tracking: [98, 152, 324, 738]
 sources:
   - crates/mcrs_minecraft_engine_world/src/world_cells.rs
   - crates/mcrs_minecraft_engine_brain/src/mob_brain_plugin.rs
@@ -35,8 +35,8 @@ sources:
   - crates/mcrs_minecraft_volume/src/columns.rs
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 9eac02a81
-  date: 2026-11-23
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import Status from '~/components/Status.astro';
 
@@ -76,9 +76,9 @@ Mobs, items and falling blocks are Bevy entities. Their motion lives in the comp
 
 A player is also a Bevy entity, tagged `Player`, with components such as `Transform`, `PlayerGameMode` and `Vitals`. Its movement follows a separate path. The AI player table is built from these components, and `publish_player_tiles` queries them to emit replication events. Body-grid rows and AI table rows are projections used by those consumers. They do not replace the entity or own another copy of its health.
 
-Your systems can query mob components in the dimension world. Players and mobs share `Vitals`; the damage queue applies hits to both, as [Read player data](/docs/en/plugins/players/#health-damage-and-death) describes. The library API can still change. A complete accounting of memory per section and entity remains unfinished.[^324]
+Your systems can query mob components in the dimension world. Players and mobs share `Vitals`; the damage queue applies hits to both, as [Handle damage, death and respawn](/docs/en/plugins/damage-and-death/) describes. The library API can still change. A complete accounting of memory per section and entity remains unfinished.[^324]
 
-Next: [Cells and the road to many nodes](/docs/en/concepts/scaling/).
+Next: [How a tick runs in parallel](/docs/en/concepts/parallel-tick/).
 
 [^486]: <Status issue={486} /> One world-access API for every consumer, built on volumes.
 [^324]: <Status issue={324} /> Tracks fixed component sizes and a count of section memory.

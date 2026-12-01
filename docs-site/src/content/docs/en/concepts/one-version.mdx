@@ -2,11 +2,11 @@
 title: One game version at a time
 description: Why mcrs targets a single Minecraft snapshot, how it moves to the next one, and what that means for old worlds and old clients.
 sidebar:
-  order: 4
+  order: 6
 kind: explanation
 audience: [jvm, admin, contributor, rust]
 stability: changing
-tracking: [412, 388, 537]
+tracking: [537, 538, 539, 654, 655, 914]
 sources:
   - assets/minecraft/version.json
   - tools/mcrs_minecraft_update/README.md
@@ -15,8 +15,8 @@ sources:
   - issue:537
 verified:
   snapshot: 26.4-snapshot-7
-  commit: 485b34f36
-  date: 2026-11-19
+  commit: 1cf84286c
+  date: 2026-11-30
 ---
 import { fact } from '~/lib/facts.mjs';
 import Status from '~/components/Status.astro';
@@ -34,7 +34,7 @@ The file `assets/minecraft/version.json` is the only place that states the versi
 cargo run -p mcrs_minecraft_update -- <version id>
 ```
 
-The command replaces the version file, the client jar descriptor, the generated reports and the block and item definitions, and it regenerates the captured fixtures that [Parity with vanilla](/docs/en/concepts/parity/) describes. It ports no code. Whatever the new snapshot changes in the Rust crates shows up as broken tests and printed diffs, and people fix those. So a move is mostly a data update, plus the port of the behaviour that really changed. The details are in [Move to a new snapshot](/docs/en/contributing/new-snapshot/) and in the [tool README](https://github.com/andreypfau/mcrs/blob/main/tools/mcrs_minecraft_update/README.md).
+The command replaces the version file, the client jar descriptor, the generated reports and the block and item definitions, and it regenerates the captured fixtures that [Parity with vanilla](/docs/en/concepts/parity/) describes. It ports no code. Whatever the new snapshot changes in the Rust crates shows up as broken tests and printed diffs, and people fix those. So a move is mostly a data update, plus the port of the behaviour that really changed. The details are in [Move to a new snapshot](/docs/en/contributing/new-snapshot/) and in the [tool README](https://github.com/PfauLabs/mcrs/blob/main/tools/mcrs_minecraft_update/README.md).
 
 ## What you give up
 
@@ -54,7 +54,7 @@ Most players stay on releases, so a lobby or a proxy needs to accept their clien
 The translator is a decision in review and has no code.[^537] Saves and data packs of older versions stay refused.[^412]
 </Aside>
 
-[Status](/docs/en/start/status/) lists what works today for this snapshot.
+Next: [Status: what works today](/docs/en/start/status/).
 
 [^412]: <Status issue={412} /> The decision to target one version at a time, with no backward compatibility.
 [^388]: <Status issue={388} /> The decision that saves are read at exactly the targeted data version, with no datafixers.
