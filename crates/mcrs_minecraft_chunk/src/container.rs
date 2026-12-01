@@ -93,12 +93,8 @@ impl<V: Hash + Eq + Copy, const DIM: usize> PalettedContainer<V, DIM> {
     pub const SIZE: usize = DIM;
     pub const VOLUME: usize = DIM * DIM * DIM;
 
-    #[expect(
-        clippy::boxed_local,
-        reason = "callers fill the cube in place on the heap, not on the stack"
-    )]
     fn from_split_cube(
-        cube: Box<AbstractCube<V, DIM>>,
+        cube: &AbstractCube<V, DIM>,
         original: V,
         value: V,
         value_count: usize,
@@ -237,7 +233,8 @@ impl<V: Hash + Eq + Copy, const DIM: usize> PalettedContainer<V, DIM> {
                 }
                 let mut cube = Box::new([[[original; DIM]; DIM]; DIM]);
                 *cube.get_mut(y)?.get_mut(z)?.get_mut(x)? = value;
-                *self = Self::from_split_cube(cube, original, value, 1, x == 0 && y == 0 && z == 0);
+                *self =
+                    Self::from_split_cube(&cube, original, value, 1, x == 0 && y == 0 && z == 0);
                 Some(original)
             }
             Self::Heterogeneous(data) => {
@@ -295,7 +292,7 @@ impl<V: Hash + Eq + Copy, const DIM: usize> PalettedContainer<V, DIM> {
                     }
                 }
                 *self = Self::from_split_cube(
-                    cube,
+                    &cube,
                     original,
                     value,
                     filled,
