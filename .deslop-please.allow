@@ -4,11 +4,7 @@ field-leak mcrs_engine_muxer::chunk_stream::ChunkStream::version
 field-leak mcrs_minecraft_assets::packs::PackLayers::inner
 field-leak mcrs_minecraft_biome::climate::ParameterList::values
 field-leak mcrs_minecraft_block::definition::state_condition::StateInputs::queries
-field-leak mcrs_minecraft_client_gui::creative_screen_plugin::CreativeSession::items
-field-leak mcrs_minecraft_client_gui::creative_screen_plugin::CreativeSession::language
-field-leak mcrs_minecraft_client_gui::creative_screen_plugin::CreativeSession::registries
 field-leak mcrs_minecraft_client_gui::creative_screen_state::CreativeScreenState::search
-field-leak mcrs_minecraft_client_gui::creative_tab_content::CreativeTabContent::search
 field-leak mcrs_minecraft_client_recorder::session::Session::console
 field-leak mcrs_minecraft_client_widget::scroll_panel::ScrollPanel::offset
 field-leak mcrs_minecraft_client_widget::selection_list::SelectionList::rows
@@ -23,10 +19,6 @@ field-leak mcrs_minecraft_engine_block::block_simulation::RandomTicking::seed
 field-leak mcrs_minecraft_engine_columns::column_store::ColumnStoreLink::viewed
 field-leak mcrs_minecraft_engine_edge::probes::Probes::guard
 field-leak mcrs_minecraft_engine_edge::probes::Probes::pings
-field-leak mcrs_minecraft_engine_server::login::Admission::commands
-field-leak mcrs_minecraft_engine_server::login::Admission::session_connections
-field-leak mcrs_minecraft_engine_server::login::JoinCheck::bans
-field-leak mcrs_minecraft_engine_server::login::JoinCheck::host
 field-leak mcrs_minecraft_engine_world::tick_pace::TickPace::announced_steps
 field-leak mcrs_minecraft_engine_world::tick_pace::TickPace::steps
 field-leak mcrs_minecraft_engine_world::world::dimension_list::DimensionList::keys
@@ -41,7 +33,6 @@ field-leak mcrs_minecraft_entity_render::impostor_atlas::ImpostorAtlas::covers
 field-leak mcrs_minecraft_entity_render::impostor_atlas::ImpostorAtlas::images
 field-leak mcrs_minecraft_entity_render::impostor_atlas::ImpostorAtlas::pairs
 field-leak mcrs_minecraft_goals::look_at_player::LookAtPlayerGoal::gate
-field-leak mcrs_minecraft_gui_scene::gui_layer::GuiLayer::quads
 field-leak mcrs_minecraft_inventory_client_view::client_view::ClientView::cursor
 field-leak mcrs_minecraft_item_stack::prototype::Prototype::components
 field-leak mcrs_minecraft_light_engine::field::LightField::layout
@@ -232,6 +223,7 @@ shallow-module mcrs_command
 shallow-module mcrs_minecraft_bench_support
 shallow-module mcrs_minecraft_chunk
 shallow-module mcrs_minecraft_core
+shallow-module mcrs_minecraft_damage
 shallow-module mcrs_minecraft_gui_primitives
 shallow-module mcrs_minecraft_gui_scene
 shallow-module mcrs_minecraft_item_entity
