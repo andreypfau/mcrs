@@ -291,10 +291,6 @@ fn drain_into<M: Message>(world: &mut World, out: &mut Vec<M>) {
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "a Bevy system: each resource and query is its own parameter so the scheduler sees the access"
-)]
 pub(crate) fn drain_dim_inbox(
     mut inbox: ResMut<DimInbox>,
     mut held: Option<ResMut<HeldJoins>>,
