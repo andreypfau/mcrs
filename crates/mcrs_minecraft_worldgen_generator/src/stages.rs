@@ -514,7 +514,13 @@ impl<'a> ColumnRegion<'a> {
         self.center
     }
 
+    #[inline]
     fn locate(&self, p: BlockPos) -> Option<(usize, usize, usize)> {
+        let lx = p.x.wrapping_sub(self.center.x.wrapping_mul(16)) as u32;
+        let lz = p.z.wrapping_sub(self.center.z.wrapping_mul(16)) as u32;
+        if lx < 16 && lz < 16 {
+            return Some((4, lx as usize, lz as usize));
+        }
         let slot = region_slot(
             self.center,
             ColumnPos::new(p.x.div_euclid(16), p.z.div_euclid(16)),
