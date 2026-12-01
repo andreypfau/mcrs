@@ -180,35 +180,22 @@ pub fn place_speleothem_cluster<W: WorldGenVolume>(
                 config.chance_of_speleothem_at_max_distance_from_center,
                 1.0,
             ) as f64;
-            place_cluster_column(
-                config,
-                volume,
-                rng,
-                origin + IVec3::new(dx, 0, dz),
+            let column = ClusterColumn {
+                pos: origin + IVec3::new(dx, 0, dz),
                 dx,
                 dz,
-                wetness,
-                chance,
+                chance_of_water: wetness,
+                chance_of_speleothem: chance,
                 cluster_height,
                 density,
-            );
+            };
+            place_cluster_column(config, volume, rng, &column);
         }
     }
     true
 }
 
-#[cfg_attr(
-    mcrs_lint,
-    expect(mcrs::too_many_arguments, reason = "independent inputs of one column")
-)]
-#[expect(
-    clippy::too_many_lines,
-    reason = "random draws keep the reference's order"
-)]
-fn place_cluster_column<W: WorldGenVolume>(
-    config: &CompiledSpeleothemCluster,
-    volume: &mut W,
-    rng: &mut WorldgenRandom,
+struct ClusterColumn {
     pos: BlockPos,
     dx: i32,
     dz: i32,
@@ -216,7 +203,20 @@ fn place_cluster_column<W: WorldGenVolume>(
     chance_of_speleothem: f64,
     cluster_height: i32,
     density: f32,
+}
+
+fn place_cluster_column<W: WorldGenVolume>(
+    config: &CompiledSpeleothemCluster,
+    volume: &mut W,
+    rng: &mut WorldgenRandom,
+    column: &ClusterColumn,
 ) {
+    let ClusterColumn {
+        pos,
+        chance_of_water,
+        cluster_height,
+        ..
+    } = *column;
     let world = volume.world();
     let Some(scanned) = scan_column(
         volume,
@@ -253,58 +253,20 @@ fn place_cluster_column<W: WorldGenVolume>(
         other => other,
     };
 
-    let want_stalactite = rng.next_f64() < chance_of_speleothem;
-    let stalactite_height = match ceiling {
-        Some(ceiling)
-            if want_stalactite
-                && !volume.holds(
-                    &volume.world().lava_states,
-                    BlockPos::new(pos.x, ceiling, pos.z),
-                ) =>
-        {
-            let thickness = config.speleothem_block_layer_thickness.sample(rng);
-            replace_with_base(
-                config,
-                volume,
-                BlockPos::new(pos.x, ceiling, pos.z),
-                thickness,
-                1,
-            );
-            let max = match floor {
-                Some(floor) if both_ends => cluster_height.min(ceiling - floor),
-                _ => max_height,
-            };
-            cluster_speleothem_height(config, rng, dx, dz, density, max)
-        }
-        _ => 0,
+    let stalactite_max = match (ceiling, floor) {
+        (Some(ceiling), Some(floor)) if both_ends => cluster_height.min(ceiling - floor),
+        _ => max_height,
     };
-
-    let want_stalagmite = rng.next_f64() < chance_of_speleothem;
-    let stalagmite_height = match floor {
-        Some(floor)
-            if want_stalagmite
-                && !volume.holds(
-                    &volume.world().lava_states,
-                    BlockPos::new(pos.x, floor, pos.z),
-                ) =>
-        {
-            let thickness = config.speleothem_block_layer_thickness.sample(rng);
-            replace_with_base(
-                config,
-                volume,
-                BlockPos::new(pos.x, floor, pos.z),
-                thickness,
-                -1,
-            );
-            if ceiling.is_some() {
-                let diff = config.max_stalagmite_stalactite_height_diff;
-                (stalactite_height + rng.next_int_between_inclusive(-diff, diff)).max(0)
-            } else {
-                cluster_speleothem_height(config, rng, dx, dz, density, max_height)
-            }
-        }
-        _ => 0,
-    };
+    let stalactite_height = stalactite_height(config, volume, rng, column, ceiling, stalactite_max);
+    let stalagmite_height = stalagmite_height(
+        config,
+        volume,
+        rng,
+        column,
+        [ceiling, floor],
+        stalactite_height,
+        max_height,
+    );
 
     let (stalactite_height, stalagmite_height) = match (ceiling, floor) {
         (Some(ceiling), Some(floor))
@@ -334,6 +296,108 @@ fn place_cluster_column<W: WorldGenVolume>(
         )
     });
 
+    grow_column(
+        config,
+        volume,
+        rng,
+        pos,
+        [ceiling, floor],
+        [stalactite_height, stalagmite_height],
+    );
+}
+
+fn stalactite_height<W: WorldGenVolume>(
+    config: &CompiledSpeleothemCluster,
+    volume: &mut W,
+    rng: &mut WorldgenRandom,
+    column: &ClusterColumn,
+    ceiling: Option<i32>,
+    max_height: i32,
+) -> i32 {
+    let ClusterColumn {
+        pos,
+        dx,
+        dz,
+        chance_of_speleothem,
+        density,
+        ..
+    } = *column;
+    let want_stalactite = rng.next_f64() < chance_of_speleothem;
+    match ceiling {
+        Some(ceiling)
+            if want_stalactite
+                && !volume.holds(
+                    &volume.world().lava_states,
+                    BlockPos::new(pos.x, ceiling, pos.z),
+                ) =>
+        {
+            let thickness = config.speleothem_block_layer_thickness.sample(rng);
+            replace_with_base(
+                config,
+                volume,
+                BlockPos::new(pos.x, ceiling, pos.z),
+                thickness,
+                1,
+            );
+            cluster_speleothem_height(config, rng, dx, dz, density, max_height)
+        }
+        _ => 0,
+    }
+}
+
+fn stalagmite_height<W: WorldGenVolume>(
+    config: &CompiledSpeleothemCluster,
+    volume: &mut W,
+    rng: &mut WorldgenRandom,
+    column: &ClusterColumn,
+    [ceiling, floor]: [Option<i32>; 2],
+    stalactite_height: i32,
+    max_height: i32,
+) -> i32 {
+    let ClusterColumn {
+        pos,
+        dx,
+        dz,
+        chance_of_speleothem,
+        density,
+        ..
+    } = *column;
+    let want_stalagmite = rng.next_f64() < chance_of_speleothem;
+    match floor {
+        Some(floor)
+            if want_stalagmite
+                && !volume.holds(
+                    &volume.world().lava_states,
+                    BlockPos::new(pos.x, floor, pos.z),
+                ) =>
+        {
+            let thickness = config.speleothem_block_layer_thickness.sample(rng);
+            replace_with_base(
+                config,
+                volume,
+                BlockPos::new(pos.x, floor, pos.z),
+                thickness,
+                -1,
+            );
+            if ceiling.is_some() {
+                let diff = config.max_stalagmite_stalactite_height_diff;
+                (stalactite_height + rng.next_int_between_inclusive(-diff, diff)).max(0)
+            } else {
+                cluster_speleothem_height(config, rng, dx, dz, density, max_height)
+            }
+        }
+        _ => 0,
+    }
+}
+
+fn grow_column<W: WorldGenVolume>(
+    config: &CompiledSpeleothemCluster,
+    volume: &mut W,
+    rng: &mut WorldgenRandom,
+    pos: BlockPos,
+    [ceiling, floor]: [Option<i32>; 2],
+    [stalactite_height, stalagmite_height]: [i32; 2],
+) {
     let merge_tips = rng.next_bool()
         && stalactite_height > 0
         && stalagmite_height > 0

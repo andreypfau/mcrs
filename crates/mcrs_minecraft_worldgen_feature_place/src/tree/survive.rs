@@ -167,12 +167,19 @@ mod tests {
         }
     }
 
-    #[test]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one case per survive rule, each against the support the reference reads for it"
-    )]
-    fn each_rule_reads_its_support_where_the_reference_does() {
+    fn submerged(p: BlockPos) -> VoxelId {
+        if p.y <= 0 { WATER } else { AIR }
+    }
+
+    fn flooded(p: BlockPos) -> VoxelId {
+        if p == BlockPos::new(0, 0, 0) {
+            WATER
+        } else {
+            DIRT
+        }
+    }
+
+    fn survive_rules() -> [SurviveRule; 5] {
         let hanging_propagule = SurviveRule::SupportedBy {
             offset_y: 1,
             supports: mask_of([LEAVES]).as_ref().clone(),
@@ -197,26 +204,30 @@ mod tests {
             wet_supports: mask_of([DIRT]).as_ref().clone(),
             water: mask_of([WATER]).as_ref().clone(),
         };
-        let submerged = |p: BlockPos| if p.y <= 0 { WATER } else { AIR };
-        let flooded = |p: BlockPos| {
-            if p == BlockPos::new(0, 0, 0) {
-                WATER
-            } else {
-                DIRT
-            }
-        };
+        [
+            hanging_propagule,
+            lily_pad,
+            sugar_cane,
+            cactus,
+            small_dripleaf,
+        ]
+    }
+
+    #[test]
+    fn each_rule_reads_its_support_where_the_reference_does() {
+        let [propagule, lily_pad, sugar_cane, cactus, dripleaf] = survive_rules();
 
         type World<'a> = &'a dyn Fn(BlockPos) -> VoxelId;
         let cases: &[(&str, &SurviveRule, World, bool)] = &[
             (
                 "propagule under leaves",
-                &hanging_propagule,
+                &propagule,
                 &world(DIRT, LEAVES, AIR, AIR),
                 true,
             ),
             (
                 "propagule over leaves",
-                &hanging_propagule,
+                &propagule,
                 &world(LEAVES, AIR, AIR, AIR),
                 false,
             ),
@@ -284,17 +295,17 @@ mod tests {
             ),
             (
                 "dripleaf on sand",
-                &small_dripleaf,
+                &dripleaf,
                 &world(SAND, AIR, AIR, AIR),
                 true,
             ),
             (
                 "dry dripleaf on dirt",
-                &small_dripleaf,
+                &dripleaf,
                 &world(DIRT, AIR, AIR, AIR),
                 false,
             ),
-            ("flooded dripleaf on dirt", &small_dripleaf, &flooded, true),
+            ("flooded dripleaf on dirt", &dripleaf, &flooded, true),
         ];
         for (name, rule, world, survives) in cases {
             assert_eq!(
