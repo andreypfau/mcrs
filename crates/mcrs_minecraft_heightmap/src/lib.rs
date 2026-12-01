@@ -165,21 +165,19 @@ pub fn apply_write(
     read: &impl Fn(i32) -> VoxelId,
 ) {
     let floor = surface.min_y();
+    let write = BlockWrite { x, z, y, kinds };
     for (map, kind) in [
         (&mut *surface, HeightmapKinds::SURFACE),
         (&mut *solid, HeightmapKinds::SOLID),
         (&mut *no_leaves, HeightmapKinds::NO_LEAVES),
     ] {
-        apply_edit(map, kind, x, z, y, kinds, floor, predicates, read);
+        apply_edit(map, kind, write, floor, predicates, read);
     }
     let solid_floor = solid.get(x, z);
     apply_edit(
         motion,
         HeightmapKinds::MOTION,
-        x,
-        z,
-        y,
-        kinds,
+        write,
         solid_floor,
         predicates,
         read,
@@ -413,24 +411,23 @@ fn close(
     open.is_empty()
 }
 
-#[cfg_attr(
-    mcrs_lint,
-    expect(
-        mcrs::too_many_arguments,
-        reason = "independent inputs of one block write"
-    )
-)]
-fn apply_edit(
-    map: &mut ColumnHeights,
-    kind: HeightmapKinds,
+#[derive(Clone, Copy)]
+struct BlockWrite {
     x: usize,
     z: usize,
     y: i32,
     kinds: HeightmapKinds,
+}
+
+fn apply_edit(
+    map: &mut ColumnHeights,
+    kind: HeightmapKinds,
+    write: BlockWrite,
     floor: i32,
     predicates: &HeightmapPredicates,
     read: &impl Fn(i32) -> VoxelId,
 ) {
+    let BlockWrite { x, z, y, kinds } = write;
     let height = map.get(x, z);
     if y < height - 1 {
         return;
