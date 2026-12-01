@@ -1042,6 +1042,51 @@ mod tests {
     }
 
     #[test]
+    fn the_planar_search_answers_the_grouped_search_along_a_walk() {
+        let table = crate::overworld_preset::overworld_parameter_list();
+        let mut rng = 0x2545_F491_4F6C_DD1Du64;
+        let mut next = || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            ((rng >> 40) as f32 / (1u64 << 24) as f32) * 2.4 - 1.2
+        };
+        let mut grouped = table.cursor();
+        let mut planar = table.cursor();
+        let mut point = [0.0f32; 6];
+        for step in 0..4000 {
+            for value in &mut point {
+                *value = if step % 7 == 0 {
+                    (next() * 20.0).round() / 20.0
+                } else {
+                    (*value + next() * 0.02).clamp(-1.2, 1.2)
+                };
+            }
+            let [
+                temperature,
+                humidity,
+                continentalness,
+                erosion,
+                depth,
+                weirdness,
+            ] = point;
+            let target = TargetPoint::new(
+                temperature,
+                humidity,
+                continentalness,
+                erosion,
+                depth,
+                weirdness,
+            );
+            assert_eq!(
+                planar.find_planar_value(target),
+                grouped.find_value(target),
+                "step {step}: {target:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_column_cursor_finds_the_slot_of_the_warm_started_search() {
         let table = crate::overworld_preset::overworld_parameter_list();
         assert!(
