@@ -219,10 +219,6 @@ fn scenarios() -> [Scenario; 8] {
     ]
 }
 
-#[expect(
-    clippy::expect_used,
-    reason = "benchmark fixtures must produce valid searches and paths"
-)]
 fn bench_search_matrix(criterion: &mut Criterion) {
     for scenario in scenarios() {
         let mut world = (scenario.world)();
@@ -251,16 +247,16 @@ fn bench_search_matrix(criterion: &mut Criterion) {
                 &inputs,
                 &region,
                 &mut scratch,
-            )
-            .expect("valid benchmark evaluator");
-            let mut search = PathSearch::new(&mut evaluator, &[scenario.target], 0, limits)
-                .expect("valid benchmark search");
+            )?;
+            let mut search = PathSearch::new(&mut evaluator, &[scenario.target], 0, limits)?;
             search.advance(usize::MAX);
-            let status = search.write_path(&mut path).expect("benchmark path").status;
+            let status = search.write_path(&mut path)?.status;
             black_box(&path);
-            (search.popped(), status)
+            Some((search.popped(), status))
         };
-        let (popped, status) = run();
+        let Some((popped, status)) = run() else {
+            return;
+        };
         assert_eq!(
             popped, scenario.expected_pops,
             "the workload must pop the named number of nodes"

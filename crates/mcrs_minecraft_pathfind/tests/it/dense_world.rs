@@ -53,10 +53,6 @@ impl DenseWorld {
         }
     }
 
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "the assert proves the section index and the local index are in range"
-    )]
     pub fn set(&mut self, at: BlockPos, state: BlockStateId) {
         let index = self.section_index(at.x.div_euclid(16), at.z.div_euclid(16));
         assert!(
@@ -64,8 +60,11 @@ impl DenseWorld {
             "block {at:?} is outside the dense world of radius {}",
             self.radius
         );
-        if let Some(index) = index {
-            self.sections[index].states[LocalPos::from(at).index()] = state;
+        let slot = index
+            .and_then(|index| self.sections.get_mut(index))
+            .and_then(|section| section.states.get_mut(LocalPos::from(at).index()));
+        if let Some(slot) = slot {
+            *slot = state;
         }
     }
 

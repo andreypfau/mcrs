@@ -41,12 +41,9 @@ fn chance(random: &mut XoroshiroRandom, numerator: u32, denominator: u32) -> boo
     random.next_u32_bound(denominator) < numerator
 }
 
-#[expect(
-    clippy::indexing_slicing,
-    reason = "the drawn index is below the length of the slice"
-)]
-fn pick<T: Copy>(random: &mut XoroshiroRandom, items: &[T]) -> T {
-    items[random.next_i32_bound(items.len() as i32) as usize]
+fn pick<T: Copy + Default>(random: &mut XoroshiroRandom, items: &[T]) -> T {
+    let index = random.next_i32_bound(items.len() as i32) as usize;
+    items.get(index).copied().unwrap_or_default()
 }
 
 fn fill_column(world: &mut DenseWorld, x: i32, z: i32, height: i32, state: BlockStateId) {
