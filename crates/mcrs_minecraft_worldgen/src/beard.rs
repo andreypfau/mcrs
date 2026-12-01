@@ -141,6 +141,23 @@ impl Beard {
         })
     }
 
+    pub fn reaches(&self, grid: &SampleGrid) -> bool {
+        if !self.intersects(grid) {
+            return false;
+        }
+        let block = BoundingBox {
+            min: grid.min_block().into(),
+            max: grid.max_block().into(),
+        };
+        self.rigids
+            .iter()
+            .any(|rigid| rigid_reach(rigid).is_some_and(|reach| reach.intersects(block)))
+            || self
+                .junctions
+                .iter()
+                .any(|junction| junction_reach(junction).intersects(block))
+    }
+
     pub fn sample(&self, x: i32, y: i32, z: i32) -> f32 {
         match self.affected {
             Some(affected) if affected.contains(BoundingBox::point(BlockPos::new(x, y, z))) => {
@@ -262,6 +279,44 @@ struct ActivePiece {
 #[derive(Debug, Default)]
 pub struct BeardScratch {
     active: Vec<ActivePiece>,
+}
+
+fn rigid_reach(rigid: &Rigid) -> Option<BoundingBox> {
+    let bounds = rigid.bounds;
+    let ground_y = bounds.min.y + rigid.ground_level_delta;
+    let (min_y, max_y) = match rigid.adaptation {
+        TerrainAdaptation::None => return None,
+        TerrainAdaptation::Bury | TerrainAdaptation::BeardThin => (ground_y, ground_y),
+        TerrainAdaptation::BeardBox => (ground_y, bounds.max.y),
+        TerrainAdaptation::Encapsulate => (bounds.min.y, bounds.max.y),
+    };
+    Some(BoundingBox {
+        min: BlockPos::new(
+            bounds.min.x - KERNEL_RADIUS,
+            min_y - KERNEL_RADIUS,
+            bounds.min.z - KERNEL_RADIUS,
+        ),
+        max: BlockPos::new(
+            bounds.max.x + KERNEL_RADIUS,
+            max_y + KERNEL_RADIUS,
+            bounds.max.z + KERNEL_RADIUS,
+        ),
+    })
+}
+
+fn junction_reach(junction: &JunctionPoint) -> BoundingBox {
+    BoundingBox {
+        min: BlockPos::new(
+            junction.x - KERNEL_RADIUS,
+            junction.ground_y - KERNEL_RADIUS,
+            junction.z - KERNEL_RADIUS,
+        ),
+        max: BlockPos::new(
+            junction.x + KERNEL_RADIUS,
+            junction.ground_y + KERNEL_RADIUS,
+            junction.z + KERNEL_RADIUS,
+        ),
+    }
 }
 
 fn within_disc(dx: i32, dz: i32, radius: i32) -> bool {
@@ -686,6 +741,53 @@ mod tests {
             }
         }
         assert!(out.iter().any(|&v| v != 0.0));
+    }
+
+    #[test]
+    fn a_block_with_a_nonzero_sample_is_always_reached() {
+        let beard = Beard::collect(
+            CHUNK,
+            vec![
+                (
+                    TerrainAdaptation::BeardThin,
+                    jigsaw(
+                        cube([2, 60, 3], [12, 70, 9]),
+                        Projection::Rigid,
+                        vec![point(6, 58, 10), point(-4, 61, 2)],
+                    ),
+                ),
+                (
+                    TerrainAdaptation::BeardBox,
+                    rigid(cube([8, 40, -3], [20, 52, 6])),
+                ),
+                (
+                    TerrainAdaptation::Bury,
+                    rigid(cube([-5, 20, 12], [3, 30, 20])),
+                ),
+                (
+                    TerrainAdaptation::Encapsulate,
+                    rigid(cube([-6, 30, -6], [4, 40, 4])),
+                ),
+            ],
+        );
+        let affected = beard.affected.expect("the pieces are close to the chunk");
+        let mut zero_unreached = 0;
+        for x in affected.min.x..=affected.max.x {
+            for y in affected.min.y..=affected.max.y {
+                for z in affected.min.z..=affected.max.z {
+                    let block = SampleGrid::dense(IVec3::ONE, IVec3::new(x, y, z));
+                    if beard.sample(x, y, z) != 0.0 {
+                        assert!(beard.reaches(&block), "at ({x}, {y}, {z})");
+                    } else if !beard.reaches(&block) {
+                        zero_unreached += 1;
+                    }
+                }
+            }
+        }
+        assert!(
+            zero_unreached > 0,
+            "the reach must be tighter than the affected box"
+        );
     }
 
     fn terrain() -> Df {
