@@ -10,16 +10,17 @@ use mcrs_minecraft_entity_visual::{
     CameraEntity, CameraMode, ClientEntityTick, Living, Motion, PacketPath, Placement, Rotation,
     SyncedData, host_living_entity,
 };
+use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
 use mcrs_minecraft_network::event::Received;
 use mcrs_minecraft_network::join::ServerProfile;
+use mcrs_minecraft_pose::Pose;
 use mcrs_minecraft_protocol_game::clientbound::ClientboundLogin;
 
 pub struct LocalPlayerBodyPlugin;
 
 impl Plugin for LocalPlayerBodyPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<CameraMode>()
-            .add_observer(spawn_local_player_body)
+        app.add_observer(spawn_local_player_body)
             .add_systems(
                 FixedUpdate,
                 feed_local_player_tick
@@ -61,8 +62,10 @@ fn spawn_local_player_body(
 }
 
 #[must_use]
-fn views_of(mode: CameraMode, invisible: bool) -> EntityViews {
-    if mode.is_first_person() || invisible {
+fn views_of(mode: CameraMode, data: &SyncedData, game_mode: GameMode) -> EntityViews {
+    let drawn = !mode.is_first_person() || data.pose == Pose::Sleeping;
+    let hidden = data.is_invisible() && game_mode != GameMode::Spectator;
+    if !drawn || hidden {
         EntityViews(0)
     } else {
         EntityViews::WORLD
@@ -91,14 +94,22 @@ fn feed_local_player_tick(
 fn place_local_player_body(
     time: Res<Time<Fixed>>,
     mode: Res<CameraMode>,
-    player: Single<(&PhysicsTransform, &PreviousPosition, &SyncedData), With<Player>>,
+    player: Single<
+        (
+            &PhysicsTransform,
+            &PreviousPosition,
+            &SyncedData,
+            Option<&PlayerGameMode>,
+        ),
+        With<Player>,
+    >,
     body: Single<
-        (&mut Motion, &mut Living, &mut SyncedData, &mut EntityViews),
+        (&mut Motion, &mut SyncedData, &mut EntityViews),
         (With<LocalPlayerBody>, Without<Player>),
     >,
 ) {
-    let (transform, previous, source) = player.into_inner();
-    let (mut motion, mut living, mut data, mut views) = body.into_inner();
+    let (transform, previous, source, game_mode) = player.into_inner();
+    let (mut motion, mut data, mut views) = body.into_inner();
     let yaw = transform.rotation.yaw();
     let placement = Placement::new(
         previous.lerp(transform.translation, time.overstep_fraction_f64()),
@@ -108,13 +119,14 @@ fn place_local_player_body(
     if motion.current != placement {
         motion.current = placement;
     }
-    if living.head_yaw != yaw {
-        living.head_yaw = yaw;
-    }
     data.reborrow()
         .map_unchanged(|data| &mut data.pose)
         .set_if_neq(source.pose);
-    views.set_if_neq(views_of(*mode, source.is_invisible()));
+    views.set_if_neq(views_of(
+        *mode,
+        source,
+        game_mode.map(|mode| mode.0).unwrap_or_default(),
+    ));
 }
 
 #[cfg(test)]
@@ -155,6 +167,7 @@ mod tests {
     fn the_body_draws_in_third_person_at_the_player_and_hides_in_first_person() {
         let (mut app, _, body) = app_with_body();
         let views = |app: &App| app.world().get::<EntityViews>(body).copied();
+        app.world_mut().run_schedule(FixedUpdate);
         app.update();
         assert_eq!(views(&app), Some(EntityViews(0)));
         for (mode, expected) in [
@@ -202,14 +215,48 @@ mod tests {
     }
 
     #[test]
-    fn an_invisible_player_shows_no_body_in_third_person() {
-        let (mut app, player, body) = app_with_body();
-        *app.world_mut().resource_mut::<CameraMode>() = CameraMode::ThirdPersonBack;
-        app.world_mut()
-            .get_mut::<SyncedData>(player)
-            .unwrap()
-            .shared_flags = 0x20;
-        app.update();
-        assert_eq!(app.world().get::<EntityViews>(body), Some(&EntityViews(0)));
+    fn the_body_draws_by_the_mode_the_sleep_the_invisibility_and_the_game_mode() {
+        use CameraMode::{FirstPerson, ThirdPersonBack};
+        let cases = [
+            (
+                ThirdPersonBack,
+                0x20,
+                Pose::Standing,
+                GameMode::Survival,
+                false,
+            ),
+            (
+                ThirdPersonBack,
+                0x20,
+                Pose::Standing,
+                GameMode::Spectator,
+                true,
+            ),
+            (ThirdPersonBack, 0, Pose::Standing, GameMode::Survival, true),
+            (FirstPerson, 0, Pose::Standing, GameMode::Survival, false),
+            (FirstPerson, 0, Pose::Sleeping, GameMode::Survival, true),
+            (FirstPerson, 0x20, Pose::Sleeping, GameMode::Survival, false),
+        ];
+        for (mode, flags, pose, game_mode, drawn) in cases {
+            let (mut app, player, body) = app_with_body();
+            *app.world_mut().resource_mut::<CameraMode>() = mode;
+            app.world_mut()
+                .entity_mut(player)
+                .insert(PlayerGameMode(game_mode));
+            let mut data = app.world_mut().get_mut::<SyncedData>(player).unwrap();
+            data.shared_flags = flags;
+            data.pose = pose;
+            app.update();
+            let expected = if drawn {
+                EntityViews::WORLD
+            } else {
+                EntityViews(0)
+            };
+            assert_eq!(
+                app.world().get::<EntityViews>(body),
+                Some(&expected),
+                "{mode:?} {flags:#x} {pose:?} {game_mode:?}"
+            );
+        }
     }
 }
