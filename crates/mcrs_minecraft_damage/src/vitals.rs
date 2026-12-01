@@ -41,4 +41,50 @@ impl Vitals {
     pub const fn is_counting(&self) -> bool {
         self.hurt_time > 0 || self.damage_cooldown > 0 || !self.is_alive()
     }
+
+    pub fn count_down(&mut self) -> bool {
+        self.hurt_time = self.hurt_time.saturating_sub(1);
+        self.damage_cooldown = self.damage_cooldown.saturating_sub(1);
+        self.death_time = self.death_time.map(|ticks| ticks.saturating_add(1));
+        self.is_counting()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn count_down_steps_each_counter_and_reports_whether_work_remains() {
+        let rows = [
+            (0, 0, None, 0, 0, None, false),
+            (1, 0, None, 0, 0, None, false),
+            (0, 1, None, 0, 0, None, false),
+            (2, 3, None, 1, 2, None, true),
+            (0, 0, Some(0), 0, 0, Some(1), true),
+            (0, 0, Some(u8::MAX), 0, 0, Some(u8::MAX), true),
+        ];
+        for (
+            hurt_time,
+            damage_cooldown,
+            death_time,
+            hurt_after,
+            cooldown_after,
+            death_after,
+            counts,
+        ) in rows
+        {
+            let mut vitals = Vitals {
+                hurt_time,
+                damage_cooldown,
+                death_time,
+                ..Vitals::new(1.0)
+            };
+            assert_eq!(vitals.count_down(), counts, "{vitals:?}");
+            assert_eq!(
+                (vitals.hurt_time, vitals.damage_cooldown, vitals.death_time),
+                (hurt_after, cooldown_after, death_after)
+            );
+        }
+    }
 }
