@@ -146,8 +146,7 @@ struct Settling {
     mcrs_lint,
     expect(
         mcrs::alloc_in_tick,
-        mcrs::blocking_in_system,
-        reason = "allocates and writes the timing table only on the timeout and on the one frame that captures the scene"
+        reason = "allocates the timing table only on the timeout and on the one frame that captures the scene"
     )
 )]
 #[cfg_attr(mcrs_lint, mcrs::alloc_sites(4))]
@@ -201,9 +200,14 @@ fn capture_scene(
         return;
     }
     let timings = capture.0.with_extension("tsv");
-    if let Err(err) = std::fs::write(&timings, timing_rows(&gpu, &cpu)) {
-        error!("cannot write {}: {err}", timings.display());
-    }
+    let rows = timing_rows(&gpu, &cpu);
+    IoTaskPool::get()
+        .spawn(async move {
+            if let Err(err) = std::fs::write(&timings, rows) {
+                error!("cannot write {}: {err}", timings.display());
+            }
+        })
+        .detach();
     info!(path = %capture.0.display(), "capturing the settled scene");
     commands
         .spawn(screenshot(&gui))
