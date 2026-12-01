@@ -16,7 +16,7 @@ pub struct FrameTarget(pub Option<Target>);
 pub struct FrameTargetSystems;
 
 pub(crate) fn aim_frame(
-    mut player: Query<
+    player: Single<
         (
             &PhysicsTransform,
             Option<&LocalMotion>,
@@ -29,9 +29,7 @@ pub(crate) fn aim_frame(
     store: Option<Res<ColumnStore>>,
     targets: Query<Targets, Without<Player>>,
 ) {
-    let Ok((transform, motion, instances, mut frame)) = player.single_mut() else {
-        return;
-    };
+    let (transform, motion, instances, mut frame) = player.into_inner();
     let target = match (instances.and_then(Reach::from_instances), blocks, store) {
         (Some(reach), Some(blocks), Some(store)) => {
             pick(transform, motion, reach, &blocks.0, &store, &targets)

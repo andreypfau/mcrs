@@ -274,7 +274,7 @@ impl BreakWorld for ClientWorld<'_, '_, '_> {
 impl ClientWorld<'_, '_, '_> {
     fn reset_counter(&mut self) {
         if let Some(counter) = self.counter.as_mut() {
-            attack_counter_plugin::reset(counter, self.tick);
+            attack_counter_plugin::reset(counter.reborrow(), self.tick);
         }
     }
 }

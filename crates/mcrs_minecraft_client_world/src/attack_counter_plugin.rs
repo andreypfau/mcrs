@@ -31,7 +31,7 @@ impl Plugin for AttackCounterPlugin {
     }
 }
 
-pub(crate) fn reset(counter: &mut Mut<AttackCounter>, tick: Option<&GuiTick>) {
+pub(crate) fn reset(mut counter: Mut<AttackCounter>, tick: Option<&GuiTick>) {
     counter.set_if_neq(AttackCounter {
         reset_at: tick.map_or(0, |tick| tick.0),
     });
@@ -43,7 +43,7 @@ fn start_counting(
     mut counters: Query<&mut AttackCounter>,
 ) {
     if let Ok(mut counter) = counters.get_mut(added.entity) {
-        reset(&mut counter, tick.as_deref());
+        reset(counter.reborrow(), tick.as_deref());
     }
 }
 
@@ -62,13 +62,13 @@ fn reset_on_drop(
         if mode.is_some_and(|mode| mode.0 == GameMode::Spectator) {
             continue;
         }
-        reset(&mut counter, tick.as_deref());
+        reset(counter.reborrow(), tick.as_deref());
     }
 }
 
 fn reset_on_main_hand_change(
     tick: Option<Res<GuiTick>>,
-    mut players: Query<
+    mut players: Populated<
         (
             &mut AttackCounter,
             &mut LastMainHandKind,
@@ -86,7 +86,7 @@ fn reset_on_main_hand_change(
             .and_then(|stack| kinds.get(stack).ok().copied());
         if last.0 != held {
             last.0 = held;
-            reset(&mut counter, tick.as_deref());
+            reset(counter.reborrow(), tick.as_deref());
         }
     }
 }

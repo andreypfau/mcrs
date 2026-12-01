@@ -56,7 +56,10 @@ impl Plugin for CrosshairPlugin {
                 PostUpdate,
                 (
                     index_spectator_blocks.run_if(resource_exists_and_changed::<Blocks>),
-                    aim_crosshair,
+                    aim_crosshair.run_if(
+                        any_with_component::<FrameTarget>
+                            .or_else(not(resource_equals(CrosshairAim::default()))),
+                    ),
                 )
                     .chain()
                     .after(FrameTargetSystems),
