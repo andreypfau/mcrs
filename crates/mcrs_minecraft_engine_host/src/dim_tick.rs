@@ -120,19 +120,9 @@ pub(crate) fn dim_world(sub_app: SubApp) -> DimWorld {
 }
 
 fn is_idle(world: &mut World) -> bool {
-    let busy: [Option<ComponentId>; 4] = [
-        world.component_id::<Player>(),
-        world.component_id::<RemoteTicket>(),
-        world.component_id::<SectionPos>(),
-        world.component_id::<ColumnPosComponent>(),
-    ];
-    let holds_busy = world.archetypes().iter().any(|archetype| {
-        !archetype.is_empty() && busy.iter().flatten().any(|&id| archetype.contains(id))
-    });
-    !holds_busy
-        && world
-            .get_resource::<DimInbox>()
-            .is_none_or(DimInbox::is_empty)
+    world
+        .get_resource::<DimInbox>()
+        .is_none_or(DimInbox::is_empty)
         && world
             .get_resource::<CellInbox>()
             .is_none_or(|inbox| inbox.0.is_empty())
@@ -151,6 +141,26 @@ fn is_idle(world: &mut World) -> bool {
         && world
             .get_resource::<HeldJoins>()
             .is_none_or(|held| held.0.is_empty())
+        && !holds_busy_entity(world)
+}
+
+fn holds_busy_entity(world: &World) -> bool {
+    let busy: [Option<ComponentId>; 4] = [
+        world.component_id::<Player>(),
+        world.component_id::<RemoteTicket>(),
+        world.component_id::<SectionPos>(),
+        world.component_id::<ColumnPosComponent>(),
+    ];
+    let archetypes = world.archetypes();
+    busy.iter().flatten().any(|id| {
+        archetypes.component_index().get(id).is_some_and(|holding| {
+            holding.keys().any(|&archetype| {
+                archetypes
+                    .get(archetype)
+                    .is_some_and(|archetype| !archetype.is_empty())
+            })
+        })
+    })
 }
 
 fn apply_input(world: &mut World, _tick: Tick, input: DimInput) {
