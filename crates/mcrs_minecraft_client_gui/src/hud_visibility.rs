@@ -8,6 +8,15 @@ pub enum HudVisibility {
     Hidden,
 }
 
+impl HudVisibility {
+    fn toggle(&mut self) {
+        *self = match self {
+            Self::Shown => Self::Hidden,
+            Self::Hidden => Self::Shown,
+        };
+    }
+}
+
 pub struct HudVisibilityPlugin;
 
 impl Plugin for HudVisibilityPlugin {
@@ -22,9 +31,5 @@ pub(crate) fn hud_hidden(hud: Option<&HudVisibility>) -> bool {
 }
 
 fn toggle_hud(mut hud: ResMut<HudVisibility>) {
-    let toggled = match *hud {
-        HudVisibility::Shown => HudVisibility::Hidden,
-        HudVisibility::Hidden => HudVisibility::Shown,
-    };
-    hud.set_if_neq(toggled);
+    hud.toggle();
 }
