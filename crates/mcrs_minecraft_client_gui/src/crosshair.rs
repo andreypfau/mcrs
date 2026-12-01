@@ -1,18 +1,22 @@
-use bevy::math::{IRect, IVec2};
+use bevy::math::{DVec3, IRect, IVec2};
 use bevy::prelude::*;
 use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_client_world::GuiTick;
 use mcrs_minecraft_client_world::block_target::Target;
 use mcrs_minecraft_client_world::column_store::ColumnStore;
 use mcrs_minecraft_client_world::frame_target::{FrameTarget, FrameTargetSystems};
+use mcrs_minecraft_client_world::local_motion::{LocalMotion, eye_height};
 use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_damage::AttackCounter;
 use mcrs_minecraft_damage::attack_delay;
+use mcrs_minecraft_engine_item::{Selected, Slots, Stacks};
+use mcrs_minecraft_engine_world::entity::physics::Transform as PhysicsTransform;
 use mcrs_minecraft_entity::entity_type_keys::EntityType;
 use mcrs_minecraft_entity_attribute::AttributeInstances;
 use mcrs_minecraft_entity_attribute::attribute_keys::Attribute;
 use mcrs_minecraft_entity_visual::{ClientEntity, Living, SyncedData};
 use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
+use mcrs_minecraft_item_component::AttackRange;
 use mcrs_minecraft_volume::BlockVolume;
 use mcrs_voxel::BlockStateId;
 
@@ -188,14 +192,27 @@ fn index_spectator_blocks(blocks: Res<Blocks>, mut table: ResMut<SpectatorBlocks
 }
 
 fn aim_crosshair(
-    player: Query<(&FrameTarget, &PlayerGameMode), With<Player>>,
+    player: Query<
+        (
+            &FrameTarget,
+            &PlayerGameMode,
+            &PhysicsTransform,
+            Option<&LocalMotion>,
+            Option<&Slots>,
+            Option<&Selected>,
+        ),
+        With<Player>,
+    >,
     entities: Query<(&ClientEntity, &SyncedData, Has<Living>)>,
+    mut stacks: Option<Stacks>,
     blocks: Option<Res<Blocks>>,
     store: Option<Res<ColumnStore>>,
     table: Res<SpectatorBlocks>,
     mut aim: ResMut<CrosshairAim>,
 ) {
-    let Ok((FrameTarget(target), PlayerGameMode(mode))) = player.single() else {
+    let Ok((FrameTarget(target), PlayerGameMode(mode), transform, motion, slots, selected)) =
+        player.single()
+    else {
         aim.set_if_neq(CrosshairAim::default());
         return;
     };
@@ -203,7 +220,19 @@ fn aim_crosshair(
         Some(Target::Entity(hit)) => entities.get(hit.entity).ok(),
         _ => None,
     };
-    let living = entity.is_some_and(|(_, data, living)| living && data.health > 0.0);
+    let in_reach = match target {
+        Some(Target::Entity(hit)) => {
+            let held = slots
+                .zip(selected)
+                .filter(|_| *mode != GameMode::Spectator)
+                .and_then(|(slots, selected)| slots.get(usize::from(selected.0)));
+            let range = held.and_then(|stack| stacks.as_mut()?.get::<AttackRange>(stack));
+            let eye = transform.translation + DVec3::Y * f64::from(eye_height(motion));
+            in_attack_reach(range, *mode, eye.distance(hit.point))
+        }
+        _ => true,
+    };
+    let living = in_reach && entity.is_some_and(|(_, data, living)| living && data.health > 0.0);
     let spectator_target = *mode == GameMode::Spectator
         && match (target, entity) {
             (Some(Target::Entity(_)), Some((client, ..))) => carries_chest(client.kind),
@@ -221,6 +250,19 @@ fn aim_crosshair(
             Aim::Other
         },
     });
+}
+
+fn in_attack_reach(range: Option<&AttackRange>, mode: GameMode, distance: f64) -> bool {
+    let Some(range) = range else {
+        return true;
+    };
+    let (min, max) = if mode == GameMode::Creative {
+        (range.min_creative_reach, range.max_creative_reach)
+    } else {
+        (range.min_reach, range.max_reach)
+    };
+    let margin = f64::from(range.hitbox_margin);
+    (f64::from(min) - margin..=f64::from(max) + margin).contains(&distance)
 }
 
 fn carries_chest(kind: EntityType) -> bool {
@@ -527,7 +569,12 @@ mod tests {
         let _ = attributes.apply(Attribute::AttackSpeed, &InstanceEdit::SetBase(1.6));
         let player = app
             .world_mut()
-            .spawn((Player, PlayerGameMode(GameMode::Survival), attributes))
+            .spawn((
+                Player,
+                PlayerGameMode(GameMode::Survival),
+                PhysicsTransform::from_translation(DVec3::ZERO),
+                attributes,
+            ))
             .id();
         (app, player)
     }
@@ -609,6 +656,66 @@ mod tests {
             let (mut app, player) = crosshair_app();
             app.world_mut().resource_mut::<GuiTick>().0 = 13;
             aim_at(&mut app, player, kind, health);
+            app.update();
+            assert_eq!(shown(&mut app), drawn(480, 270, expected), "{name}");
+        }
+    }
+
+    const SPEAR: AttackRange = AttackRange {
+        min_reach: 2.0,
+        max_reach: 4.5,
+        min_creative_reach: 2.0,
+        max_creative_reach: 6.5,
+        hitbox_margin: 0.125,
+        mob_factor: 0.5,
+    };
+
+    #[test]
+    fn chr_atk_002_the_full_sprite_needs_the_hit_point_in_the_attack_range_of_the_held_item() {
+        use GameMode::*;
+        use Indicator::*;
+        use mcrs_minecraft_engine_item::{HolderCommandsExt, ItemPlugin};
+        use mcrs_minecraft_engine_registries::test_item_table;
+        use mcrs_minecraft_item_component::{Count, Kind};
+        use mcrs_minecraft_item_stack::ItemStack;
+
+        let spear = Some(SPEAR);
+        let cases = [
+            ("no component", None, Survival, 1.5, Full),
+            ("no component far", None, Survival, 9.0, Full),
+            ("inside", spear, Survival, 3.0, Full),
+            ("too close", spear, Survival, 1.5, Hidden),
+            ("too far", spear, Survival, 5.0, Hidden),
+            ("near edge", spear, Survival, 1.875, Full),
+            ("far edge", spear, Adventure, 4.625, Full),
+            ("past the far edge", spear, Adventure, 4.7, Hidden),
+            ("creative far", spear, Creative, 6.0, Full),
+            ("survival same", spear, Survival, 6.0, Hidden),
+        ];
+        let table = test_item_table();
+        let eye = f64::from(eye_height(None));
+        for (name, range, mode, distance, expected) in cases {
+            let (mut app, player) = crosshair_app();
+            app.add_plugins(ItemPlugin::default())
+                .insert_resource(test_item_table());
+            let mut stack = ItemStack::new(Kind(1), Count::new(1).unwrap());
+            if let Some(range) = range {
+                stack = stack.set(range, &table);
+            }
+            let world = app.world_mut();
+            world.entity_mut(player).insert(Selected(0));
+            world
+                .commands()
+                .entity(player)
+                .load_inventory(vec![Some(stack)]);
+            world.flush();
+            world.resource_mut::<GuiTick>().0 = 13;
+            world.get_mut::<PlayerGameMode>(player).unwrap().0 = mode;
+            aim_at(&mut app, player, EntityType::Pig, Some(10.0));
+            let mut target = app.world_mut().get_mut::<FrameTarget>(player).unwrap();
+            if let Some(Target::Entity(hit)) = &mut target.0 {
+                hit.point = DVec3::new(0.0, eye, distance);
+            }
             app.update();
             assert_eq!(shown(&mut app), drawn(480, 270, expected), "{name}");
         }
