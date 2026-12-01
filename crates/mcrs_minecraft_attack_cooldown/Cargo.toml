@@ -1,0 +1,17 @@
+[package]
+name = "mcrs_minecraft_attack_cooldown"
+description = "The attack counter of a player and the charge it gives, without Bevy"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+bevy_ecs = { workspace = true, optional = true }
+
+[features]
+bevy = ["dep:bevy_ecs"]

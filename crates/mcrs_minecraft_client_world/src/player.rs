@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use mcrs_minecraft_damage::AttackCounter;
+use mcrs_minecraft_attack_cooldown::AttackCounter;
 
 use crate::attack_counter_plugin::LastMainHandKind;
 use crate::frame_target::FrameTarget;

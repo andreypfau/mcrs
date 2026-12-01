@@ -2,7 +2,6 @@
 
 extern crate alloc;
 
-mod attack_counter;
 mod damage_source;
 mod damage_tags;
 mod damage_type_rules;
@@ -17,8 +16,6 @@ mod hurt_rules;
 mod knockback;
 mod vitals;
 
-pub use attack_counter::AttackCounter;
-pub use attack_counter::attack_delay;
 pub use damage_source::DamageSource;
 pub use damage_tags::DamageTags;
 pub use damage_type_rules::DamageTypeRules;

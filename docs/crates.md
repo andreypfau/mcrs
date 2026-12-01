@@ -251,6 +251,7 @@ Use the crate that owns the item. Do not write a second copy.
 
 ## Other
 
+- `mcrs_minecraft_attack_cooldown`: The attack counter of a player and the charge it gives, shared by the server attack and the client
 - `mcrs_minecraft_anvil`: Anvil region files and chunk records: RegionFile, parse_chunk, write_chunk, and the saved ticks, structure starts and retrogen data
 - `mcrs_minecraft_assets`: Data pack loading: JSON loaders, the registry access and the load state
 - `mcrs_minecraft_banner_pattern`: The banner pattern registry value, its keys and its tag keys
@@ -259,7 +260,7 @@ Use the crate that owns the item. Do not write a second copy.
 - `mcrs_minecraft_collision_table`: Builds the collision table of the physics kernel from the block definitions and the block tags
 - `mcrs_minecraft_console`: The server console: command lines from the standard input, run as the server, and their answers in the log in English
 - `mcrs_minecraft_core`: Directions and axes, bounding boxes, voxel shapes, rotation and mirror, heightmap names, codec helpers such as is_default, and the game version
-- `mcrs_minecraft_damage`: The hit procedure of a living entity without Bevy: the damage cooldown, the reductions, the absorption, the health change, the start of the death, the hit record, and the attack counter, its charge and the attack delay of a player
+- `mcrs_minecraft_damage`: The hit procedure of a living entity without Bevy: the damage cooldown, the reductions, the absorption, the health change, the start of the death, the hit record
 - `mcrs_minecraft_datapack`: The data pack stack: pack selection, pack.mcmeta, overlays, filters and the files each pack contributes
 - `mcrs_minecraft_decorated_pot_pattern`: The decorated pot pattern registry value and its keys
 - `mcrs_minecraft_enchantment`: The enchantment file and the keys of the enchantment registries

@@ -2,8 +2,8 @@ use bevy::math::IVec2;
 use bevy::prelude::*;
 use mcrs_minecraft_client_world::GuiTick;
 use mcrs_minecraft_client_world::player::Player;
-use mcrs_minecraft_damage::AttackCounter;
-use mcrs_minecraft_damage::attack_delay;
+use mcrs_minecraft_attack_cooldown::AttackCounter;
+use mcrs_minecraft_attack_cooldown::attack_delay;
 use mcrs_minecraft_entity_attribute::AttributeInstances;
 use mcrs_minecraft_entity_attribute::attribute_keys::Attribute;
 

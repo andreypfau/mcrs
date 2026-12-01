@@ -7,7 +7,7 @@ use mcrs_minecraft_client_world::column_store::ColumnStore;
 use mcrs_minecraft_client_world::frame_target::{FrameTarget, FrameTargetSystems};
 use mcrs_minecraft_client_world::local_motion::{LocalMotion, eye_height};
 use mcrs_minecraft_client_world::player::Player;
-use mcrs_minecraft_damage::AttackCounter;
+use mcrs_minecraft_attack_cooldown::AttackCounter;
 use mcrs_minecraft_engine_item::{Selected, Slots, Stacks};
 use mcrs_minecraft_engine_world::entity::physics::Transform as PhysicsTransform;
 use mcrs_minecraft_entity::entity_type_keys::EntityType;

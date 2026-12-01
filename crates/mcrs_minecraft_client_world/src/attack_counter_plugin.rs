@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use mcrs_minecraft_damage::AttackCounter;
+use mcrs_minecraft_attack_cooldown::AttackCounter;
 use mcrs_minecraft_engine_item::Selected;
 use mcrs_minecraft_engine_item::Slots;
 use mcrs_minecraft_game_mode::GameMode;

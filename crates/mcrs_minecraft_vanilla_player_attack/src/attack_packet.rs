@@ -10,7 +10,7 @@ use bevy_ecs::query::With;
 use bevy_ecs::system::Query;
 use bevy_ecs::system::Res;
 use bevy_ecs::system::ResMut;
-use mcrs_minecraft_damage::AttackCounter;
+use mcrs_minecraft_attack_cooldown::AttackCounter;
 use mcrs_minecraft_damage::DamageSource;
 use mcrs_minecraft_damage::Hit;
 use mcrs_minecraft_damage::Vitals;

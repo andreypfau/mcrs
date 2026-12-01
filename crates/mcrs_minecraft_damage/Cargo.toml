@@ -1,6 +1,6 @@
 [package]
 name = "mcrs_minecraft_damage"
-description = "The hit procedure of a living entity without Bevy: the damage cooldown, the reductions, the absorption, the health change, the start of the death, the hit record, and the attack counter and the attack delay of a player"
+description = "The hit procedure of a living entity without Bevy: the damage cooldown, the reductions, the absorption, the health change, the start of the death, the hit record"
 version.workspace = true
 edition.workspace = true
 

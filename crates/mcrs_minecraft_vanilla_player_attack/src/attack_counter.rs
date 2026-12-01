@@ -4,7 +4,7 @@ use bevy_ecs::observer::On;
 use bevy_ecs::query::Has;
 use bevy_ecs::system::Query;
 use bevy_ecs::system::Res;
-use mcrs_minecraft_damage::AttackCounter;
+use mcrs_minecraft_attack_cooldown::AttackCounter;
 use mcrs_minecraft_damage::Vitals;
 use mcrs_minecraft_engine_player::UnloadedClient;
 use mcrs_minecraft_engine_world::birth_clock::BirthClock;

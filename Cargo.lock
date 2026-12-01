@@ -4110,6 +4110,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "mcrs_minecraft_attack_cooldown"
+version = "0.5.8"
+dependencies = [
+ "bevy_ecs",
+]
+
+[[package]]
 name = "mcrs_minecraft_banner_pattern"
 version = "0.5.8"
 dependencies = [
@@ -4542,6 +4549,7 @@ version = "0.5.8"
 dependencies = [
  "bevy",
  "getrandom 0.4.1",
+ "mcrs_minecraft_attack_cooldown",
  "mcrs_minecraft_block",
  "mcrs_minecraft_block_entity",
  "mcrs_minecraft_chat",
@@ -4687,6 +4695,7 @@ dependencies = [
  "bytes",
  "getrandom 0.4.1",
  "mcrs_minecraft_assets",
+ "mcrs_minecraft_attack_cooldown",
  "mcrs_minecraft_biome",
  "mcrs_minecraft_biome_file",
  "mcrs_minecraft_block",
@@ -7374,6 +7383,7 @@ dependencies = [
  "mcrs_engine_store",
  "mcrs_minecraft_anvil",
  "mcrs_minecraft_assets",
+ "mcrs_minecraft_attack_cooldown",
  "mcrs_minecraft_biome",
  "mcrs_minecraft_biome_file",
  "mcrs_minecraft_block",
@@ -7853,6 +7863,7 @@ dependencies = [
  "bevy_app",
  "bevy_ecs",
  "glam",
+ "mcrs_minecraft_attack_cooldown",
  "mcrs_minecraft_damage",
  "mcrs_minecraft_engine_block",
  "mcrs_minecraft_engine_damage",
