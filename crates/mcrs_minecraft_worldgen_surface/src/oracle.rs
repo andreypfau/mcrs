@@ -302,7 +302,6 @@ mod tests {
 
     #[test]
     #[expect(clippy::too_many_lines, reason = "one sweep from one shared setup")]
-    #[expect(clippy::excessive_nesting, reason = "a mismatch names its combination")]
     fn the_tape_and_the_oracle_agree_over_the_whole_context_range() {
         let (router, material) = build("overworld");
         let (rules, conditions) = material_corpus();
@@ -386,34 +385,34 @@ mod tests {
                         top,
                         top + 64,
                     ];
-                    for (step, y) in ys.into_iter().enumerate() {
-                        for combination in 0..4 {
-                            let index = (round + step + combination) % 6;
-                            let depth_above = [0, 1, 2, 5, 12, 35][index];
-                            let depth_below = [1, 0, 40, 3, 2, 7][index];
-                            let water_level =
-                                [NO_WATER, y + 8, y - 2, 63, y - 1 + surface_depth, NO_WATER]
-                                    [index];
+                    let cases = ys.into_iter().enumerate().flat_map(|(step, y)| {
+                        (0..4).map(move |combination| (step, y, combination))
+                    });
+                    for (step, y, combination) in cases {
+                        let index = (round + step + combination) % 6;
+                        let depth_above = [0, 1, 2, 5, 12, 35][index];
+                        let depth_below = [1, 0, 40, 3, 2, 7][index];
+                        let water_level =
+                            [NO_WATER, y + 8, y - 2, 63, y - 1 + surface_depth, NO_WATER][index];
 
-                            eval.update_y(depth_above, depth_below, water_level, y);
-                            let tape = eval.apply();
-                            let walked = oracle.apply(&mut eval, &mut visited);
-                            assert_eq!(
-                                tape,
-                                walked,
-                                "tape and oracle disagree at \
-                                 ({bx}, {y}, {bz}) column {column} biome {} \
-                                 depth_above {depth_above} depth_below {depth_below} \
-                                 water_level {water_level} surface_depth {surface_depth} \
-                                 min_surface_level {level} \
-                                 gradient_x {} gradient_z {}",
-                                eval.biome(),
-                                gradients.0,
-                                gradients.1,
-                            );
-                            checked += 1;
-                            produced += usize::from(tape.is_some());
-                        }
+                        eval.update_y(depth_above, depth_below, water_level, y);
+                        let tape = eval.apply();
+                        let walked = oracle.apply(&mut eval, &mut visited);
+                        assert_eq!(
+                            tape,
+                            walked,
+                            "tape and oracle disagree at \
+                             ({bx}, {y}, {bz}) column {column} biome {} \
+                             depth_above {depth_above} depth_below {depth_below} \
+                             water_level {water_level} surface_depth {surface_depth} \
+                             min_surface_level {level} \
+                             gradient_x {} gradient_z {}",
+                            eval.biome(),
+                            gradients.0,
+                            gradients.1,
+                        );
+                        checked += 1;
+                        produced += usize::from(tape.is_some());
                     }
                 }
             }
