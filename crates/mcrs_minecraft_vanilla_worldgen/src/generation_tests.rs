@@ -143,10 +143,6 @@ fn force_eviction(
     evicted
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "stepping and read-back share one stage"
-)]
 fn run_parallel(dim: &Dimension, wanted: &[ColumnPos], drive: Drive) -> (Region, usize) {
     let y_sections = &dim.ctx.y_sections;
     CHUNK_TASK_POOL.get_or_init(|| {
@@ -233,7 +229,17 @@ fn run_parallel(dim: &Dimension, wanted: &[ColumnPos], drive: Drive) -> (Region,
         })
         .collect();
 
-    let region: Region = requests
+    let region = region_of(y_sections, &requests, &generated);
+    check_standing(drive, standing, &region);
+    (region, evicted)
+}
+
+fn region_of(
+    y_sections: &[i32],
+    requests: &[ColumnPos],
+    generated: &BTreeMap<ColumnPos, BTreeMap<i32, ChunkBlocks>>,
+) -> Region {
+    requests
         .iter()
         .map(|&col| {
             let column = y_sections
@@ -255,8 +261,10 @@ fn run_parallel(dim: &Dimension, wanted: &[ColumnPos], drive: Drive) -> (Region,
                 .collect();
             (col, column)
         })
-        .collect();
+        .collect()
+}
 
+fn check_standing(drive: Drive, standing: Vec<(ColumnPos, Column)>, region: &Region) {
     for (col, merged) in standing {
         let landed = region.get(&col).expect("every wanted column was generated");
         assert_eq!(
@@ -272,7 +280,6 @@ fn run_parallel(dim: &Dimension, wanted: &[ColumnPos], drive: Drive) -> (Region,
             );
         }
     }
-    (region, evicted)
 }
 
 fn run_oracle(dim: &Dimension, wanted: &[ColumnPos]) -> Region {
