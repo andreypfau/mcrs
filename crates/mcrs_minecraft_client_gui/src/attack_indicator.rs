@@ -16,15 +16,18 @@ pub(crate) const INDICATOR_BELOW_CENTRE: i32 = 9;
 const PROGRESS_STEPS: f32 = 17.0;
 const FULL_SPRITE_DELAY_LIMIT: f32 = 5.0;
 
+const NO_OFFSET: f32 = 0.0;
 const FULLY_CHARGED: AttackCharge = AttackCharge {
-    counter: u32::MAX,
-    delay: FULL_SPRITE_DELAY_LIMIT,
+    counter: AttackCounter { reset_at: 0 },
+    now: u64::MAX,
+    speed: 4.0,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct AttackCharge {
-    counter: u32,
-    delay: f32,
+    counter: AttackCounter,
+    now: u64,
+    speed: f64,
 }
 
 impl AttackCharge {
@@ -38,22 +41,24 @@ impl AttackCharge {
             return FULLY_CHARGED;
         };
         AttackCharge {
-            counter: counter.ticks(tick.map_or(0, |tick| tick.0)),
-            delay: attack_delay(speed),
+            counter: *counter,
+            now: tick.map_or(0, |tick| tick.0),
+            speed,
         }
     }
 
     fn charge(self) -> f32 {
-        (self.counter as f32 / self.delay).clamp(0.0, 1.0)
+        self.counter.strength(self.now, self.speed, NO_OFFSET)
     }
 
     fn charged_a_tick_ago(self) -> bool {
-        AttackCharge {
-            counter: self.counter.saturating_sub(1),
-            ..self
-        }
-        .charge()
+        self.counter
+            .strength(self.now.saturating_sub(1), self.speed, NO_OFFSET)
             >= 1.0
+    }
+
+    fn delay(self) -> f32 {
+        attack_delay(self.speed)
     }
 }
 
@@ -76,7 +81,7 @@ pub(crate) enum Indicator {
 pub(crate) fn attack_indicator(attack: AttackCharge, aim: Aim) -> Indicator {
     let charge = attack.charge();
     let charged = charge >= 1.0;
-    if charged && aim == Aim::LivingInReach && attack.delay > FULL_SPRITE_DELAY_LIMIT {
+    if charged && aim == Aim::LivingInReach && attack.delay() > FULL_SPRITE_DELAY_LIMIT {
         Indicator::Full
     } else if charged {
         Indicator::Hidden
@@ -96,7 +101,11 @@ mod tests {
 
     #[test]
     fn the_indicator_follows_the_charge_and_the_aim() {
-        let attack = |counter, delay| AttackCharge { counter, delay };
+        let attack = |ticks, delay: f32| AttackCharge {
+            counter: AttackCounter { reset_at: 0 },
+            now: ticks,
+            speed: 20.0 / f64::from(delay),
+        };
         let cases: [(&str, AttackCharge, Aim, Indicator); 7] = [
             (
                 "an empty bar after a reset",

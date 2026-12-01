@@ -106,7 +106,8 @@ mod tests {
 
     fn ticks(app: &App, player: Entity) -> u32 {
         let now = app.world().resource::<GuiTick>().0;
-        app.world().get::<AttackCounter>(player).unwrap().ticks(now)
+        let reset_at = app.world().get::<AttackCounter>(player).unwrap().reset_at;
+        u32::try_from(now - reset_at).unwrap()
     }
 
     fn drop_one(app: &mut App, player: Entity) {
