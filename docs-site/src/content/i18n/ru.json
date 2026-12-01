@@ -15,6 +15,7 @@
   "mcrs.table.works": "Работает",
   "mcrs.table.missing": "Не готово",
   "mcrs.demo.open": "открыть отдельно",
+  "mcrs.media.close": "Закрыть",
   "mcrs.sidebar.toggle": "Свернуть или развернуть панель",
   "mcrs.freshness.title": "Дата документации",
   "mcrs.freshness.text": "Документация сверена с коммитом {commit} от {date}. Ее обновляют пачками, поэтому в main могут быть изменения, которые здесь еще не описаны.",

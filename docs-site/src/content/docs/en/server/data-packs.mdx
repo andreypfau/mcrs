@@ -48,6 +48,7 @@ verified:
   date: 2026-11-30
 ---
 import Status from '~/components/Status.astro';
+import Media from '~/components/Media.astro';
 
 This page is for an admin who wants to add a local data pack to the server. It covers pack selection and precedence, checks for registry and loot errors, and terrain previews without a running server.
 
@@ -76,6 +77,13 @@ Invalid world-generation data can stop startup. If the server cannot build the s
 ## Preview terrain
 
 The same generator can run without a server or Bevy. The [`worldgen_preview` example](https://github.com/PfauLabs/mcrs/blob/main/examples/worldgen_preview/README.md) writes top views and vertical slices as PNG images, including terrain from extra standard data packs. [Use mcrs as a library](/docs/en/crates/use-as-library/#library-entry-points) describes the generator API.[^1097]
+
+<div class="mcrs-media-row">
+<Media src="picture/worldgen-preview-top-block.png" alt="Top view of 384 by 384 blocks: forest, plains, a river and lakes" caption="top_block.png, the map colour of the highest block" />
+<Media src="picture/worldgen-preview-height.png" alt="Grey heightmap of the same area" caption="height.png, the surface height" />
+<Media src="picture/worldgen-preview-biome.png" alt="Biome map of the same area in flat colours" caption="biome.png, one colour per biome" />
+<Media src="picture/worldgen-preview-slice.png" alt="Vertical slice from the top of the world to bedrock with caves" caption="slice_z0.png, a vertical slice at z=0" />
+</div>
 
 ## Restart after a change
 

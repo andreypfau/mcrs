@@ -10,6 +10,7 @@ import { fact } from '~/lib/facts.mjs';
 import Status from '~/components/Status.astro';
 import { Aside, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 import DocsFreshness from '~/components/DocsFreshness.astro';
+import Media from '~/components/Media.astro';
 
 <DocsFreshness />
 
@@ -35,6 +36,8 @@ mcrs - не Java-сервер, переписанный на Rust. Проект 
 ## Что готово сейчас
 
 Генерация мира совпадает с настоящей игрой на эталонных дампах, и клиент этот мир рисует. Сервер сохраняет измененные чанки в файлы регионов, online mode нет.[^82] Эти сведения проверены по исходникам 30.11.2026 на коммите `1cf84286c`, снапшот игры {fact('snapshot')}. Полная таблица есть на странице [Статус](/docs/ru/start/status/).
+
+<Media src="picture/client-taiga-frozen-river.jpg" alt="Снежная тайга, замерзшая река и каменный утес" caption="Снежная тайга, сгенерированная mcrs и нарисованная его клиентом" />
 
 Задать вопрос и почитать отчеты о ходе работы можно в [Discord](https://discord.gg/ged3nMRzwG).
 

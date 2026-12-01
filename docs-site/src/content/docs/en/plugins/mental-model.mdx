@@ -34,6 +34,7 @@ verified:
 
 import Status from '~/components/Status.astro';
 import Demo from '~/components/Demo.astro';
+import Media from '~/components/Media.astro';
 import { Aside } from '@astrojs/starlight/components';
 
 mcrs is built on Bevy ECS, short for entity component system. If you have written plugins for Paper or Minestom, most of what you know about Minecraft still applies. Three habits do not carry over, and this page goes through them one at a time.
@@ -120,6 +121,8 @@ A plugin that needs to see players and blocks must run inside a dimension. Add i
 The demo below runs the same herd of cows twice, once in vanilla order and once in mcrs order.
 
 <Demo src="/docs/demos/cows.html" title="Cows: the same tick, vanilla order and mcrs order" footnote="The demo is in Russian only for now. It shows the idea with a simplified model and does not run the real scheduler." />
+
+<Media src="video/server-pigs-50k-collision.mp4" alt="A pen packed with pigs that walk and push each other; at the end the chat shows the result of /tick query" caption="About 50,000 pigs in a pen walk and collide on a real server. At the end, /tick query reports an average tick of 9.7 ms against a 50 ms budget" />
 
 ## The same input gives the same result
 
