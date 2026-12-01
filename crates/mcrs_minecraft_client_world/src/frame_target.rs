@@ -1,19 +1,69 @@
+use bevy::math::DVec3;
 use bevy::prelude::*;
-use mcrs_minecraft_block::definition::Blocks;
+use mcrs_minecraft_block::definition::{BlockDefinitions, Blocks};
 use mcrs_minecraft_engine_world::entity::physics::Transform as PhysicsTransform;
+use mcrs_minecraft_entity::entity_type_keys::EntityType;
 use mcrs_minecraft_entity_attribute::AttributeInstances;
+use mcrs_minecraft_entity_visual::{ClientEntity, Motion, SyncedData, dimensions};
+use mcrs_minecraft_physics::Aabb;
+use mcrs_minecraft_volume::BlockVolume;
 
-use crate::block_breaking::{Targets, pick};
-use crate::block_target::{Reach, Target};
+use crate::block_target::{EntityBox, Reach, Target, target};
 use crate::column_store::ColumnStore;
-use crate::local_motion::LocalMotion;
-use crate::player::Player;
+use crate::local_motion::{self, LocalMotion};
+use crate::player::{Player, look_direction};
+use crate::section::AIR;
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct FrameTarget(pub Option<Target>);
 
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FrameTargetSystems;
+
+pub type Targets = (
+    Entity,
+    &'static ClientEntity,
+    &'static Motion,
+    &'static SyncedData,
+);
+
+#[must_use]
+pub fn pick(
+    transform: &PhysicsTransform,
+    motion: Option<&LocalMotion>,
+    reach: Reach,
+    blocks: &BlockDefinitions,
+    store: &ColumnStore,
+    targets: &Query<Targets, Without<Player>>,
+) -> Option<Target> {
+    let eye = transform.translation + DVec3::Y * f64::from(local_motion::eye_height(motion));
+    let rotation = transform.rotation;
+    let direction = look_direction(rotation.yaw(), rotation.pitch())
+        .as_dvec3()
+        .normalize();
+    let boxes = targets.iter().filter_map(|(entity, client, motion, data)| {
+        if matches!(client.kind, EntityType::Item | EntityType::ExperienceOrb) || data.is_dying() {
+            return None;
+        }
+        let size = dimensions(client, data)?;
+        let aabb = Aabb::of_body(motion.current.position, size.width, size.height);
+        Some(EntityBox {
+            entity,
+            min: aabb.min,
+            max: aabb.max,
+        })
+    });
+    target(
+        eye,
+        direction,
+        reach,
+        |pos| {
+            let state = store.block(pos).unwrap_or(AIR);
+            blocks.shape(blocks.state(state).selection_shape)
+        },
+        boxes,
+    )
+}
 
 pub(crate) fn aim_frame(
     player: Single<

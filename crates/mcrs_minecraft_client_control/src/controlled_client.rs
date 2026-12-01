@@ -15,13 +15,13 @@ use mcrs_minecraft_chat::MAX_INPUT;
 use mcrs_minecraft_chat_client::Outgoing;
 use mcrs_minecraft_chat_client::Signing;
 use mcrs_minecraft_client_world::attack_input::AttackInput;
-use mcrs_minecraft_client_world::block_breaking;
-use mcrs_minecraft_client_world::block_breaking::Targets;
 use mcrs_minecraft_client_world::block_target;
 use mcrs_minecraft_client_world::block_target::Reach;
 use mcrs_minecraft_client_world::chat::SendChat;
 use mcrs_minecraft_client_world::column_store::ColumnStore;
 use mcrs_minecraft_client_world::food_level::FoodLevel;
+use mcrs_minecraft_client_world::frame_target;
+use mcrs_minecraft_client_world::frame_target::Targets;
 use mcrs_minecraft_client_world::joined_game::JoinedGame;
 use mcrs_minecraft_client_world::local_motion;
 use mcrs_minecraft_client_world::local_motion::LocalMotion;
@@ -182,7 +182,7 @@ impl ControlledClient<'_, '_> {
             self.blocks.as_deref(),
             self.columns.as_deref(),
         ) {
-            (Some(reach), Some(blocks), Some(columns)) => block_breaking::pick(
+            (Some(reach), Some(blocks), Some(columns)) => frame_target::pick(
                 player.transform,
                 player.motion,
                 reach,

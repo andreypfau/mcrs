@@ -9,11 +9,10 @@ use mcrs_minecraft_engine_world::entity::physics::Transform as PhysicsTransform;
 use mcrs_minecraft_entity::entity_type_keys::EntityType;
 use mcrs_minecraft_entity_attribute::AttributeInstances;
 use mcrs_minecraft_entity_attribute::attribute_keys::Attribute;
-use mcrs_minecraft_entity_visual::{ClientEntity, Motion, SyncedData, dimensions};
 use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
 use mcrs_minecraft_network::ConnectionState;
 use mcrs_minecraft_network::client::ClientConnection;
-use mcrs_minecraft_physics::{Aabb, PlayerState};
+use mcrs_minecraft_physics::PlayerState;
 use mcrs_minecraft_protocol::{VarInt, WritePacket};
 use mcrs_minecraft_protocol_game::player::PlayerAction;
 use mcrs_minecraft_protocol_game::serverbound::{
@@ -25,15 +24,15 @@ use mcrs_voxel::{BlockPos, BlockStateId};
 use crate::attack_counter_plugin::{self, AttackCounterPlugin};
 use crate::attack_input::AttackInput;
 use crate::block_prediction::BlockPredictions;
-use crate::block_target::{BlockHit, EntityBox, Reach, Target, target};
+use crate::block_target::{BlockHit, Reach, Target};
 use crate::column_store::ColumnStore;
-use crate::frame_target::{FrameTargetSystems, aim_frame};
+use crate::frame_target::{FrameTargetSystems, Targets, aim_frame, pick};
 use crate::game_mode::PermissionLevel;
 use crate::gui_tick::GuiTick;
 use crate::hotbar_sync::SendSelectedSlot;
-use crate::local_motion::{self, LocalMotion};
+use crate::local_motion::LocalMotion;
 use crate::local_player::LocalPlayerTick;
-use crate::player::{Player, look_direction};
+use crate::player::Player;
 use crate::scripted_input::ScriptedInput;
 use crate::section::AIR;
 
@@ -196,13 +195,6 @@ fn is_operator_block(blocks: &BlockDefinitions, state: BlockStateId) -> bool {
     })
 }
 
-pub type Targets = (
-    Entity,
-    &'static ClientEntity,
-    &'static Motion,
-    &'static SyncedData,
-);
-
 struct ClientWorld<'a, 'w, 's> {
     targets: &'a Query<'w, 's, Targets, Without<Player>>,
     attacker: Option<Mut<'a, LocalMotion>>,
@@ -277,44 +269,6 @@ impl ClientWorld<'_, '_, '_> {
             attack_counter_plugin::reset(counter.reborrow(), self.tick);
         }
     }
-}
-
-#[must_use]
-pub fn pick(
-    transform: &PhysicsTransform,
-    motion: Option<&LocalMotion>,
-    reach: Reach,
-    blocks: &BlockDefinitions,
-    store: &ColumnStore,
-    targets: &Query<Targets, Without<Player>>,
-) -> Option<Target> {
-    let eye = transform.translation + DVec3::Y * f64::from(local_motion::eye_height(motion));
-    let rotation = transform.rotation;
-    let direction = look_direction(rotation.yaw(), rotation.pitch())
-        .as_dvec3()
-        .normalize();
-    let boxes = targets.iter().filter_map(|(entity, client, motion, data)| {
-        if matches!(client.kind, EntityType::Item | EntityType::ExperienceOrb) || data.is_dying() {
-            return None;
-        }
-        let size = dimensions(client, data)?;
-        let aabb = Aabb::of_body(motion.current.position, size.width, size.height);
-        Some(EntityBox {
-            entity,
-            min: aabb.min,
-            max: aabb.max,
-        })
-    });
-    target(
-        eye,
-        direction,
-        reach,
-        |pos| {
-            let state = store.block(pos).unwrap_or(AIR);
-            blocks.shape(blocks.state(state).selection_shape)
-        },
-        boxes,
-    )
 }
 
 #[expect(
