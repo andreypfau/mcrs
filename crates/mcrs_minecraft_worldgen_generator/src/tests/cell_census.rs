@@ -95,14 +95,45 @@ fn a_lattice_borrowing_shorter_neighbour_planes_matches_a_lattice_filled_alone()
 
 mod exhaustive {
     use super::*;
+    use glam::{IVec2, IVec3};
+
+    fn check_cell(
+        label: &str,
+        min: IVec3,
+        chunk: IVec2,
+        bound: Interval,
+        verdict: CellFill,
+        dense: &[f32],
+    ) -> u64 {
+        for &density in dense {
+            assert!(
+                density >= bound.min() && density <= bound.max(),
+                "[{label}] cell at {min} of chunk {chunk}: density {density:e} outside the bound [{:e}, {:e}]",
+                bound.min(),
+                bound.max()
+            );
+        }
+        match verdict {
+            CellFill::Mixed => 0,
+            CellFill::Solid => {
+                assert!(
+                    dense.iter().all(|d| *d > 0.0),
+                    "[{label}] cell at {min} settled solid but holds void"
+                );
+                1
+            }
+            _ => {
+                assert!(
+                    dense.iter().all(|d| *d <= 0.0),
+                    "[{label}] cell at {min} settled empty but holds substance"
+                );
+                1
+            }
+        }
+    }
 
     #[test]
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "checks the densities of each lattice cell against the bound the cell settled on, one loop per axis"
-    )]
     fn a_cell_bound_contains_every_density_inside_it() {
-        use glam::IVec3;
         use mcrs_minecraft_noise::sample_grid::SampleGrid;
         use mcrs_minecraft_worldgen_density::router::FINAL_DENSITY;
 
@@ -124,60 +155,35 @@ mod exhaustive {
                 let mut fluid = column_fluid_field(&router, &mut aquifer, cx * 16, cz * 16);
                 fill.corners.resize(lattice.width, Interval::exact(0.0));
                 let size = lattice.volume.size();
-                for z in 0..size.z - 1 {
-                    for x in 0..size.x - 1 {
-                        for y in 0..size.y - 1 {
-                            let at = IVec3::new(x, y, z);
-                            let verdict = lattice.classify(&router, at, &mut fluid, &mut fill);
-                            corner_bounds(&lattice.values, &lattice.volume, at, &mut fill.corners);
-                            let min = IVec3::new(
-                                lattice.volume.block_x(x),
-                                lattice.volume.block_y(y),
-                                lattice.volume.block_z(z),
-                            );
-                            let Some(bound) = router.final_density_cell_bounds(
-                                &fill.corners,
-                                min,
-                                min + cell - 1,
-                                &mut fill.cell_terms,
-                            ) else {
-                                continue;
-                            };
+                let lattice_cells = (0..size.z - 1).flat_map(|z| {
+                    (0..size.x - 1)
+                        .flat_map(move |x| (0..size.y - 1).map(move |y| IVec3::new(x, y, z)))
+                });
+                for at in lattice_cells {
+                    let verdict = lattice.classify(&router, at, &mut fluid, &mut fill);
+                    corner_bounds(&lattice.values, &lattice.volume, at, &mut fill.corners);
+                    let min = IVec3::new(
+                        lattice.volume.block_x(at.x),
+                        lattice.volume.block_y(at.y),
+                        lattice.volume.block_z(at.z),
+                    );
+                    let Some(bound) = router.final_density_cell_bounds(
+                        &fill.corners,
+                        min,
+                        min + cell - 1,
+                        &mut fill.cell_terms,
+                    ) else {
+                        continue;
+                    };
 
-                            let volume = SampleGrid::dense(cell, min);
-                            router
-                                .program()
-                                .fill(&mut fill.ws, &volume, FINAL_DENSITY, &mut dense);
+                    let volume = SampleGrid::dense(cell, min);
+                    router
+                        .program()
+                        .fill(&mut fill.ws, &volume, FINAL_DENSITY, &mut dense);
 
-                            cells += 1;
-                            for &density in dense.iter() {
-                                assert!(
-                                    density >= bound.min() && density <= bound.max(),
-                                    "[{label}] cell at {min} of chunk {cx},{cz}: density {density:e} \
-                                     outside the bound [{:e}, {:e}]",
-                                    bound.min(),
-                                    bound.max()
-                                );
-                            }
-                            match verdict {
-                                CellFill::Mixed => {}
-                                CellFill::Solid => {
-                                    settled += 1;
-                                    assert!(
-                                        dense.iter().all(|d| *d > 0.0),
-                                        "[{label}] cell at {min} settled solid but holds void"
-                                    );
-                                }
-                                _ => {
-                                    settled += 1;
-                                    assert!(
-                                        dense.iter().all(|d| *d <= 0.0),
-                                        "[{label}] cell at {min} settled empty but holds substance"
-                                    );
-                                }
-                            }
-                        }
-                    }
+                    cells += 1;
+                    let chunk = IVec2::new(cx, cz);
+                    settled += check_cell(label, min, chunk, bound, verdict, &dense);
                 }
             }
         }

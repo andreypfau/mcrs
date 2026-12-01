@@ -1,4 +1,5 @@
 use bytes::Buf;
+use mcrs_minecraft_chunk::palette::BiomePalette;
 use mcrs_minecraft_fixtures::fixture;
 use mcrs_minecraft_worldgen_testing::dump_string;
 
@@ -65,8 +66,32 @@ fn read_dump() -> Vec<Column> {
 mod exhaustive {
     use super::*;
 
+    fn compare_section(
+        column: &Column,
+        index: usize,
+        section_y: i32,
+        container: &BiomePalette,
+        names: &[&str],
+    ) -> usize {
+        let mut checked = 0;
+        for y in 0..16 {
+            for z in 0..16 {
+                for x in 0..16 {
+                    let want = column.at(index, x, y, z);
+                    let got = names[container.get_cell(x, y, z).unwrap() as usize];
+                    assert_eq!(
+                        got, want,
+                        "seed {} chunk {},{} section {section_y} block {x},{y},{z}",
+                        column.seed, column.chunk_x, column.chunk_z,
+                    );
+                    checked += 1;
+                }
+            }
+        }
+        checked
+    }
+
     #[test]
-    #[expect(clippy::excessive_nesting, reason = "a mismatch names its block")]
     fn the_stored_biomes_match_the_reference_block_for_block() {
         let (table, ids) = overworld_table();
         let mut names = vec![""; ids.len()];
@@ -90,20 +115,7 @@ mod exhaustive {
             assert_eq!(containers.len(), sections.len());
 
             for (index, container) in containers.iter().enumerate() {
-                for y in 0..16 {
-                    for z in 0..16 {
-                        for x in 0..16 {
-                            let want = column.at(index, x, y, z);
-                            let got = names[container.get_cell(x, y, z).unwrap() as usize];
-                            assert_eq!(
-                                got, want,
-                                "seed {} chunk {},{} section {} block {x},{y},{z}",
-                                column.seed, column.chunk_x, column.chunk_z, sections[index],
-                            );
-                            checked += 1;
-                        }
-                    }
-                }
+                checked += compare_section(column, index, sections[index], container, &names);
             }
         }
         assert_eq!(

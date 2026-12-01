@@ -19,16 +19,18 @@ use mcrs_minecraft_biome::parameter_list::Preset;
 use mcrs_minecraft_chunk::palette::{BiomePalette, BlockPalette};
 use mcrs_minecraft_value_provider::HeightContext;
 use mcrs_minecraft_worldgen_density::program::Workspace;
+use mcrs_minecraft_worldgen_density::router::NoiseRouter;
 use mcrs_minecraft_worldgen_generator::modern_carvers::{
     CarverBiomeTable, ModernCarverBlockIds, TerrainCarving, modern_carving_mask,
 };
-use mcrs_minecraft_worldgen_generator::multi_noise_biomes::MultiNoiseBiomeTable;
+use mcrs_minecraft_worldgen_generator::multi_noise_biomes::{BiomeGrid, MultiNoiseBiomeTable};
 use mcrs_minecraft_worldgen_generator::task::CancellationToken;
 use mcrs_minecraft_worldgen_generator::{
     ColumnBlocks, NO_TOP, SurfaceIds, SurfaceStates, apply_material_surface, fill_column_dense_any,
     multi_noise_grid, multi_noise_palettes,
 };
 use mcrs_minecraft_worldgen_surface::MaterialScratch;
+use mcrs_minecraft_worldgen_surface::compile::MaterialProgram;
 
 use common::support::{biome_id, biomes_of, carvers_of, corpus, material_router, registries_over};
 
@@ -116,166 +118,194 @@ struct Stages {
     pack: Duration,
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "reads the arguments, builds the router and material rules, then times each stage over the same region and prints the table of costs"
-)]
-fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let side: i32 = args.first().and_then(|s| s.parse().ok()).unwrap_or(8);
-    let seed: u64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(845);
-    let offset: i32 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(0);
-    let repeats: u32 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(1).max(1);
+struct Pipeline<'a> {
+    seed: u64,
+    y_sections: &'a [i32],
+    router: &'a NoiseRouter,
+    material: &'a MaterialProgram,
+    table: &'a MultiNoiseBiomeTable,
+    carvers: &'a CarverBiomeTable,
+    carver_ids: &'a ModernCarverBlockIds,
+    surface_ids: &'a SurfaceIds,
+    surface_states: &'a SurfaceStates,
+    height: HeightContext,
+    cancel: &'a CancellationToken,
+}
 
-    let ids = biome_ids();
-    let mut names = vec![String::from("?"); ids.len().max(ABSENT_BIOME as usize + 1)];
-    for (name, &id) in &ids {
-        names[id as usize] = name.strip_prefix("minecraft:").unwrap_or(name).to_owned();
+struct Buffers {
+    column: ColumnBlocks,
+    scratch: MaterialScratch,
+    ws: Workspace,
+    cells: AquiferCells,
+}
+
+struct ColumnRun {
+    stages: Stages,
+    sections: u64,
+    dominant: u8,
+}
+
+struct Best {
+    per_column: Vec<f64>,
+    per_biome: BTreeMap<u8, (u32, Stages)>,
+    wall: Duration,
+    lowest: Option<Stages>,
+    sink: u64,
+}
+
+fn dominant_biome(tops: &[i32; 256], grid: &BiomeGrid) -> u8 {
+    let mut counts = [0u32; 256];
+    for cz in 0..4i32 {
+        for cx in 0..4i32 {
+            let top = tops[((cz * 4 + 1) * 16 + cx * 4 + 1) as usize];
+            let block_y = if top == NO_TOP {
+                grid.volume.min_block().y
+            } else {
+                top
+            };
+            let cy = (block_y - grid.volume.min_block().y)
+                .div_euclid(4)
+                .clamp(0, grid.volume.size().y - 1);
+            counts[grid.get(cx + 1, cy, cz + 1) as usize] += 1;
+        }
     }
-    let mut numbered: Vec<(&u16, &str)> =
-        ids.iter().map(|(name, id)| (id, name.as_str())).collect();
-    numbered.sort();
-    let leading: Vec<&str> = numbered.into_iter().map(|(_, name)| name).collect();
-    let registries = registries_over(&leading);
-    let (router, material) = material_router("overworld", seed, &registries);
-    let table = MultiNoiseBiomeTable::of_preset(Preset::Overworld, biomes_of(&registries)).unwrap();
-    let carvers = CarverBiomeTable::from_climate(Preset::Overworld.parameter_list(), carvers_of);
-    let carver_ids = ModernCarverBlockIds::resolve(corpus(), []);
-    let biome = |name: &str| biome_id(&registries, name);
-    let surface_ids = SurfaceIds {
-        eroded_badlands: biome("minecraft:eroded_badlands"),
-        frozen_ocean: biome("minecraft:frozen_ocean"),
-        deep_frozen_ocean: biome("minecraft:deep_frozen_ocean"),
-    };
-    let surface_states = SurfaceStates::new(corpus());
-    let height = HeightContext {
-        min_y: router.noise.min_y,
-        depth: router.noise.height as i32,
-        sea_level: router.sea_level,
-    };
-    let y_sections: Vec<i32> = (-4..20).collect();
-    let cancel = CancellationToken::new();
+    counts
+        .iter()
+        .enumerate()
+        .max_by_key(|&(_, &c)| c)
+        .map(|(id, _)| id as u8)
+        .unwrap()
+}
 
-    let mut column = ColumnBlocks::new(&y_sections);
-    let mut scratch = MaterialScratch::default();
-    let mut ws = Workspace::new();
-    let mut cells = AquiferCells::default();
-    let mut sink = 0u64;
+fn run(
+    pipeline: &Pipeline,
+    buffers: &mut Buffers,
+    climate: &ClimateBox,
+    x: i32,
+    z: i32,
+) -> ColumnRun {
+    let Buffers {
+        column,
+        scratch,
+        ws,
+        cells,
+    } = buffers;
+    let mut s = Stages::default();
+    let t = thread_time();
+    let mut filled = fill_column_dense_any(
+        column,
+        x,
+        z,
+        pipeline.y_sections,
+        pipeline.router,
+        cells,
+        &ColumnBiomes::None,
+        None,
+        None,
+        pipeline.cancel,
+    )
+    .unwrap();
+    s.fill = thread_time() - t;
+    let t = thread_time();
+    let biomes = multi_noise_palettes(
+        pipeline.router,
+        pipeline.table,
+        Some(climate),
+        x * 16,
+        z * 16,
+        pipeline.y_sections,
+    );
+    s.biomes = thread_time() - t;
 
-    let run = |column: &mut ColumnBlocks,
-               scratch: &mut MaterialScratch,
-               ws: &mut Workspace,
-               climate: &ClimateBox,
-               cells: &mut AquiferCells,
-               x: i32,
-               z: i32|
-     -> (Stages, u64, u8) {
-        let mut s = Stages::default();
-        let t = thread_time();
-        let mut filled = fill_column_dense_any(
-            column,
+    let grid = multi_noise_grid(
+        pipeline.router,
+        pipeline.table,
+        Some(climate),
+        x * 16,
+        z * 16,
+        pipeline.y_sections,
+    )
+    .unwrap();
+    let dominant = dominant_biome(&filled.tops, &grid);
+
+    let t = thread_time();
+    let mask = modern_carving_mask(
+        x,
+        z,
+        pipeline.seed as i64,
+        pipeline.router,
+        ws,
+        pipeline.carvers,
+        pipeline.height,
+    );
+    s.carve = thread_time() - t;
+
+    let t = thread_time();
+    apply_material_surface(
+        column,
+        x,
+        z,
+        &mut filled.tops,
+        &biomes,
+        pipeline.y_sections[0],
+        pipeline.router,
+        pipeline.material,
+        pipeline.surface_ids,
+        pipeline.surface_states,
+        scratch,
+        Some(&mut TerrainCarving::new(
+            &mask,
+            pipeline.carver_ids,
+            &mut filled.fluid,
+            pipeline.router,
             x,
             z,
-            &y_sections,
-            &router,
-            cells,
-            &ColumnBiomes::None,
-            None,
-            None,
-            &cancel,
-        )
-        .unwrap();
-        s.fill = thread_time() - t;
-        let t = thread_time();
-        let biomes =
-            multi_noise_palettes(&router, &table, Some(climate), x * 16, z * 16, &y_sections);
-        s.biomes = thread_time() - t;
+        )),
+    );
+    s.surface = thread_time() - t;
+    CHECK.fetch_xor(
+        column_hash(column).rotate_left((x * 7 + z * 13) as u32 & 63),
+        Ordering::Relaxed,
+    );
 
-        let dominant = {
-            let g = multi_noise_grid(&router, &table, Some(climate), x * 16, z * 16, &y_sections)
-                .unwrap();
-            let mut counts = [0u32; 256];
-            for cz in 0..4i32 {
-                for cx in 0..4i32 {
-                    let top = filled.tops[((cz * 4 + 1) * 16 + cx * 4 + 1) as usize];
-                    let block_y = if top == NO_TOP {
-                        g.volume.min_block().y
-                    } else {
-                        top
-                    };
-                    let cy = (block_y - g.volume.min_block().y)
-                        .div_euclid(4)
-                        .clamp(0, g.volume.size().y - 1);
-                    counts[g.get(cx + 1, cy, cz + 1) as usize] += 1;
-                }
-            }
-            counts
-                .iter()
-                .enumerate()
-                .max_by_key(|&(_, &c)| c)
-                .map(|(id, _)| id as u8)
-                .unwrap()
-        };
+    let t = thread_time();
+    let sections = column.into_sections(&biomes);
+    s.pack = thread_time() - t;
+    BIOME_CHECK.fetch_xor(
+        biome_hash(&sections).rotate_left((x * 7 + z * 13) as u32 & 63),
+        Ordering::Relaxed,
+    );
+    ColumnRun {
+        stages: s,
+        sections: sections.len() as u64,
+        dominant,
+    }
+}
 
-        let t = thread_time();
-        let mask = modern_carving_mask(x, z, seed as i64, &router, ws, &carvers, height);
-        s.carve = thread_time() - t;
-
-        let t = thread_time();
-        apply_material_surface(
-            column,
-            x,
-            z,
-            &mut filled.tops,
-            &biomes,
-            y_sections[0],
-            &router,
-            &material,
-            &surface_ids,
-            &surface_states,
-            scratch,
-            Some(&mut TerrainCarving::new(
-                &mask,
-                &carver_ids,
-                &mut filled.fluid,
-                &router,
-                x,
-                z,
-            )),
-        );
-        s.surface = thread_time() - t;
-        CHECK.fetch_xor(
-            column_hash(column).rotate_left((x * 7 + z * 13) as u32 & 63),
-            Ordering::Relaxed,
-        );
-
-        let t = thread_time();
-        let sections = column.into_sections(&biomes);
-        s.pack = thread_time() - t;
-        BIOME_CHECK.fetch_xor(
-            biome_hash(&sections).rotate_left((x * 7 + z * 13) as u32 & 63),
-            Ordering::Relaxed,
-        );
-        (s, sections.len() as u64, dominant)
-    };
-
+fn warm_up(pipeline: &Pipeline, buffers: &mut Buffers, offset: i32) {
     let warm: Vec<ColumnPos> = (0..2)
         .map(|x| ColumnPos::new(offset + x, offset - 1))
         .collect();
-    let climate = ClimateBox::sample(&router, &table, warm.iter().copied(), &y_sections).unwrap();
-    cover_fill_group(&router, warm.iter().copied(), &mut cells);
+    let climate = ClimateBox::sample(
+        pipeline.router,
+        pipeline.table,
+        warm.iter().copied(),
+        pipeline.y_sections,
+    )
+    .unwrap();
+    cover_fill_group(pipeline.router, warm.iter().copied(), &mut buffers.cells);
     for col in &warm {
-        run(
-            &mut column,
-            &mut scratch,
-            &mut ws,
-            &climate,
-            &mut cells,
-            col.x,
-            col.z,
-        );
+        run(pipeline, buffers, &climate, col.x, col.z);
     }
+}
 
+fn measure(
+    pipeline: &Pipeline,
+    buffers: &mut Buffers,
+    side: i32,
+    offset: i32,
+    repeats: u32,
+) -> Best {
     let warm_check = CHECK.load(Ordering::Relaxed);
     let warm_biome_check = BIOME_CHECK.load(Ordering::Relaxed);
     let mut per_column: Vec<f64> = Vec::new();
@@ -283,6 +313,7 @@ fn main() {
     let mut best_all = Duration::MAX;
     let mut wall = Duration::ZERO;
     let mut lowest: Option<Stages> = None;
+    let mut sink = 0u64;
     for _ in 0..repeats {
         CHECK.store(warm_check, Ordering::Relaxed);
         BIOME_CHECK.store(warm_biome_check, Ordering::Relaxed);
@@ -300,23 +331,23 @@ fn main() {
                     })
                     .collect();
                 let t = thread_time();
-                let climate =
-                    ClimateBox::sample(&router, &table, group.iter().copied(), &y_sections)
-                        .unwrap();
+                let climate = ClimateBox::sample(
+                    pipeline.router,
+                    pipeline.table,
+                    group.iter().copied(),
+                    pipeline.y_sections,
+                )
+                .unwrap();
                 let share = (thread_time() - t) / group.len() as u32;
                 let t = thread_time();
-                cover_fill_group(&router, group.iter().copied(), &mut cells);
+                cover_fill_group(pipeline.router, group.iter().copied(), &mut buffers.cells);
                 let cover_share = (thread_time() - t) / group.len() as u32;
                 for col in group {
-                    let (mut s, n, dominant) = run(
-                        &mut column,
-                        &mut scratch,
-                        &mut ws,
-                        &climate,
-                        &mut cells,
-                        col.x,
-                        col.z,
-                    );
+                    let ColumnRun {
+                        stages: mut s,
+                        sections: n,
+                        dominant,
+                    } = run(pipeline, buffers, &climate, col.x, col.z);
                     s.biomes += share;
                     s.fill += cover_share;
                     total.fill += s.fill;
@@ -354,6 +385,23 @@ fn main() {
             pack: low.pack.min(total.pack),
         }));
     }
+    Best {
+        per_column,
+        per_biome,
+        wall,
+        lowest,
+        sink,
+    }
+}
+
+fn report(seed: u64, side: i32, offset: i32, repeats: u32, names: &[String], best: Best) {
+    let Best {
+        mut per_column,
+        per_biome,
+        wall,
+        lowest,
+        sink,
+    } = best;
     let total = lowest.unwrap_or_default();
     let n = (side * side) as f64;
     let ms = |d: Duration| d.as_secs_f64() * 1e3 / n;
@@ -421,4 +469,64 @@ fn main() {
             each(s.surface),
         );
     }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let side: i32 = args.first().and_then(|s| s.parse().ok()).unwrap_or(8);
+    let seed: u64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(845);
+    let offset: i32 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(0);
+    let repeats: u32 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(1).max(1);
+
+    let ids = biome_ids();
+    let mut names = vec![String::from("?"); ids.len().max(ABSENT_BIOME as usize + 1)];
+    for (name, &id) in &ids {
+        names[id as usize] = name.strip_prefix("minecraft:").unwrap_or(name).to_owned();
+    }
+    let mut numbered: Vec<(&u16, &str)> =
+        ids.iter().map(|(name, id)| (id, name.as_str())).collect();
+    numbered.sort();
+    let leading: Vec<&str> = numbered.into_iter().map(|(_, name)| name).collect();
+    let registries = registries_over(&leading);
+    let (router, material) = material_router("overworld", seed, &registries);
+    let table = MultiNoiseBiomeTable::of_preset(Preset::Overworld, biomes_of(&registries)).unwrap();
+    let carvers = CarverBiomeTable::from_climate(Preset::Overworld.parameter_list(), carvers_of);
+    let carver_ids = ModernCarverBlockIds::resolve(corpus(), []);
+    let biome = |name: &str| biome_id(&registries, name);
+    let surface_ids = SurfaceIds {
+        eroded_badlands: biome("minecraft:eroded_badlands"),
+        frozen_ocean: biome("minecraft:frozen_ocean"),
+        deep_frozen_ocean: biome("minecraft:deep_frozen_ocean"),
+    };
+    let surface_states = SurfaceStates::new(corpus());
+    let height = HeightContext {
+        min_y: router.noise.min_y,
+        depth: router.noise.height as i32,
+        sea_level: router.sea_level,
+    };
+    let y_sections: Vec<i32> = (-4..20).collect();
+    let cancel = CancellationToken::new();
+
+    let pipeline = Pipeline {
+        seed,
+        y_sections: &y_sections,
+        router: &router,
+        material: &material,
+        table: &table,
+        carvers: &carvers,
+        carver_ids: &carver_ids,
+        surface_ids: &surface_ids,
+        surface_states: &surface_states,
+        height,
+        cancel: &cancel,
+    };
+    let mut buffers = Buffers {
+        column: ColumnBlocks::new(&y_sections),
+        scratch: MaterialScratch::default(),
+        ws: Workspace::new(),
+        cells: AquiferCells::default(),
+    };
+    warm_up(&pipeline, &mut buffers, offset);
+    let best = measure(&pipeline, &mut buffers, side, offset, repeats);
+    report(seed, side, offset, repeats, &names, best);
 }

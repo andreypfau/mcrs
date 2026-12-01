@@ -72,10 +72,6 @@ fn y_sections() -> Vec<i32> {
 }
 
 #[test]
-#[expect(
-    clippy::excessive_nesting,
-    reason = "one loop per parameter so a changed lookup shows"
-)]
 fn the_overworld_parameter_list_builds_the_overworld_table() {
     const STEPS: [f32; 5] = [-1.0, -0.5, 0.0, 0.5, 1.0];
     const DEPTHS: [f32; 5] = [-0.5, 0.0, 0.2, 0.55, 1.0];
@@ -83,27 +79,18 @@ fn the_overworld_parameter_list_builds_the_overworld_table() {
     assert_eq!(table.len(), overworld_parameter_list().len());
 
     let mut digest = 0xcbf2_9ce4_8422_2325_u64;
-    for temperature in STEPS {
-        for humidity in STEPS {
-            for continentalness in STEPS {
-                for erosion in STEPS {
-                    for depth in DEPTHS {
-                        for weirdness in STEPS {
-                            let target = TargetPoint::new(
-                                temperature,
-                                humidity,
-                                continentalness,
-                                erosion,
-                                depth,
-                                weirdness,
-                            );
-                            digest ^= u64::from(table.biome_at(target).unwrap());
-                            digest = digest.wrapping_mul(0x0000_0100_0000_01b3);
-                        }
-                    }
-                }
-            }
-        }
+    for index in 0..STEPS.len().pow(6) {
+        let digit = |place: u32| index / STEPS.len().pow(place) % STEPS.len();
+        let target = TargetPoint::new(
+            STEPS[digit(5)],
+            STEPS[digit(4)],
+            STEPS[digit(3)],
+            STEPS[digit(2)],
+            DEPTHS[digit(1)],
+            STEPS[digit(0)],
+        );
+        digest ^= u64::from(table.biome_at(target).unwrap());
+        digest = digest.wrapping_mul(0x0000_0100_0000_01b3);
     }
     assert_eq!(digest, 15_074_558_872_385_058_528);
 }

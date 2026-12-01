@@ -334,11 +334,50 @@ fn bypassing_every_shortcut_writes_the_same_blocks_under_carving() {
     assert!(carved_changes > 0, "the carving lattice changed no block");
 }
 
+#[cfg(test)]
+struct CarvedTops {
+    mask: CarvingMask,
+    grass_tops: Vec<(i32, i32, i32)>,
+    water_tops: Vec<(i32, i32, i32)>,
+}
+
+#[cfg(test)]
+fn carve_tops(plain: &ColumnBlocks, grass: VoxelId, dirt: VoxelId, fluid: VoxelId) -> CarvedTops {
+    let top_of = |column: &ColumnBlocks, x: i32, z: i32| {
+        (-64..320)
+            .rev()
+            .find(|&y| column.get(x, y, z).is_some_and(|state| state != AIR))
+    };
+
+    let mut mask = CarvingMask::new(-63, 319 - 7);
+    let mut grass_tops = Vec::new();
+    let mut water_tops = Vec::new();
+    for x in 0..16 {
+        for z in 0..16 {
+            let Some(top) = top_of(plain, x, z) else {
+                continue;
+            };
+            match plain.get(x, top, z) {
+                Some(state) if state == grass && plain.get(x, top - 1, z) == Some(dirt) => {
+                    grass_tops.push((x, top, z));
+                    mask.carve(x, top, z);
+                }
+                Some(state) if state == fluid => {
+                    water_tops.push((x, top, z));
+                    mask.carve(x, top, z);
+                }
+                _ => {}
+            }
+        }
+    }
+    CarvedTops {
+        mask,
+        grass_tops,
+        water_tops,
+    }
+}
+
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "carved and uncarved columns read side by side"
-)]
 fn a_carved_top_bares_dirt_that_is_surfaced_again_and_water_is_never_carved() {
     let ids = biome_ids();
     let (router, material) = overworld_material_router(2, &ids);
@@ -363,33 +402,11 @@ fn a_carved_top_bares_dirt_that_is_surfaced_again_and_water_is_never_carved() {
         );
         let dirt = VoxelId::from(corpus().default_state("minecraft:dirt").unwrap().number());
         let fluid = router.default_fluid_state;
-        let top_of = |column: &ColumnBlocks, x: i32, z: i32| {
-            (-64..320)
-                .rev()
-                .find(|&y| column.get(x, y, z).is_some_and(|state| state != AIR))
-        };
-
-        let mut mask = CarvingMask::new(-63, 319 - 7);
-        let mut grass_tops = Vec::new();
-        let mut water_tops = Vec::new();
-        for x in 0..16 {
-            for z in 0..16 {
-                let Some(top) = top_of(&plain, x, z) else {
-                    continue;
-                };
-                match plain.get(x, top, z) {
-                    Some(state) if state == grass && plain.get(x, top - 1, z) == Some(dirt) => {
-                        grass_tops.push((x, top, z));
-                        mask.carve(x, top, z);
-                    }
-                    Some(state) if state == fluid => {
-                        water_tops.push((x, top, z));
-                        mask.carve(x, top, z);
-                    }
-                    _ => {}
-                }
-            }
-        }
+        let CarvedTops {
+            mask,
+            grass_tops,
+            water_tops,
+        } = carve_tops(&plain, grass, dirt, fluid);
 
         let table = table_over(&ids);
         let mut column = ColumnBlocks::new(&y_sections);

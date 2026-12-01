@@ -19,6 +19,7 @@ use crate::structures::index::{BiomeLookup, EndBiomes, StructureIndex};
 use crate::structures::live_sets;
 use mcrs_minecraft_heightmap::{HeightmapKinds, heightmap_predicates};
 use mcrs_minecraft_worldgen_structure::frozen::{DimensionStructureTables, StructureKind};
+use mcrs_minecraft_worldgen_structure::site::Site;
 
 const MAGIC: &[u8; 8] = b"MCSITES1";
 
@@ -319,11 +320,18 @@ mod exhaustive {
         );
     }
 
+    fn check_site(
+        label: &str,
+        site: Option<Site>,
+        expected: Option<(IVec3, bool)>,
+    ) -> Option<bool> {
+        let (site, (position, ok)) = site.zip(expected)?;
+        assert_eq!(site.position, position, "{label}: position");
+        assert_eq!(site.biome_ok, ok, "{label}: biome");
+        Some(ok)
+    }
+
     #[test]
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "pairing inline so a mismatch names the structure"
-    )]
     fn structure_sites_match_the_oracle() {
         let dump = read_dump();
         assert_eq!(dump.len(), 5, "the dump lost seeds");
@@ -348,12 +356,9 @@ mod exhaustive {
                         let site = index.site(case.chunk, id);
                         assert_eq!(site.is_some(), case.site.is_some(), "{label}: present");
                         cases += 1;
-                        if let (Some(site), Some((position, ok))) = (site, case.site) {
-                            assert_eq!(site.position, position, "{label}: position");
-                            assert_eq!(site.biome_ok, ok, "{label}: biome");
-                            present += 1;
-                            biome_ok += ok as u32;
-                        }
+                        let ok = check_site(&label, site, case.site);
+                        present += u32::from(ok.is_some());
+                        biome_ok += u32::from(ok == Some(true));
                     }
                 }
             }
@@ -362,10 +367,6 @@ mod exhaustive {
     }
 
     #[test]
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "pairing inline so a mismatch names the structure"
-    )]
     fn hardcoded_sites_match_the_oracle() {
         let dump = read_dump();
         let frozen = frozen_shared();
@@ -391,12 +392,9 @@ mod exhaustive {
                         let site = index.site(case.chunk, id);
                         assert_eq!(site.is_some(), case.site.is_some(), "{label}: present");
                         cases += 1;
-                        if let (Some(site), Some((position, ok))) = (site, case.site) {
-                            assert_eq!(site.position, position, "{label}: position");
-                            assert_eq!(site.biome_ok, ok, "{label}: biome");
-                            present += 1;
-                            biome_ok += ok as u32;
-                        }
+                        let ok = check_site(&label, site, case.site);
+                        present += u32::from(ok.is_some());
+                        biome_ok += u32::from(ok == Some(true));
                     }
                 }
             }

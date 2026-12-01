@@ -297,10 +297,36 @@ fn terrain_maps(ctx: &FillContext, column: &ColumnBlocks) -> Option<TerrainHeigh
     build_terrain_heightmaps(column, &ctx.predicates)
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "loads a saved column or runs the column's stages in order"
-)]
+fn beta_surface_and_caves(
+    ctx: &FillContext,
+    col: ColumnPos,
+    column: &ColumnBlocks,
+    router: &NoiseRouter,
+    ws: &mut Workspace,
+    height: HeightContext,
+    ids: &BetaCaveBlockIds,
+) {
+    let src = ctx
+        .biome_source()
+        .expect("a beta program has a biome source");
+    let mut rng = beta_surface_rng(col.x, col.z);
+    apply_beta_surface(
+        column,
+        col.x * 16,
+        col.z * 16,
+        router,
+        src,
+        &ctx.blocks,
+        &mut rng,
+    );
+    if let Some(carvers) = &ctx.program.carvers {
+        let world_seed = router.world_seed as i64;
+        apply_beta_carvers(
+            column, col.x, col.z, world_seed, router, ws, carvers, height, ids,
+        );
+    }
+}
+
 pub fn fill_column(
     ctx: &FillContext,
     col: ColumnPos,
@@ -356,24 +382,7 @@ pub fn fill_column(
 
     match &ctx.program.generator {
         ColumnGenerator::Beta(ids) => {
-            let src = ctx
-                .biome_source()
-                .expect("a beta program has a biome source");
-            let mut rng = beta_surface_rng(col.x, col.z);
-            apply_beta_surface(
-                column,
-                col.x * 16,
-                col.z * 16,
-                router,
-                src,
-                &ctx.blocks,
-                &mut rng,
-            );
-            if let Some(carvers) = &ctx.program.carvers {
-                apply_beta_carvers(
-                    column, col.x, col.z, world_seed, router, &mut ws, carvers, height, ids,
-                );
-            }
+            beta_surface_and_caves(ctx, col, column, router, &mut ws, height, ids);
         }
         ColumnGenerator::Modern {
             surface,
@@ -1370,10 +1379,6 @@ mod tests {
         use super::*;
 
         #[test]
-        #[expect(
-            clippy::excessive_nesting,
-            reason = "loop per axis so a mismatch names its cell"
-        )]
         fn the_terrain_maps_are_taken_after_the_carvers() {
             use crate::tests::beta_carver_table;
 
@@ -1404,33 +1409,27 @@ mod tests {
             let mut buffer = ColumnBlocks::new(&carved.y_sections);
             let mut cells = AquiferCells::default();
             let mut opened = 0;
-            for x in -5..=5 {
-                for z in -5..=5 {
-                    let col = ColumnPos::new(x, z);
-                    let after =
-                        fill_column(&carved, col, &mut buffer, None, &mut cells, &cancel).unwrap();
-                    let before =
-                        fill_column(&uncarved, col, &mut buffer, None, &mut cells, &cancel)
-                            .unwrap();
-                    let (terrain, maps) = (after.terrain.unwrap(), after.maps.unwrap());
-                    let before = before.terrain.unwrap();
-                    for lx in 0..16 {
-                        for lz in 0..16 {
-                            assert_eq!(
-                                terrain.surface.get(lx, lz),
-                                maps.surface.0.get(lx, lz),
-                                "WORLD_SURFACE_WG of {col:?} at ({lx}, {lz})"
-                            );
-                            assert_eq!(
-                                terrain.solid.get(lx, lz),
-                                maps.solid.0.get(lx, lz),
-                                "OCEAN_FLOOR_WG of {col:?} at ({lx}, {lz})"
-                            );
-                            opened += usize::from(
-                                terrain.surface.get(lx, lz) < before.surface.get(lx, lz),
-                            );
-                        }
-                    }
+            let columns = (-5..=5).flat_map(|x| (-5..=5).map(move |z| ColumnPos::new(x, z)));
+            for col in columns {
+                let after =
+                    fill_column(&carved, col, &mut buffer, None, &mut cells, &cancel).unwrap();
+                let before =
+                    fill_column(&uncarved, col, &mut buffer, None, &mut cells, &cancel).unwrap();
+                let (terrain, maps) = (after.terrain.unwrap(), after.maps.unwrap());
+                let before = before.terrain.unwrap();
+                for index in 0..256 {
+                    let (lx, lz) = (index / 16, index % 16);
+                    assert_eq!(
+                        terrain.surface.get(lx, lz),
+                        maps.surface.0.get(lx, lz),
+                        "WORLD_SURFACE_WG of {col:?} at ({lx}, {lz})"
+                    );
+                    assert_eq!(
+                        terrain.solid.get(lx, lz),
+                        maps.solid.0.get(lx, lz),
+                        "OCEAN_FLOOR_WG of {col:?} at ({lx}, {lz})"
+                    );
+                    opened += usize::from(terrain.surface.get(lx, lz) < before.surface.get(lx, lz));
                 }
             }
             assert!(

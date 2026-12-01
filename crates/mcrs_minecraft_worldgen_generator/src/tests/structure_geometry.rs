@@ -381,10 +381,87 @@ fn projected(expected: &NbtCompound, ours: &NbtCompound) -> NbtCompound {
     canonical(&out)
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "reports every difference as a line beside the field it covers"
-)]
+fn block_entity_fault(
+    label: &str,
+    expected: &DumpChunk,
+    block_entities: &[GeneratedBlockEntity],
+) -> Option<String> {
+    let mut ours: Vec<_> = block_entities.iter().collect();
+    ours.sort_by_key(|entity| entity.position().to_array());
+    if ours.len() != expected.block_entities.len() {
+        return Some(format!(
+            "block entities: want {} ({}), got {}",
+            expected.block_entities.len(),
+            expected
+                .block_entities
+                .iter()
+                .map(|(pos, type_id, _)| format!("{type_id} at {pos:?}"))
+                .collect::<Vec<_>>()
+                .join(", "),
+            ours.len()
+        ));
+    }
+    for ((pos, type_id, want), mine) in expected.block_entities.iter().zip(&ours) {
+        let got = to_nbt_compound(mine).unwrap_or_else(|e| panic!("{label}: {e}"));
+        if got.get_string("id") != Some(type_id.as_str()) || mine.position().to_array() != *pos {
+            return Some(format!(
+                "block entity: want {type_id} at {pos:?}, got {:?} at {:?}",
+                got.get_string("id"),
+                mine.position().to_array()
+            ));
+        }
+        let (want, got) = (canonical(want), canonical(&got));
+        if want != got {
+            return Some(format!(
+                "block entity {type_id} at {pos:?}:\n  want {want:?}\n  got  {got:?}"
+            ));
+        }
+    }
+    None
+}
+
+fn entity_fault(expected: &DumpChunk, spawns: &[GeneratedEntity]) -> Option<String> {
+    let mut ours = Vec::new();
+    for spawn in spawns {
+        arrivals(spawn, &mut ours);
+    }
+    if ours.len() != expected.entities.len() {
+        return Some(format!(
+            "entities: want {} ({}), got {} ({})",
+            expected.entities.len(),
+            expected
+                .entities
+                .iter()
+                .map(|entity| format!("{} at {:?}", entity.type_id, entity.nbt.get_list("Pos")))
+                .collect::<Vec<_>>()
+                .join(", "),
+            ours.len(),
+            ours.iter()
+                .map(|entity| format!(
+                    "{:?} at {:?}",
+                    entity.get_string("id"),
+                    entity.get_list("Pos")
+                ))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    for (want, got) in expected.entities.iter().zip(&ours) {
+        let id = got.get_string("id").map(str::to_owned);
+        let mut got = got.clone();
+        got.child_tags.retain(|(key, _)| key != "id");
+        let got = canonical(&got);
+        let want_nbt = projected(&want.nbt, &got);
+        if id.as_deref() != Some(want.type_id.as_str()) || want_nbt != got {
+            return Some(format!(
+                "entity {}:\n  want {want_nbt:?}\n  got  {got:?}",
+                want.type_id
+            ));
+        }
+    }
+    None
+}
+
 fn compare_chunk(
     label: &str,
     expected: &DumpChunk,
@@ -439,93 +516,11 @@ fn compare_chunk(
         fault(&mut faults, "hash differs with the same count".to_owned());
     }
 
-    let mut ours: Vec<_> = block_entities.iter().collect();
-    ours.sort_by_key(|entity| entity.position().to_array());
-    if ours.len() != expected.block_entities.len() {
-        fault(
-            &mut faults,
-            format!(
-                "block entities: want {} ({}), got {}",
-                expected.block_entities.len(),
-                expected
-                    .block_entities
-                    .iter()
-                    .map(|(pos, type_id, _)| format!("{type_id} at {pos:?}"))
-                    .collect::<Vec<_>>()
-                    .join(", "),
-                ours.len()
-            ),
-        );
-    } else {
-        for ((pos, type_id, want), mine) in expected.block_entities.iter().zip(&ours) {
-            let got = to_nbt_compound(mine).unwrap_or_else(|e| panic!("{label}: {e}"));
-            if got.get_string("id") != Some(type_id.as_str()) || mine.position().to_array() != *pos
-            {
-                fault(
-                    &mut faults,
-                    format!(
-                        "block entity: want {type_id} at {pos:?}, got {:?} at {:?}",
-                        got.get_string("id"),
-                        mine.position().to_array()
-                    ),
-                );
-                break;
-            }
-            let (want, got) = (canonical(want), canonical(&got));
-            if want != got {
-                fault(
-                    &mut faults,
-                    format!("block entity {type_id} at {pos:?}:\n  want {want:?}\n  got  {got:?}"),
-                );
-                break;
-            }
-        }
+    if let Some(what) = block_entity_fault(label, expected, block_entities) {
+        fault(&mut faults, what);
     }
-    let mut ours = Vec::new();
-    for spawn in spawns {
-        arrivals(spawn, &mut ours);
-    }
-    if ours.len() != expected.entities.len() {
-        fault(
-            &mut faults,
-            format!(
-                "entities: want {} ({}), got {} ({})",
-                expected.entities.len(),
-                expected
-                    .entities
-                    .iter()
-                    .map(|entity| format!("{} at {:?}", entity.type_id, entity.nbt.get_list("Pos")))
-                    .collect::<Vec<_>>()
-                    .join(", "),
-                ours.len(),
-                ours.iter()
-                    .map(|entity| format!(
-                        "{:?} at {:?}",
-                        entity.get_string("id"),
-                        entity.get_list("Pos")
-                    ))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        );
-    } else {
-        for (want, got) in expected.entities.iter().zip(&ours) {
-            let id = got.get_string("id").map(str::to_owned);
-            let mut got = got.clone();
-            got.child_tags.retain(|(key, _)| key != "id");
-            let got = canonical(&got);
-            let want_nbt = projected(&want.nbt, &got);
-            if id.as_deref() != Some(want.type_id.as_str()) || want_nbt != got {
-                fault(
-                    &mut faults,
-                    format!(
-                        "entity {}:\n  want {want_nbt:?}\n  got  {got:?}",
-                        want.type_id
-                    ),
-                );
-                break;
-            }
-        }
+    if let Some(what) = entity_fault(expected, spawns) {
+        fault(&mut faults, what);
     }
     if rng != expected.rng {
         fault(

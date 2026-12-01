@@ -28,7 +28,7 @@ use mcrs_minecraft_worldgen_structure::spawn_condition::{
     IdSet, SpawnSelector, VariantTable, VariantTables,
 };
 use mcrs_minecraft_worldgen_structure::{
-    PoolAlias, Structure, StructurePlacement, StructureSet, TerrainAdaptation,
+    JigsawConfig, PoolAlias, Structure, StructurePlacement, StructureSet, TerrainAdaptation,
 };
 use std::borrow::Cow;
 use std::cmp::Ordering;
@@ -410,10 +410,39 @@ fn path_then_namespace(a: &ResourceLocationBuf, b: &ResourceLocationBuf) -> Orde
         .then_with(|| a.namespace().cmp(b.namespace()))
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one arm per structure type in id order keeps the counters in order"
-)]
+fn freeze_jigsaw(
+    id: &ResourceLocationBuf,
+    jigsaw: &JigsawConfig,
+    adaptation: TerrainAdaptation,
+    frozen: &FrozenStructures,
+) -> Result<StructureKind, String> {
+    let start_pool = *frozen.pool_ids.get(&jigsaw.start_pool).ok_or_else(|| {
+        format!(
+            "{id}: names the template pool {}, which is not loaded",
+            jigsaw.start_pool
+        )
+    })?;
+    let margin = if adaptation == TerrainAdaptation::None {
+        0
+    } else {
+        TERRAIN_MARGIN
+    };
+    let range = jigsaw.max_distance_from_center.horizontal() + margin;
+    if range > MAX_JIGSAW_RANGE {
+        return Err(format!(
+            "{id}: max_distance_from_center {} plus the terrain adaptation margin {margin} exceeds {MAX_JIGSAW_RANGE}",
+            jigsaw.max_distance_from_center.horizontal()
+        ));
+    }
+    let mut aliases = BTreeSet::new();
+    check_aliases(id, &jigsaw.pool_aliases, &frozen.pool_ids, &mut aliases)?;
+    check_jigsaw_targets(id, start_pool, &aliases, frozen)?;
+    Ok(StructureKind::Jigsaw {
+        start_pool,
+        config: jigsaw.clone(),
+    })
+}
+
 fn freeze_structures(
     inputs: &StructureInputs<'_>,
     frozen: &mut FrozenStructures,
@@ -435,31 +464,7 @@ fn freeze_structures(
         };
         let kind = match structure {
             Structure::Jigsaw { jigsaw, .. } => {
-                let start_pool = *frozen.pool_ids.get(&jigsaw.start_pool).ok_or_else(|| {
-                    format!(
-                        "{id}: names the template pool {}, which is not loaded",
-                        jigsaw.start_pool
-                    )
-                })?;
-                let margin = if settings.terrain_adaptation == TerrainAdaptation::None {
-                    0
-                } else {
-                    TERRAIN_MARGIN
-                };
-                let range = jigsaw.max_distance_from_center.horizontal() + margin;
-                if range > MAX_JIGSAW_RANGE {
-                    return Err(format!(
-                        "{id}: max_distance_from_center {} plus the terrain adaptation margin {margin} exceeds {MAX_JIGSAW_RANGE}",
-                        jigsaw.max_distance_from_center.horizontal()
-                    ));
-                }
-                let mut aliases = BTreeSet::new();
-                check_aliases(id, &jigsaw.pool_aliases, &frozen.pool_ids, &mut aliases)?;
-                check_jigsaw_targets(id, start_pool, &aliases, frozen)?;
-                StructureKind::Jigsaw {
-                    start_pool,
-                    config: jigsaw.clone(),
-                }
+                freeze_jigsaw(id, jigsaw, settings.terrain_adaptation, frozen)?
             }
             Structure::BuriedTreasure { .. } => StructureKind::BuriedTreasure,
             Structure::DesertPyramid { .. } => StructureKind::DesertPyramid,
