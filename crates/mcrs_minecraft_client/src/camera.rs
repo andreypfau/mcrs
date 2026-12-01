@@ -1,6 +1,8 @@
 use crate::camera_distance::{self, ThirdPerson, View, VisualShapes};
+use crate::input;
 use bevy::camera::CameraUpdateSystems;
 use bevy::core_pipeline::tonemapping::Tonemapping;
+use bevy::input::common_conditions::input_just_pressed;
 use bevy::math::DVec3;
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureUsages;
@@ -14,6 +16,7 @@ use mcrs_minecraft_client_world::player_view::{ChunkCacheRadius, RequestedViewDi
 use mcrs_minecraft_client_world::previous_position::PreviousPosition;
 use mcrs_minecraft_engine_world::entity::physics::Transform as PhysicsTransform;
 use mcrs_minecraft_entity_attribute::AttributeInstances;
+use mcrs_minecraft_entity_visual::CameraMode;
 use mcrs_minecraft_game_mode::Abilities;
 use mcrs_minecraft_render::{CameraOrigin, RenderDistance};
 
@@ -36,10 +39,31 @@ impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<FovOptions>()
             .init_resource::<VisualShapes>()
+            .init_resource::<CameraMode>()
+            .init_resource::<PerspectivePresses>()
             .insert_resource(RenderDistance(VIEW_DISTANCE_DEFAULT))
             .register_required_components::<Player, Transform>()
             .add_systems(Startup, spawn_camera)
-            .add_systems(FixedUpdate, tick_camera.before(LocalPlayerTick))
+            .add_systems(
+                Update,
+                (
+                    count_perspective_press
+                        .run_if(input_just_pressed(KeyCode::F5))
+                        .run_if(input::cursor_grabbed_without_screen),
+                    discard_perspective_presses
+                        .run_if(presses_counted)
+                        .run_if(not(input::cursor_grabbed_without_screen)),
+                ),
+            )
+            .add_systems(
+                FixedUpdate,
+                (
+                    apply_perspective_presses.run_if(presses_counted),
+                    tick_camera,
+                )
+                    .chain()
+                    .before(LocalPlayerTick),
+            )
             .add_systems(
                 PostUpdate,
                 (
@@ -246,6 +270,40 @@ fn walking_speed(abilities: Option<&Abilities>) -> f32 {
     abilities.map_or(DEFAULT_WALKING_SPEED, |abilities| abilities.walking_speed)
 }
 
+#[derive(Resource, Default, PartialEq, Eq)]
+struct PerspectivePresses(u32);
+
+fn presses_counted(presses: Res<PerspectivePresses>) -> bool {
+    presses.0 > 0
+}
+
+fn count_perspective_press(mut presses: ResMut<PerspectivePresses>) {
+    let counted = PerspectivePresses(presses.0.saturating_add(1));
+    presses.set_if_neq(counted);
+}
+
+fn discard_perspective_presses(mut presses: ResMut<PerspectivePresses>) {
+    presses.set_if_neq(PerspectivePresses(0));
+}
+
+#[cfg_attr(
+    mcrs_lint,
+    expect(
+        mcrs::missed_set_if_neq,
+        reason = "each counted press moves the mode one step, so the mode changes"
+    )
+)]
+fn apply_perspective_presses(
+    mut presses: ResMut<PerspectivePresses>,
+    mut mode: ResMut<CameraMode>,
+) {
+    let count = presses.0;
+    presses.set_if_neq(PerspectivePresses(0));
+    for _ in 0..count {
+        *mode = mode.next();
+    }
+}
+
 fn tick_camera(
     options: Res<FovOptions>,
     player: Single<(Option<&LocalMotion>, Option<&Abilities>, &Sprint), With<Player>>,
@@ -363,14 +421,16 @@ mod tests {
         let mut options = ClientOptions::default();
         options.view_distance = Some(12);
         let mut app = App::new();
-        app.init_resource::<Time<Fixed>>().add_plugins((
-            ClientOptionsPlugin {
-                options,
-                file: None,
-                gui_scale: None,
-            },
-            CameraPlugin,
-        ));
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<Time<Fixed>>()
+            .add_plugins((
+                ClientOptionsPlugin {
+                    options,
+                    file: None,
+                    gui_scale: None,
+                },
+                CameraPlugin,
+            ));
         let connection = app.world_mut().spawn(ChunkCacheRadius(10)).id();
         app.update();
         assert_eq!(render_distance_of(&app), 10, "o = 12 with v = 10");
@@ -409,7 +469,9 @@ mod tests {
     #[test]
     fn without_client_options_the_render_distance_and_the_far_plane_keep_the_default() {
         let mut app = App::new();
-        app.init_resource::<Time<Fixed>>().add_plugins(CameraPlugin);
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<Time<Fixed>>()
+            .add_plugins(CameraPlugin);
         app.world_mut().spawn(ChunkCacheRadius(4));
         app.update();
         assert_eq!(render_distance_of(&app), VIEW_DISTANCE_DEFAULT);
@@ -485,5 +547,56 @@ mod tests {
                 "({yaw}, {pitch}): {view:?} != {facing:?}"
             );
         }
+    }
+
+    fn press_f5(app: &mut App) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::F5);
+        app.update();
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.release(KeyCode::F5);
+        keys.clear();
+    }
+
+    #[test]
+    fn the_perspective_key_steps_the_mode_in_the_tick_and_a_screen_discards_the_presses() {
+        use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<Time<Fixed>>()
+            .add_plugins(CameraPlugin);
+        let window = app
+            .world_mut()
+            .spawn((
+                PrimaryWindow,
+                CursorOptions {
+                    grab_mode: CursorGrabMode::Locked,
+                    ..default()
+                },
+            ))
+            .id();
+        let mode = |app: &App| *app.world().resource::<CameraMode>();
+        press_f5(&mut app);
+        assert_eq!(mode(&app), CameraMode::FirstPerson, "applied in the tick");
+        app.world_mut().run_schedule(FixedUpdate);
+        assert_eq!(mode(&app), CameraMode::ThirdPersonBack);
+        press_f5(&mut app);
+        press_f5(&mut app);
+        app.world_mut().run_schedule(FixedUpdate);
+        assert_eq!(
+            mode(&app),
+            CameraMode::FirstPerson,
+            "two presses, two steps"
+        );
+        press_f5(&mut app);
+        app.world_mut()
+            .get_mut::<CursorOptions>(window)
+            .unwrap()
+            .grab_mode = CursorGrabMode::None;
+        app.update();
+        press_f5(&mut app);
+        app.world_mut().run_schedule(FixedUpdate);
+        assert_eq!(mode(&app), CameraMode::FirstPerson);
     }
 }
