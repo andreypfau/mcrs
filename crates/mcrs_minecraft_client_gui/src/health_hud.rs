@@ -10,6 +10,7 @@ use mcrs_minecraft_entity_attribute::AttributeInstances;
 use mcrs_minecraft_entity_attribute::attribute_keys::Attribute;
 use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
 
+use crate::level_loading_screen::level_loading_hides_hud;
 use mcrs_minecraft_gui_scene::GuiBand;
 use mcrs_minecraft_gui_scene::GuiPhase;
 use mcrs_minecraft_gui_scene::GuiSize;
@@ -114,7 +115,7 @@ fn draw_health_hud(
         return;
     };
     if !matches!(mode.0, GameMode::Survival | GameMode::Adventure)
-        || screen.is_some_and(|screen| *screen == Screen::LevelLoading)
+        || level_loading_hides_hud(screen.as_deref())
     {
         return;
     }

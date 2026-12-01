@@ -2,11 +2,17 @@ use mcrs_minecraft_client_widget::{
     GuiExtent, GuiRect, Overflow, Widget, WidgetId, WidgetKind, text_line_extent,
 };
 
+use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_font::ClientLanguage;
 use mcrs_minecraft_font::Font;
 
 const TEXT: WidgetId = WidgetId(0);
 const TEXT_ABOVE_CENTRE: i32 = 50;
+
+#[must_use]
+pub(crate) fn level_loading_hides_hud(screen: Option<&Screen>) -> bool {
+    matches!(screen, Some(Screen::LevelLoading))
+}
 
 pub(crate) fn level_loading_screen(
     screen: GuiExtent,

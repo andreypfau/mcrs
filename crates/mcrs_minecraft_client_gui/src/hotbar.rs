@@ -1,5 +1,6 @@
 use bevy::math::IVec2;
 use bevy::prelude::*;
+use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_engine_inventory_menu::MenuParts;
 use mcrs_minecraft_engine_inventory_menu::Menus;
 use mcrs_minecraft_engine_item::Selected;
@@ -12,6 +13,7 @@ use mcrs_minecraft_item::slots;
 use mcrs_minecraft_item_icon::Overlays;
 use mcrs_minecraft_player_holders::PlayerHolders;
 
+use crate::level_loading_screen::level_loading_hides_hud;
 use crate::menu_stacks::MenuStacks;
 use mcrs_minecraft_gui_primitives::ItemIcons;
 use mcrs_minecraft_gui_primitives::SlotIcon;
@@ -75,9 +77,13 @@ pub(crate) fn hotbar_draw(
     icons: Query<&SlotIcon>,
     mut stacks: Local<HotbarStacks>,
     size: Res<GuiSize>,
+    screen: Option<Res<Screen>>,
     mut layer: Single<&mut GuiLayer, With<HotbarLayer>>,
 ) {
     layer.redraw();
+    if level_loading_hides_hud(screen.as_deref()) {
+        return;
+    }
     let Ok((player, player_menus, selected, mode)) = player.single() else {
         return;
     };
@@ -107,6 +113,7 @@ impl Plugin for HotbarPlugin {
                 hotbar_draw
                     .run_if(
                         layer_stale::<HotbarLayer>()
+                            .or_else(resource_changed_or_removed::<Screen>)
                             .or_else(changed_or_removed::<PlayerHolders>())
                             .or_else(changed_or_removed::<Menus>())
                             .or_else(changed_or_removed::<Selected>())
