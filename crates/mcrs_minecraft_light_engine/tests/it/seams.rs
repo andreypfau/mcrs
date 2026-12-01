@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::common::{AIR, Reference, WATER, filled, registry};
+use crate::common::{AIR, Reference, STONE, TORCH, TestWorld, WATER, filled, registry};
 use mcrs_minecraft_chunk::LightLayer;
 use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_light_engine::prelude::*;
@@ -123,6 +123,27 @@ fn an_ocean_surface_is_lit_the_same_everywhere_including_chunk_borders() {
             );
         }
     }
+}
+
+#[test]
+fn a_section_replaced_by_solid_stone_takes_its_emitters_light_from_its_neighbour() {
+    let mut world = TestWorld::new(2, SECTIONS_Y, 1);
+    world.world.update_now([Edit::LoadSection {
+        entity: 0,
+        pos: SectionPos::new(1, SECTIONS_Y - 1, 0),
+        blocks: Arc::new(filled(STONE)),
+    }]);
+    world.set(BlockPos::new(17, 24, 8), TORCH);
+    assert!(world.block_light(BlockPos::new(14, 24, 8)) > 0);
+
+    world.world.update_now([Edit::LoadSection {
+        entity: 0,
+        pos: SectionPos::new(1, 1, 0),
+        blocks: Arc::new(filled(STONE)),
+    }]);
+
+    assert_eq!(world.block_light(BlockPos::new(14, 24, 8)), 0);
+    world.check_against_reference();
 }
 
 mod exhaustive {

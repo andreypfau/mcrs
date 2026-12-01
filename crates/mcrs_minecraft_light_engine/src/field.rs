@@ -65,6 +65,24 @@ impl FieldLayout {
             .then(|| (z * self.dim_x + x) as usize)
     }
 
+    pub(crate) fn section_neighbour(&self, section_index: usize, dir: Direction) -> Option<usize> {
+        let columns = self.column_count();
+        let (coord, dim, stride) = match dir.id() >> 1 {
+            0 => (section_index / columns, self.dim_y, columns),
+            1 => (
+                (section_index / self.dim_x as usize) % self.dim_z as usize,
+                self.dim_z,
+                self.dim_x as usize,
+            ),
+            _ => (section_index % self.dim_x as usize, self.dim_x, 1),
+        };
+        if dir.id() & 1 == 1 {
+            (coord + 1 < dim as usize).then(|| section_index + stride)
+        } else {
+            (coord > 0).then(|| section_index - stride)
+        }
+    }
+
     pub fn cell_count(&self) -> usize {
         self.section_count() * SectionPos::VOLUME
     }
