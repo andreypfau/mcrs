@@ -188,7 +188,10 @@ change between two frames is constant.
      pitch.
   5. The up direction of the camera is the facing vector of the camera yaw and the pitch
      `camera pitch − 90`.
-  6. The camera has no roll.
+  6. The pose of the camera has no roll. The hurt tilt and the view bob are not part of the
+     pose. The client applies them after the projection (CCAM-LATER-003). They tilt the image,
+     and they do not change the view direction, the up direction or the camera position that
+     this rule and CCAM-POSE-003 state.
 - **Postconditions:** a look input changes the view in the same frame. Only a change of the yaw
   or the pitch that a tick makes, for example a teleport with rotation, is interpolated.
 
@@ -352,22 +355,29 @@ The start value of `m` and `m'` is the target modifier of the first camera tick
 ### CCAM-FOV-005: Field of view of a frame
 
 - **Inputs:** the FOV option `O`; `m` and `m'`; `pt`; the effect scale `k`; the dying state and
-  the death time `d` of the local player (CENTS-DEATH-002); the camera medium
-  (`client-fog.md`, CFOG-TYPE-001).
+  the death time `d` of the local player (CENTS-DEATH-002); the camera medium of the previous
+  frame (`client-fog.md`, CFOG-TYPE-001).
 - **Behavior:** in `f32`:
   1. `F = O · lerp(pt, m', m)`.
-  2. If the local player is dying, let `t = min(d + pt, 20)`. Then
-     `F = F / ((1 − 500 / (t + 500)) · 2 + 1)`.
-  3. If the camera medium is water or lava, `F = F · lerp(k, 1, 6/7)`.
-- **Postconditions:** `F` is the vertical field of view of the projection (CCAM-PROJ-001).
+  2. If the camera entity is dying, let `t = min(d + pt, 20)` and
+     `Z = (1 − 500 / (t + 500)) · 2 + 1`. Then `F = F / lerp(k, 1, Z)`.
+  3. If the camera medium of the previous frame is water or lava, `F = F · lerp(k, 1, 6/7)`.
+- **Postconditions:** `F` is the vertical field of view of the projection (CCAM-PROJ-001). With
+  `k = 0`, steps 2 and 3 change nothing.
 
-`client-fog.md`, CFOG-TYPE-001, states the test of the camera medium. Its near plane uses `O`,
-not `F`. A cell of powder snow stops the test with the medium powder snow, and step 3 then does
-not apply.
+`client-fog.md`, CFOG-TYPE-001, states the test of the camera medium. The client runs the test
+after it calculates `F` in the same frame. Step 3 therefore reads the result of the test in the
+previous frame. The medium is air in the first frame of a world. A frame in which the camera
+enters or leaves a fluid gets the field of view of the old medium. The next frame gets the new
+one. Its near plane uses `O`, not `F`. A cell of powder snow stops the test with the medium
+powder snow, and step 3 then does not apply.
 
-Provenance: `source_suggested`. Kind: semantic. Confidence: high. Experiment: with `O = 70`, die.
-The field of view goes down to about `65` in 20 ticks. Swim with the camera under water. The
-field of view is `60` with `k = 1`.
+Provenance: `source_suggested`. Kind: semantic. Confidence: high. The delay of the medium is
+`source_suggested` with confidence medium. Experiment: with `O = 70` and `k = 1`, die. The field
+of view goes down to about `65` in 20 ticks. With `k = 0.5`, it goes down to about `67.4`. Swim
+with the camera under water. The field of view is `60` with `k = 1`. Record frames at 240 Hz and
+dive through the surface of the water with the camera. The field of view changes one frame after
+the fog.
 
 ---
 
@@ -533,6 +543,33 @@ Press the key "forward". The player moves toward the camera.
 
 Provenance: `source_suggested`. Kind: semantic. Confidence: low.
 
+### CCAM-LATER-003: Hurt tilt and view bob
+
+- **Observer:** a player: the tilt of the image when the camera entity takes damage or dies, and
+  the sway of the image when the local player walks.
+- **Inputs:** the camera entity; `pt`; the hurt time `h` (CENTS-HURT-001); the hurt duration `u`;
+  the hurt direction `a` in degrees; the death time `d` (CENTS-DEATH-002); the damage tilt option
+  `T`; the view bobbing option; the walk distance `W` of the local player, interpolated backwards
+  from the walk distance of the player; the bob amount `b` of the local player, interpolated.
+- **Behavior:** the client builds one view transform from the steps below, in this order, and
+  multiplies the projection (CCAM-PROJ-001) on the right by it. The world and the hand use the
+  same transform. Each rotation is about an axis of the view space, in degrees.
+  1. When the camera entity is a living entity and is dying, roll by
+     `40 − 8000 / (min(d + pt, 20) + 200)`.
+  2. When the camera entity is a living entity and `s = h − pt` is not less than 0: let
+     `e = sin(π · (s / u)⁴)`. Turn by `−a` about the vertical axis. Roll by `−14 · e · T`. Turn
+     by `a` about the vertical axis.
+  3. When the view bobbing option is on and the camera entity is a player: translate the view by
+     `(0.5 · b · sin(π · W), −|b · cos(π · W)|, 0)`. Roll by `3 · b · sin(π · W)`. Pitch by
+     `5 · |b · cos(π · W − 0.2)|`.
+- **Postconditions:** the camera position, the view direction and the up direction of
+  CCAM-POSE-002 do not change. The tilt of step 2 is 0 when `h = 0` and `pt = 0`, and it ends at
+  the end of the hurt time. The tilt of step 1 does not depend on the option `T`.
+
+Provenance: `source_suggested`. Kind: semantic. Confidence: low. Experiment: with `T = 1`, take a
+hit from a side. The image rolls and returns within `u` ticks. Die. The image rolls by up to
+about `3.6` degrees in 20 ticks. Turn the option View Bobbing on and walk. The image sways with the steps.
+
 ---
 
 ## 9. Intentional deviations
@@ -552,3 +589,6 @@ Provenance: `source_suggested`. Kind: semantic. Confidence: low.
 
 1. CCAM-FOV-001: the bow use ticks of the reference count from the start of the use on the
    client. This document does not state how a use that the server cancels resets `u`.
+2. CCAM-LATER-003: no specification states the hurt duration `u`, the hurt direction `a`, the
+   walk distance `W` and the bob amount `b`, or the signs of the roll and of the turn in the
+   view space. An experiment with a recorded image decides the signs.
