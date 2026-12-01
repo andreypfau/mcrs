@@ -27,9 +27,12 @@ fn check(world: &LightWorld, columns_x: i32, columns_z: i32) {
     let min = BlockPos::new(0, 0, 0);
     let max = BlockPos::new(columns_x * 16 - 1, SECTIONS_Y * 16 - 1, columns_z * 16 - 1);
     let reference = Reference::compute(world, min, max);
-    if let Some(diff) = reference.diff(world) {
-        panic!("engine disagrees with the reference solver: {diff}");
-    }
+    let diff = reference.diff(world);
+    assert!(
+        diff.is_none(),
+        "engine disagrees with the reference solver: {}",
+        diff.unwrap_or_default()
+    );
 }
 
 fn water_columns_arriving_one_at_a_time_match_one_pass(columns: i32) {

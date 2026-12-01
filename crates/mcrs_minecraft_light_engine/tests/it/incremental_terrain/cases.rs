@@ -114,9 +114,12 @@ fn check(pump: &Pump) {
     let min = BlockPos::new(0, 0, 0);
     let max = BlockPos::new(COLUMNS * 16 - 1, SECTIONS_Y * 16 - 1, COLUMNS * 16 - 1);
     let reference = Reference::compute(&pump.world, min, max);
-    if let Some(diff) = reference.diff(&pump.world) {
-        panic!("engine disagrees with the reference solver: {diff}");
-    }
+    let diff = reference.diff(&pump.world);
+    assert!(
+        diff.is_none(),
+        "engine disagrees with the reference solver: {}",
+        diff.unwrap_or_default()
+    );
 }
 
 fn check_open_sky_is_full(pump: &Pump) {
