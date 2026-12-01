@@ -678,40 +678,47 @@ mod modern {
         );
     }
 
+    fn assert_column_matches(
+        plain: &PerlinNoise,
+        smeared: &SmearedPerlinNoise,
+        fudge: f64,
+        x: f64,
+        z: f64,
+        ys: &[f64],
+    ) {
+        let mut column = vec![0.0f32; ys.len()];
+        if fudge == 0.0 {
+            plain.get_column(x, z, ys, &mut column);
+        } else {
+            smeared.get_column(x, z, ys, &mut column);
+        }
+        for (j, &y) in ys.iter().enumerate() {
+            let mut one = [0.0f32; 1];
+            if fudge == 0.0 {
+                one[0] = plain.get(x, y, z);
+            } else {
+                smeared.get_column(x, z, &[y], &mut one);
+            }
+            assert_eq!(
+                column[j].to_bits(),
+                one[0].to_bits(),
+                "column hoist diverged at x={x} z={z} y={y} fudge={fudge}"
+            );
+        }
+    }
+
     #[test]
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "plain and smeared cases inline, compared bit for bit"
-    )]
     fn column_matches_per_position_bit_for_bit() {
         let lattice = GradientNoise::from_random(&mut LegacyRandom::new(845));
         let plain = PerlinNoise::from_gradient(lattice.clone());
         for (y_step, fudge) in [(0.03_f64, 0.0_f64), (0.03, 0.25), (0.37, 2.0), (1.5, 0.0)] {
             let smeared = SmearedPerlinNoise::from_gradient(lattice.clone(), fudge);
+            let ys: Vec<f64> = (0..49).map(|k| -64.0 + k as f64 * y_step).collect();
             for xi in 0..7 {
                 for zi in 0..7 {
                     let x = -12.5 + xi as f64 * 3.7;
                     let z = 7.25 + zi as f64 * 5.3;
-                    let ys: Vec<f64> = (0..49).map(|k| -64.0 + k as f64 * y_step).collect();
-                    let mut column = vec![0.0f32; ys.len()];
-                    if fudge == 0.0 {
-                        plain.get_column(x, z, &ys, &mut column);
-                    } else {
-                        smeared.get_column(x, z, &ys, &mut column);
-                    }
-                    for (j, &y) in ys.iter().enumerate() {
-                        let mut one = [0.0f32; 1];
-                        if fudge == 0.0 {
-                            one[0] = plain.get(x, y, z);
-                        } else {
-                            smeared.get_column(x, z, &[y], &mut one);
-                        }
-                        assert_eq!(
-                            column[j].to_bits(),
-                            one[0].to_bits(),
-                            "column hoist diverged at x={x} z={z} y={y} fudge={fudge}"
-                        );
-                    }
+                    assert_column_matches(&plain, &smeared, fudge, x, z, &ys);
                 }
             }
         }
