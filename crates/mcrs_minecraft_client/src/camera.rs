@@ -1,9 +1,11 @@
+use crate::camera_distance::{self, ThirdPerson, View, VisualShapes};
 use bevy::camera::CameraUpdateSystems;
 use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::math::DVec3;
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureUsages;
 use bevy::render::view::Msaa;
+use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_client_options::{ClientOptions, VIEW_DISTANCE_DEFAULT};
 use mcrs_minecraft_client_world::local_motion::{self, LocalMotion};
 use mcrs_minecraft_client_world::local_player::{LocalPlayerTick, Sprint};
@@ -11,6 +13,7 @@ use mcrs_minecraft_client_world::player::{Player, look_direction};
 use mcrs_minecraft_client_world::player_view::{ChunkCacheRadius, RequestedViewDistance};
 use mcrs_minecraft_client_world::previous_position::PreviousPosition;
 use mcrs_minecraft_engine_world::entity::physics::Transform as PhysicsTransform;
+use mcrs_minecraft_entity_attribute::AttributeInstances;
 use mcrs_minecraft_game_mode::Abilities;
 use mcrs_minecraft_render::{CameraOrigin, RenderDistance};
 
@@ -32,6 +35,7 @@ pub struct CameraPlugin;
 impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<FovOptions>()
+            .init_resource::<VisualShapes>()
             .insert_resource(RenderDistance(VIEW_DISTANCE_DEFAULT))
             .register_required_components::<Player, Transform>()
             .add_systems(Startup, spawn_camera)
@@ -39,6 +43,8 @@ impl Plugin for CameraPlugin {
             .add_systems(
                 PostUpdate,
                 (
+                    camera_distance::index_visual_shapes
+                        .run_if(resource_exists_and_changed::<Blocks>),
                     place_camera,
                     project_render_distance.run_if(
                         resource_exists_and_changed::<RequestedViewDistance>
@@ -265,17 +271,19 @@ fn place_camera(
             Option<&LocalMotion>,
             Option<&Abilities>,
             &Sprint,
+            Option<&AttributeInstances>,
             &mut Transform,
         ),
         With<Player>,
     >,
+    third_person: ThirdPerson,
     camera: Single<
         (&mut CameraFilters, &mut Transform, &mut Projection),
         (With<PlayerCamera>, Without<Player>),
     >,
     origin: Option<ResMut<CameraOrigin>>,
 ) {
-    let (current, previous, motion, abilities, sprint, mut body) = player.into_inner();
+    let (current, previous, motion, abilities, sprint, instances, mut body) = player.into_inner();
     let (mut filters, mut camera, mut projection) = camera.into_inner();
     let flight = Motion {
         flying: flies(motion),
@@ -289,18 +297,39 @@ fn place_camera(
 
     let frame_position = previous.lerp(current.translation, time.overstep_fraction_f64());
     let eye = frame_position + DVec3::Y * f64::from(filters.eye.at(partial_tick));
+    let fov_degrees = field_of_view(*options, filters.zoom, partial_tick);
+    let mode = third_person.mode();
+    let (yaw, pitch) =
+        camera_distance::view_angles(mode, current.rotation.yaw(), current.rotation.pitch());
+    let position = if mode.is_first_person() {
+        eye
+    } else {
+        let direction = look_direction(yaw, pitch).as_dvec3().normalize();
+        let aspect = match projection.as_ref() {
+            Projection::Perspective(perspective) => perspective.aspect_ratio,
+            _ => 16.0 / 9.0,
+        };
+        let view = View {
+            position: eye,
+            direction,
+            aspect,
+        };
+        let distance =
+            third_person.distance(instances, view, fov_degrees.max(f32::from(options.fov)));
+        eye - direction * f64::from(distance)
+    };
     let placed = Transform {
-        translation: eye.as_vec3(),
-        rotation: orientation(current.rotation.yaw(), current.rotation.pitch()),
+        translation: position.as_vec3(),
+        rotation: orientation(yaw, pitch),
         ..Transform::IDENTITY
     };
     camera.set_if_neq(placed);
     body.set_if_neq(Transform::from_translation(frame_position.as_vec3()));
     if let Some(mut origin) = origin {
-        origin.set_if_neq(CameraOrigin::of(eye));
+        origin.set_if_neq(CameraOrigin::of(position));
     }
 
-    let fov = field_of_view(*options, filters.zoom, partial_tick).to_radians();
+    let fov = fov_degrees.to_radians();
     if let Projection::Perspective(perspective) = projection.as_ref()
         && perspective.fov != fov
         && let Projection::Perspective(perspective) = projection.as_mut()

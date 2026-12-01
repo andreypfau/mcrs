@@ -22,6 +22,7 @@ use bevy::prelude::*;
 pub mod app_nap;
 mod block_catalog;
 pub mod camera;
+mod camera_distance;
 pub mod camera_mode_keys;
 pub mod cave;
 mod client_core_plugins;
