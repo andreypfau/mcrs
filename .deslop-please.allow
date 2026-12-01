@@ -9,14 +9,6 @@ field-leak mcrs_minecraft_client_gui::creative_screen_plugin::CreativeSession::l
 field-leak mcrs_minecraft_client_gui::creative_screen_plugin::CreativeSession::registries
 field-leak mcrs_minecraft_client_gui::creative_screen_state::CreativeScreenState::search
 field-leak mcrs_minecraft_client_gui::creative_tab_content::CreativeTabContent::search
-field-leak mcrs_minecraft_client_gui::follow_menu_events::TitleActions::delete_target
-field-leak mcrs_minecraft_client_gui::follow_menu_events::TitleActions::deletes
-field-leak mcrs_minecraft_client_gui::follow_menu_events::TitleActions::form
-field-leak mcrs_minecraft_client_gui::follow_menu_events::TitleActions::players
-field-leak mcrs_minecraft_client_gui::follow_menu_events::TitleActions::reads
-field-leak mcrs_minecraft_client_gui::follow_menu_events::TitleActions::state
-field-leak mcrs_minecraft_client_gui::follow_menu_events::TitleActions::time
-field-leak mcrs_minecraft_client_gui::follow_menu_events::TitleActions::worlds
 field-leak mcrs_minecraft_client_recorder::session::Session::console
 field-leak mcrs_minecraft_client_widget::scroll_panel::ScrollPanel::offset
 field-leak mcrs_minecraft_client_widget::selection_list::SelectionList::rows
@@ -26,6 +18,8 @@ field-leak mcrs_minecraft_command_engine::command_targets::CommandTargets::dimen
 field-leak mcrs_minecraft_command_engine::command_targets::CommandTargets::players
 field-leak mcrs_minecraft_creative_content::creative_content::CreativeContent::search_list
 field-leak mcrs_minecraft_creative_report::creative_report::CreativeReport::tabs
+field-leak mcrs_minecraft_engine_block::block_simulation::RandomTicking::pace
+field-leak mcrs_minecraft_engine_block::block_simulation::RandomTicking::seed
 field-leak mcrs_minecraft_engine_columns::column_store::ColumnStoreLink::viewed
 field-leak mcrs_minecraft_engine_edge::probes::Probes::guard
 field-leak mcrs_minecraft_engine_edge::probes::Probes::pings
@@ -47,6 +41,7 @@ field-leak mcrs_minecraft_entity_render::impostor_atlas::ImpostorAtlas::covers
 field-leak mcrs_minecraft_entity_render::impostor_atlas::ImpostorAtlas::images
 field-leak mcrs_minecraft_entity_render::impostor_atlas::ImpostorAtlas::pairs
 field-leak mcrs_minecraft_goals::look_at_player::LookAtPlayerGoal::gate
+field-leak mcrs_minecraft_gui_scene::gui_layer::GuiLayer::quads
 field-leak mcrs_minecraft_inventory_client_view::client_view::ClientView::cursor
 field-leak mcrs_minecraft_item_stack::prototype::Prototype::components
 field-leak mcrs_minecraft_light_engine::field::LightField::layout
@@ -168,6 +163,7 @@ module-cycle mcrs_minecraft_client_gui::container_draw,mcrs_minecraft_client_gui
 module-cycle mcrs_minecraft_client_jar::data,mcrs_minecraft_client_jar::native
 module-cycle mcrs_minecraft_client_widget::tab,mcrs_minecraft_client_widget::tab_bar,mcrs_minecraft_client_widget::widget,mcrs_minecraft_client_widget::widget_kind
 module-cycle mcrs_minecraft_client_widget::widgets,mcrs_minecraft_client_widget::widgets_draw,mcrs_minecraft_client_widget::widgets_edit,mcrs_minecraft_client_widget::widgets_focus
+module-cycle mcrs_minecraft_client_world::block_breaking,mcrs_minecraft_client_world::frame_target
 module-cycle mcrs_minecraft_command::permission,mcrs_minecraft_command::source
 module-cycle mcrs_minecraft_command_argument_entity::bounds,mcrs_minecraft_command_argument_entity::option_map,mcrs_minecraft_command_argument_entity::options,mcrs_minecraft_command_argument_entity::scalar_option,mcrs_minecraft_command_argument_entity::selector,mcrs_minecraft_command_argument_entity::type_option
 module-cycle mcrs_minecraft_command_vanilla::execute,mcrs_minecraft_command_vanilla::execute_view
@@ -237,6 +233,7 @@ shallow-module mcrs_command
 shallow-module mcrs_minecraft_bench_support
 shallow-module mcrs_minecraft_chunk
 shallow-module mcrs_minecraft_core
+shallow-module mcrs_minecraft_damage
 shallow-module mcrs_minecraft_gui_primitives
 shallow-module mcrs_minecraft_gui_scene
 shallow-module mcrs_minecraft_item_entity
@@ -302,6 +299,7 @@ wide-directory crates/mcrs_minecraft_command_argument/src/
 wide-directory crates/mcrs_minecraft_command_engine/src/
 wide-directory crates/mcrs_minecraft_command_vanilla/src/
 wide-directory crates/mcrs_minecraft_core/src/
+wide-directory crates/mcrs_minecraft_damage/src/
 wide-directory crates/mcrs_minecraft_engine_columns/src/
 wide-directory crates/mcrs_minecraft_engine_edge/src/
 wide-directory crates/mcrs_minecraft_engine_entity_motion/src/
