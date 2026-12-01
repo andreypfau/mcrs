@@ -39,6 +39,7 @@ mcrs_minecraft_entity.workspace = true
 mcrs_minecraft_entity_attribute = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_entity_render.workspace = true
 mcrs_minecraft_entity_visual.workspace = true
+mcrs_minecraft_physics.workspace = true
 mcrs_minecraft_player_holders.workspace = true
 mcrs_minecraft_pose.workspace = true
 mcrs_minecraft_game_mode = { workspace = true, features = ["bevy"] }

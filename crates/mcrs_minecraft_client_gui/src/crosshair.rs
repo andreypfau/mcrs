@@ -14,11 +14,12 @@ use mcrs_minecraft_engine_world::entity::physics::Transform as PhysicsTransform;
 use mcrs_minecraft_entity::entity_type_keys::EntityType;
 use mcrs_minecraft_entity_attribute::AttributeInstances;
 use mcrs_minecraft_entity_attribute::attribute_keys::Attribute;
-use mcrs_minecraft_entity_visual::{ClientEntity, Living, SyncedData};
+use mcrs_minecraft_entity_visual::{ClientEntity, Living, Motion, SyncedData, dimensions};
 use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
 use mcrs_minecraft_item_component::AttackRange;
+use mcrs_minecraft_physics::Aabb;
 use mcrs_minecraft_volume::BlockVolume;
-use mcrs_voxel::BlockStateId;
+use mcrs_voxel::{BlockPos, BlockStateId};
 
 use mcrs_minecraft_gui_scene::DebugOverlay;
 use mcrs_minecraft_gui_scene::GuiBand;
@@ -204,6 +205,7 @@ fn aim_crosshair(
         With<Player>,
     >,
     entities: Query<(&ClientEntity, &SyncedData, Has<Living>)>,
+    cats: Query<(&ClientEntity, &SyncedData, &Motion)>,
     mut stacks: Option<Stacks>,
     blocks: Option<Res<Blocks>>,
     store: Option<Res<ColumnStore>>,
@@ -238,7 +240,8 @@ fn aim_crosshair(
             (Some(Target::Entity(_)), Some((client, ..))) => carries_chest(client.kind),
             (Some(Target::Block(hit)), _) => blocks.zip(store).is_some_and(|(blocks, store)| {
                 let block_at = |pos| store.block(pos).unwrap_or(BlockStateId::AIR);
-                table.is_target(&blocks.0, hit.pos, block_at)
+                let sitting_cat_above = |pos: BlockPos| sitting_cat_in_box_above(&cats, pos);
+                table.is_target(&blocks.0, hit.pos, block_at, sitting_cat_above)
             }),
             _ => false,
         };
@@ -250,6 +253,21 @@ fn aim_crosshair(
             Aim::Other
         },
     });
+}
+
+fn sitting_cat_in_box_above(
+    cats: &Query<(&ClientEntity, &SyncedData, &Motion)>,
+    pos: BlockPos,
+) -> bool {
+    let above = DVec3::new(f64::from(pos.x), f64::from(pos.y + 1), f64::from(pos.z));
+    let lid_box = Aabb::new(above, above + DVec3::ONE);
+    cats.iter().any(|(client, data, motion)| {
+        client.kind == EntityType::Cat
+            && data.is_sitting()
+            && dimensions(client, data).is_some_and(|size| {
+                Aabb::of_body(motion.current.position, size.width, size.height).intersects(&lid_box)
+            })
+    })
 }
 
 fn in_attack_reach(range: Option<&AttackRange>, mode: GameMode, distance: f64) -> bool {
@@ -382,9 +400,11 @@ fn draw_crosshair(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::ecs::system::RunSystemOnce;
     use mcrs_minecraft_entity::attribute_bases;
     use mcrs_minecraft_entity::entity_type_keys::EntityType;
     use mcrs_minecraft_entity_attribute::InstanceEdit;
+    use mcrs_minecraft_entity_visual::Placement;
 
     use mcrs_minecraft_client_world::block_target::EntityHit;
 
@@ -738,6 +758,59 @@ mod tests {
             aim_at(&mut app, player, kind, None);
             app.update();
             assert_eq!(!shown(&mut app).is_empty(), shows, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn chr_show_002_a_sitting_cat_in_the_box_above_blocks_the_lid() {
+        let lid = BlockPos::new(0, 0, 0);
+        let cases = [
+            ("sitting cat above", true, DVec3::new(0.5, 1.0, 0.5), true),
+            (
+                "standing cat above",
+                false,
+                DVec3::new(0.5, 1.0, 0.5),
+                false,
+            ),
+            (
+                "sitting cat touching the top",
+                true,
+                DVec3::new(0.5, 2.0, 0.5),
+                false,
+            ),
+            (
+                "sitting cat touching the side",
+                true,
+                DVec3::new(1.0 + f64::from(0.6_f32 / 2.0), 1.0, 0.5),
+                false,
+            ),
+            (
+                "sitting cat beside the chest",
+                true,
+                DVec3::new(0.5, 0.0, 0.5),
+                false,
+            ),
+        ];
+        for (name, sitting, position, expected) in cases {
+            let mut world = World::new();
+            world.spawn((
+                ClientEntity {
+                    network_id: 1,
+                    uuid: mcrs_minecraft_protocol::uuid::Uuid::from_u128(1),
+                    kind: EntityType::Cat,
+                },
+                SyncedData {
+                    tame_flags: u8::from(sitting),
+                    ..SyncedData::default()
+                },
+                Motion::new(Placement::new(position, 0.0, 0.0), DVec3::ZERO),
+            ));
+            let found = world
+                .run_system_once(move |cats: Query<(&ClientEntity, &SyncedData, &Motion)>| {
+                    sitting_cat_in_box_above(&cats, lid)
+                })
+                .unwrap();
+            assert_eq!(found, expected, "{name}");
         }
     }
 

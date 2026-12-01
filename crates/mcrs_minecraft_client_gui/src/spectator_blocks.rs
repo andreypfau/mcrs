@@ -89,6 +89,7 @@ impl SpectatorBlocks {
         definitions: &BlockDefinitions,
         pos: BlockPos,
         block_at: impl Fn(BlockPos) -> BlockStateId,
+        sitting_cat_above: impl Fn(BlockPos) -> bool,
     ) -> bool {
         match self
             .0
@@ -99,7 +100,8 @@ impl SpectatorBlocks {
             SpectatorBlock::Other => false,
             SpectatorBlock::Target => true,
             SpectatorBlock::Chest(other) => {
-                let blocked = |at: BlockPos| lid_blocked(definitions, at, &block_at);
+                let blocked =
+                    |at: BlockPos| lid_blocked(definitions, at, &block_at, &sitting_cat_above);
                 !blocked(pos)
                     && !other.is_some_and(|half| {
                         let at = pos.offset(half.dx, 0, half.dz);
@@ -114,11 +116,13 @@ fn lid_blocked(
     definitions: &BlockDefinitions,
     pos: BlockPos,
     block_at: &impl Fn(BlockPos) -> BlockStateId,
+    sitting_cat_above: &impl Fn(BlockPos) -> bool,
 ) -> bool {
     definitions
         .state(block_at(pos.offset(0, 1, 0)))
         .flags
         .contains(BlockStateFlags::REDSTONE_CONDUCTOR)
+        || sitting_cat_above(pos)
 }
 
 fn other_half(entry: &BlockEntry, state: BlockStateId) -> Option<OtherHalf> {
@@ -242,7 +246,7 @@ mod tests {
                     }
                 };
                 assert_eq!(
-                    table.is_target(&definitions, at, block_at),
+                    table.is_target(&definitions, at, block_at, |_| false),
                     expected,
                     "{name}"
                 );
@@ -257,9 +261,46 @@ mod tests {
             _ => air,
         };
         assert!(
-            table.is_target(&definitions, at, block_at),
+            table.is_target(&definitions, at, block_at, |_| false),
             "a mismatched neighbour is no half"
         );
+    }
+
+    #[test]
+    fn chr_show_002_a_sitting_cat_blocks_either_half() {
+        let definitions = definitions();
+        let table = SpectatorBlocks::of(&definitions);
+        let chest = definitions.block("minecraft:chest").unwrap();
+        let air = definitions.default_state("minecraft:air").unwrap();
+        let state = chest
+            .with_text(chest.default_state_id, "facing", "north")
+            .unwrap();
+        let own = chest.with_text(state, "type", "left").unwrap();
+        let partner = chest.with_text(state, "type", "right").unwrap();
+        let at = BlockPos::new(0, 0, 0);
+        let partner_at = BlockPos::new(1, 0, 0);
+        let block_at = |pos: BlockPos| {
+            if pos == at {
+                own
+            } else if pos == partner_at {
+                partner
+            } else {
+                air
+            }
+        };
+        let cases = [
+            ("no cat", None, true),
+            ("a cat above the chest", Some(at), false),
+            ("a cat above the other half", Some(partner_at), false),
+            ("a cat elsewhere", Some(BlockPos::new(5, 0, 0)), true),
+        ];
+        for (name, cat, expected) in cases {
+            assert_eq!(
+                table.is_target(&definitions, at, block_at, |pos| Some(pos) == cat),
+                expected,
+                "{name}"
+            );
+        }
     }
 
     #[test]
@@ -308,7 +349,7 @@ mod tests {
             let above = default(above);
             let block_at = |pos: BlockPos| if pos == at { state } else { above };
             assert_eq!(
-                table.is_target(&definitions, at, block_at),
+                table.is_target(&definitions, at, block_at, |_| false),
                 expected,
                 "{name}"
             );
