@@ -205,7 +205,8 @@ Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
     under the chat screen and under the death screen.
   - A change of the game mode shows in the first frame after the change.
 
-Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
+Provenance: `source_suggested`; `source_suggested_black_box_confirmed` for condition 3 in survival
+mode, by the experiment of `client-hotbar.md`, CHB-HUD-003. Kind: semantic. Confidence: medium.
 
 ---
 

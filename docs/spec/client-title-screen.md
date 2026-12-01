@@ -474,15 +474,31 @@ file. Kind: layout. Confidence: medium.
   2. The title screen draws only the panorama and its overlay (TITLE-SCR-005, step 2).
   3. The message screens of TITLE-LOAD-001 draw the panorama, the blur and the menu background
      texture, also when the client has a world.
-  4. The level loading screen of TITLE-LOAD-002 draws the panorama, the blur and the menu
-     background texture, also after the world exists. A level loading screen for a portal is
-     out of scope.
+  4. The level loading screen of TITLE-LOAD-002 selects its background from the cause of the
+     screen:
+     1. After a `respawn` packet, while the local player is alive, and when the old or the new
+        dimension is `minecraft:the_nether`: the image of the nether portal over the full
+        window.
+     2. Else, after such a `respawn` packet when the old or the new dimension is
+        `minecraft:the_end`: the image of the end portal over the full window.
+     3. In each other case: the panorama, the blur and the menu background texture, also after
+        the world exists. Examples are the join, and a `respawn` packet after the death of the
+        player.
+     The way of the change of the dimension has no effect. A teleport by a command gives the
+     same background as a portal. The two portal images are out of scope.
   5. The connect screen and the disconnected screen have no world, so step 1 applies.
 - **Postconditions:** `menu_background.png` and `inworld_menu_background.png` are the same
   image (WID-SCR-004). Thus a screen with no world darkens the blurred panorama as a screen in a
   world darkens the blurred world.
 
-Provenance: `source_suggested`. Kind: layout. Confidence: medium.
+Provenance: `source_suggested`; `source_suggested_black_box_confirmed` for step 4, items 1 and 2,
+and for the join in item 3. `source_suggested` for the death in item 3. Kind: layout.
+Confidence: medium. Experiment: join the vanilla server with the vanilla client. The level
+loading screen of the join shows the blurred and darkened panorama. With
+`execute in <dimension> run tp`, teleport the player from the overworld to the nether, back to
+the overworld, to the end and back to the overworld. The two screens of the nether show the
+purple image of the nether portal over the full window. The two screens of the end show the
+dark star field of the end portal over the full window.
 
 ### TITLE-PAN-005: Panorama (mcrs subset)
 

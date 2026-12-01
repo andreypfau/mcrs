@@ -478,9 +478,10 @@ a pack, and send a `disguised_chat` with it.
   visibility option does not hide it. It is hidden while the HUD is hidden, and while the level
   loading screen shows (`client-hotbar.md`, CHB-HUD-003).
 
-Provenance: `source_suggested`. Kind: layout for steps 3 to 5, semantic for the rest.
-Confidence: medium. Experiment: send `set_action_bar_text` with `a`. Record the screen. The text
-stays opaque for 2 s, then fades for 1 s.
+Provenance: `source_suggested`; `source_suggested_black_box_confirmed` for the hidden overlay
+while the level loading screen shows, by the experiment of `client-hotbar.md`, CHB-HUD-003. Kind: layout for steps
+3 to 5, semantic for the rest. Confidence: medium. Experiment: send `set_action_bar_text` with
+`a`. Record the screen. The text stays opaque for 2 s, then fades for 1 s.
 
 ---
 
@@ -561,7 +562,9 @@ options, send one message and take a screenshot. The background covers x 0 to 33
   - The GUI tick continues while the chat is open. When the chat closes, each line gets the
     alpha of its age at that time. A line with `t` ≥ 200 is not drawn after the close.
 
-Provenance: `source_suggested`. Kind: semantic. Confidence: high. Experiments:
+Provenance: `source_suggested`; `source_suggested_black_box_confirmed` for condition 3 of the
+closed chat, and for an age that continues while the level loading screen shows, by the
+experiment of `client-hotbar.md`, CHB-HUD-003. Kind: semantic. Confidence: high. Experiments:
 
 1. Send a message and record the screen. The line is opaque for 9 s and gone after 10 s.
 2. In a local world, send a message. Wait 5 s and press Escape. Wait 20 s and close the pause

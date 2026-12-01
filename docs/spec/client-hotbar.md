@@ -315,7 +315,8 @@ Provenance: `source_suggested`. Kind: unspecified. Confidence: medium.
   - The HUD reads the selected slot in each frame. A change shows in the next frame.
   - While the level loading screen shows, the HUD draws no part of the hotbar (CHB-HUD-003).
 
-Provenance: `source_suggested`. Kind: semantic. Confidence: high.
+Provenance: `source_suggested`; `source_suggested_black_box_confirmed` for the second
+postcondition, by the experiment of CHB-HUD-003. Kind: semantic. Confidence: high.
 
 ### CHB-HUD-002: No hotbar in spectator mode
 
@@ -350,7 +351,8 @@ Provenance: `source_suggested`. Kind: semantic. Confidence: high.
      CHR-ORD-001, items 3 to 6, lists. Examples are the camera overlays, the boss bars, the
      sleep overlay, the title and the player list.
   4. Step 1 applies with the hidden HUD on and off.
-  5. Step 1 applies also to a level loading screen for a nether portal or an end portal.
+  5. Step 1 applies also to a level loading screen that draws the image of a portal
+     (`client-title-screen.md`, TITLE-PAN-004, step 4).
 - **Postconditions:**
   - The level loading screen draws its background over the full window
     (`client-title-screen.md`, TITLE-PAN-004, step 4). Thus no part of the HUD shows under it.
@@ -361,13 +363,41 @@ Provenance: `source_suggested`. Kind: semantic. Confidence: high.
     `client-chat.md` and the time left of the overlay message continue (CHAT-LOG-003,
     CHAT-RECV-005).
   - A chat line that arrives during the level loading screen shows after the close only for the
-    rest of its 10 s. An example is the line of `multiplayer.player.joined`, "%s joined the
-    game".
+    rest of its 10 s. An example is a message that the server sends during a change of the
+    dimension.
+  - The joining player gets no line `multiplayer.player.joined`, "%s joined the game", for its
+    own join. Thus no join line shows after the level loading screen of the join. Each other
+    player gets the line.
   - The HUD draws again in the first frame after the level loading screen closes
     (`client-title-screen.md`, TITLE-LOAD-003). Each other screen lets the HUD draw under the
     screen (`client-widget.md`, WID-SCR-004, step 6).
 
-Provenance: `source_suggested`. Kind: semantic. Confidence: high.
+Provenance: `source_suggested_black_box_confirmed` for steps 1, 2 and 5, and for the
+postconditions on the background, the toasts, the kept messages, the join line and the first
+frame after the close. In step 3, the boss bar and the title are confirmed. `source_suggested`
+for step 4, for the other parts of step 3 and for the debug screen. Kind: semantic.
+Confidence: high. Experiment:
+
+1. Start the vanilla server in survival mode, with the difficulty peaceful. Join it with the
+   vanilla client, and capture the client window several times a second.
+2. During the level loading screen of the join, the window shows the blurred and darkened
+   panorama and "Loading terrain...". No chat line, hotbar, heart, food icon or crosshair
+   shows. The toast of the unverified chat shows over the screen.
+3. In the first capture after the close, the hotbar, the hearts, the food bar and the
+   crosshair show. No join line of `multiplayer.player.joined` shows, and the client log has no
+   such chat line.
+4. From the console, send `say` with a text. Then teleport the player to the nether with
+   `execute in minecraft:the_nether run tp`, and send `say` again at once. The level loading
+   screen shows the image of the nether portal for about 1 s, with no part of the HUD.
+5. After the close, the HUD shows the two lines and the line of the advancement. Each line goes
+   away about 10 s after its arrival. Thus the line that arrived during the screen shows for
+   about 9 s after the close.
+6. Show a boss bar, a title for 20 s and an overlay message with `bossbar`, `title` and
+   `title ... actionbar`. Teleport the player to the nether, back to the overworld, to the end
+   and back to the overworld, and send a new overlay message before each teleport. The level
+   loading screens show no boss bar, title or overlay message. In the first capture after each
+   close, the boss bar and the title show again, and the overlay message shows while its time
+   is left.
 
 ---
 
