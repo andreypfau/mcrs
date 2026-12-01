@@ -14,6 +14,7 @@ mod noise_band;
 #[cfg(test)]
 mod oracle;
 pub mod proto;
+mod residual;
 
 pub use compile::{MaterialInputs, SurfaceNoise};
 pub use eval::{MaterialEval, MaterialScratch, NO_WATER, SettledState};

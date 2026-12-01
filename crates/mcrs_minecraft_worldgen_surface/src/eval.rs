@@ -3,6 +3,7 @@ use crate::compile::{
     SurfaceNoise, Tri, VeinId,
 };
 use crate::noise_band::NoiseBand;
+use crate::residual::{Fill, GradientFill, Residual, Segment};
 use glam::IVec3;
 use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_noise::interval::Interval;
@@ -51,6 +52,8 @@ pub struct MaterialScratch {
     band_pending: Vec<Pending>,
     band_ys: Vec<f64>,
     band_values: Vec<f32>,
+    residual: Residual,
+    residual_states: Vec<(i32, i32, SettledState)>,
 }
 
 const SHORT_RUN: i32 = 8;
@@ -205,6 +208,7 @@ pub struct MaterialEval<'a, B, R> {
     gen_window: u32,
     gen_run: u32,
     settling_band: bool,
+    chunkwide: bool,
 }
 
 impl<'a, B, R> MaterialEval<'a, B, R>
@@ -285,7 +289,7 @@ where
         plan_veins(router, program, scratch, &veins);
         plan_noise_columns(program, scratch, &veins);
 
-        Self {
+        let mut eval = Self {
             router,
             program,
             scratch,
@@ -324,7 +328,39 @@ where
             gen_window: 0,
             gen_run: 0,
             settling_band: false,
+            chunkwide: false,
+        };
+        if memoise {
+            eval.settle_residual();
         }
+        eval
+    }
+
+    fn settle_residual(&mut self) {
+        let min_y = self.router.noise.min_y;
+        let max_y = min_y.saturating_add_unsigned(self.router.noise.height) - 1;
+        self.scratch.residual.clear();
+        self.gen_run = self.gen_run.wrapping_add(1);
+        self.chunkwide = true;
+        let mut states = std::mem::take(&mut self.scratch.residual_states);
+        states.clear();
+        let piece = Piece {
+            lo: min_y,
+            hi: max_y,
+            biome: None,
+            open_veins: None,
+        };
+        self.settle_piece(piece, &mut states);
+        self.chunkwide = false;
+        for &(lo, hi, state) in &states {
+            let fill = match state {
+                SettledState::Resume(_) => Fill::Open,
+                state => Fill::State(state),
+            };
+            self.scratch.residual.push(Segment { lo, hi, fill });
+        }
+        self.scratch.residual_states = states;
+        self.scratch.residual.seal();
     }
 
     pub fn begin_strip(&mut self, block_x: i32, block_z: i32, gradient_x: i32, gradient_z: i32) {
@@ -446,6 +482,16 @@ where
                 }
             }
         }
+        let preliminary_floor = if self.memoise
+            && self.scratch.vein_layout.len() <= 64
+            && self.scratch.residual.covers(bottom, top)
+        {
+            let floor = self.min_surface_level();
+            breaks.push(floor);
+            floor
+        } else {
+            i32::MIN
+        };
         breaks.retain(|&y| y > bottom && y <= top);
         breaks.sort_unstable_by(|a, b| b.cmp(a));
         breaks.dedup();
@@ -465,14 +511,64 @@ where
         };
         let mut hi = top;
         for &lo in &breaks {
-            self.settle_piece(piece_of(lo, hi), out);
+            self.settle_or_copy(piece_of(lo, hi), preliminary_floor, out);
             hi = lo - 1;
         }
         if hi >= bottom {
-            self.settle_piece(piece_of(bottom, hi), out);
+            self.settle_or_copy(piece_of(bottom, hi), preliminary_floor, out);
         }
         self.scratch.breaks = breaks;
         self.scratch.open_cells = open_cells;
+    }
+
+    fn settle_or_copy(
+        &mut self,
+        piece: Piece,
+        preliminary_floor: i32,
+        out: &mut Vec<(i32, i32, SettledState)>,
+    ) {
+        if piece.hi < preliminary_floor && piece.open_veins == Some(0) {
+            let residual = std::mem::take(&mut self.scratch.residual);
+            for segment in residual.overlapping(piece.lo, piece.hi) {
+                let (lo, hi) = (segment.lo.max(piece.lo), segment.hi.min(piece.hi));
+                match segment.fill {
+                    Fill::State(state) => out.push((lo, hi, state)),
+                    Fill::Gradient(fill) => self.expand_gradient(fill, lo, hi, out),
+                    Fill::Open => self.settle_piece(Piece { lo, hi, ..piece }, out),
+                }
+            }
+            self.scratch.residual = residual;
+        } else {
+            self.settle_piece(piece, out);
+        }
+    }
+
+    fn expand_gradient(
+        &self,
+        fill: GradientFill,
+        lo: i32,
+        hi: i32,
+        out: &mut Vec<(i32, i32, SettledState)>,
+    ) {
+        for y in (lo..=hi).rev() {
+            let probability = remap(
+                f64::from(y),
+                f64::from(fill.true_at_and_below),
+                f64::from(fill.false_at_and_above),
+                1.0,
+                0.0,
+            );
+            let state = if self
+                .program
+                .random_at(fill.random, IVec3::new(self.block_x, y, self.block_z))
+                .is_some_and(|mut draw| f64::from(draw.next_f32()) < probability)
+            {
+                fill.whenever
+            } else {
+                fill.otherwise
+            };
+            out.push((y, y, state));
+        }
     }
 
     fn settle_piece(&mut self, piece: Piece, out: &mut Vec<(i32, i32, SettledState)>) {
@@ -511,7 +607,7 @@ where
                     piece: Piece { lo: at, ..piece },
                     pc: guard,
                 });
-            } else if piece.biome.is_none() && self.reads_biome(condition) {
+            } else if piece.biome.is_none() && !self.chunkwide && self.reads_biome(condition) {
                 self.push_by_biome(piece, guard, pending);
             } else {
                 self.settle_open(piece, settled, out);
@@ -627,6 +723,7 @@ where
         }) = self.program.conditions().get(condition as usize)
         else {
             if self.memoise
+                && !self.chunkwide
                 && let Some(band) = self.program.noise_bands().at(guard)
                 && band.is_3d
                 && self.settle_band(band, piece, out)
@@ -647,24 +744,21 @@ where
         if whenever == otherwise {
             return out.push((lo, hi, whenever));
         }
-        for y in (lo..=hi).rev() {
-            let probability = remap(
-                f64::from(y),
-                f64::from(true_at_and_below),
-                f64::from(false_at_and_above),
-                1.0,
-                0.0,
-            );
-            let state = if self
-                .program
-                .random_at(random, IVec3::new(self.block_x, y, self.block_z))
-                .is_some_and(|mut draw| f64::from(draw.next_f32()) < probability)
-            {
-                whenever
-            } else {
-                otherwise
-            };
-            out.push((y, y, state));
+        let fill = GradientFill {
+            random,
+            true_at_and_below,
+            false_at_and_above,
+            whenever,
+            otherwise,
+        };
+        if self.chunkwide {
+            self.scratch.residual.push(Segment {
+                lo,
+                hi,
+                fill: Fill::Gradient(fill),
+            });
+        } else {
+            self.expand_gradient(fill, lo, hi, out);
         }
     }
 
@@ -773,7 +867,7 @@ where
                 Op::Block { state } => return Settled::Answer(SettledState::Block(Some(state))),
                 Op::Bandlands => return Settled::Answer(SettledState::Bandlands),
                 Op::OreVein { vein } => {
-                    if self.vein_open_over(vein, piece) {
+                    if !self.chunkwide && self.vein_open_over(vein, piece) {
                         return Settled::Blocked;
                     }
                     pc += 1;
@@ -810,7 +904,7 @@ where
                 if let Some(biome) = biome {
                     return Some(set.contains(biome));
                 }
-                if !self.reachable_over(lo, hi) {
+                if self.chunkwide || !self.reachable_over(lo, hi) {
                     return None;
                 }
                 match set.fold(self.scratch.reachable.iter().copied()) {
@@ -824,7 +918,9 @@ where
                     Span::Uniform(value) => Some(value),
                     Span::Mixed { .. } => None,
                 },
-                None if compiled.scope == Scope::Xz => Some(self.test(condition)),
+                None if compiled.scope == Scope::Xz && !self.chunkwide => {
+                    Some(self.test(condition))
+                }
                 None => None,
             },
         }
@@ -852,6 +948,10 @@ where
         let top = self.run_top + self.run_depth - 1;
         let program = self.program;
         let compiled = program.conditions().get(condition as usize)?;
+        if self.chunkwide {
+            return matches!(compiled.kind, Condition::AbovePreliminarySurface)
+                .then_some(Split::Always(false));
+        }
         Some(match compiled.kind {
             Condition::StoneDepth {
                 offset,
