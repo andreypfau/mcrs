@@ -2,6 +2,7 @@ use mcrs_minecraft_core::BoundingBox;
 use mcrs_voxel::BlockStateId;
 use mcrs_voxel::{BlockPos, LocalPos, SectionPos};
 use std::cell::RefCell;
+use std::ops::Range;
 use std::sync::Arc;
 
 use crate::stored_biomes::column_cell;
@@ -23,7 +24,8 @@ use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
 use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_density::router::NoiseRouter;
 use mcrs_minecraft_worldgen_feature::placer::{
-    GenerationKinds, PlacerScratch, StateMask, WorldGenVolume, WorldStates, decorate, set_held,
+    GenerationKinds, PlacerScratch, StateMask, WorldGenVolume, WorldStates, decorate,
+    scan_height_at_least, set_held,
 };
 use mcrs_minecraft_worldgen_feature_place::entity::GeneratedEntity;
 use mcrs_minecraft_worldgen_surface::MaterialScratch;
@@ -287,10 +289,7 @@ pub fn build_terrain_heightmaps(
         |index| column.section_cells(index),
         predicates,
     )?;
-    Some(TerrainHeightmaps {
-        surface: set.surface.0,
-        solid: set.solid.0,
-    })
+    Some(TerrainHeightmaps::new(set.surface.0, set.solid.0))
 }
 
 fn terrain_maps(ctx: &FillContext, column: &ColumnBlocks) -> Option<TerrainHeightmaps> {
@@ -824,6 +823,39 @@ impl WorldGenVolume for ColumnRegion<'_> {
 
     fn get(&self, p: BlockPos) -> VoxelId {
         VoxelId(self.voxel(p).number())
+    }
+
+    fn any_height_at_least(
+        &self,
+        kind: HeightmapName,
+        xs: Range<i32>,
+        zs: Range<i32>,
+        floor: i32,
+    ) -> bool {
+        if !matches!(kind, HeightmapName::OceanFloorWg) || xs.is_empty() || zs.is_empty() {
+            return scan_height_at_least(self, kind, xs, zs, floor);
+        }
+        let outside_reaches = self.extent().min_y >= floor;
+        for chunk_z in zs.start.div_euclid(16)..=(zs.end - 1).div_euclid(16) {
+            for chunk_x in xs.start.div_euclid(16)..=(xs.end - 1).div_euclid(16) {
+                let terrain = region_slot(self.center, ColumnPos::new(chunk_x, chunk_z))
+                    .and_then(|slot| self.snapshots[slot].terrain.as_ref());
+                let Some(terrain) = terrain else {
+                    if outside_reaches {
+                        return true;
+                    }
+                    continue;
+                };
+                let x_from = xs.start.max(chunk_x * 16);
+                let x_to = xs.end.min(chunk_x * 16 + 16);
+                let z_from = zs.start.max(chunk_z * 16);
+                let z_to = zs.end.min(chunk_z * 16 + 16);
+                if terrain.solid_reaches(x_from..x_to, z_from..z_to, floor) {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     fn set(&mut self, p: BlockPos, state: VoxelId) {

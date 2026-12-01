@@ -54,10 +54,12 @@ pub fn place_modern_ore<W: WorldGenVolume>(
     let z_start = origin_z - ceil_spread - max_radius;
     let size_xz = 2 * (ceil_spread + max_radius);
 
-    let reaches = (x_start..x_start + size_xz).any(|x| {
-        (z_start..z_start + size_xz)
-            .any(|z| volume.height(HeightmapName::OceanFloorWg, x, z) >= y_start)
-    });
+    let reaches = volume.any_height_at_least(
+        HeightmapName::OceanFloorWg,
+        x_start..x_start + size_xz,
+        z_start..z_start + size_xz,
+        y_start,
+    );
     reaches
         && do_place(
             cfg,

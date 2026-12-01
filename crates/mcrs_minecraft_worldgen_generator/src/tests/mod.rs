@@ -296,10 +296,7 @@ pub fn flat_snapshot(
                 heights.set(x, z, top);
             }
         }
-        TerrainHeightmaps {
-            surface: heights.clone(),
-            solid: heights,
-        }
+        TerrainHeightmaps::new(heights.clone(), heights)
     });
     FilledSnapshot {
         col,

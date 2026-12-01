@@ -1,4 +1,5 @@
 use mcrs_voxel::{LocalPos, SectionPos};
+use std::ops::Range;
 use std::sync::Arc;
 
 use mcrs_minecraft_block_entity::GeneratedBlockEntity;
@@ -19,6 +20,44 @@ use mcrs_minecraft_heightmap::ColumnHeightmapSet;
 pub struct TerrainHeightmaps {
     pub surface: ColumnHeights,
     pub solid: ColumnHeights,
+    pub solid_lowest: i32,
+    pub solid_highest: i32,
+}
+
+impl TerrainHeightmaps {
+    pub fn new(surface: ColumnHeights, solid: ColumnHeights) -> Self {
+        let mut lowest = i32::MAX;
+        let mut highest = i32::MIN;
+        for z in 0..SectionPos::SIZE {
+            for x in 0..SectionPos::SIZE {
+                let height = solid.get(x, z);
+                lowest = lowest.min(height);
+                highest = highest.max(height);
+            }
+        }
+        Self {
+            surface,
+            solid,
+            solid_lowest: lowest,
+            solid_highest: highest,
+        }
+    }
+
+    pub fn solid_reaches(&self, xs: Range<i32>, zs: Range<i32>, floor: i32) -> bool {
+        if self.solid_highest < floor {
+            return false;
+        }
+        if self.solid_lowest >= floor {
+            return true;
+        }
+        zs.into_iter().any(|z| {
+            xs.clone().any(|x| {
+                self.solid
+                    .get(x.rem_euclid(16) as usize, z.rem_euclid(16) as usize)
+                    >= floor
+            })
+        })
+    }
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
