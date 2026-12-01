@@ -10,11 +10,11 @@ use mcrs_minecraft_command_vanilla::{VanillaCommands, VanillaCommandsPlugin};
 use mcrs_minecraft_command_world::WorldCommandsPlugin;
 use mcrs_minecraft_engine_entity_motion::MotionState;
 use mcrs_minecraft_engine_host::{
-    AutosaveCadence, AutosavePlugin, GamePauseHostPlugin, ServerStateHostPlugin,
+    AutosaveCadence, AutosavePlugin, GamePauseHostPlugin, ServerStateHostPlugin, ToDim,
     WorldClockHostPlugin,
 };
 use mcrs_minecraft_engine_item::Dropped;
-use mcrs_minecraft_engine_shared::{ColumnChange, GameTime, PacketPayload};
+use mcrs_minecraft_engine_shared::{ColumnChange, GameTime, InboundPlayerDespawn, PacketPayload};
 use mcrs_minecraft_engine_world::game_pause::{GamePause, PauseWish};
 use mcrs_minecraft_engine_world::pause_request::PauseRequest;
 use mcrs_minecraft_engine_world::world::dimension::Dimension;
@@ -228,4 +228,51 @@ fn menu_pause_011_a_paused_local_world_keeps_commands_and_stops_the_game_tick() 
     assert!(running.game_time > paused.game_time, "time advances again");
     assert!(running.pig < paused.pig, "the pig falls again");
     assert!(running.item < paused.item, "the item falls again");
+}
+
+fn pause_and_save(server: &mut PlayServer) -> (GamePause, bool) {
+    let world = server.app.world();
+    (
+        *world.resource::<GamePause>(),
+        world.resource::<AutosaveCadence>().is_due(),
+    )
+}
+
+#[test]
+fn menu_pause_011_a_pause_needs_the_host_to_start_and_outlasts_its_leave() {
+    let mut server = start();
+    load_stone_column(&mut server);
+    set_host(&mut server, PauseWish::Pause);
+    let before_login: Vec<_> = (0..3)
+        .map(|_| {
+            server.ticks_all(1);
+            pause_and_save(&mut server)
+        })
+        .collect();
+    assert_eq!(
+        before_login,
+        [(GamePause::Running, false); 3],
+        "a pause wish before the host joins starts no pause and no save"
+    );
+
+    let (operator, _) = server.join(OPERATOR, "op");
+    assert!(
+        server.app.world().resource::<GamePause>().is_paused(),
+        "the wish pauses the world once the host is in play"
+    );
+    let paused = server.app.world().resource::<GameTime>().0;
+
+    let session = server.session_of(operator).expect("the host has a session");
+    let dim = server.dim;
+    server.submit_to(dim, ToDim::Despawn(InboundPlayerDespawn { session }));
+    server.ticks_all(4);
+    assert_eq!(server.player_in(dim, operator), None, "the host has left");
+    assert_eq!(
+        (
+            *server.app.world().resource::<GamePause>(),
+            server.app.world().resource::<GameTime>().0,
+        ),
+        (GamePause::Paused, paused),
+        "the pause outlasts the leave of the host"
+    );
 }

@@ -5,6 +5,7 @@ use mcrs_minecraft_engine_world::pause_request::PauseRequest;
 use mcrs_minecraft_engine_world::tick::GameTickSystems;
 
 use crate::autosave::advance_autosave_cadence;
+use crate::roster::PlayerRoster;
 
 pub struct GamePauseHostPlugin;
 
@@ -26,7 +27,17 @@ fn pause_in_play(request: Res<PauseRequest>, pause: Res<GamePause>) -> bool {
     request.wish() == PauseWish::Pause || *pause != GamePause::Running
 }
 
-fn follow_pause_request(request: Res<PauseRequest>, mut pause: ResMut<GamePause>) {
-    let next = pause.next(request.wish());
+fn follow_pause_request(
+    request: Res<PauseRequest>,
+    roster: Option<Res<PlayerRoster>>,
+    mut pause: ResMut<GamePause>,
+) {
+    let host_in_play = roster.is_some_and(|roster| roster.holds_players());
+    let wish = if pause.is_paused() || host_in_play {
+        request.wish()
+    } else {
+        PauseWish::Run
+    };
+    let next = pause.next(wish);
     pause.set_if_neq(next);
 }
