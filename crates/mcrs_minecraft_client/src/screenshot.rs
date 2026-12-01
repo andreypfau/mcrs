@@ -81,18 +81,20 @@ fn capture(
     keys: Res<ButtonInput<KeyCode>>,
     dir: Res<ScreenshotDir>,
     gui: Query<&RenderTarget, With<GuiCamera>>,
-    mut polling: Local<Option<Task<Option<PathBuf>>>>,
+    mut polling: Local<Option<Task<TriggerPoll>>>,
+    mut idle: Local<Option<ScreenshotDir>>,
 ) {
     if let Some(found) = polling.as_mut().and_then(check_ready) {
         *polling = None;
-        if let Some(shot) = found {
+        *idle = Some(found.dir);
+        if let Some(shot) = found.shot {
             info!(path = %shot.display(), "capturing screenshot");
             commands.spawn(screenshot(&gui)).observe(save_to_disk(shot));
         }
     }
     if polling.is_none() {
-        let dir = dir.clone();
-        *polling = Some(IoTaskPool::get().spawn(async move { take_trigger(&dir) }));
+        let dir = idle.take().unwrap_or_else(|| dir.clone());
+        *polling = Some(IoTaskPool::get().spawn(async move { take_trigger(dir) }));
     }
     if keys.just_pressed(KeyCode::F2) {
         info!("capturing screenshot to the clipboard");
@@ -100,13 +102,18 @@ fn capture(
     }
 }
 
-fn take_trigger(dir: &ScreenshotDir) -> Option<PathBuf> {
+struct TriggerPoll {
+    dir: ScreenshotDir,
+    shot: Option<PathBuf>,
+}
+
+fn take_trigger(dir: ScreenshotDir) -> TriggerPoll {
     let trigger = dir.trigger();
-    if !trigger.exists() {
-        return None;
-    }
-    remove_trigger(&trigger);
-    Some(dir.next_shot())
+    let shot = trigger.exists().then(|| {
+        remove_trigger(&trigger);
+        dir.next_shot()
+    });
+    TriggerPoll { dir, shot }
 }
 
 fn screenshot(gui: &Query<&RenderTarget, With<GuiCamera>>) -> Screenshot {
