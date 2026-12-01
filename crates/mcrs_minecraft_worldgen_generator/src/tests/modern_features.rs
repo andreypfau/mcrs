@@ -112,7 +112,8 @@ fn run_tables(tables: FeatureTables, center: ColumnPos) -> Vec<(ColumnPos, Vec<(
 
     let snapshots = region(center, &y_sections);
     let column = ColumnBlocks::from_sections(&snapshots[4].sections, &y_sections);
-    let mut region = ColumnRegion::new(&snapshots, &column, &ctx);
+    let mut cubes = crate::RingCubes::default();
+    let mut region = ColumnRegion::new(&snapshots, &column, &ctx, &mut cubes);
     run_column(&ctx, &mut region, 0);
     region
         .finish()

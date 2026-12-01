@@ -29,7 +29,6 @@ use mcrs_minecraft_worldgen_feature_place::entity::GeneratedEntity;
 use mcrs_minecraft_worldgen_surface::MaterialScratch;
 use mcrs_minecraft_worldgen_surface::compile::MaterialProgram;
 use mcrs_voxel::ColumnPos;
-use rustc_hash::FxHashMap;
 use tracing::{error, info_span};
 
 use crate::feature_program::{FeatureProgram, RunScratch};
@@ -39,6 +38,7 @@ use crate::modern_carvers::{
     CarverBiomeTable, ModernCarverBlockIds, TerrainCarving, carve_unsurfaced, modern_carving_mask,
 };
 use crate::multi_noise_biomes::PresetBiomeTables;
+use crate::ring_cubes::RingCubes;
 use crate::staging::{
     ColumnDelta, FilledSnapshot, RegionSnapshots, TerrainHeightmaps, cell_index, rank,
     region_column, region_slot,
@@ -476,7 +476,7 @@ pub struct ColumnRegion<'a> {
     state_count: usize,
     maps: Option<ColumnHeightmapSet>,
     own: Vec<(u32, VoxelId)>,
-    ring: [FxHashMap<u32, VoxelId>; 9],
+    cubes: &'a mut RingCubes,
     block_entities: Vec<GeneratedBlockEntity>,
     entities: Vec<GeneratedEntity>,
     ticks: Vec<PendingTick<GenerationKinds>>,
@@ -487,12 +487,14 @@ impl<'a> ColumnRegion<'a> {
         snapshots: &'a RegionSnapshots,
         blocks: &'a ColumnBlocks,
         ctx: &'a FillContext,
+        cubes: &'a mut RingCubes,
     ) -> Self {
         let y_sections = &snapshots[4].y_sections;
         let layout = ColumnLayout {
             min_section_y: y_sections.first().copied().unwrap_or(0),
             sections: y_sections.len() as u32,
         };
+        cubes.begin(y_sections.len());
         Self {
             center: snapshots[4].col,
             layout,
@@ -502,7 +504,7 @@ impl<'a> ColumnRegion<'a> {
             state_count: ctx.blocks.state_count(),
             maps: snapshots[4].maps.clone(),
             own: Vec::new(),
-            ring: Default::default(),
+            cubes,
             block_entities: Vec::new(),
             entities: Vec::new(),
             ticks: Vec::new(),
@@ -569,8 +571,12 @@ impl<'a> ColumnRegion<'a> {
 
     pub fn finish(self) -> Vec<(ColumnPos, ColumnDelta)> {
         let source_rank = rank(self.center);
-        let mut writes: [Vec<(u32, VoxelId)>; 9] = self.ring.map(|w| w.into_iter().collect());
-        writes[4] = self.own;
+        let cubes = self.cubes;
+        let mut own = Some(self.own);
+        let writes: [Vec<(u32, VoxelId)>; 9] = std::array::from_fn(|slot| match slot {
+            4 => own.take().unwrap_or_default(),
+            _ => cubes.drain_writes(slot),
+        });
         let mut block_entities: [Vec<GeneratedBlockEntity>; 9] = Default::default();
         for entity in self.block_entities {
             let at = entity.position();
@@ -691,8 +697,8 @@ impl VoxelStore for ColumnRegion<'_> {
             return BlockStateId::AIR;
         };
         let local = LocalPos::from(p);
-        let state = match self.ring[slot].get(&cell_index(section, local)) {
-            Some(written) => *written,
+        let state = match self.cubes.get(slot, section, local.index()) {
+            Some(written) => written,
             None => filled_voxel(snapshot, section, local),
         };
         self.state(state)
@@ -713,8 +719,9 @@ impl VoxelStoreMut for ColumnRegion<'_> {
         let local = LocalPos::from(p);
         let cell = cell_index(section, local);
         if slot != 4 {
-            let old = self.ring[slot]
-                .insert(cell, state)
+            let old = self
+                .cubes
+                .replace(slot, section, local.index(), state)
                 .unwrap_or_else(|| filled_voxel(snapshot, section, local));
             return self.state(old);
         }
@@ -1037,12 +1044,17 @@ pub fn run_region(
 ) -> Vec<(ColumnPos, ColumnDelta)> {
     let centre = &snapshots[4];
     let _span = info_span!("world::column_run").entered();
-    with_column_buffer(|column| {
-        column.reset(&centre.y_sections);
-        column.unpack(&centre.sections);
-        let mut region = ColumnRegion::new(snapshots, column, ctx);
-        run_column(ctx, &mut region, rung);
-        region.finish()
+    thread_local! {
+        static CUBES: RefCell<RingCubes> = RefCell::new(RingCubes::default());
+    }
+    CUBES.with_borrow_mut(|cubes| {
+        with_column_buffer(|column| {
+            column.reset(&centre.y_sections);
+            column.unpack(&centre.sections);
+            let mut region = ColumnRegion::new(snapshots, column, ctx, cubes);
+            run_column(ctx, &mut region, rung);
+            region.finish()
+        })
     })
 }
 
@@ -1113,7 +1125,8 @@ mod tests {
         let column = ColumnBlocks::new(&y_sections);
         column.unpack(&snapshots[4].sections);
         let ctx = bare_fill_context(build_beta_router());
-        let mut region = ColumnRegion::new(&snapshots, &column, &ctx);
+        let mut cubes = crate::RingCubes::default();
+        let mut region = ColumnRegion::new(&snapshots, &column, &ctx, &mut cubes);
 
         let (cx, cz) = (center.x * 16 + 3, center.z * 16 + 4);
         region.set(BlockPos::new(cx, 20, cz), VoxelId(7));
@@ -1161,7 +1174,8 @@ mod tests {
         let column = ColumnBlocks::new(&y_sections);
         column.unpack(&snapshots[4].sections);
         let ctx = bare_fill_context(build_beta_router());
-        let mut region = ColumnRegion::new(&snapshots, &column, &ctx);
+        let mut cubes = crate::RingCubes::default();
+        let mut region = ColumnRegion::new(&snapshots, &column, &ctx, &mut cubes);
         let mut rng = WorldgenRandom::new(3);
         let own = witch(
             BlockPos::new(center.x * 16 + 3, 20, center.z * 16 + 4),

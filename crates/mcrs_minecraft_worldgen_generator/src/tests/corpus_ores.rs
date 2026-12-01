@@ -142,7 +142,8 @@ fn veins_of(
         Arc::new(snapshot(region_column(col, slot), y_sections, terrain))
     });
     let column = ColumnBlocks::from_sections(&snapshots[4].sections, y_sections);
-    let mut region = ColumnRegion::new(&snapshots, &column, ctx);
+    let mut cubes = crate::RingCubes::default();
+    let mut region = ColumnRegion::new(&snapshots, &column, ctx, &mut cubes);
 
     let origin = BlockPos::new(
         col.x * 16,
