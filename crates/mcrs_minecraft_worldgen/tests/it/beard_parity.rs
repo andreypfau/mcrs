@@ -3,7 +3,9 @@ use glam::IVec3;
 use mcrs_minecraft_core::BoundingBox;
 use mcrs_minecraft_fixtures::fixture;
 use mcrs_minecraft_noise::SampleGrid;
-use mcrs_minecraft_worldgen::beard::{Beard, JunctionPoint, KERNEL, KERNEL_LEN, Rigid};
+use mcrs_minecraft_worldgen::beard::{
+    Beard, BeardScratch, JunctionPoint, KERNEL, KERNEL_LEN, Rigid,
+};
 use mcrs_minecraft_worldgen_structure::TerrainAdaptation;
 use mcrs_minecraft_worldgen_testing::dump_string;
 use mcrs_voxel::BlockPos;
@@ -137,7 +139,8 @@ mod exhaustive {
         for case in &cases {
             let grid = case.grid;
             let mut filled = vec![0.0f32; grid.len()];
-            case.beard.fill(&grid, &mut filled);
+            case.beard
+                .fill(&grid, &mut filled, &mut BeardScratch::default());
 
             for (label, produce) in [
                 (

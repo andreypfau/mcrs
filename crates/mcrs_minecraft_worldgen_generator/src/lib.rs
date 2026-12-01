@@ -33,7 +33,7 @@ use mcrs_minecraft_noise::sample_grid::SampleGrid;
 use mcrs_minecraft_random::Random;
 use mcrs_minecraft_random::legacy::LegacyRandom;
 use mcrs_minecraft_resource::NarrowError;
-use mcrs_minecraft_worldgen::beard::Beard;
+use mcrs_minecraft_worldgen::beard::{Beard, BeardScratch};
 use mcrs_minecraft_worldgen_density::aquifer::{FluidField, FluidStatus};
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
 use mcrs_minecraft_worldgen_density::cell::{CELL_BOUNDS_SLACK, corner_bounds, sampled_bounds};
@@ -416,6 +416,7 @@ struct FillBuffers {
     cell_terms: Vec<Interval>,
     columns: ColumnBoundScratch,
     block_values: Vec<f32>,
+    beard_scratch: BeardScratch,
 }
 
 #[cfg_attr(
@@ -609,6 +610,7 @@ fn fill_blocks(
         ws,
         density,
         barrier,
+        beard_scratch,
         ..
     } = fill;
     density.clear();
@@ -617,7 +619,7 @@ fn fill_blocks(
         .program()
         .fill(ws, volume, FINAL_DENSITY, density);
     if let Some(beard) = beard {
-        beard.fill(volume, density);
+        beard.fill(volume, density, beard_scratch);
     }
     let mut barrier_at = volume_barrier(noise_router, ws, volume, barrier);
     let min = volume.min_block();
