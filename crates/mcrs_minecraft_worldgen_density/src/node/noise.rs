@@ -93,6 +93,10 @@ impl NoiseFunctionParams {
         ext: &SampleGrid,
     ) {
         COLUMN.with_borrow_mut(|(scaled_ys, scratch)| {
+            if ext.size().y == 1 {
+                self.eval_shifted_plane(out, [xs, ys, zs], ext, scaled_ys);
+                return;
+            }
             each_column(out, ext, |run, ix, iz| {
                 let (xs, ys, zs) = (xs.col(ix, iz), ys.col(ix, iz), zs.col(ix, iz));
                 let base_x = ext.block_x(ix as i32) as f64 * self.xz_scale;
@@ -116,12 +120,51 @@ impl NoiseFunctionParams {
             });
         });
     }
+
+    fn eval_shifted_plane(
+        &self,
+        out: &mut [f32],
+        [xs, ys, zs]: [Runs<'_>; 3],
+        ext: &SampleGrid,
+        coords: &mut Vec<f64>,
+    ) {
+        let xz_scale = self.xz_scale;
+        coords.clear();
+        push_axis(coords, ext, xs, |ix, _| {
+            f64::from(ext.block_x(ix)) * xz_scale
+        });
+        push_axis(coords, ext, ys, |_, _| {
+            f64::from(ext.block_y(0)) * self.y_scale
+        });
+        push_axis(coords, ext, zs, |_, iz| {
+            f64::from(ext.block_z(iz)) * xz_scale
+        });
+        let count = out.len();
+        let (xs, rest) = coords.split_at(count.min(coords.len()));
+        let (ys, zs) = rest.split_at(count.min(rest.len()));
+        self.noise.fill_points(out, xs, ys, zs);
+    }
+}
+
+fn push_axis(
+    coords: &mut Vec<f64>,
+    ext: &SampleGrid,
+    shift: Runs<'_>,
+    block: impl Fn(i32, i32) -> f64,
+) {
+    let size = ext.size();
+    for iz in 0..size.z {
+        for ix in 0..size.x {
+            let shift = at(shift.col(ix as usize, iz as usize), 0);
+            coords.push(block(ix, iz) + f64::from(shift));
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mcrs_minecraft_noise::strata::{AXIS_Y, NO_AXES};
+    use mcrs_minecraft_noise::strata::{AXIS_X, AXIS_Y, AXIS_Z, NO_AXES};
     use mcrs_minecraft_random::RandomSource;
 
     fn sampler(seed: u64, first_octave: i32, amplitudes: &[f64]) -> Arc<NoiseStack<Octave>> {
@@ -223,6 +266,40 @@ mod tests {
                 13.0 * 0.25 + sz as f64,
             );
             assert_eq!(value.to_bits(), expected.to_bits());
+        }
+    }
+
+    #[test]
+    fn a_plane_with_shifts_that_vary_over_x_and_z_agrees_with_point_by_point_get() {
+        let n = noise(19);
+        let p = NoiseFunctionParams::new(n.clone(), 0.25, 0.0);
+        let ext = SampleGrid::new(
+            IVec3::new(4, 1, 3),
+            IVec3::new(-36, 64, 120),
+            IVec3::splat(4),
+        );
+        let shift = |k: usize| (k as f32 * 0.37).sin() * 3.0;
+        let xs: Vec<f32> = (0..ext.len()).map(shift).collect();
+        let zs: Vec<f32> = (0..ext.len()).map(|k| shift(k + 11)).collect();
+        let plane = AXIS_X | AXIS_Z;
+        let mut out = vec![0.0f32; ext.len()];
+        p.eval_shifted(
+            &mut out,
+            Runs::new(&xs, plane, &ext),
+            Runs::new(&[0.5], NO_AXES, &ext),
+            Runs::new(&zs, plane, &ext),
+            &ext,
+        );
+        for iz in 0..3 {
+            for ix in 0..4 {
+                let k = (iz * 4 + ix) as usize;
+                let expected = n.get(
+                    f64::from(ext.block_x(ix)) * 0.25 + f64::from(xs[k]),
+                    0.5,
+                    f64::from(ext.block_z(iz)) * 0.25 + f64::from(zs[k]),
+                );
+                assert_eq!(out[k].to_bits(), expected.to_bits(), "{ix},{iz}");
+            }
         }
     }
 

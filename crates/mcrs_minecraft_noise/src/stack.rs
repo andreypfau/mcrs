@@ -176,6 +176,18 @@ impl<N: Noise> NoiseStack<N> {
         }
     }
 
+    pub fn fill_points(&self, out: &mut [f32], xs: &[f64], ys: &[f64], zs: &[f64]) {
+        out.fill(0.0);
+        for layer in &self.layers {
+            let frequency = layer.frequency;
+            let points = xs.iter().zip(ys).zip(zs);
+            for (slot, ((&x, &y), &z)) in out.iter_mut().zip(points) {
+                let sampled = layer.noise.get(x * frequency, y * frequency, z * frequency);
+                *slot = mul_add(layer.amplitude, sampled, *slot);
+            }
+        }
+    }
+
     #[cfg_attr(
         mcrs_lint,
         expect(
