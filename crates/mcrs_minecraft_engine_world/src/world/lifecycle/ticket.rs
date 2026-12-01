@@ -8,7 +8,7 @@ use crate::world::lifecycle::column_loading::ColumnLoading;
 use crate::world::lifecycle::pending_spawn::PendingSpawn;
 use crate::world::lifecycle::simulation::{
     SectionSimulation, SimulationDistance, raise_simulation_ticket, release_simulation_ticket,
-    track_held_simulation_areas, track_simulation_tickets,
+    simulation_tickets_stale, track_held_simulation_areas, track_simulation_tickets,
 };
 use crate::world::lifecycle::trace::{self, ColumnStage, ColumnTraceLog};
 use crate::world::storage::chunk_spawn_set::ChunkSpawnSet;
@@ -48,7 +48,10 @@ impl Plugin for TicketPlugin {
         app.add_systems(
             FixedUpdate,
             (
-                (track_simulation_tickets, track_held_simulation_areas)
+                (
+                    track_simulation_tickets.run_if(simulation_tickets_stale),
+                    track_held_simulation_areas,
+                )
                     .chain()
                     .in_set(ChunkSpawnSet)
                     .before(SectionEntitySet),
