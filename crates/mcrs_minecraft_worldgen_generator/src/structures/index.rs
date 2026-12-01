@@ -34,11 +34,11 @@ use crate::multi_noise_biomes::MultiNoiseBiomeTable;
 use crate::probe_lattice::ProbeLattice;
 use crate::stages::extent;
 use crate::{base_column, base_height, first_free_kind, heightmap_kind};
-use mcrs_minecraft_biome::Biome;
+use mcrs_minecraft_biome::{Biome, DecorationStep};
 use mcrs_minecraft_heightmap::HeightmapPredicates;
 use mcrs_minecraft_worldgen_structure::frozen::{DimensionStructureTables, SetId, StructureId};
 use mcrs_minecraft_worldgen_structure::locate::{LocatePlacement, MAX_SEARCH_RADIUS, locate};
-use mcrs_minecraft_worldgen_structure::piece::{Piece, Start};
+use mcrs_minecraft_worldgen_structure::piece::{Junction, Piece, Start};
 use mcrs_minecraft_worldgen_structure::site::{BaseColumn, Context, Site, SiteWorld, layout, site};
 
 #[derive(Clone)]
@@ -194,8 +194,33 @@ struct GatedChunk {
     set: SetId,
 }
 
+type JunctionMap = fn(&Junction) -> JunctionPoint;
+
+fn junction_point(junction: &Junction) -> JunctionPoint {
+    JunctionPoint {
+        x: junction.source_x,
+        ground_y: junction.source_ground_y,
+        z: junction.source_z,
+    }
+}
+
 type RingSets = Vec<(SetId, Vec<ColumnPos>)>;
 type StartCell = Arc<OnceLock<Option<Start>>>;
+
+pub struct ReachingStart {
+    chunk: ColumnPos,
+    cell: StartCell,
+}
+
+impl ReachingStart {
+    pub fn chunk(&self) -> ColumnPos {
+        self.chunk
+    }
+
+    pub fn start(&self) -> Option<&Start> {
+        self.cell.get().and_then(Option::as_ref)
+    }
+}
 
 pub struct StructureIndex {
     tables: Arc<DimensionStructureTables>,
@@ -404,7 +429,7 @@ impl StructureIndex {
         gated
     }
 
-    fn memoized_start(&self, view: &mut View<'_>, set: SetId, chunk: ColumnPos) -> Option<Start> {
+    fn memoized_cell(&self, view: &mut View<'_>, set: SetId, chunk: ColumnPos) -> StartCell {
         let cell = Arc::clone(
             self.starts
                 .lock()
@@ -412,7 +437,8 @@ impl StructureIndex {
                 .entry((set, chunk))
                 .or_default(),
         );
-        cell.get_or_init(|| self.start_in(view, set, chunk)).clone()
+        cell.get_or_init(|| self.start_in(view, set, chunk));
+        cell
     }
 
     fn start_in(&self, view: &mut View<'_>, set: SetId, chunk: ColumnPos) -> Option<Start> {
@@ -468,42 +494,68 @@ impl StructureIndex {
         starts
     }
 
-    pub fn starts_reaching(&self, column: ColumnPos) -> Vec<(ColumnPos, Start)> {
+    pub fn reaching_starts(&self, column: ColumnPos) -> Vec<ReachingStart> {
         if self.tables.live.is_empty() {
             return Vec::new();
         }
         let footprint = footprint(column);
         let mut view = self.view();
-        let mut starts: Vec<(ColumnPos, Start)> = Vec::new();
+        let mut starts: Vec<ReachingStart> = Vec::new();
         let radius = MAX_STRUCTURE_DISTANCE;
         let min = ColumnPos::new(column.x - radius, column.z - radius);
         let max = ColumnPos::new(column.x + radius, column.z + radius);
         for gated in self.gated_chunks(min, max) {
-            if let Some(start) = self.memoized_start(&mut view, gated.set, gated.chunk)
-                && start.bounds.intersects(footprint)
+            let reaching = ReachingStart {
+                chunk: gated.chunk,
+                cell: self.memoized_cell(&mut view, gated.set, gated.chunk),
+            };
+            if reaching
+                .start()
+                .is_some_and(|start| start.bounds.intersects(footprint))
             {
-                starts.push((gated.chunk, start));
+                starts.push(reaching);
             }
         }
-        self.in_step_order(&mut starts);
+        starts.sort_by_key(|reaching| {
+            reaching
+                .start()
+                .map(|start| self.step_key(reaching.chunk, start))
+        });
         starts
     }
 
+    pub fn starts_reaching(&self, column: ColumnPos) -> Vec<(ColumnPos, Start)> {
+        self.reaching_starts(column)
+            .iter()
+            .filter_map(|reaching| {
+                reaching
+                    .start()
+                    .map(|start| (reaching.chunk, start.clone()))
+            })
+            .collect()
+    }
+
+    fn step_key(&self, chunk: ColumnPos, start: &Start) -> (DecorationStep, u32, i32, i32) {
+        let structure = &self.tables.frozen.structures[usize::from(start.structure.0)];
+        (structure.step, structure.step_index, chunk.x, chunk.z)
+    }
+
     fn in_step_order(&self, starts: &mut [(ColumnPos, Start)]) {
-        let frozen = &self.tables.frozen;
-        starts.sort_by_key(|(chunk, start)| {
-            let structure = &frozen.structures[usize::from(start.structure.0)];
-            (structure.step, structure.step_index, chunk.x, chunk.z)
-        });
+        starts.sort_by_key(|(chunk, start)| self.step_key(*chunk, start));
     }
 
     pub fn beard(&self, column: ColumnPos) -> Option<Beard> {
-        self.beard_from(column, &self.starts_reaching(column))
+        let reaching = self.reaching_starts(column);
+        self.beard_from(column, reaching.iter().filter_map(ReachingStart::start))
     }
 
-    pub fn beard_from(&self, column: ColumnPos, starts: &[(ColumnPos, Start)]) -> Option<Beard> {
+    pub fn beard_from<'a>(
+        &self,
+        column: ColumnPos,
+        starts: impl IntoIterator<Item = &'a Start>,
+    ) -> Option<Beard> {
         let frozen = &self.tables.frozen;
-        let pieces = starts.iter().flat_map(|(_, start)| {
+        let pieces = starts.into_iter().flat_map(|start| {
             let adaptation = frozen.structures[usize::from(start.structure.0)].adaptation;
             start.pieces.iter().map(move |piece| {
                 let beard_piece = match piece {
@@ -511,15 +563,7 @@ impl StructureIndex {
                         bounds: piece.bounds,
                         projection: piece.projection,
                         ground_level_delta: piece.ground_level_delta,
-                        junctions: piece
-                            .junctions
-                            .iter()
-                            .map(|junction| JunctionPoint {
-                                x: junction.source_x,
-                                ground_y: junction.source_ground_y,
-                                z: junction.source_z,
-                            })
-                            .collect::<Vec<_>>(),
+                        junctions: piece.junctions.iter().map(junction_point as JunctionMap),
                     },
                     Piece::DesertPyramid(_)
                     | Piece::JungleTemple(_)
@@ -539,7 +583,7 @@ impl StructureIndex {
                         bounds: piece.bounds(),
                         projection: Projection::Rigid,
                         ground_level_delta: 0,
-                        junctions: Vec::new(),
+                        junctions: [].iter().map(junction_point as JunctionMap),
                     },
                 };
                 (adaptation, beard_piece)

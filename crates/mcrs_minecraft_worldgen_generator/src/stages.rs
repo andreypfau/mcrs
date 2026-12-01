@@ -868,7 +868,7 @@ pub fn run_column(ctx: &FillContext, region: &mut ColumnRegion, rung: usize) {
     }
     let present = program.present(&slots);
     let starts = match &ctx.structures {
-        Some(index) if index.places_in(&steps) => index.starts_reaching(col),
+        Some(index) if index.places_in(&steps) => index.reaching_starts(col),
         _ => Vec::new(),
     };
     if starts.is_empty() && present[steps.clone()].iter().all(FixedBitSet::is_clear) {

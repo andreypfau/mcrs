@@ -423,7 +423,11 @@ fn structures_for(ctx: &FillContext, column: ColumnPos) -> ChunkStructures {
     };
     let frozen = &index.tables().frozen;
     let mut structures = ChunkStructures::default();
-    for (start_column, start) in index.starts_reaching(column) {
+    for reaching in index.reaching_starts(column) {
+        let Some(start) = reaching.start() else {
+            continue;
+        };
+        let start_column = reaching.chunk();
         let Some(structure) = frozen.structure(start.structure) else {
             continue;
         };
