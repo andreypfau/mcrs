@@ -340,10 +340,20 @@ fn children<'t>(
     })
 }
 
-fn search(tree: &Tree, at: usize, target: &Coords, best: Option<(u32, i64)>) -> Option<(u32, i64)> {
-    let Some(children) = children(tree, at, target, |total, parameter, target| {
-        Some(saturating_add_square(total, parameter.distance(target)))
-    }) else {
+fn search(
+    tree: &Tree,
+    at: usize,
+    target: &Coords,
+    best: Option<(u32, i64)>,
+    arithmetic: Arithmetic,
+) -> Option<(u32, i64)> {
+    let children = match arithmetic {
+        Arithmetic::Checked => children(tree, at, target, |total, parameter, target| {
+            Some(saturating_add_square(total, parameter.distance(target)))
+        }),
+        Arithmetic::Exact => children(tree, at, target, exact_add_gap),
+    };
+    let Some(children) = children else {
         return best;
     };
     let mut best = best;
@@ -361,7 +371,7 @@ fn search(tree: &Tree, at: usize, target: &Coords, best: Option<(u32, i64)>) -> 
         let found = if grandchildren == 0 {
             Some((value, distance))
         } else {
-            search(tree, child, target, best)
+            search(tree, child, target, best, arithmetic)
         };
         if let Some(found) = found
             && best.is_none_or(|(_, nearest)| nearest > found.1)
@@ -397,6 +407,14 @@ fn checked_add_square(total: i64, distance: i64) -> Option<i64> {
     distance.checked_mul(distance)?.checked_add(total)
 }
 
+#[inline]
+fn exact_add_gap(total: i64, parameter: Parameter, target: i64) -> Option<i64> {
+    let gap = (target - parameter.max + 1)
+        .max(parameter.min - target)
+        .max(0);
+    Some(total + gap * gap)
+}
+
 fn search_unique(
     tree: &Tree,
     at: usize,
@@ -409,12 +427,7 @@ fn search_unique(
         Arithmetic::Checked => children(tree, at, target, |total, parameter, target| {
             checked_add_square(total, parameter.distance(target))
         })?,
-        Arithmetic::Exact => children(tree, at, target, |total, parameter, target| {
-            let gap = (target - parameter.max + 1)
-                .max(parameter.min - target)
-                .max(0);
-            Some(total + gap * gap)
-        })?,
+        Arithmetic::Exact => children(tree, at, target, exact_add_gap)?,
     };
     for (((child, &distance), &grandchildren), &value) in children
         .range
@@ -853,7 +866,14 @@ impl<T> ParameterList<T> {
         });
         let slot = match self.tree.children_count.first()? {
             0 => *self.tree.value.first()?,
-            _ => search(&self.tree, 0, &coords, seed)?.0,
+            _ => {
+                let arithmetic = if is_exact_for(&self.tree, &coords) {
+                    Arithmetic::Exact
+                } else {
+                    Arithmetic::Checked
+                };
+                search(&self.tree, 0, &coords, seed, arithmetic)?.0
+            }
         } as usize;
         *last = Some(slot);
         Some(slot)
