@@ -638,9 +638,46 @@ impl<'a, T> ClimateCursor<'a, T> {
         self.list.values.get(slot).map(|(_, value)| value)
     }
 
+    pub fn find_unique_values_along_depth(
+        &mut self,
+        column: TargetPoint,
+        depths: &[f32],
+        out: &mut [T],
+    ) -> Option<()>
+    where
+        T: Copy,
+    {
+        let list = self.list;
+        let nearest = self.column_nearest(column_of(column))?;
+        let mut last = None;
+        let mut found = Some(());
+        for (&depth, out) in depths.iter().zip(out) {
+            let value = depth_slot(list, nearest, quantize_coord(depth))
+                .and_then(|slot| Some((slot, list.values.get(slot)?)));
+            let Some((slot, (_, value))) = value else {
+                found = None;
+                break;
+            };
+            last = Some(slot);
+            *out = *value;
+        }
+        if last.is_some() {
+            self.last = last;
+        }
+        found
+    }
+
     fn grouped_slot(&mut self, target: TargetPoint) -> Option<usize> {
         let list = self.list;
-        let column = column_of(target);
+        let nearest = self.column_nearest(column_of(target))?;
+        depth_slot(list, nearest, target.depth)
+    }
+
+    fn column_nearest(
+        &mut self,
+        column: TargetPoint,
+    ) -> Option<&[Option<Nearest>; MAX_DEPTH_GROUPS]> {
+        let list = self.list;
         if list.depth_groups.is_empty() {
             return None;
         }
@@ -649,26 +686,33 @@ impl<'a, T> ClimateCursor<'a, T> {
             self.nearest = group_nearest(list, column, &mut self.seeds)
                 .map_or(ColumnNearest::Overflowed, ColumnNearest::Grouped);
         }
-        let ColumnNearest::Grouped(nearest) = &self.nearest else {
-            return None;
+        match &self.nearest {
+            ColumnNearest::Grouped(nearest) => Some(nearest),
+            ColumnNearest::Unsearched | ColumnNearest::Overflowed => None,
+        }
+    }
+}
+
+fn depth_slot<T>(
+    list: &ParameterList<T>,
+    nearest: &[Option<Nearest>; MAX_DEPTH_GROUPS],
+    depth: i64,
+) -> Option<usize> {
+    let mut best: Option<Nearest> = None;
+    for (group, nearest) in list.depth_groups.iter().zip(nearest.iter()) {
+        let Some(nearest) = nearest else {
+            continue;
         };
-        let mut best: Option<Nearest> = None;
-        for (group, nearest) in list.depth_groups.iter().zip(nearest.iter()) {
-            let Some(nearest) = nearest else {
-                continue;
-            };
-            let depth = group.depth.distance(target.depth);
-            let distance = checked_add_square(nearest.distance(), depth)?;
-            best = match best {
-                Some(best) if distance > best.distance() => Some(best),
-                Some(best) if distance == best.distance() => Some(Nearest::Tied { distance }),
-                _ => Some(nearest.at_distance(distance)),
-            };
-        }
-        match best? {
-            Nearest::Unique { slot, .. } => Some(slot as usize),
-            Nearest::Tied { .. } => None,
-        }
+        let distance = checked_add_square(nearest.distance(), group.depth.distance(depth))?;
+        best = match best {
+            Some(best) if distance > best.distance() => Some(best),
+            Some(best) if distance == best.distance() => Some(Nearest::Tied { distance }),
+            _ => Some(nearest.at_distance(distance)),
+        };
+    }
+    match best? {
+        Nearest::Unique { slot, .. } => Some(slot as usize),
+        Nearest::Tied { .. } => None,
     }
 }
 
