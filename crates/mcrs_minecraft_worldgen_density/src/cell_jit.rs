@@ -179,24 +179,25 @@ fn input_layout(
 ) -> InputLayout {
     let mut constants = HashMap::new();
     let mut vertical = HashMap::new();
-    let point = SampleGrid::point(IVec3::new(0, geometry.min_y, 0));
+    let mut constant_ids = Vec::new();
     for id in graph.nodes() {
         match graph.variation(id) {
-            Variation::Constant => {
-                let mut value = [0.0f32];
-                graph.program().with_roots(vec![id]).fill_node(
-                    &mut Workspace::new(),
-                    &point,
-                    id,
-                    &mut value,
-                );
-                let [value] = value;
-                constants.insert(id, value);
-            }
+            Variation::Constant => constant_ids.push(id),
             Variation::Vertical => {
                 vertical.insert(id, vertical.len());
             }
             Variation::Horizontal | Variation::Volume => {}
+        }
+    }
+    if !constant_ids.is_empty() {
+        let point = SampleGrid::point(IVec3::new(0, geometry.min_y, 0));
+        let program = graph.program().with_roots(constant_ids.clone());
+        let mut ws = Workspace::new();
+        for id in constant_ids {
+            let mut value = [0.0f32];
+            program.fill_node(&mut ws, &point, id, &mut value);
+            let [value] = value;
+            constants.insert(id, value);
         }
     }
     InputLayout {
@@ -218,12 +219,13 @@ fn vertical_inputs(
         IVec3::new(0, geometry.min_y, 0),
         geometry.step(),
     );
+    let program = graph
+        .program()
+        .with_roots(layout.vertical.keys().copied().collect());
+    let mut ws = Workspace::new();
     for (&id, &slot) in &layout.vertical {
         let row = table.get_mut(slot * padded_rows..(slot + 1) * padded_rows)?;
-        graph
-            .program()
-            .with_roots(vec![id])
-            .fill_node(&mut Workspace::new(), &grid, id, row);
+        program.fill_node(&mut ws, &grid, id, row);
     }
     Some(table)
 }
