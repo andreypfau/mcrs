@@ -44,7 +44,7 @@ const COLUMNS: [(i32, i32); 3] = [(0, 0), (52, 36), (-118, -119)];
 
 fn column_volume(router: &NoiseRouter, chunk_x: i32, chunk_z: i32) -> SampleGrid {
     SampleGrid::dense(
-        IVec3::new(16, router.noise.height as i32, 16),
+        IVec3::new(16, router.noise.height.get() as i32, 16),
         IVec3::new(chunk_x * 16, router.noise.min_y, chunk_z * 16),
     )
 }
@@ -147,7 +147,7 @@ fn kept_aquifer_memory_does_not_change_a_field() {
         }
         warm.keep_memory(&mut kept);
     }
-    assert_eq!(checked, 7 * 6 * 6 * first.noise.height as usize);
+    assert_eq!(checked, 7 * 6 * 6 * first.noise.height.get() as usize);
 }
 
 #[test]

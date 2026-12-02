@@ -125,7 +125,7 @@ fn check_root(
         None => (router.cell_size()?, router.cell_inputs()),
         Some(bounds) => (bounds.cell_size()?, bounds.inputs()),
     };
-    let height = router.noise.height as i32;
+    let height = router.noise.height.get() as i32;
     let size = lattice_size(cell, height);
     let volume = SampleGrid::new(size, IVec3::new(0, router.noise.min_y, 0), cell);
     let mut values = vec![0.0f32; inputs.len() * volume.len()];

@@ -380,7 +380,7 @@ mod tests {
         };
         let height = HeightContext {
             min_y: router.noise.min_y,
-            depth: router.noise.height as i32,
+            depth: router.noise.height.get() as i32,
             sea_level: router.sea_level,
         };
         let oracle = MaterialOracle::new(&inputs, &rl!("minecraft:overworld").to_buf(), height);

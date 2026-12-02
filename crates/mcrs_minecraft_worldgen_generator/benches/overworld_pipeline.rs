@@ -505,7 +505,7 @@ fn main() {
     let surface_states = SurfaceStates::new(corpus());
     let height = HeightContext {
         min_y: router.noise.min_y,
-        depth: router.noise.height as i32,
+        depth: router.noise.height.get() as i32,
         sea_level: router.sea_level,
     };
     let y_sections: Vec<i32> = (-4..20).collect();

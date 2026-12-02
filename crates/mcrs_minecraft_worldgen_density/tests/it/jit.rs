@@ -21,7 +21,7 @@ fn routers(dimension: &str, seed: u64) -> (NoiseRouter, NoiseRouter, [bool; 2]) 
 
 fn lattice(router: &NoiseRouter, chunk_x: i32, chunk_z: i32) -> SampleGrid {
     let cell = router.cell_size().unwrap();
-    let rows = i32::try_from(router.noise.height).unwrap() / cell.y + 1;
+    let rows = i32::try_from(router.noise.height.get()).unwrap() / cell.y + 1;
     let columns = 16 / cell.x + 1;
     let min = IVec3::new(chunk_x * 16, router.noise.min_y, chunk_z * 16);
     SampleGrid::new(IVec3::new(columns, rows, columns), min, cell)

@@ -138,7 +138,7 @@ impl CellLattice {
         if 16 % cell.x != 0 || 16 % cell.y != 0 || 16 % cell.z != 0 {
             return None;
         }
-        let height = noise_router.noise.height as i32;
+        let height = noise_router.noise.height.get() as i32;
         if noise_router.noise.min_y % 16 != 0 || height % 16 != 0 {
             return None;
         }
@@ -553,7 +553,7 @@ fn fill_column_dense(
     cancel: &CancellationToken,
 ) -> bool {
     let noise_min_y = noise_router.noise.min_y;
-    let noise_max_y = noise_min_y + noise_router.noise.height as i32;
+    let noise_max_y = noise_min_y + noise_router.noise.height.get() as i32;
     for (index, &section_y) in column.y_sections().iter().enumerate() {
         if cancel.is_cancelled() {
             return false;
@@ -758,7 +758,7 @@ pub fn base_column(
         aquifer: memory,
     } = probe;
     let min_y = router.noise.min_y.max(accessor_min_y);
-    let height = (router.noise.min_y + router.noise.height as i32)
+    let height = (router.noise.min_y + router.noise.height.get() as i32)
         .min(accessor_min_y + accessor_height)
         - min_y;
     if height <= 0 {
@@ -1153,7 +1153,7 @@ fn fill_bounds(
         IVec3::new(low_x, min_y, low_z),
         IVec3::new(
             high_x + 15,
-            min_y + noise_router.noise.height as i32 - 1,
+            min_y + noise_router.noise.height.get() as i32 - 1,
             high_z + 15,
         ),
     )

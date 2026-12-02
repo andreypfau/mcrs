@@ -20,7 +20,7 @@ fn assert_rows_above_first_air_are_air(chunks: impl Iterator<Item = (i32, i32)>)
         let lattice = SampleGrid::new(
             IVec3::new(
                 16 / cell.x + 1,
-                noise.height as i32 / cell.y + 1,
+                noise.height.get() as i32 / cell.y + 1,
                 16 / cell.z + 1,
             ),
             IVec3::new(chunk_x * 16, noise.min_y, chunk_z * 16),
@@ -106,7 +106,7 @@ fn the_cell_inputs_seeded_by_the_column_bound_match_an_unseeded_fill() {
         let min = IVec3::new(chunk_x * 16, noise.min_y, chunk_z * 16);
         let size = IVec3::new(
             16 / cell.x + 1,
-            noise.height as i32 / cell.y + 1,
+            noise.height.get() as i32 / cell.y + 1,
             16 / cell.z + 1,
         );
         let lattice = SampleGrid::new(size, min, cell);
@@ -150,7 +150,7 @@ fn a_seed_prepared_by_another_router_is_not_used() {
     let lattice = SampleGrid::new(
         IVec3::new(
             16 / cell.x + 1,
-            noise.height as i32 / cell.y + 1,
+            noise.height.get() as i32 / cell.y + 1,
             16 / cell.z + 1,
         ),
         IVec3::new(0, noise.min_y, 0),

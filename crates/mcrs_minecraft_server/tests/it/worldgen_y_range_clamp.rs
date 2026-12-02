@@ -29,7 +29,7 @@ fn load_beta_density_functions() -> BTreeMap<ResourceLocationBuf, DensityFunctio
 fn beta_sections_outside_noise_range_are_air() {
     let settings = load_noise_settings("beta");
     assert_eq!(settings.noise.min_y, 0, "beta min_y must be 0");
-    assert_eq!(settings.noise.height, 128, "beta height must be 128");
+    assert_eq!(settings.noise.height.get(), 128, "beta height must be 128");
 
     let functions = load_beta_density_functions();
     let noises = BTreeMap::new();
@@ -49,7 +49,7 @@ fn beta_sections_outside_noise_range_are_air() {
     .expect("the beta noise router compiles");
 
     assert_eq!(router.noise.min_y, 0);
-    assert_eq!(router.noise.height, 128);
+    assert_eq!(router.noise.height.get(), 128);
 
     let y_sections: Vec<i32> = (-4..=19).collect();
     let cancel = CancellationToken::new();

@@ -18,7 +18,7 @@ impl ProbeLattice {
         let Some(cell) = router.cell_size() else {
             return;
         };
-        let (min_y, height) = (router.noise.min_y, router.noise.height as i32);
+        let (min_y, height) = (router.noise.min_y, router.noise.height.get() as i32);
         if min_y % cell.y != 0 || height % cell.y != 0 {
             return;
         }

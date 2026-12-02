@@ -376,7 +376,7 @@ where
         inputs,
         height: HeightContext {
             min_y: settings.noise.min_y,
-            depth: settings.noise.height as i32,
+            depth: settings.noise.height.get() as i32,
             sea_level: settings.sea_level,
         },
         tape: Vec::new(),

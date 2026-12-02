@@ -18,7 +18,7 @@ fn a_lattice_node_does_not_depend_on_the_volume_around_it() {
     let mut planes = LatticePlanes::default();
     let inputs = router.cell_inputs();
     let min_y = router.noise.min_y;
-    let rows = router.noise.height as i32 / cell.y + 1;
+    let rows = router.noise.height.get() as i32 / cell.y + 1;
 
     let mut whole =
         CellLattice::fill(&router, 0, 0, None, &mut fill, &mut planes).expect("the lattice fills");

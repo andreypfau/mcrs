@@ -362,7 +362,7 @@ where
 
     fn settle_residual(&mut self) {
         let min_y = self.router.noise.min_y;
-        let max_y = min_y.saturating_add_unsigned(self.router.noise.height) - 1;
+        let max_y = min_y.saturating_add_unsigned(self.router.noise.height.get()) - 1;
         self.scratch.residual.clear();
         self.gen_run = self.gen_run.wrapping_add(1);
         self.chunkwide = true;
@@ -1871,7 +1871,7 @@ mod tests {
             &inputs,
         )
         .unwrap();
-        let top = router.noise.min_y + router.noise.height as i32 - 1;
+        let top = router.noise.min_y + router.noise.height.get() as i32 - 1;
         let mut scratch = MaterialScratch::default();
         let mut eval = MaterialEval::new(
             &router,
@@ -1914,7 +1914,7 @@ mod tests {
     fn every_positive_vein_density_lies_in_an_open_vein_row() {
         let (router, material) = build("overworld");
         let min_y = router.noise.min_y;
-        let height = router.noise.height as i32;
+        let height = router.noise.height.get() as i32;
         let top = min_y + height - 1;
         let mut scratch = MaterialScratch::default();
         let mut workspace = Workspace::default();

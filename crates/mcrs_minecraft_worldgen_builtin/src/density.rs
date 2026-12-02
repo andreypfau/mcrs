@@ -7,8 +7,8 @@ use mcrs_minecraft_worldgen_density::router::NoiseSettings;
 use std::num::NonZeroU32;
 use std::ops::RangeInclusive;
 
-pub(crate) const OVERWORLD: NoiseSettings = NoiseSettings::new(-64, 384);
-const OVERWORLD_TOP: i32 = OVERWORLD.min_y + OVERWORLD.height as i32;
+pub(crate) const OVERWORLD: NoiseSettings = NoiseSettings::new(-64, NonZeroU32::new(384).unwrap());
+const OVERWORLD_TOP: i32 = OVERWORLD.min_y + OVERWORLD.height.get() as i32;
 
 const Y: ResourceLocation<'static> = rl!("minecraft:y");
 pub(crate) const RIDGES: ResourceLocation<'static> = rl!("minecraft:overworld/ridges");
@@ -75,6 +75,9 @@ pub(crate) const CELL_1: NonZeroU32 = NonZeroU32::MIN;
 pub(crate) const CELL_4: NonZeroU32 = NonZeroU32::new(4).unwrap();
 pub(crate) const CELL_8: NonZeroU32 = NonZeroU32::new(8).unwrap();
 const CELL_16: NonZeroU32 = NonZeroU32::new(16).unwrap();
+pub(crate) const HEIGHT_128: NonZeroU32 = NonZeroU32::new(128).unwrap();
+pub(crate) const HEIGHT_192: NonZeroU32 = NonZeroU32::new(192).unwrap();
+pub(crate) const HEIGHT_256: NonZeroU32 = NonZeroU32::new(256).unwrap();
 
 const COPPER_VEIN: RangeInclusive<i32> = 0..=50;
 const IRON_VEIN: RangeInclusive<i32> = -60..=-8;

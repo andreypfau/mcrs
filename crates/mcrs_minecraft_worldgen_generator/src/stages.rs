@@ -177,7 +177,7 @@ impl FillContext {
                     first << SectionPos::BITS,
                     (y_sections.len() as i32) << SectionPos::BITS,
                 ),
-                None => (router.noise.min_y, router.noise.height as i32),
+                None => (router.noise.min_y, router.noise.height.get() as i32),
             };
             Arc::new(StructureIndex::new(
                 tables,
@@ -266,7 +266,7 @@ impl FillContext {
 pub fn extent(router: &NoiseRouter) -> HeightContext {
     HeightContext {
         min_y: router.noise.min_y,
-        depth: router.noise.height as i32,
+        depth: router.noise.height.get() as i32,
         sea_level: router.sea_level,
     }
 }
@@ -394,7 +394,11 @@ pub fn fill_pooled(
             let surfaced = match (surface, ctx.material.as_deref()) {
                 (Some((ids, states)), Some(material)) if filled.material_surface => {
                     debug_assert!(
-                        spans_dimension(y_sections, router.noise.min_y, router.noise.height as i32),
+                        spans_dimension(
+                            y_sections,
+                            router.noise.min_y,
+                            router.noise.height.get() as i32
+                        ),
                         "the descent needs the whole column, not the sections this dispatch owes"
                     );
                     apply_material_surface(
@@ -1101,7 +1105,7 @@ pub fn dimension_y_sections(router: &NoiseRouter, min_y: i32, section_count: u32
     let noise_bottom = router.noise.min_y >> SectionPos::BITS;
     let bottom = config_bottom.min(noise_bottom);
     let top = (config_bottom + section_count as i32)
-        .max(noise_bottom + (router.noise.height as i32 >> SectionPos::BITS));
+        .max(noise_bottom + (router.noise.height.get() as i32 >> SectionPos::BITS));
     (bottom..top).collect()
 }
 

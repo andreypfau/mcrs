@@ -11,6 +11,7 @@ use crate::program::{Node, NodeId, Program, Workspace};
 use crate::proto::{DensityFunctionHolder, ValueRange};
 use crate::router_key::{RouterBuild, RouterKey};
 use crate::row_count_error::RowCountError;
+use core::num::NonZeroU32;
 #[cfg(feature = "jit")]
 use core::num::NonZeroUsize;
 use glam::IVec3;
@@ -92,11 +93,11 @@ impl RouterFunctions {
 #[serde(deny_unknown_fields)]
 pub struct NoiseSettings {
     pub min_y: i32,
-    pub height: u32,
+    pub height: NonZeroU32,
 }
 
 impl NoiseSettings {
-    pub const fn new(min_y: i32, height: u32) -> Self {
+    pub const fn new(min_y: i32, height: NonZeroU32) -> Self {
         NoiseSettings { min_y, height }
     }
 }
@@ -343,7 +344,7 @@ impl NoiseRouter {
     pub fn compile_jit(&mut self) -> JitKernels {
         let geometry = self
             .cell_size()
-            .and_then(|cell| CellGeometry::new(cell, self.noise.min_y, self.noise.height));
+            .and_then(|cell| CellGeometry::new(cell, self.noise.min_y, self.noise.height.get()));
         let Some(geometry) = geometry else {
             return JitKernels::default();
         };
