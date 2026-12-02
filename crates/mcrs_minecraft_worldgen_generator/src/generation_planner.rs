@@ -57,6 +57,12 @@ pub enum PlanKey {
     StartTile(StartTile),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlanTicket {
+    epoch: u32,
+    key: PlanKey,
+}
+
 enum PlanWork {
     SourceTile(SourceTileKey),
     Region(RegionPos, SourceWindow),
@@ -86,6 +92,14 @@ impl PlanJob {
             PlanWork::SourceTile(key) => PlanKey::SourceTile(*key),
             PlanWork::Region(region, _) => PlanKey::Region(*region),
             PlanWork::StartTile(tile) => PlanKey::StartTile(*tile),
+        }
+    }
+
+    #[must_use]
+    pub fn ticket(&self) -> PlanTicket {
+        PlanTicket {
+            epoch: self.epoch,
+            key: self.key(),
         }
     }
 
@@ -313,8 +327,11 @@ impl GenerationPlanner {
         }
     }
 
-    pub fn abandon(&mut self, key: PlanKey) {
-        match key {
+    pub fn abandon(&mut self, ticket: PlanTicket) {
+        if ticket.epoch != self.epoch {
+            return;
+        }
+        match ticket.key {
             PlanKey::SourceTile(key) => unsettle(&mut self.source_tiles, &key),
             PlanKey::Region(region) => unsettle(&mut self.regions, &region),
             PlanKey::StartTile(tile) => unsettle(&mut self.start_tiles, &tile),

@@ -9,7 +9,7 @@ use mcrs_minecraft_engine_world::palette::{ChunkBlocks, section_states};
 use mcrs_minecraft_region_disk::stored_column::{StoredColumn, StoredSection};
 use mcrs_minecraft_worldgen_generator::GenerationScratch;
 use mcrs_minecraft_worldgen_generator::generation_planner::{
-    GenerationPlanner, PlanKey, PlanResult,
+    GenerationPlanner, PlanResult, PlanTicket,
 };
 use mcrs_minecraft_worldgen_generator::stages::FillContext;
 use mcrs_minecraft_worldgen_generator::staging::{
@@ -37,7 +37,7 @@ pub(crate) struct ColumnKey {
 
 pub(crate) enum InFlightStage {
     Column(ColumnPos),
-    Plan(PlanKey),
+    Plan(PlanTicket),
 }
 
 pub(crate) enum StageResult {
@@ -301,7 +301,7 @@ impl GenerationStage {
         }
         let col = match self.in_flight.retire(outcome.id()) {
             Some(InFlightStage::Column(col)) => col,
-            Some(InFlightStage::Plan(key)) => {
+            Some(InFlightStage::Plan(ticket)) => {
                 match outcome {
                     TaskOutcome::Finished {
                         output:
@@ -311,7 +311,7 @@ impl GenerationStage {
                             },
                         ..
                     } => self.planner.accept(planned),
-                    _ => self.planner.abandon(key),
+                    _ => self.planner.abandon(ticket),
                 }
                 self.wake_parked();
                 return;

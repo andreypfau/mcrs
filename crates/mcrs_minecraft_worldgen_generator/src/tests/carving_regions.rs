@@ -21,7 +21,7 @@ use super::surface::{fill_context, overworld_biome_registry, overworld_material_
 use super::{build_settings_router, corpus};
 use crate::ColumnBlocks;
 use crate::generation_planner::{
-    ColumnCarving, ColumnPlan, GenerationPlanner, PlanCarving, PlanInputs, PlanKey,
+    ColumnCarving, ColumnPlan, GenerationPlanner, PlanCarving, PlanInputs, PlanJob, PlanKey,
 };
 use crate::modern_carvers::{
     CarverBiomeTable, ModernCarverBlockIds, carve_sources, whole_climate_space,
@@ -146,6 +146,7 @@ fn a_region_is_keyed_by_floor_and_reach_built_once_and_evicted_out_of_reach() {
         &build_settings_router("overworld", 845),
     );
     a_reset_planner_carves_another_height_like_a_fresh_one(&router);
+    a_job_of_an_old_context_keeps_the_new_pending_request(&router);
     a_region_of_one_column_equals_the_column_carved_alone(&router);
 }
 
@@ -339,6 +340,32 @@ fn a_reset_planner_carves_another_height_like_a_fresh_one(router: &NoiseRouter) 
             assert!(slot == expected, "{height:?} column ({x}, {z})");
         }
     }
+}
+
+fn a_job_of_an_old_context_keeps_the_new_pending_request(router: &NoiseRouter) {
+    let shared = table(Preset::Overworld, 4);
+    let inputs = inputs(router, PlanCarving::Regions(&shared), extent(router));
+    let column = ColumnPos::new(0, 0);
+    let mut planner = GenerationPlanner::default();
+    let mut old = Vec::new();
+    assert!(planner.fill(&inputs, column, &mut old).is_none());
+    planner.reset();
+    let mut new = Vec::new();
+    assert!(planner.fill(&inputs, column, &mut new).is_none());
+    let keys = |jobs: &[PlanJob]| jobs.iter().map(PlanJob::key).collect::<Vec<_>>();
+    assert!(
+        !old.is_empty() && keys(&old) == keys(&new),
+        "both contexts ask for the same source tiles"
+    );
+    for job in &old {
+        planner.abandon(job.ticket());
+    }
+    let mut again = Vec::new();
+    assert!(planner.fill(&inputs, column, &mut again).is_none());
+    assert!(
+        again.is_empty(),
+        "a job abandoned in the old context dropped a request of the new one"
+    );
 }
 
 fn a_region_of_one_column_equals_the_column_carved_alone(router: &NoiseRouter) {

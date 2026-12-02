@@ -138,7 +138,7 @@ impl GenerationStage {
     fn spawn_plan(&mut self, step: &mut Step<'_, Self>, ctx: &FillContext, job: PlanJob) {
         let end = step.begin_task();
         let id = end.id();
-        let key = job.key();
+        let ticket = job.ticket();
         let ctx = ctx.clone();
         let task = self.pool.spawn(async move {
             if let Some(inputs) = ctx.plan_inputs() {
@@ -150,7 +150,7 @@ impl GenerationStage {
             }
         });
         self.in_flight
-            .push(id, InFlightStage::Plan(key), Some(task));
+            .push(id, InFlightStage::Plan(ticket), Some(task));
     }
 
     fn park(&mut self, col: ColumnPos) {
