@@ -3,12 +3,12 @@ use crate::branch::{self, Coverage, Fallback, GuardTest, Keep, Scope, Step};
 use crate::node::distance::DistanceParams;
 use crate::node::end_island::EndIslandParams;
 use crate::node::gradient::GradientParams;
-use crate::node::noise::NoiseFunctionParams;
+use crate::node::noise::{NoiseFunctionParams, ShiftedScratch};
 use crate::node::spline::CompiledSpline;
 use crate::window::{Window, element};
 use core::ops::Range;
 use glam::IVec3;
-use mcrs_minecraft_noise::blended::BlendedNoise;
+use mcrs_minecraft_noise::blended::{BlendedNoise, BlendedScratch};
 use mcrs_minecraft_noise::interval::Interval;
 use mcrs_minecraft_noise::jmath;
 use mcrs_minecraft_noise::kernel::{
@@ -495,6 +495,8 @@ pub struct Workspace {
     sliced: Vec<f32>,
     windows: Vec<Window>,
     nested: Option<Box<Workspace>>,
+    shifted: ShiftedScratch,
+    blended: BlendedScratch,
     #[cfg(any(test, feature = "eval-count"))]
     count: EvalCount,
     #[cfg(feature = "jit")]
@@ -1319,6 +1321,8 @@ impl Program {
             values,
             offset,
             lattices,
+            shifted,
+            blended,
             ..
         } = ws;
         let len = extent(axes, grid);
@@ -1349,7 +1353,7 @@ impl Program {
             Node::ShiftB { params } => params.eval_shift_b(out, &ext),
             Node::DistanceToPoint(p) => p.eval(out, &ext),
             Node::EndOuterIslands(p) => p.eval(out, &ext),
-            Node::OldBlendedNoise(p) => p.eval(out, &ext),
+            Node::OldBlendedNoise(p) => p.eval(out, &ext, blended),
 
             Node::Affine {
                 input,
@@ -1445,7 +1449,7 @@ impl Program {
                 jmath::sampler_lerp,
             ),
             Node::ShiftedNoise { params, x, y, z } => {
-                params.eval_shifted(out, read(*x), read(*y), read(*z), &ext)
+                params.eval_shifted(out, read(*x), read(*y), read(*z), &ext, shifted)
             }
 
             Node::RangeChoice {

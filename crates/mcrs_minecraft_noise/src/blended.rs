@@ -6,16 +6,11 @@ use crate::sample_grid::SampleGrid;
 use crate::stack::{ColumnScratch, NoiseStack};
 use mcrs_minecraft_numeric as numeric;
 use mcrs_minecraft_random::RandomSource;
-use std::cell::RefCell;
 use std::fmt;
 use std::sync::Arc;
 
-thread_local! {
-    static LIMITS: RefCell<LimitScratch> = RefCell::new(LimitScratch::default());
-}
-
 #[derive(Default)]
-struct LimitScratch {
+pub struct BlendedScratch {
     min: Vec<f32>,
     max: Vec<f32>,
     read: ReadScratch,
@@ -180,50 +175,48 @@ impl BlendedNoise {
         self.inner.range
     }
 
-    pub fn eval(&self, out: &mut [f32], ext: &SampleGrid) {
+    pub fn eval(&self, out: &mut [f32], ext: &SampleGrid, scratch: &mut BlendedScratch) {
         let n = ext.size().y as usize;
         let inner = &*self.inner;
 
-        LIMITS.with_borrow_mut(|limits| {
-            let LimitScratch { min, max, read } = limits;
-            min.clear();
-            min.resize(n, 0.0);
-            max.clear();
-            max.resize(n, 0.0);
-            each_column(out, ext, |run, ix, iz| {
-                let column = LimitColumn {
-                    inner,
-                    ext,
-                    block_x: ext.block_x(ix as i32),
-                    block_z: ext.block_z(iz as i32),
+        let BlendedScratch { min, max, read } = scratch;
+        min.clear();
+        min.resize(n, 0.0);
+        max.clear();
+        max.resize(n, 0.0);
+        each_column(out, ext, |run, ix, iz| {
+            let column = LimitColumn {
+                inner,
+                ext,
+                block_x: ext.block_x(ix as i32),
+                block_z: ext.block_z(iz as i32),
+            };
+
+            inner.fbm.main.fill_column_at(
+                run,
+                column.block_x,
+                column.block_z,
+                ext,
+                inner.main_xz_multiplier,
+                inner.main_y_multiplier,
+                &mut read.column,
+            );
+            for alpha in run.iter_mut() {
+                *alpha = numeric::clamp_f32(*alpha + 0.5, 0.0, 1.0);
+            }
+            column.fill_where_read(&inner.fbm.min_limit, 1.0, run, min, read);
+            column.fill_where_read(&inner.fbm.max_limit, 0.0, run, max, read);
+
+            for ((slot, &min), &max) in run.iter_mut().zip(&*min).zip(&*max) {
+                let alpha = *slot;
+                *slot = if alpha == 0.0 {
+                    min
+                } else if alpha == 1.0 {
+                    max
+                } else {
+                    jmath::lerp(alpha, min, max)
                 };
-
-                inner.fbm.main.fill_column_at(
-                    run,
-                    column.block_x,
-                    column.block_z,
-                    ext,
-                    inner.main_xz_multiplier,
-                    inner.main_y_multiplier,
-                    &mut read.column,
-                );
-                for alpha in run.iter_mut() {
-                    *alpha = numeric::clamp_f32(*alpha + 0.5, 0.0, 1.0);
-                }
-                column.fill_where_read(&inner.fbm.min_limit, 1.0, run, min, read);
-                column.fill_where_read(&inner.fbm.max_limit, 0.0, run, max, read);
-
-                for ((slot, &min), &max) in run.iter_mut().zip(&*min).zip(&*max) {
-                    let alpha = *slot;
-                    *slot = if alpha == 0.0 {
-                        min
-                    } else if alpha == 1.0 {
-                        max
-                    } else {
-                        jmath::lerp(alpha, min, max)
-                    };
-                }
-            });
+            }
         });
     }
 }
@@ -308,12 +301,12 @@ mod tests {
         let params = overworld();
         let ext = column();
         let mut run = [0.0f32; 6];
-        params.eval(&mut run, &ext);
+        params.eval(&mut run, &ext, &mut BlendedScratch::default());
 
         for i in 0..run.len() as i32 {
             let mut one = [0.0f32; 1];
             let point = SampleGrid::point(IVec3::new(7, ext.block_y(i), -13));
-            params.eval(&mut one, &point);
+            params.eval(&mut one, &point, &mut BlendedScratch::default());
             assert_eq!(one[0], run[i as usize], "at block y {}", ext.block_y(i));
         }
     }
@@ -327,7 +320,7 @@ mod tests {
             IVec3::new(3, 4, 5),
         );
         let mut whole = vec![0.0f32; ext.len()];
-        params.eval(&mut whole, &ext);
+        params.eval(&mut whole, &ext, &mut BlendedScratch::default());
 
         for iz in 0..2 {
             for ix in 0..2 {
@@ -337,7 +330,7 @@ mod tests {
                     IVec3::new(1, 4, 1),
                 );
                 let mut run = [0.0f32; 6];
-                params.eval(&mut run, &single);
+                params.eval(&mut run, &single, &mut BlendedScratch::default());
                 let base = ext.index_unchecked(ix, 0, iz);
                 for (i, &value) in run.iter().enumerate() {
                     assert_eq!(whole[base + i].to_bits(), value.to_bits());
@@ -399,7 +392,7 @@ mod tests {
             IVec3::new(37, 8, 41),
         );
         let mut out = vec![0.0f32; ext.len()];
-        params.eval(&mut out, &ext);
+        params.eval(&mut out, &ext, &mut BlendedScratch::default());
         for v in out {
             assert!(v.abs() <= 2.1670623, "{v} escapes the published bound");
         }
@@ -450,7 +443,7 @@ mod tests {
         );
 
         let mut run = vec![0.0f32; ext.len()];
-        params.eval(&mut run, &ext);
+        params.eval(&mut run, &ext, &mut BlendedScratch::default());
         for (row, &value) in run.iter().enumerate() {
             let expected = match alphas[row] {
                 0.0 => min[row],

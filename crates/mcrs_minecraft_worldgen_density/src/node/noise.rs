@@ -3,13 +3,14 @@ use mcrs_minecraft_noise::kernel::{Runs, at, each_column};
 use mcrs_minecraft_noise::sample_grid::SampleGrid;
 use mcrs_minecraft_noise::stack::ColumnScratch;
 use mcrs_minecraft_noise::stack::{NoiseStack, Octave};
-use std::cell::RefCell;
 use std::sync::Arc;
 
 const SHIFT_B_VALUE_FACTOR: f32 = 4.0;
 
-thread_local! {
-    static COLUMN: RefCell<(Vec<f64>, ColumnScratch)> = RefCell::new(Default::default());
+#[derive(Default)]
+pub struct ShiftedScratch {
+    coords: Vec<f64>,
+    column: ColumnScratch,
 }
 
 #[derive(Clone, Debug)]
@@ -91,33 +92,36 @@ impl NoiseFunctionParams {
         ys: Runs<'_>,
         zs: Runs<'_>,
         ext: &SampleGrid,
+        scratch: &mut ShiftedScratch,
     ) {
-        COLUMN.with_borrow_mut(|(scaled_ys, scratch)| {
-            if ext.size().y == 1 {
-                self.eval_shifted_plane(out, [xs, ys, zs], ext, scaled_ys);
+        let ShiftedScratch {
+            coords: scaled_ys,
+            column,
+        } = scratch;
+        if ext.size().y == 1 {
+            self.eval_shifted_plane(out, [xs, ys, zs], ext, scaled_ys);
+            return;
+        }
+        each_column(out, ext, |run, ix, iz| {
+            let (xs, ys, zs) = (xs.col(ix, iz), ys.col(ix, iz), zs.col(ix, iz));
+            let base_x = ext.block_x(ix as i32) as f64 * self.xz_scale;
+            let base_z = ext.block_z(iz as i32) as f64 * self.xz_scale;
+            let block_y = |i: usize| ext.block_y(i as i32) as f64 * self.y_scale;
+            if xs.len() > 1 || zs.len() > 1 {
+                for (i, slot) in run.iter_mut().enumerate() {
+                    *slot = self.noise.get(
+                        base_x + at(xs, i) as f64,
+                        block_y(i) + at(ys, i) as f64,
+                        base_z + at(zs, i) as f64,
+                    );
+                }
                 return;
             }
-            each_column(out, ext, |run, ix, iz| {
-                let (xs, ys, zs) = (xs.col(ix, iz), ys.col(ix, iz), zs.col(ix, iz));
-                let base_x = ext.block_x(ix as i32) as f64 * self.xz_scale;
-                let base_z = ext.block_z(iz as i32) as f64 * self.xz_scale;
-                let block_y = |i: usize| ext.block_y(i as i32) as f64 * self.y_scale;
-                if xs.len() > 1 || zs.len() > 1 {
-                    for (i, slot) in run.iter_mut().enumerate() {
-                        *slot = self.noise.get(
-                            base_x + at(xs, i) as f64,
-                            block_y(i) + at(ys, i) as f64,
-                            base_z + at(zs, i) as f64,
-                        );
-                    }
-                    return;
-                }
-                let x = base_x + at(xs, 0) as f64;
-                let z = base_z + at(zs, 0) as f64;
-                scaled_ys.clear();
-                scaled_ys.extend((0..run.len()).map(|i| block_y(i) + at(ys, i) as f64));
-                self.noise.fill_column(run, x, z, scaled_ys, scratch);
-            });
+            let x = base_x + at(xs, 0) as f64;
+            let z = base_z + at(zs, 0) as f64;
+            scaled_ys.clear();
+            scaled_ys.extend((0..run.len()).map(|i| block_y(i) + at(ys, i) as f64));
+            self.noise.fill_column(run, x, z, scaled_ys, column);
         });
     }
 
@@ -202,6 +206,7 @@ mod tests {
             Runs::new(ys, axes(ys), ext),
             Runs::new(zs, axes(zs), ext),
             ext,
+            &mut ShiftedScratch::default(),
         );
         out
     }
@@ -289,6 +294,7 @@ mod tests {
             Runs::new(&[0.5], NO_AXES, &ext),
             Runs::new(&zs, plane, &ext),
             &ext,
+            &mut ShiftedScratch::default(),
         );
         for iz in 0..3 {
             for ix in 0..4 {
