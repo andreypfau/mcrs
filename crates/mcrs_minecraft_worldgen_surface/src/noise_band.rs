@@ -142,6 +142,7 @@ pub(crate) struct BandThresholds<'a> {
 }
 
 impl BandThresholds<'_> {
+    #[inline]
     pub(crate) fn position(self, value: f64) -> usize {
         self.entries
             .iter()
