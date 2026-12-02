@@ -815,7 +815,9 @@ impl Program {
         let axes = self.axes_of(target);
         let buf = ws.read(self, target, volume);
         if axes == ALL_AXES {
-            out.copy_from_slice(buf);
+            if let Some(buf) = buf.get(..out.len()) {
+                out.copy_from_slice(buf);
+            }
         } else {
             let size = volume.size();
             let (sx, sy) = (size.x as usize, size.y as usize);
