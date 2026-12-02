@@ -2,9 +2,10 @@
 import { MEDIA } from "~/config.mjs";
 interface Props { src: string; alt: string; caption?: string; autoplay?: boolean }
 const { src, alt, caption, autoplay = false } = Astro.props;
-const url = new URL(src, MEDIA).href;
+const resolved = new URL(src, MEDIA);
+const url = resolved.href;
 const close = Astro.locals.t("mcrs.media.close");
-const video = /\.(mp4|webm)$/i.test(src);
+const video = /\.(mp4|webm)$/i.test(resolved.pathname);
 ---
 <figure class="mcrs-media">
   {video ? (
