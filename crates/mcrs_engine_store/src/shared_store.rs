@@ -131,6 +131,8 @@ mod tests {
             type Key = u32;
             type Chunk = &'static str;
             type Error = std::io::Error;
+            type Region = ();
+            fn region_of(_: u32) {}
             fn read(
                 &mut self,
                 _: u32,

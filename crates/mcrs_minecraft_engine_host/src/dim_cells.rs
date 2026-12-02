@@ -14,7 +14,7 @@ use bevy_tasks::block_on;
 use mcrs_engine_cell::{BoxPartition, CellId, CellIndex, Cells, Placement, Tick};
 use mcrs_engine_store::{DiskStore, MemoryDisk, VersionedChunk};
 use mcrs_engine_store::{SharedStore, StoreInput};
-use mcrs_minecraft_core::Versioned;
+use mcrs_minecraft_core::{RegionPos, Versioned};
 use mcrs_minecraft_engine_registries::RegistrySnapshot;
 use mcrs_minecraft_engine_world::owned_columns::{HALO, column_key};
 use mcrs_minecraft_engine_world::session::PlayerSession;
@@ -116,6 +116,11 @@ impl DiskStore for ColumnDisk {
     type Key = ColumnPos;
     type Chunk = StoredColumn;
     type Error = RegionDiskError;
+    type Region = RegionPos;
+
+    fn region_of(key: ColumnPos) -> RegionPos {
+        RegionPos::from(key)
+    }
 
     fn read(
         &mut self,
@@ -646,10 +651,6 @@ impl DimCells {
         self.send_to_stores();
         if save_all {
             self.flush_stores_and_wait();
-        } else if autosave {
-            for dim in self.dims.values_mut() {
-                dim.store.request_flush();
-            }
         }
     }
 

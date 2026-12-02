@@ -115,6 +115,11 @@ impl DiskStore for RegionDisk {
     type Key = ColumnPos;
     type Chunk = StoredColumn;
     type Error = RegionDiskError;
+    type Region = RegionPos;
+
+    fn region_of(key: ColumnPos) -> RegionPos {
+        RegionPos::from(key)
+    }
 
     fn read(
         &mut self,
@@ -219,12 +224,7 @@ impl DiskStore for RegionDisk {
                         self.durable.insert(*key, column.version);
                     }
                 }
-                Err(error) => {
-                    failures.push(error);
-                    for (key, column) in writable {
-                        keep_latest(&mut self.pending, key, column);
-                    }
-                }
+                Err(error) => failures.push(error),
             }
         }
         if failures.is_empty() {
@@ -1209,35 +1209,6 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_region_flush_keeps_the_column_for_the_next_flush() {
-        let dir = temp_dir("flush_failure");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::write(&dir, b"").unwrap();
-        let mut disk = RegionDisk::new(
-            dir.clone(),
-            test_corpus().0.clone(),
-            test_registries().clone(),
-        );
-        let pos = ColumnPos::new(0, 0);
-        disk.write(
-            pos,
-            VersionedChunk {
-                version: ChunkVersion::default(),
-                chunk: column(Block::Stone, biome(), ChunkStatus::Full),
-            },
-        );
-        assert!(disk.flush().is_err());
-        assert!(disk.read(pos).unwrap().is_some());
-
-        std::fs::remove_file(&dir).unwrap();
-        std::fs::create_dir_all(&dir).unwrap();
-        disk.flush().unwrap();
-        assert!(disk.pending.is_empty());
-        assert!(disk.read(pos).unwrap().is_some());
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
     fn a_column_that_is_not_full_reads_as_missing_and_keeps_its_bytes() {
         let dir = temp_dir("not_full");
         let _ = std::fs::remove_dir_all(&dir);
@@ -1299,7 +1270,7 @@ mod tests {
     }
 
     #[test]
-    fn a_failing_region_does_not_stop_the_flush_and_the_newest_column_wins() {
+    fn a_failing_region_does_not_stop_the_flush_and_leaves_the_retry_to_the_caller() {
         let dir = temp_dir("flush_continues");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("r.1.0.mca")).unwrap();
@@ -1317,7 +1288,7 @@ mod tests {
             Err(RegionDiskError::Flush(failures)) if failures.len() == 1
         ));
         assert!(dir.join("r.0.0.mca").is_file());
-        assert!(disk.pending.contains_key(&failing) && !disk.pending.contains_key(&ok));
+        assert!(disk.pending.is_empty());
 
         disk.write(failing, versioned(Block::Dirt, ChunkStatus::Full));
         let read = disk.read(failing).unwrap().unwrap().chunk;

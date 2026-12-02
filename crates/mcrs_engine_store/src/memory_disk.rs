@@ -39,6 +39,9 @@ where
     type Key = K;
     type Chunk = C;
     type Error = E;
+    type Region = ();
+
+    fn region_of(_: K) {}
 
     fn read(&mut self, key: K) -> Result<Option<VersionedChunk<C>>, E> {
         Ok(self.chunks.get(&key).cloned())

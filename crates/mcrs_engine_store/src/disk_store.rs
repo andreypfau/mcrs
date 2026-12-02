@@ -7,6 +7,9 @@ pub trait DiskStore: Send + 'static {
     type Key: Copy + Eq + Hash + Send + 'static;
     type Chunk: Clone + Send + 'static;
     type Error: Display + Send + 'static;
+    type Region: Copy + Eq;
+
+    fn region_of(key: Self::Key) -> Self::Region;
 
     fn read(&mut self, key: Self::Key) -> Result<Option<VersionedChunk<Self::Chunk>>, Self::Error>;
 
