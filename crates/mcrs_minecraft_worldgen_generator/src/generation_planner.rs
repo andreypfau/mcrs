@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
+use std::ops::Range;
 
 use mcrs_minecraft_value_provider::HeightContext;
 use mcrs_minecraft_worldgen_carver::mask::CarvingMask;
@@ -256,10 +257,13 @@ impl GenerationPlanner {
         &mut self,
         inputs: &PlanInputs<'_>,
         column: ColumnPos,
+        steps: &Range<usize>,
         jobs: &mut Vec<PlanJob>,
     ) -> Option<Vec<(ColumnPos, Start)>> {
         match self.request_starts(inputs, ColumnSpan::around(column, 0), jobs) {
-            Readiness::Ready => self.reaching(inputs, column),
+            Readiness::Ready => {
+                self.reaching_where(inputs, column, |index, start| index.placed_in(start, steps))
+            }
             Readiness::Waiting => None,
         }
     }
@@ -432,14 +436,15 @@ impl GenerationPlanner {
         &mut self,
         inputs: &PlanInputs<'_>,
         column: ColumnPos,
+        steps: &Range<usize>,
         ws: &mut Workspace,
     ) -> Option<Vec<(ColumnPos, Start)>> {
         let mut jobs = Vec::new();
-        if let Some(starts) = self.starts(inputs, column, &mut jobs) {
+        if let Some(starts) = self.starts(inputs, column, steps, &mut jobs) {
             return Some(starts);
         }
         self.run_now(inputs, &mut jobs, ws);
-        self.starts(inputs, column, &mut jobs)
+        self.starts(inputs, column, steps, &mut jobs)
     }
 
     fn run_now(&mut self, inputs: &PlanInputs<'_>, jobs: &mut Vec<PlanJob>, ws: &mut Workspace) {

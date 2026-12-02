@@ -507,6 +507,14 @@ impl StructureIndex {
     }
 
     #[must_use]
+    pub fn placed_in(&self, start: &Start, steps: &Range<usize>) -> bool {
+        self.tables
+            .frozen
+            .structure(start.structure)
+            .is_some_and(|structure| steps.contains(&(structure.step as usize)))
+    }
+
+    #[must_use]
     pub fn adapts_terrain(&self, start: &Start) -> bool {
         self.tables
             .frozen

@@ -416,9 +416,12 @@ impl Dispatcher<'_, '_> {
                 let Some(region) = generation.store.region(v, rung) else {
                     return;
                 };
-                let starts = match ctx.plan_inputs() {
-                    Some(inputs) if ctx.rung_places_structures(rung) => {
-                        match generation.planner.starts(&inputs, v, &mut self.jobs) {
+                let starts = match (ctx.plan_inputs(), ctx.structure_steps(rung)) {
+                    (Some(inputs), Some(steps)) => {
+                        match generation
+                            .planner
+                            .starts(&inputs, v, &steps, &mut self.jobs)
+                        {
                             Some(starts) => starts,
                             None => {
                                 generation.park(v);

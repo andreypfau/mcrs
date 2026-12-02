@@ -268,14 +268,12 @@ impl FillContext {
     }
 
     #[must_use]
-    pub fn rung_places_structures(&self, rung: usize) -> bool {
-        let steps = self
-            .features()
-            .and_then(|program| program.rungs().get(rung).cloned());
-        match (&self.structures, steps) {
-            (Some(index), Some(steps)) => index.places_in(&steps),
-            _ => false,
-        }
+    pub fn structure_steps(&self, rung: usize) -> Option<Range<usize>> {
+        let steps = self.features()?.rungs().get(rung).cloned()?;
+        self.structures
+            .as_deref()?
+            .places_in(&steps)
+            .then_some(steps)
     }
 
     fn biome_source(&self) -> Option<&BiomeSource> {
@@ -1134,10 +1132,11 @@ pub fn starts_alone(ctx: &FillContext, col: ColumnPos, rung: usize) -> Vec<(Colu
     let mut planner = crate::generation_planner::GenerationPlanner::default();
     let mut ws = mcrs_minecraft_worldgen_density::program::Workspace::new();
     match ctx.plan_inputs() {
-        Some(inputs) if ctx.rung_places_structures(rung) => planner
-            .starts_now(&inputs, col, &mut ws)
+        Some(inputs) => ctx
+            .structure_steps(rung)
+            .and_then(|steps| planner.starts_now(&inputs, col, &steps, &mut ws))
             .unwrap_or_default(),
-        _ => Vec::new(),
+        None => Vec::new(),
     }
 }
 

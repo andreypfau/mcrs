@@ -46,10 +46,10 @@ pub fn generate_area(
             let Some(region) = store.region(col, rung) else {
                 continue;
             };
-            let starts = match &inputs {
-                Some(inputs) if ctx.rung_places_structures(rung) => {
-                    planner.starts_now(inputs, col, &mut ws).unwrap_or_default()
-                }
+            let starts = match (&inputs, ctx.structure_steps(rung)) {
+                (Some(inputs), Some(steps)) => planner
+                    .starts_now(inputs, col, &steps, &mut ws)
+                    .unwrap_or_default(),
                 _ => Vec::new(),
             };
             for (target, delta) in run_region(ctx, &region, rung, &starts, &mut scratch) {
