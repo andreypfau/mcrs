@@ -67,11 +67,13 @@ fn jit_cell_inputs_match_the_interpreter_bit_for_bit() {
             for (part, offset) in parts {
                 let volume = SampleGrid::new(part, full.min_block() + offset * cell, cell);
                 let mut want = vec![0.0f32; inputs.len() * volume.len()];
-                plain.fill_nodes(&mut ws, &volume, inputs, &mut want);
+                plain.fill_nodes(&mut ws, &volume, inputs, &mut want)
+            .expect("one row per node");
                 let interpreted = ws.take_count().evaluated;
                 for scratch in [&ColumnBoundScratch::default(), &jit_seeded] {
                     let mut got = vec![f32::NAN; want.len()];
-                    jitted.fill_cell_inputs(&mut ws, &volume, scratch, &mut got);
+                    jitted.fill_cell_inputs(&mut ws, &volume, scratch, &mut got)
+            .expect("one row per node");
                     let evaluated = ws.take_count().evaluated;
                     assert!(
                         part != size || evaluated < interpreted,
@@ -106,7 +108,8 @@ fn jit_final_density_matches_the_interpreter_bit_for_bit() {
             let mut values = vec![0.0f32; width * lattice.len()];
             let mut pinned = Workspace::new();
             let scratch = ColumnBoundScratch::default();
-            plain.fill_cell_inputs(&mut pinned, &lattice, &scratch, &mut values);
+            plain.fill_cell_inputs(&mut pinned, &lattice, &scratch, &mut values)
+            .expect("one row per node");
             plain.pin_cell_lattice(&mut pinned, &lattice, &values);
             pinned.take_count();
             let mut fresh = Workspace::new();

@@ -9,6 +9,7 @@ use crate::node::spline::{CompiledSpline, Multipoint, SplineValue};
 use crate::program::{
     BinaryOp, Node, NodeId, Program, RoundKind, UnaryOp, drops_offset, node_axes,
 };
+use crate::program_shape_error::ProgramShapeError;
 use crate::proto::{
     BlendedNoiseArguments, ClampArguments, DensityFunctionHolder, FindTopSurfaceArguments,
     GradientArguments, IntervalSelectArguments, PowFunctionArguments, ProtoDensityFunction,
@@ -50,6 +51,8 @@ pub enum CompileError {
     UnsupportedCondition(&'static str),
     #[error("upscale with axes {0:?} cannot be evaluated by this build")]
     UnsupportedUpscale([UpscaleAxis; 3]),
+    #[error(transparent)]
+    ProgramShape(#[from] ProgramShapeError),
 }
 
 pub fn build_router(
@@ -85,7 +88,7 @@ pub fn build_router_with<T>(
         None => None,
     };
 
-    let program = compiler.into_program(nodes);
+    let program = compiler.into_program(nodes)?;
     Ok((
         NoiseRouter::new(program, settings, seed, blocks, aquifer),
         extra,
@@ -171,7 +174,7 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    pub(crate) fn into_program(self, roots: Vec<NodeId>) -> Program {
+    pub(crate) fn into_program(self, roots: Vec<NodeId>) -> Result<Program, ProgramShapeError> {
         let (nodes, axes, ranges, roots) = prune(self.nodes, self.axes, self.node_ranges, roots);
         Program::new(nodes, axes, ranges, roots)
     }
@@ -1299,7 +1302,7 @@ pub(crate) mod tests {
         let noises = no_noises();
         let mut compiler = Compiler::new(&functions, &noises, 0, false);
         let root = compiler.compile(function).expect("compiles");
-        let program = compiler.into_program(vec![root]);
+        let program = compiler.into_program(vec![root]).expect("pruning keeps one axis set and one range per node");
         let volume = SampleGrid::point(at);
         let mut out = vec![0.0; volume.len()];
         program.fill(&mut Workspace::new(), &volume, 0, &mut out);

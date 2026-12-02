@@ -48,9 +48,11 @@ mod octave_kernel;
 #[cfg(feature = "jit")]
 mod pointwise;
 pub mod program;
+pub mod program_shape_error;
 pub mod proto;
 pub mod router;
 pub mod router_key;
+pub mod row_count_error;
 #[cfg(feature = "jit")]
 mod skip_guard;
 mod window;

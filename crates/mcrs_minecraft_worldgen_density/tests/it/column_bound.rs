@@ -28,7 +28,9 @@ fn assert_rows_above_first_air_are_air(chunks: impl Iterator<Item = (i32, i32)>)
         );
         let inputs = router.cell_inputs();
         let mut values = vec![0.0f32; inputs.len() * lattice.len()];
-        router.fill_nodes(&mut ws, &lattice, inputs, &mut values);
+        router
+            .fill_nodes(&mut ws, &lattice, inputs, &mut values)
+            .expect("one row per node");
 
         let first_air = router.final_density_first_air_row(&mut ws, &lattice, None, &mut scratch);
         let top = lattice.size().y - 1;
@@ -117,10 +119,14 @@ fn the_cell_inputs_seeded_by_the_column_bound_match_an_unseeded_fill() {
         for volume in [lattice, inner] {
             let mut expected = vec![0.0f32; inputs.len() * volume.len()];
             ws.take_count();
-            router.fill_nodes(&mut ws, &volume, inputs, &mut expected);
+            router
+                .fill_nodes(&mut ws, &volume, inputs, &mut expected)
+                .expect("one row per node");
             let unseeded = ws.take_count();
             let mut seeded = vec![0.0f32; expected.len()];
-            router.fill_cell_inputs(&mut ws, &volume, &scratch, &mut seeded);
+            router
+                .fill_cell_inputs(&mut ws, &volume, &scratch, &mut seeded)
+                .expect("one row per node");
             assert!(
                 ws.take_count().evaluated < unseeded.evaluated,
                 "chunk ({chunk_x}, {chunk_z}) volume {volume:?} took the unseeded fill"
@@ -155,9 +161,13 @@ fn a_seed_prepared_by_another_router_is_not_used() {
     let mut scratch = ColumnBoundScratch::default();
     prepared_by.final_density_first_air_row(&mut ws, &lattice, None, &mut scratch);
     let mut expected = vec![0.0f32; inputs.len() * lattice.len()];
-    router.fill_nodes(&mut ws, &lattice, inputs, &mut expected);
+    router
+        .fill_nodes(&mut ws, &lattice, inputs, &mut expected)
+        .expect("one row per node");
     let mut filled = vec![0.0f32; expected.len()];
-    router.fill_cell_inputs(&mut ws, &lattice, &scratch, &mut filled);
+    router
+        .fill_cell_inputs(&mut ws, &lattice, &scratch, &mut filled)
+        .expect("one row per node");
     let bits = |values: &[f32]| values.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
     assert_eq!(bits(&filled), bits(&expected));
 }

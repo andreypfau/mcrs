@@ -527,7 +527,8 @@ mod tests {
             },
         ];
         let axes = vec![NO_AXES, AXIS_Y, NO_AXES, NO_AXES, NO_AXES, ALL_AXES];
-        let mut program = Program::new(nodes, axes, vec![Interval::INFINITE; 6], vec![5]);
+        let mut program = Program::new(nodes, axes, vec![Interval::INFINITE; 6], vec![5])
+            .expect("one axis set and one range per node");
         let cells = CellBounds::new(&program, 5);
         let lattice = SampleGrid::new(IVec3::new(2, 5, 2), IVec3::ZERO, IVec3::new(4, 8, 4));
         let top = lattice.size().y - 1;

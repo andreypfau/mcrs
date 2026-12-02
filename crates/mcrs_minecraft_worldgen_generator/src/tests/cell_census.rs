@@ -30,7 +30,9 @@ fn a_lattice_node_does_not_depend_on_the_volume_around_it() {
         cell,
     );
     let mut values = vec![0.0f32; inputs.len() * part.len()];
-    router.fill_nodes(ws, &part, inputs, &mut values);
+    router
+        .fill_nodes(ws, &part, inputs, &mut values)
+        .expect("one row per node");
 
     let mut compared = 0;
     for k in 0..inputs.len() {

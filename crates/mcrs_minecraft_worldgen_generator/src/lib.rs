@@ -267,8 +267,12 @@ impl CellLattice {
             }
             Some(())
         });
-        if filled.is_none() {
-            noise_router.fill_cell_inputs(ws, &volume, columns, values);
+        if filled.is_none()
+            && noise_router
+                .fill_cell_inputs(ws, &volume, columns, values)
+                .is_err()
+        {
+            return;
         }
 
         let mut column = vec![0.0f32; width * rows];
@@ -390,7 +394,8 @@ impl LatticeBlocks<'_> {
         block_values.clear();
         block_values.resize(self.width * block.len(), 0.0);
         self.noise_router
-            .fill_cell_inputs(ws, &block, self.columns, block_values);
+            .fill_cell_inputs(ws, &block, self.columns, block_values)
+            .ok()?;
         let rows = size.y as usize;
         for z in 0..size.z {
             for x in 0..size.x {

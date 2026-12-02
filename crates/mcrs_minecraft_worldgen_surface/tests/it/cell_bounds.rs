@@ -127,7 +127,9 @@ fn check_root(
     let volume = SampleGrid::new(size, IVec3::new(0, router.noise.min_y, 0), cell);
     let mut values = vec![0.0f32; inputs.len() * volume.len()];
     let mut ws = Workspace::new();
-    router.fill_nodes(&mut ws, &volume, inputs, &mut values);
+    router
+        .fill_nodes(&mut ws, &volume, inputs, &mut values)
+        .ok()?;
 
     let mut hull = vec![(0.0f32, 0.0f32); inputs.len()];
     let mut corners = vec![Interval::exact(0.0); inputs.len()];

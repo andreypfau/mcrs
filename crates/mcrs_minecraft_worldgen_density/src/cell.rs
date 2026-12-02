@@ -398,7 +398,7 @@ mod tests {
         ];
         let axes: Vec<Axes> = vec![AXIS_X, AXIS_Y, AXIS_X | AXIS_Y, AXIS_X | AXIS_Y, ALL_AXES];
         let ranges = vec![Interval::INFINITE; nodes.len()];
-        Program::new(nodes, axes, ranges, vec![4])
+        Program::new(nodes, axes, ranges, vec![4]).expect("one axis set and one range per node")
     }
 
     #[test]
@@ -474,7 +474,8 @@ mod tests {
             vec![AXIS_Y, ALL_AXES],
             vec![Interval::INFINITE; 2],
             vec![1],
-        );
+        )
+        .expect("one axis set and one range per node");
         let mut ws = Workspace::new();
 
         let lattice = SampleGrid::new(IVec3::splat(2), IVec3::ZERO, CELL);

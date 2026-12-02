@@ -1437,12 +1437,15 @@ where
         self.scratch
             .lattice
             .resize(inputs.len() * lattice.len(), 0.0);
-        self.router.fill_nodes(
+        let filled = self.router.fill_nodes(
             &mut self.scratch.workspace,
             &lattice,
             inputs,
             &mut self.scratch.lattice,
         );
+        if filled.is_err() {
+            return;
+        }
         self.router.pin_lattice_of(
             bounds,
             &mut self.scratch.workspace,

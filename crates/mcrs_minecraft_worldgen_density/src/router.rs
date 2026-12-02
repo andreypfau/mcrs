@@ -10,6 +10,7 @@ use crate::density_jit::{DensityJit, JitKernels};
 use crate::program::{Node, NodeId, Program, Workspace};
 use crate::proto::{DensityFunctionHolder, ValueRange};
 use crate::router_key::{self, RouterKey};
+use crate::row_count_error::RowCountError;
 #[cfg(feature = "jit")]
 use core::num::NonZeroUsize;
 use glam::IVec3;
@@ -298,14 +299,21 @@ impl NoiseRouter {
         volume: &SampleGrid,
         nodes: &[NodeId],
         out: &mut [f32],
-    ) {
+    ) -> Result<(), RowCountError> {
         let n = volume.len();
-        assert_eq!(out.len(), nodes.len() * n, "one row per node");
+        if nodes.len().checked_mul(n) != Some(out.len()) {
+            return Err(RowCountError {
+                rows: nodes.len(),
+                row: n,
+                actual: out.len(),
+            });
+        }
         for (k, &node) in nodes.iter().enumerate() {
             if let Some(row) = out.get_mut(k * n..(k + 1) * n) {
                 self.program.fill_node(ws, volume, node, row);
             }
         }
+        Ok(())
     }
 
     pub fn fill_cell_inputs(
@@ -314,19 +322,20 @@ impl NoiseRouter {
         volume: &SampleGrid,
         scratch: &ColumnBoundScratch,
         out: &mut [f32],
-    ) {
+    ) -> Result<(), RowCountError> {
         #[cfg(feature = "jit")]
         if self.fill_cell_inputs_jit(ws, volume, scratch, out) {
-            return;
+            return Ok(());
         }
         let seeded = scratch.serves(self.key())
             && self
                 .column_bound
                 .as_ref()
                 .is_some_and(|bound| bound.fill_inputs(&self.program, ws, volume, scratch, out));
-        if !seeded {
-            self.fill_nodes(ws, volume, self.cell_inputs(), out);
+        if seeded {
+            return Ok(());
         }
+        self.fill_nodes(ws, volume, self.cell_inputs(), out)
     }
 
     #[cfg(feature = "jit")]

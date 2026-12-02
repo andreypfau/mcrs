@@ -5,6 +5,7 @@ use crate::node::end_island::EndIslandParams;
 use crate::node::gradient::GradientParams;
 use crate::node::noise::{NoiseFunctionParams, ShiftedScratch};
 use crate::node::spline::CompiledSpline;
+use crate::program_shape_error::ProgramShapeError;
 use crate::window::{Window, element};
 use core::num::NonZeroUsize;
 use core::ops::Range;
@@ -531,13 +532,27 @@ impl Lattice {
 
 impl Program {
     pub fn new(
+        nodes: Vec<Node>,
+        axes: Vec<Axes>,
+        ranges: Vec<Interval>,
+        roots: Vec<NodeId>,
+    ) -> Result<Self, ProgramShapeError> {
+        if nodes.len() != axes.len() || nodes.len() != ranges.len() {
+            return Err(ProgramShapeError {
+                nodes: nodes.len(),
+                axes: axes.len(),
+                ranges: ranges.len(),
+            });
+        }
+        Ok(Self::assemble(nodes, axes, ranges, roots))
+    }
+
+    fn assemble(
         mut nodes: Vec<Node>,
         axes: Vec<Axes>,
         ranges: Vec<Interval>,
         roots: Vec<NodeId>,
     ) -> Self {
-        assert_eq!(nodes.len(), axes.len());
-        assert_eq!(nodes.len(), ranges.len());
         hoist_top_surface_inputs(&mut nodes, &axes);
         let mut entries: Vec<NodeId> = Vec::new();
         let add = |entries: &mut Vec<NodeId>, id: NodeId| {
@@ -615,7 +630,7 @@ impl Program {
 
     #[cfg(feature = "jit")]
     pub(crate) fn with_roots(&self, roots: Vec<NodeId>) -> Program {
-        Program::new(
+        Program::assemble(
             self.nodes.to_vec(),
             self.axes.to_vec(),
             self.ranges.to_vec(),
@@ -2061,7 +2076,7 @@ mod tests {
 
     fn program(nodes: Vec<Node>, axes: Vec<Axes>, roots: Vec<NodeId>) -> Program {
         let ranges = vec![Interval::INFINITE; nodes.len()];
-        Program::new(nodes, axes, ranges, roots)
+        Program::new(nodes, axes, ranges, roots).expect("one axis set and one range per node")
     }
 
     fn run(program: &Program, volume: &SampleGrid, root: usize) -> Vec<f32> {
@@ -2330,7 +2345,7 @@ mod tests {
         ranges: Vec<Interval>,
         roots: Vec<NodeId>,
     ) -> Program {
-        Program::new(nodes, axes, ranges, roots)
+        Program::new(nodes, axes, ranges, roots).expect("one axis set and one range per node")
     }
 
     fn run_counting(program: &Program, volume: &SampleGrid, root: usize) -> (Vec<f32>, EvalCount) {
