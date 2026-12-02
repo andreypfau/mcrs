@@ -10,15 +10,9 @@ pub(crate) fn tick_vitals(mut work: ResMut<VitalsWork>, mut vitals: Query<&mut V
         let Ok(mut vitals) = vitals.get_mut(entity) else {
             return false;
         };
-        let next = counted_down(*vitals);
+        let mut next = *vitals;
+        let counting = next.count_down();
         vitals.set_if_neq(next);
-        next.is_counting()
+        counting
     });
-}
-
-fn counted_down(mut vitals: Vitals) -> Vitals {
-    vitals.hurt_time = vitals.hurt_time.saturating_sub(1);
-    vitals.damage_cooldown = vitals.damage_cooldown.saturating_sub(1);
-    vitals.death_time = vitals.death_time.map(|ticks| ticks.saturating_add(1));
-    vitals
 }

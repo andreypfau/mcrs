@@ -136,6 +136,12 @@ impl Slider {
         self.move_to(widget, target, now_ms)
     }
 
+    pub(crate) fn adopt(&mut self, built: &Self) {
+        if self.scale == built.scale && self.last_change_ms.is_none() {
+            self.position = built.position;
+        }
+    }
+
     pub(crate) fn snap(&mut self) {
         self.position = clamp_unit(self.scale.position_of(self.option_value()));
     }

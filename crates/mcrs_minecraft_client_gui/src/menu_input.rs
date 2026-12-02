@@ -13,9 +13,11 @@ use mcrs_minecraft_client_widget::{
 use crate::edit_input::clipboard_text;
 use crate::menu::Menu;
 use crate::menu_event::MenuEvent;
+use crate::menu_event_kind::MenuEventKind;
 use mcrs_minecraft_font::Font;
 use mcrs_minecraft_gui_scene::GuiPointer;
 use mcrs_minecraft_gui_scene::gui_clock;
+use mcrs_minecraft_gui_screen::TopScreen;
 
 const BUTTONS: [(MouseButton, PointerButton); 3] = [
     (MouseButton::Left, PointerButton::Left),
@@ -59,8 +61,10 @@ impl Pointer<'_, '_> {
     }
 }
 
+pub(crate) type ShownMenu<'w, 's> = Single<'w, 's, (Entity, &'static mut Menu), With<TopScreen>>;
+
 pub(crate) fn menu_pointer(
-    mut menu: ResMut<Menu>,
+    shown: ShownMenu,
     mut pointer: Pointer,
     buttons: Res<ButtonInput<MouseButton>>,
     scroll: Res<AccumulatedMouseScroll>,
@@ -70,6 +74,7 @@ pub(crate) fn menu_pointer(
     mut out: MessageWriter<MenuEvent>,
     mut events: Local<Vec<WidgetEvent>>,
 ) {
+    let (screen, mut menu) = shown.into_inner();
     let at = pointer.position();
     if pointer.is_idle(menu.widgets.input().mouse(), &buttons, &scroll) {
         return;
@@ -106,7 +111,10 @@ pub(crate) fn menu_pointer(
             widgets.mouse_release(released);
         }
     }
-    out.write_batch(events.drain(..).map(MenuEvent::Widget));
+    out.write_batch(events.drain(..).map(|event| MenuEvent {
+        screen,
+        kind: MenuEventKind::Widget(event),
+    }));
 }
 
 #[derive(SystemParam)]
@@ -117,13 +125,14 @@ pub(crate) struct MenuKeys<'w, 's> {
 }
 
 pub(crate) fn menu_keys(
-    mut menu: ResMut<Menu>,
+    shown: ShownMenu,
     mut input: MenuKeys,
     time: Res<Time<Real>>,
     font: Option<Res<Font>>,
     mut out: MessageWriter<MenuEvent>,
     mut events: Local<Vec<WidgetEvent>>,
 ) {
+    let (screen, mut menu) = shown.into_inner();
     if menu.is_added() {
         input.keyboard.clear();
         return;
@@ -139,7 +148,10 @@ pub(crate) fn menu_keys(
             capture_key(&mut input.keys, key.key_code);
         }
         if key.key_code == KeyCode::Escape {
-            out.write(MenuEvent::CloseRequested);
+            out.write(MenuEvent {
+                screen,
+                kind: MenuEventKind::CloseRequested,
+            });
             continue;
         }
         let widgets = &mut menu.widgets;
@@ -157,10 +169,16 @@ pub(crate) fn menu_keys(
         {
             widgets.key_press(gui, modifiers, now_ms, &width, &mut events);
             if events.is_empty() && matches!(gui, GuiKey::Enter | GuiKey::NumpadEnter) {
-                out.write(MenuEvent::Confirmed);
+                out.write(MenuEvent {
+                    screen,
+                    kind: MenuEventKind::Confirmed,
+                });
             }
         }
-        out.write_batch(events.drain(..).map(MenuEvent::Widget));
+        out.write_batch(events.drain(..).map(|event| MenuEvent {
+            screen,
+            kind: MenuEventKind::Widget(event),
+        }));
     }
 }
 
@@ -224,18 +242,22 @@ impl Shortcut {
 }
 
 pub(crate) fn menu_deferred(
-    mut menu: ResMut<Menu>,
+    shown: ShownMenu,
     time: Res<Time<Real>>,
     mut out: MessageWriter<MenuEvent>,
     mut events: Local<Vec<WidgetEvent>>,
 ) {
+    let (screen, mut menu) = shown.into_inner();
     menu.bypass_change_detection()
         .widgets
         .apply_deferred(gui_clock(&time), &mut events);
     if !events.is_empty() {
         menu.set_changed();
     }
-    out.write_batch(events.drain(..).map(MenuEvent::Widget));
+    out.write_batch(events.drain(..).map(|event| MenuEvent {
+        screen,
+        kind: MenuEventKind::Widget(event),
+    }));
 }
 
 pub(crate) fn modifiers(keys: &ButtonInput<KeyCode>) -> KeyModifiers {

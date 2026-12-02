@@ -158,6 +158,19 @@ impl SectionSource {
         }
     }
 
+    pub fn emits_light(&self, registry: &LightRegistry) -> bool {
+        let emits = |block: VoxelId| !registry.emission(block).is_zero();
+        match self {
+            SectionSource::Loaded(blocks) => match &blocks.0 {
+                PalettedContainer::Homogeneous(block) => emits((*block).into()),
+                PalettedContainer::Heterogeneous(data) => {
+                    data.palette.iter().any(|&block| emits(block.into()))
+                }
+            },
+            SectionSource::Open(block) | SectionSource::Absent(block) => emits(*block),
+        }
+    }
+
     pub fn uniform_block(&self) -> Option<VoxelId> {
         match self {
             SectionSource::Loaded(blocks) => match &blocks.0 {

@@ -208,6 +208,21 @@ fn stab_requires_piercing_weapon_and_ignores_non_stab_actions() {
         "SWG-SRC-003: non-stab player actions emit no swing"
     );
 
+    let unloaded = spawn_player(app.world_mut(), false, GameMode::Survival);
+    let unloaded_spear = ItemStack::new(SPEAR, Count::new(1).unwrap());
+    app.world_mut()
+        .commands()
+        .spawn_stack(unloaded_spear)
+        .put_at(unloaded, 0);
+    app.world_mut().flush();
+    player_action(app.world_mut(), unloaded, PlayerAction::Stab);
+    app.update();
+    assert_eq!(
+        app.world().get::<PlayerSwing>(unloaded),
+        Some(&PlayerSwing::default()),
+        "PLD-DTH-003: a stab of a client that is not loaded emits no swing"
+    );
+
     player_action(app.world_mut(), player, PlayerAction::Stab);
     app.update();
     let tracker = app.world().get::<PlayerSwing>(player).unwrap().0;

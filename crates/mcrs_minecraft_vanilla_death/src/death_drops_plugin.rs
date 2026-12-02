@@ -11,6 +11,7 @@ use mcrs_minecraft_engine_player::InboundPlayerDespawnSet;
 use mcrs_minecraft_engine_shared::InboundPlayerDespawn;
 use mcrs_minecraft_player_holders::EnchantmentEffectsPlugin;
 
+use crate::close_menu_at_death::close_menu_at_death;
 use crate::drop_held_stacks::drop_held_at_departure;
 use crate::drop_held_stacks::drop_held_at_removal;
 use crate::drop_held_stacks::drop_held_at_respawn;
@@ -31,6 +32,9 @@ impl Plugin for DeathDropsPlugin {
             .add_systems(
                 FixedUpdate,
                 (
+                    close_menu_at_death
+                        .run_if(on_message::<Died>)
+                        .before(drop_inventory),
                     drop_inventory.run_if(on_message::<Died>),
                     drop_held_at_respawn.run_if(on_message::<RespawnRequest>),
                 )

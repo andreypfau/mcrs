@@ -1,5 +1,4 @@
 use crate::gui_config::GuiConfig;
-use crate::gui_pointer_systems::GuiPointerSystems;
 use crate::gui_size::{GuiSize, write_gui_size};
 use bevy::input::InputSystems;
 use bevy::math::DVec2;
@@ -28,6 +27,9 @@ impl GuiPointer {
         GuiPoint::new(self.at.x.floor() as i32, self.at.y.floor() as i32)
     }
 }
+
+#[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct GuiPointerSystems;
 
 pub struct GuiPointerPlugin;
 

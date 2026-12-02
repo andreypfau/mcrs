@@ -46,6 +46,7 @@ impl Client {
         sub_app.init_resource::<Captured>();
         sub_app.add_systems(Last, capture);
         let (anchor, _) = server.join(Uuid::from_u128(1), "Client");
+        server.load(anchor);
         let mut client = Self {
             server,
             anchor,

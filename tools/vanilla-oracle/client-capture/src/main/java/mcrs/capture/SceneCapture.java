@@ -20,6 +20,8 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.minecraft.client.Camera;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
@@ -101,6 +103,29 @@ public final class SceneCapture implements FabricClientGameTest {
 				} else if (step.has("pose")) {
 					setPose(world, step.getAsJsonObject("pose"));
 					context.waitTicks(SETTLE_TICKS);
+				} else if (step.has("hud")) {
+					boolean visible = step.get("hud").getAsBoolean();
+					context.runOnClient(client -> {
+						if (client.gui.hud.isHidden() == visible) {
+							client.gui.hud.toggle();
+						}
+					});
+				} else if (step.has("close_screen")) {
+					context.setScreen(() -> null);
+					context.waitTicks(2);
+				} else if (step.has("press_key")) {
+					String binding = step.get("press_key").getAsString();
+					context.getInput().pressKey(options -> {
+						for (KeyMapping mapping : options.keyMappings) {
+							if (mapping.getName().equals(binding)) {
+								return mapping;
+							}
+						}
+						throw new IllegalArgumentException("no key binding " + binding);
+					});
+					context.waitTicks(2);
+				} else if (step.has("camera_mode")) {
+					setCameraMode(context, step.get("camera_mode").getAsString());
 				} else if (step.has("camera")) {
 					placeCamera(context, world, Pose3.of(step.getAsJsonObject("camera")));
 				} else if (step.has("capture")) {
@@ -188,6 +213,12 @@ public final class SceneCapture implements FabricClientGameTest {
 			}
 			throw new IllegalStateException("no entity " + id);
 		});
+	}
+
+	private static void setCameraMode(ClientGameTestContext context, String mode) {
+		CameraType type = CameraType.valueOf(mode.toUpperCase(Locale.ROOT));
+		context.runOnClient(client -> client.options.setCameraType(type));
+		context.waitTicks(SETTLE_TICKS);
 	}
 
 	private static void placeCamera(ClientGameTestContext context, TestSingleplayerContext world, Pose3 camera) {

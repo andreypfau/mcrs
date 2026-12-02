@@ -76,6 +76,7 @@ W = 427 and H = 240.
 | Turn: degrees for each motion unit at `g` = 1 | 0.15 | CTRL-TURN-002 |
 | Pitch: range | [−90, 90] | CTRL-TURN-002 |
 | Title width of "Controls", of "Mouse Settings" | 43, 74 | CTRL-SCR-003, CTRL-MOUSE-003 |
+| `key.togglePerspective`: default key | F5 | `client-camera.md`, CCAM-VIEW-001 |
 
 ---
 

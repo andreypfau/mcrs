@@ -40,11 +40,11 @@ impl HitRecord {
         self.strikes
     }
 
-    pub fn strike(&mut self) {
+    pub(crate) fn strike(&mut self) {
         self.strikes = self.strikes.wrapping_add(1);
     }
 
-    pub fn accept(&mut self, tick: u64, damage_type: u32) {
+    pub(crate) fn accept(&mut self, tick: u64, damage_type: u32) {
         self.last_tick = tick as u32;
         self.last_damage_type = u16::try_from(damage_type)
             .unwrap_or(NO_HIT - 1)

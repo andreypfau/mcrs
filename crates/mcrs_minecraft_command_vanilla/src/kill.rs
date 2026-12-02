@@ -1,5 +1,5 @@
 use crate::mob_hit::HitMob;
-use crate::select::{SelectionBuffers, SelfSource, targets_or_self};
+use crate::select::{DeadPlayers, SelectionBuffers, SelfSource, targets_or_self};
 use crate::set::{VanillaCommands, VanillaContext};
 use bevy_ecs::prelude::*;
 use mcrs_command::{ArgumentHandle, BuildError, NodeId};
@@ -49,6 +49,7 @@ pub(crate) fn run(
             call.command.targets,
             "argument.entity.notfound.entity",
             SelfSource::Entity,
+            DeadPlayers::Select,
             targets,
         )?;
         for victim in targets.iter() {

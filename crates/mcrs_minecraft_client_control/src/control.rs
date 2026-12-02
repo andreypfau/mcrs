@@ -94,7 +94,7 @@ impl Drop for Control {
         reason = "the allocations happen only when a request line arrives or an attack request selects its target"
     )
 )]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(9))]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(16))]
 pub(crate) fn serve(mut control: ResMut<Control>, mut client: ControlledClient) {
     let control = &mut *control;
     if control.connection.is_none() {
@@ -294,6 +294,7 @@ fn handle(
     };
     let answer = match request {
         Request::Ready => Ok(Reply::Ready(client.ready())),
+        Request::Screen => client.screen().map(Reply::Screen),
         Request::Player => client.player().map(Reply::Player),
         Request::Target => client.target().map(Reply::Target),
         Request::Entities { radius } => client.entities(radius).map(Reply::Entities),

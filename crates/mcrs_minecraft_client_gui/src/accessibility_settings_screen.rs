@@ -1,17 +1,29 @@
+use bevy::prelude::*;
 use mcrs_minecraft_client_options::ClientOptions;
 use mcrs_minecraft_client_widget::{
-    BUTTON_HEIGHT, BUTTON_WIDTH, GuiExtent, GuiRect, Slider, TooltipDelay, Widget, WidgetId,
-    WidgetKind, WidgetValue,
+    BUTTON_HEIGHT, BUTTON_WIDTH, GuiExtent, GuiInput, GuiRect, Slider, TooltipDelay, Widget,
+    WidgetId, WidgetKind, WidgetValue,
 };
+use mcrs_minecraft_gui_screen::ScreenEntry;
+use mcrs_minecraft_gui_screen::WorldPause;
 
+use crate::controls_screen::ControlsScreen;
+use crate::menu::Menu;
 use crate::menu::WidgetTooltip;
+use crate::menu_draw::MenuLayer;
 use crate::option_caption::option_caption;
-use crate::option_sub_screen::{OptionList, option_sub_screen};
+use crate::option_screen::{OptionInput, OptionLayout, OptionScreen};
+use crate::option_sub_screen::{self, OptionList, option_sub_screen};
+use crate::widgets_of::widgets_of;
 use mcrs_minecraft_font::{ClientLanguage, Font, Span};
 use mcrs_minecraft_gui_scene::WHITE;
 
 pub(crate) const FOV_EFFECTS: WidgetId = WidgetId(3);
 pub(crate) const CONTROLS: WidgetId = WidgetId(4);
+
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[require(ScreenEntry, MenuLayer, WorldPause = WorldPause::Pause)]
+pub(crate) struct AccessibilitySettingsScreen;
 
 pub(crate) fn accessibility_settings_screen(
     screen: GuiExtent,
@@ -79,4 +91,28 @@ fn fov_effects_caption(language: &ClientLanguage, scale: f32) -> String {
         "options.fovEffectScale",
         &percent.to_string(),
     )
+}
+
+impl OptionScreen for AccessibilitySettingsScreen {
+    const DONE: WidgetId = option_sub_screen::DONE;
+
+    fn menu(layout: OptionLayout, extent: GuiExtent, input: GuiInput) -> Option<Menu> {
+        let widgets =
+            accessibility_settings_screen(extent, layout.language, layout.font, layout.options)?;
+        let mut menu = Menu::new(widgets_of(extent, input, widgets)?);
+        menu.tooltips = vec![fov_effects_tooltip(layout.language)];
+        Some(menu)
+    }
+
+    fn write_option(options: &mut ClientOptions, widget: &Widget, _input: OptionInput) {
+        write_option(options, widget);
+    }
+
+    fn open(widget: WidgetId, mut commands: Commands) -> bool {
+        if widget != CONTROLS {
+            return false;
+        }
+        commands.spawn(ControlsScreen);
+        true
+    }
 }

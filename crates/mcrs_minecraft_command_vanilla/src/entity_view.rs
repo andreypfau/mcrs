@@ -140,7 +140,7 @@ impl Candidate for EntityView<'_> {
 
     fn alive(&self) -> bool {
         match self {
-            Self::Player(_) => true,
+            Self::Player(player) => player.has_health,
             Self::Mob { view, .. } => view.alive(),
         }
     }

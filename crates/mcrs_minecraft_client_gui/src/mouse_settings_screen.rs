@@ -1,14 +1,25 @@
+use bevy::prelude::*;
 use mcrs_minecraft_client_options::ClientOptions;
 use mcrs_minecraft_client_widget::{
-    BUTTON_HEIGHT, DONE_BUTTON_WIDTH, GuiExtent, GuiRect, Slider, Widget, WidgetId, WidgetKind,
-    WidgetValue,
+    BUTTON_HEIGHT, DONE_BUTTON_WIDTH, GuiExtent, GuiInput, GuiRect, Slider, Widget, WidgetId,
+    WidgetKind, WidgetValue,
 };
+use mcrs_minecraft_gui_screen::ScreenEntry;
+use mcrs_minecraft_gui_screen::WorldPause;
 
+use crate::menu::Menu;
+use crate::menu_draw::MenuLayer;
 use crate::option_caption::option_caption;
-use crate::option_sub_screen::{OptionList, option_sub_screen};
+use crate::option_screen::{OptionInput, OptionLayout, OptionScreen};
+use crate::option_sub_screen::{self, OptionList, option_sub_screen};
+use crate::widgets_of::widgets_of;
 use mcrs_minecraft_font::{ClientLanguage, Font};
 
 pub(crate) const SENSITIVITY: WidgetId = WidgetId(3);
+
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[require(ScreenEntry, MenuLayer, WorldPause = WorldPause::Pause)]
+pub(crate) struct MouseSettingsScreen;
 
 pub(crate) fn mouse_settings_screen(
     screen: GuiExtent,
@@ -63,4 +74,17 @@ fn sensitivity_caption(language: &ClientLanguage, sensitivity: f32) -> String {
         "options.sensitivity",
         &percent.to_string(),
     )
+}
+
+impl OptionScreen for MouseSettingsScreen {
+    const DONE: WidgetId = option_sub_screen::DONE;
+
+    fn menu(layout: OptionLayout, extent: GuiExtent, input: GuiInput) -> Option<Menu> {
+        let widgets = mouse_settings_screen(extent, layout.language, layout.font, layout.options)?;
+        Some(Menu::new(widgets_of(extent, input, widgets)?))
+    }
+
+    fn write_option(options: &mut ClientOptions, widget: &Widget, _input: OptionInput) {
+        write_option(options, widget);
+    }
 }

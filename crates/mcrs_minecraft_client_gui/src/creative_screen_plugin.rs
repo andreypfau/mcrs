@@ -6,6 +6,7 @@ use mcrs_minecraft_client_options::ClientOptions;
 use mcrs_minecraft_client_world::game_mode::PermissionLevel;
 use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_creative_content::OperatorCondition;
+use mcrs_minecraft_creative_report::CreativeReport;
 use mcrs_minecraft_game_mode::Abilities;
 use mcrs_minecraft_gui_screen::ShowsFigure;
 use mcrs_minecraft_gui_screen::TopScreen;
@@ -142,20 +143,37 @@ impl CreativeSession<'_, '_> {
             OperatorCondition::NotMet
         }
     }
+
+    fn inputs_changed(&self, shown_operator: OperatorCondition) -> bool {
+        let (Some(registries), Some(items)) = (&self.registries, &self.items) else {
+            return false;
+        };
+        registries.is_changed()
+            || items.is_changed()
+            || self
+                .language
+                .as_ref()
+                .is_some_and(|language| language.is_changed())
+            || self.operator() != shown_operator
+    }
+
+    fn build(&self, report: Option<&CreativeReport>) -> Option<CreativeTabContent> {
+        let (Some(registries), Some(items)) = (&self.registries, &self.items) else {
+            return None;
+        };
+        Some(CreativeTabContent::build(CreativeInputs {
+            report,
+            registries,
+            items,
+            language: self.language.as_deref(),
+            operator: self.operator(),
+        }))
+    }
 }
 
 #[cfg_attr(mcrs_lint, mcrs::event_condition)]
 fn creative_inputs_changed(session: CreativeSession, content: Res<CreativeTabContent>) -> bool {
-    let (Some(registries), Some(items)) = (&session.registries, &session.items) else {
-        return false;
-    };
-    registries.is_changed()
-        || items.is_changed()
-        || session
-            .language
-            .as_ref()
-            .is_some_and(|language| language.is_changed())
-        || session.operator() != content.operator()
+    session.inputs_changed(content.operator())
 }
 
 fn rebuild_creative_content(
@@ -163,16 +181,9 @@ fn rebuild_creative_content(
     report: Res<LoadedCreativeReport>,
     mut content: ResMut<CreativeTabContent>,
 ) {
-    let (Some(registries), Some(items)) = (&session.registries, &session.items) else {
-        return;
-    };
-    *content = CreativeTabContent::build(CreativeInputs {
-        report: report.0.as_ref(),
-        registries,
-        items,
-        language: session.language.as_deref(),
-        operator: session.operator(),
-    });
+    if let Some(built) = session.build(report.0.as_ref()) {
+        *content = built;
+    }
 }
 
 pub(crate) fn place_creative_figure(
