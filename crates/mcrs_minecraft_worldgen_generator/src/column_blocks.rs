@@ -1,5 +1,5 @@
-use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_chunk::palette::{BiomePalette, BlockPalette};
+use mcrs_minecraft_chunk::{PalettedContainer, VoxelId};
 use mcrs_voxel::SectionPos;
 
 pub struct ColumnBlocks {
@@ -48,12 +48,16 @@ impl ColumnBlocks {
         let (slices, _) = self.cells.as_chunks_mut::<{ Self::SECTION_VOLUME }>();
         for (section, cells) in sections.iter().zip(slices) {
             let Some((blocks, _)) = section else { continue };
-            let mut slots = cells.iter_mut();
-            blocks.0.for_each(|value| {
-                if let Some(slot) = slots.next() {
-                    *slot = value;
+            match &blocks.0 {
+                PalettedContainer::Homogeneous(value) => cells.fill(*value),
+                PalettedContainer::Heterogeneous(data) => {
+                    if let Ok(cube) = <&[VoxelId; Self::SECTION_VOLUME]>::try_from(
+                        data.cube.as_flattened().as_flattened(),
+                    ) {
+                        *cells = *cube;
+                    }
                 }
-            });
+            }
         }
     }
 
