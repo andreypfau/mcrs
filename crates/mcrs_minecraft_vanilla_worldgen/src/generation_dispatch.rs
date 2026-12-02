@@ -2,7 +2,6 @@ use std::future::Future;
 use std::iter;
 use std::sync::Arc;
 
-use bevy_platform::cell::SyncCell;
 use mcrs_engine_link::Step;
 use mcrs_engine_link::TaskEnd;
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
@@ -201,7 +200,7 @@ impl GenerationStage {
             let mut current = None;
             let mut fills = fills.into_iter();
             while let Some(fill) = fills.next() {
-                let Some(pooled) = scratch.as_deref_mut() else {
+                let Some(pooled) = scratch.as_mut() else {
                     break;
                 };
                 if current != Some(fill.group) {
@@ -240,17 +239,17 @@ impl GenerationStage {
         }
     }
 
-    fn warmest_fill_scratch(&mut self, fills: &[GroupFill]) -> Box<GenerationScratch> {
+    fn warmest_fill_scratch(&mut self, fills: &[GroupFill]) -> GenerationScratch {
         let columns = || fills.iter().map(|fill| fill.col);
         let warmest = self
             .fill_scratches
-            .iter_mut()
-            .map(|scratch| scratch.get().warm_columns(columns()))
+            .iter()
+            .map(|scratch| scratch.warm_columns(columns()))
             .enumerate()
             .max_by_key(|&(_, warm)| warm)
             .map(|(at, _)| at);
         warmest
-            .map(|at| SyncCell::to_inner(self.fill_scratches.swap_remove(at)))
+            .map(|at| self.fill_scratches.swap_remove(at))
             .unwrap_or_default()
     }
 }
@@ -418,11 +417,7 @@ impl Dispatcher<'_, '_> {
                     _ => Vec::new(),
                 };
                 let ctx = ctx.clone();
-                let mut scratch = generation
-                    .run_scratches
-                    .pop()
-                    .map(SyncCell::to_inner)
-                    .unwrap_or_default();
+                let mut scratch = generation.run_scratches.pop().unwrap_or_default();
                 generation.spawn(self.step, v, Stage::Running(rung as u8), async move {
                     let deltas = run_region(&ctx, &region, rung, &starts, &mut scratch);
                     StageOutput {

@@ -1,4 +1,3 @@
-use bevy_platform::cell::SyncCell;
 use bevy_tasks::{Task, TaskPool, TaskPoolBuilder};
 use mcrs_engine_link::{InFlight, Step, TaskOutcome};
 use mcrs_minecraft_anvil::{ChunkStructures, StructureStart};
@@ -50,7 +49,7 @@ pub(crate) enum StageResult {
 
 pub(crate) struct StageOutput {
     pub(crate) result: StageResult,
-    pub(crate) scratch: Option<Box<GenerationScratch>>,
+    pub(crate) scratch: Option<GenerationScratch>,
 }
 
 #[derive(Clone, Debug)]
@@ -90,8 +89,8 @@ pub(crate) struct GenerationStage {
     abandoned: Vec<ColumnPos>,
     pub(crate) store: StagingStore,
     pub(crate) config: SchedulerConfig,
-    pub(crate) fill_scratches: Vec<SyncCell<Box<GenerationScratch>>>,
-    pub(crate) run_scratches: Vec<SyncCell<Box<GenerationScratch>>>,
+    pub(crate) fill_scratches: Vec<GenerationScratch>,
+    pub(crate) run_scratches: Vec<GenerationScratch>,
     pub(crate) planner: GenerationPlanner,
     pub(crate) parked: Vec<ColumnPos>,
     pub(crate) pool: TaskPool,
@@ -297,7 +296,7 @@ impl GenerationStage {
                 StageResult::Ran(..) | StageResult::Merged(..) => &mut self.run_scratches,
             };
             if pool.len() < self.config.max_in_flight {
-                pool.push(SyncCell::new(scratch));
+                pool.push(scratch);
             }
         }
         let col = match self.in_flight.retire(outcome.id()) {
