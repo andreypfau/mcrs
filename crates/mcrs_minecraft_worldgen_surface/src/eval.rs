@@ -660,7 +660,9 @@ where
                 _ => {
                     for y in (lo..=hi).rev() {
                         let biome = (self.biome_at)(self.block_x, y, self.block_z);
-                        current.extend(biome, y, piece, pc, pending);
+                        if current.biome != Some(biome) {
+                            current.extend(biome, y, piece, pc, pending);
+                        }
                     }
                 }
             }
