@@ -11,7 +11,6 @@ use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_density::router::FINAL_DENSITY;
 use mcrs_voxel::ColumnPos;
 
-use crate::task::CancellationToken;
 use crate::{ColumnBlocks, NO_TOP, column_fluid_field, cover_fill_group, fill_column_dense_any};
 
 use super::build_settings_router as build_router;
@@ -34,10 +33,8 @@ fn cell_elimination_matches_the_block_by_block_fill() {
         &ColumnBiomes::None,
         None,
         None,
-        &CancellationToken::new(),
         &mut ColumnCaches::default(),
-    )
-    .expect("the column is not cancelled");
+    );
 
     let stone = router.default_block_state;
     let mut ws = Workspace::new();
@@ -147,10 +144,8 @@ fn bearded_columns_match_the_block_by_block_fill_of_the_summed_density(radius: i
                 &ColumnBiomes::None,
                 None,
                 beard,
-                &CancellationToken::new(),
                 &mut ColumnCaches::default(),
-            )
-            .expect("the column is not cancelled");
+            );
             column
         };
         let bearded = fill(Some(&beard));
@@ -228,10 +223,8 @@ fn a_fill_group_sharing_its_aquifer_cells_fills_each_column_as_alone() {
             &ColumnBiomes::None,
             None,
             None,
-            &CancellationToken::new(),
             &mut ColumnCaches::default(),
-        )
-        .expect("the column is not cancelled");
+        );
         let mut states = Vec::new();
         for y in -64..320 {
             for z in 0..16 {

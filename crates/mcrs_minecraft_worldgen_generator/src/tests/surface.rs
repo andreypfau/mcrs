@@ -11,8 +11,6 @@ use crate::modern_carvers::{ModernCarverBlockIds, TerrainCarving};
 use crate::multi_noise_biomes::MultiNoiseBiomeTable;
 #[cfg(test)]
 use crate::surface::{Descent, Visit, descend_strip, set_block};
-#[cfg(test)]
-use crate::task::CancellationToken;
 use crate::{ColumnBlocks, SurfaceStates};
 #[cfg(test)]
 use crate::{
@@ -238,10 +236,8 @@ fn surfaced_column_with(
         &ColumnBiomes::None,
         None,
         None,
-        &CancellationToken::new(),
         &mut ColumnCaches::default(),
-    )
-    .expect("the column fills");
+    );
     let biomes = multi_noise_palettes(
         router,
         &table,
@@ -431,10 +427,8 @@ fn a_carved_top_bares_dirt_that_is_surfaced_again_and_water_is_never_carved() {
             &ColumnBiomes::None,
             None,
             None,
-            &CancellationToken::new(),
             &mut ColumnCaches::default(),
-        )
-        .expect("the column fills");
+        );
         let biomes = multi_noise_palettes(
             &router,
             &table,
@@ -667,7 +661,6 @@ fn a_fixed_biome_source_drives_that_biome_s_material_rules() {
     use mcrs_voxel::ColumnPos;
 
     use crate::stages::fill_pooled;
-    use crate::task::CancellationToken;
 
     let generate = |biome: &str| -> (Vec<VoxelId>, Vec<u8>) {
         let (registry, ids) = overworld_biome_registry();
@@ -682,15 +675,8 @@ fn a_fixed_biome_source_drives_that_biome_s_material_rules() {
 
         let mut scratch = GenerationScratch::default();
         let mut cells = AquiferCells::default();
-        let snapshot = fill_pooled(
-            &ctx,
-            ColumnPos::new(3, -7),
-            None,
-            &mut cells,
-            &CancellationToken::new(),
-            &mut scratch,
-        )
-        .expect("the fill was not cancelled");
+        let snapshot = fill_pooled(&ctx, ColumnPos::new(3, -7), None, &mut cells, &mut scratch)
+            .expect("the dimension has a noise router");
 
         let mut states = Vec::new();
         let mut biomes = Vec::new();
@@ -773,10 +759,8 @@ fn surfaced_column_fixed(
         &ColumnBiomes::None,
         None,
         None,
-        &CancellationToken::new(),
         &mut ColumnCaches::default(),
-    )
-    .expect("the column fills");
+    );
 
     let id = u8::try_from(ids[biome]).expect("a biome id the palette can store");
     let biomes = vec![BiomePalette::homogeneous(id); y_sections.len()];

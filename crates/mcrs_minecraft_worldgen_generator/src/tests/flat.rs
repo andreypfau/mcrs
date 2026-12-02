@@ -12,7 +12,6 @@ use crate::flat::{FlatLayer, FlatLayers};
 use crate::ids::FillIds;
 use crate::multi_noise_biomes::PresetBiomeTables;
 use crate::stages::{ColumnGenerator, FillContext, GeneratorSetup, fill_pooled, flat_y_sections};
-use crate::task::CancellationToken;
 
 #[test]
 fn a_flat_dimension_fills_its_layers_with_no_router_carver_feature_or_structure() {
@@ -54,15 +53,8 @@ fn a_flat_dimension_fills_its_layers_with_no_router_carver_feature_or_structure(
 
     let mut scratch = GenerationScratch::default();
     let mut cells = AquiferCells::default();
-    let snapshot = fill_pooled(
-        &ctx,
-        ColumnPos::new(3, -7),
-        None,
-        &mut cells,
-        &CancellationToken::new(),
-        &mut scratch,
-    )
-    .expect("the fill was not cancelled");
+    let snapshot = fill_pooled(&ctx, ColumnPos::new(3, -7), None, &mut cells, &mut scratch)
+        .expect("the dimension has a noise router");
     let (palette, biomes) = snapshot.sections[0]
         .as_ref()
         .expect("the lowest section holds the layers");

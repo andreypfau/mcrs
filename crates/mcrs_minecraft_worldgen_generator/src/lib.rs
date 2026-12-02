@@ -16,7 +16,6 @@
 use crate::biome_upscale::upscale_biomes;
 use crate::multi_noise_biomes::{BiomeGrid, MultiNoiseBiomeTable};
 use crate::structures::index::EndBiomes;
-use crate::task::CancellationToken;
 use glam::IVec3;
 use mcrs_minecraft_biome::registry_keys::BIOME;
 use mcrs_minecraft_biome::source::{BetaLandBiome, BiomeSource, beta_biome_from_climate};
@@ -448,9 +447,8 @@ fn fill_column(
     tops: &mut [i32; 256],
     fluid: &mut FluidField<'_>,
     beard: Option<&Beard>,
-    cancel: &CancellationToken,
     planes: &mut LatticePlanes,
-) -> bool {
+) {
     let default_block = noise_router.default_block_state;
     let mut fill = FillBuffers::default();
 
@@ -466,7 +464,6 @@ fn fill_column(
             fluid,
             beard,
             &mut fill,
-            cancel,
         );
     };
 
@@ -474,9 +471,6 @@ fn fill_column(
     fill.corners.resize(lattice.width, Interval::exact(0.0));
 
     for cell_z in 0..lattice.volume.size().z - 1 {
-        if cancel.is_cancelled() {
-            return false;
-        }
         for cell_x in 0..lattice.volume.size().x - 1 {
             for cell_y in (0..lattice.cell_rows).rev() {
                 let at = IVec3::new(cell_x, cell_y, cell_z);
@@ -531,7 +525,6 @@ fn fill_column(
             }
         }
     }
-    true
 }
 
 #[cfg_attr(
@@ -550,17 +543,13 @@ fn fill_column_dense(
     fluid: &mut FluidField<'_>,
     beard: Option<&Beard>,
     fill: &mut FillBuffers,
-    cancel: &CancellationToken,
-) -> bool {
+) {
     let noise_min_y = noise_router.noise.min_y;
     let noise_max_y = noise_min_y + noise_router.noise.height.get() as i32;
     for index in 0..column.y_sections().len() {
         let Some(&section_y) = column.y_sections().get(index) else {
             break;
         };
-        if cancel.is_cancelled() {
-            return false;
-        }
         let section_min_y = section_y * 16;
         if section_min_y >= noise_max_y || section_min_y + 16 <= noise_min_y {
             continue;
@@ -581,7 +570,6 @@ fn fill_column_dense(
             fill,
         );
     }
-    true
 }
 
 fn record_tops(tops: &mut [i32; 256], base: IVec3, cell: IVec3, top: i32) {
@@ -1033,12 +1021,11 @@ pub fn generate_column(
     y_sections: &[i32],
     noise_router: &NoiseRouter,
     biomes: &ColumnBiomes,
-    cancel: &CancellationToken,
     caches: &mut ColumnCaches,
 ) -> Vec<Option<(BlockPalette, BiomePalette)>> {
     let mut column = ColumnBlocks::new(y_sections);
     let mut cells = AquiferCells::default();
-    let Some(filled) = fill_column_dense_any(
+    let filled = fill_column_dense_any(
         &mut column,
         section_x,
         section_z,
@@ -1048,11 +1035,8 @@ pub fn generate_column(
         biomes,
         None,
         None,
-        cancel,
         caches,
-    ) else {
-        return vec![None; y_sections.len()];
-    };
+    );
 
     column.into_sections(&filled.biomes)
 }
@@ -1074,9 +1058,8 @@ pub fn fill_column_dense_any<'a>(
     biomes: &ColumnBiomes,
     climate: Option<&ClimateBox>,
     beard: Option<&Beard>,
-    cancel: &CancellationToken,
     caches: &mut ColumnCaches,
-) -> Option<FilledColumn<'a>> {
+) -> FilledColumn<'a> {
     let block_x = section_x * 16;
     let block_z = section_z * 16;
     let (biomes, material_surface) = column_biome_palettes(
@@ -1092,7 +1075,7 @@ pub fn fill_column_dense_any<'a>(
 
     let mut tops = [NO_TOP; 256];
     let mut fluid = column_fluid_field(noise_router, cells, block_x, block_z, &mut caches.aquifer);
-    if !fill_column(
+    fill_column(
         column,
         block_x,
         block_z,
@@ -1100,18 +1083,15 @@ pub fn fill_column_dense_any<'a>(
         &mut tops,
         &mut fluid,
         beard,
-        cancel,
         &mut caches.planes,
-    ) {
-        return None;
-    }
+    );
     fluid.keep_memory(&mut caches.aquifer);
-    Some(FilledColumn {
+    FilledColumn {
         biomes,
         tops,
         material_surface,
         fluid,
-    })
+    }
 }
 
 pub fn column_fluid_field<'a>(

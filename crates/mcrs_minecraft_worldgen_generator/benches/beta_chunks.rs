@@ -21,7 +21,6 @@ use mcrs_minecraft_worldgen_density::router::NoiseRouter;
 use mcrs_minecraft_worldgen_generator::ColumnBlocks;
 use mcrs_minecraft_worldgen_generator::modern_carvers::CarverBiomeTable;
 use mcrs_minecraft_worldgen_generator::stages::extent;
-use mcrs_minecraft_worldgen_generator::task::CancellationToken;
 use mcrs_minecraft_worldgen_generator::{
     BetaCaveBlockIds, apply_beta_carvers, apply_beta_surface, beta_surface_rng,
     fill_column_dense_any,
@@ -75,7 +74,6 @@ fn generate_chunk(
     router: &NoiseRouter,
     biome_source: &BiomeSource,
     carvers: &CarverBiomeTable,
-    cancel: &CancellationToken,
 ) -> (f64, Stages) {
     let world_seed = router.world_seed as i64;
     let mut stages = Stages::default();
@@ -93,10 +91,8 @@ fn generate_chunk(
         &ColumnBiomes::new(Some(biome_source), None, None).unwrap(),
         None,
         None,
-        cancel,
         &mut ColumnCaches::default(),
     )
-    .expect("the column is not cancelled")
     .biomes;
     stages.terrain = t.elapsed().as_secs_f64() * 1000.0;
 
@@ -146,7 +142,6 @@ fn generate_range(
     let router = build_settings_router("beta", seed);
     let biome_source = build_beta_biome_source();
     let carvers = beta_carvers(&biome_source);
-    let cancel = CancellationToken::new();
     let mut times = Vec::with_capacity((to - from).max(0) as usize * side.max(0) as usize);
     let mut stages = Stages::default();
     let mut column = ColumnBlocks::new(y_sections);
@@ -163,7 +158,6 @@ fn generate_range(
                 &router,
                 &biome_source,
                 &carvers,
-                &cancel,
             );
             times.push(ms);
             stages.add(s);
@@ -175,7 +169,6 @@ fn generate_range(
 fn report_content(y_sections: &[i32], seed: u64) {
     let router = build_settings_router("beta", seed);
     let biome_source = build_beta_biome_source();
-    let cancel = CancellationToken::new();
     let mut column = ColumnBlocks::new(y_sections);
     let mut cells = AquiferCells::default();
     let _ = fill_column_dense_any(
@@ -188,10 +181,8 @@ fn report_content(y_sections: &[i32], seed: u64) {
         &ColumnBiomes::new(Some(&biome_source), None, None).unwrap(),
         None,
         None,
-        &cancel,
         &mut ColumnCaches::default(),
-    )
-    .expect("column");
+    );
     let mut rng = beta_surface_rng(0, 0);
     apply_beta_surface(
         &mut column,

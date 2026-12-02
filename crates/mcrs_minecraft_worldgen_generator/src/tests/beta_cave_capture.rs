@@ -24,7 +24,6 @@ use super::counting_rng::CountingRng;
 use crate::ColumnBlocks;
 use crate::modern_carvers::CarverBiomeTable;
 use crate::stages::extent;
-use crate::task::CancellationToken;
 use crate::{BetaCaveBlockIds, apply_beta_carvers, apply_beta_surface, generate_column};
 
 fn modern_id_for_beta(beta_id: u8) -> BlockStateId {
@@ -168,7 +167,6 @@ mod exhaustive {
         biome_source: BiomeSource,
         table: CarverBiomeTable,
         y_sections: Vec<i32>,
-        cancel: CancellationToken,
     }
 
     impl BetaPipeline {
@@ -179,7 +177,6 @@ mod exhaustive {
                 table: crate::tests::beta_carver_table(&biome_source),
                 biome_source,
                 y_sections: (0..8).collect(),
-                cancel: CancellationToken::new(),
             }
         }
 
@@ -194,7 +191,6 @@ mod exhaustive {
                 &self.y_sections,
                 &self.router,
                 &ColumnBiomes::new(Some(&self.biome_source), None, None).unwrap(),
-                &self.cancel,
                 &mut ColumnCaches::default(),
             );
             let mut rng = crate::beta_surface_rng(chunk_x, chunk_z);

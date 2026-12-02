@@ -19,7 +19,6 @@ use super::surface::fill_context;
 use super::{build_settings_router, corpus, corpus_state_of};
 use crate::modern_carvers::{CarverBiomeTable, ModernCarverBlockIds, modern_carving_mask};
 use crate::stages::{ColumnGenerator, FillContext, extent, fill_pooled};
-use crate::task::CancellationToken;
 
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x100_0000_01b3;
@@ -222,10 +221,9 @@ fn column_digest(context: &FillContext, column: (i32, i32), keys: &mut HashMap<u
         ColumnPos::new(column.0, column.1),
         None,
         &mut cells,
-        &CancellationToken::new(),
         &mut scratch,
     )
-    .expect("the fill was not cancelled");
+    .expect("the dimension has a noise router");
     let mut hash = FNV_OFFSET;
     for (index, section) in snapshot.sections.iter().enumerate() {
         hash = mix(hash, index as u64);

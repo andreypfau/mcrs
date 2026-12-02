@@ -9,7 +9,6 @@ use mcrs_minecraft_chunk::palette::BlockPalette;
 use mcrs_minecraft_worldgen_generator::ColumnBiomes;
 use mcrs_minecraft_worldgen_generator::ColumnCaches;
 use mcrs_minecraft_worldgen_generator::generate_column;
-use mcrs_minecraft_worldgen_generator::task::CancellationToken;
 use mcrs_voxel::BlockPos;
 use mcrs_voxel::BlockStateId;
 use mcrs_voxel::LocalPos;
@@ -46,7 +45,6 @@ fn dump_section(blocks: &BlockPalette, ids: &mut Vec<u8>, legend: &mut BTreeMap<
 
 fn main() {
     let prefix = std::env::args().nth(1).expect("output prefix");
-    let cancel = CancellationToken::new();
     let y_sections: Vec<i32> = (-4..20).collect();
 
     let (ox, oz) = std::env::args()
@@ -68,7 +66,6 @@ fn main() {
                 &y_sections,
                 &router,
                 &ColumnBiomes::None,
-                &cancel,
                 &mut ColumnCaches::default(),
             );
             for (blocks, _) in results.iter().flatten() {

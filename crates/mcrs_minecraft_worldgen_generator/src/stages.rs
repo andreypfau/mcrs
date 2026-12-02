@@ -46,7 +46,7 @@ use crate::staging::{
 };
 use crate::structures::index::{BiomeLookup, StructureIndex};
 use crate::structures::place::{column_clip, place_structures};
-use crate::task::{CancellationToken, ColumnSource};
+use crate::task::ColumnSource;
 use crate::{
     BetaCaveBlockIds, ClimateBox, ColumnBiomes, ColumnBlocks, DecorationScratch, GenerationScratch,
     SurfaceIds, SurfaceStates, apply_beta_carvers, apply_beta_surface, apply_material_surface,
@@ -324,7 +324,6 @@ pub fn fill_pooled(
     col: ColumnPos,
     climate: Option<&ClimateBox>,
     cells: &mut AquiferCells,
-    cancel: &CancellationToken,
     scratch: &mut GenerationScratch,
 ) -> Option<FilledSnapshot> {
     let GenerationScratch {
@@ -364,9 +363,8 @@ pub fn fill_pooled(
             &ctx.program.biomes,
             climate,
             beard.as_ref(),
-            cancel,
             caches,
-        )?
+        )
     };
 
     let height = extent(router);
@@ -1397,16 +1395,13 @@ mod tests {
             let mut uncarved = carved.clone();
             uncarved.program.carvers = None;
 
-            let cancel = CancellationToken::new();
             let mut scratch = GenerationScratch::default();
             let mut cells = AquiferCells::default();
             let mut opened = 0;
             let columns = (-5..=5).flat_map(|x| (-5..=5).map(move |z| ColumnPos::new(x, z)));
             for col in columns {
-                let after =
-                    fill_pooled(&carved, col, None, &mut cells, &cancel, &mut scratch).unwrap();
-                let before =
-                    fill_pooled(&uncarved, col, None, &mut cells, &cancel, &mut scratch).unwrap();
+                let after = fill_pooled(&carved, col, None, &mut cells, &mut scratch).unwrap();
+                let before = fill_pooled(&uncarved, col, None, &mut cells, &mut scratch).unwrap();
                 let (terrain, maps) = (after.terrain.unwrap(), after.maps.unwrap());
                 let before = before.terrain.unwrap();
                 for index in 0..256 {

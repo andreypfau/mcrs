@@ -2,7 +2,6 @@ use std::future::Future;
 use std::sync::Arc;
 
 use bevy_platform::cell::SyncCell;
-use bevy_tasks::TaskPool;
 use mcrs_engine_link::Step;
 use mcrs_engine_link::TaskEnd;
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
@@ -11,12 +10,11 @@ use mcrs_minecraft_worldgen_generator::stages::{
     FillContext, fill_group_climate, fill_pooled, merge_column, run_region,
 };
 use mcrs_minecraft_worldgen_generator::staging::{Stage, StagingStore};
-use mcrs_minecraft_worldgen_generator::task::CancellationToken;
 use mcrs_voxel::ColumnPos;
 use tracing::trace;
 
 use crate::generation_stage::{
-    CHUNK_TASK_POOL, GenerationStage, InFlightStage, StageOutput, StageResult, top_of_ladder,
+    GenerationStage, InFlightStage, StageOutput, StageResult, top_of_ladder,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,18 +58,7 @@ fn fill_group(col: ColumnPos) -> (i32, i32) {
 
 struct GroupFill {
     col: ColumnPos,
-    cancel: CancellationToken,
     end: TaskEnd<StageOutput>,
-}
-
-struct Unstarted(std::vec::IntoIter<GroupFill>);
-
-impl Drop for Unstarted {
-    fn drop(&mut self) {
-        for fill in self.0.by_ref() {
-            fill.cancel.cancel();
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,10 +72,6 @@ impl GenerationStage {
         let Some(ctx) = self.ctx.clone() else {
             return;
         };
-        let Some(pool) = CHUNK_TASK_POOL.get() else {
-            tracing::error!("column generation runs before its task pool is built");
-            return;
-        };
         let budget = self
             .config
             .max_in_flight
@@ -96,7 +79,6 @@ impl GenerationStage {
             .min(self.config.max_dispatch_per_pass);
         let mut remaining = budget;
         let mut dispatcher = Dispatcher {
-            pool,
             ctx: &ctx,
             step,
             fills: Vec::new(),
@@ -115,40 +97,33 @@ impl GenerationStage {
         }
     }
 
+    pub(crate) fn feeds_a_wanted_column(&self, col: ColumnPos) -> bool {
+        let rungs = self.rungs();
+        self.wanted_within(col, Owed::Fill.reach(rungs), top_of_ladder(rungs))
+    }
+
     fn wanted_within(&self, col: ColumnPos, radius: i32, done: Stage) -> bool {
         col.square(radius).any(|u| {
             self.priority_index.contains_key(&u) && self.store.stage(u).is_none_or(|at| at < done)
         })
     }
 
-    fn spawn<F>(
-        &mut self,
-        step: &mut Step<'_, Self>,
-        pool: &TaskPool,
-        col: ColumnPos,
-        stage: Stage,
-        work: impl FnOnce(CancellationToken) -> F,
-    ) where
-        F: Future<Output = Option<StageOutput>> + Send + 'static,
+    fn spawn<F>(&mut self, step: &mut Step<'_, Self>, col: ColumnPos, stage: Stage, work: F)
+    where
+        F: Future<Output = StageOutput> + Send + 'static,
     {
-        let cancel = CancellationToken::new();
         let end = step.begin_task();
         let id = end.id();
-        let work = work(cancel.clone());
-        let task = pool.spawn(async move {
-            if let Some(result) = work.await {
-                end.finish(result);
-            }
+        let task = self.pool.spawn(async move {
+            end.finish(work.await);
         });
         self.store.set_stage(col, stage);
-        self.in_flight
-            .push(id, InFlightStage { col, cancel }, Some(task));
+        self.in_flight.push(id, InFlightStage { col }, Some(task));
     }
 
     fn spawn_fill_group(
         &mut self,
         step: &mut Step<'_, Self>,
-        pool: &TaskPool,
         ctx: &FillContext,
         mut group: Vec<ColumnPos>,
     ) {
@@ -156,14 +131,9 @@ impl GenerationStage {
         let mut fills = Vec::with_capacity(group.len());
         let mut stages = Vec::with_capacity(group.len());
         for col in group {
-            let cancel = CancellationToken::new();
             let end = step.begin_task();
-            let stage = InFlightStage {
-                col,
-                cancel: cancel.clone(),
-            };
-            stages.push((end.id(), stage));
-            fills.push(GroupFill { col, cancel, end });
+            stages.push((end.id(), InFlightStage { col }));
+            fills.push(GroupFill { col, end });
         }
         let ctx = ctx.clone();
         let mut scratch = Some(
@@ -172,26 +142,21 @@ impl GenerationStage {
                 .map(SyncCell::to_inner)
                 .unwrap_or_default(),
         );
-        let mut task = Some(pool.spawn(async move {
+        let mut task = Some(self.pool.spawn(async move {
             let climate = fill_group_climate(&ctx, fills.iter().map(|fill| fill.col));
             let mut cells = AquiferCells::default();
             if let Some(router) = ctx.router.as_deref() {
                 cover_fill_group(router, fills.iter().map(|fill| fill.col), &mut cells);
             }
-            let mut unstarted = Unstarted(fills.into_iter());
-            while let Some(fill) = unstarted.0.next() {
+            let mut fills = fills.into_iter();
+            while let Some(fill) = fills.next() {
                 let Some(pooled) = scratch.as_deref_mut() else {
                     break;
                 };
-                if let Some(snapshot) = fill_pooled(
-                    &ctx,
-                    fill.col,
-                    climate.as_ref(),
-                    &mut cells,
-                    &fill.cancel,
-                    pooled,
-                ) {
-                    let last = unstarted.0.len() == 0;
+                if let Some(snapshot) =
+                    fill_pooled(&ctx, fill.col, climate.as_ref(), &mut cells, pooled)
+                {
+                    let last = fills.len() == 0;
                     fill.end.finish(StageOutput {
                         result: StageResult::Filled(Box::new(snapshot)),
                         scratch: if last { scratch.take() } else { None },
@@ -208,7 +173,6 @@ impl GenerationStage {
 }
 
 struct Dispatcher<'a, 'step> {
-    pool: &'a TaskPool,
     ctx: &'a FillContext,
     step: &'a mut Step<'step, GenerationStage>,
     fills: Vec<ColumnPos>,
@@ -299,7 +263,7 @@ impl Dispatcher<'_, '_> {
         let mut fills = std::mem::take(&mut self.fills);
         if generation.in_flight.len() + fills.len() <= generation.config.num_threads {
             for col in fills {
-                generation.spawn_fill_group(self.step, self.pool, self.ctx, vec![col]);
+                generation.spawn_fill_group(self.step, self.ctx, vec![col]);
             }
             return;
         }
@@ -322,7 +286,7 @@ impl Dispatcher<'_, '_> {
                     }
                 }
             }
-            generation.spawn_fill_group(self.step, self.pool, self.ctx, group);
+            generation.spawn_fill_group(self.step, self.ctx, group);
         }
     }
 
@@ -349,19 +313,13 @@ impl Dispatcher<'_, '_> {
                     .pop()
                     .map(SyncCell::to_inner)
                     .unwrap_or_default();
-                generation.spawn(
-                    self.step,
-                    self.pool,
-                    v,
-                    Stage::Running(rung as u8),
-                    |_| async move {
-                        let deltas = run_region(&ctx, &region, rung, &mut scratch);
-                        Some(StageOutput {
-                            result: StageResult::Ran(rung, deltas),
-                            scratch: Some(scratch),
-                        })
-                    },
-                );
+                generation.spawn(self.step, v, Stage::Running(rung as u8), async move {
+                    let deltas = run_region(&ctx, &region, rung, &mut scratch);
+                    StageOutput {
+                        result: StageResult::Ran(rung, deltas),
+                        scratch: Some(scratch),
+                    }
+                });
             }
             Owed::Merge(rung) => {
                 let Some(base) = generation.store.base(v, rung).cloned() else {
@@ -381,26 +339,20 @@ impl Dispatcher<'_, '_> {
                 generation.store.release_base(v, rung);
                 let predicates = ctx.predicates.clone();
                 let program = ctx.program.features.clone();
-                generation.spawn(
-                    self.step,
-                    self.pool,
-                    v,
-                    Stage::Merging(rung as u8),
-                    |_| async move {
-                        let merged = merge_column(
-                            Arc::unwrap_or_clone(base),
-                            &deltas,
-                            &predicates,
-                            program
-                                .as_deref()
-                                .map(|program| &program.world.has_block_entity),
-                        );
-                        Some(StageOutput {
-                            result: StageResult::Merged(rung, Box::new(merged)),
-                            scratch: None,
-                        })
-                    },
-                );
+                generation.spawn(self.step, v, Stage::Merging(rung as u8), async move {
+                    let merged = merge_column(
+                        Arc::unwrap_or_clone(base),
+                        &deltas,
+                        &predicates,
+                        program
+                            .as_deref()
+                            .map(|program| &program.world.has_block_entity),
+                    );
+                    StageOutput {
+                        result: StageResult::Merged(rung, Box::new(merged)),
+                        scratch: None,
+                    }
+                });
             }
         }
         *remaining = remaining.saturating_sub(1);

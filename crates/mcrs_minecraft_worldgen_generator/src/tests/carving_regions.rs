@@ -24,7 +24,6 @@ use crate::modern_carvers::{
     CarverBiomeTable, ModernCarverBlockIds, carve_sources, modern_carving_mask, whole_climate_space,
 };
 use crate::stages::{ColumnGenerator, FillContext, extent, fill_pooled};
-use crate::task::CancellationToken;
 
 fn table(preset: Preset, width: i32, capacity: usize) -> CarverBiomeTable {
     CarverBiomeTable::from_climate(preset.parameter_list(), carvers_of).with_region(width, capacity)
@@ -379,10 +378,9 @@ fn fill(context: &FillContext, (x, z): (i32, i32)) -> (ColumnBlocks, Vec<u16>) {
         ColumnPos::new(x, z),
         None,
         &mut cells,
-        &CancellationToken::new(),
         &mut scratch,
     )
-    .expect("the fill was not cancelled");
+    .expect("the dimension has a noise router");
     let mut blocks = Vec::new();
     for section in &snapshot.sections {
         match section {

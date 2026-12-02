@@ -1,6 +1,6 @@
 use crate::generation_input::GenerationInput;
-use crate::generation_stage::{CHUNK_TASK_POOL, GenerationStage, SchedulerConfig};
-use bevy_tasks::{TaskPoolBuilder, block_on};
+use crate::generation_stage::{GenerationStage, SchedulerConfig};
+use bevy_tasks::block_on;
 use mcrs_engine_link::{InlineEnd, Link, Placement, Stage as _};
 use mcrs_minecraft_anvil::{ChunkStructures, SavedPiece};
 use mcrs_minecraft_biome::Biome;
@@ -18,7 +18,6 @@ use mcrs_minecraft_worldgen_generator::stages::{fill_pooled, run_region};
 use mcrs_minecraft_worldgen_generator::staging::{
     FilledSnapshot, RegionSnapshots, Stage, region_column,
 };
-use mcrs_minecraft_worldgen_generator::task::CancellationToken;
 use mcrs_minecraft_worldgen_generator::tests::corpus;
 use mcrs_minecraft_worldgen_generator::tests::ladder::{
     Column, Consumer, Dimension, Region, decode, fill_context, region_columns,
@@ -146,12 +145,6 @@ fn force_eviction(
 
 fn run_parallel(dim: &Dimension, wanted: &[ColumnPos], drive: Drive) -> (Region, usize) {
     let y_sections = &dim.ctx.y_sections;
-    CHUNK_TASK_POOL.get_or_init(|| {
-        TaskPoolBuilder::new()
-            .num_threads(std::thread::available_parallelism().map_or(4, |p| p.get()))
-            .build()
-    });
-
     let mut end = InlineEnd::new(GenerationStage::new(
         SchedulerConfig {
             max_in_flight: drive.in_flight,
@@ -403,15 +396,8 @@ fn run_writes(dim: &Dimension, wanted: &[ColumnPos]) -> (usize, usize) {
     let mut scratch = GenerationScratch::default();
     let fill = |col: ColumnPos, scratch: &mut GenerationScratch| {
         Arc::new(
-            fill_pooled(
-                ctx,
-                col,
-                None,
-                &mut AquiferCells::default(),
-                &CancellationToken::new(),
-                scratch,
-            )
-            .expect("the fill was not cancelled"),
+            fill_pooled(ctx, col, None, &mut AquiferCells::default(), scratch)
+                .expect("the dimension has a noise router"),
         )
     };
     let (mut carried, mut crossed) = (0usize, 0usize);
@@ -621,8 +607,6 @@ fn the_ladder_generates_the_filled_column(placement: Placement) {
     use mcrs_minecraft_worldgen_generator::stages::fill_pooled;
     use mcrs_minecraft_worldgen_generator::tests::{bare_fill_context, build_beta_router};
 
-    CHUNK_TASK_POOL.get_or_init(|| TaskPoolBuilder::new().num_threads(4).build());
-
     let col = ColumnPos::new(1, -2);
     let ctx = bare_fill_context(Arc::new(build_beta_router()));
     let y_sections = ctx.y_sections.clone();
@@ -650,15 +634,8 @@ fn the_ladder_generates_the_filled_column(placement: Placement) {
 
     let mut scratch = GenerationScratch::default();
     let mut cells = AquiferCells::default();
-    let alone = fill_pooled(
-        &ctx,
-        col,
-        None,
-        &mut cells,
-        &CancellationToken::new(),
-        &mut scratch,
-    )
-    .expect("the fill was not cancelled");
+    let alone = fill_pooled(&ctx, col, None, &mut cells, &mut scratch)
+        .expect("the dimension has a noise router");
     let bottom = y_sections[0];
     for (y, got) in &generated {
         let want = alone.sections[(y - bottom) as usize]
@@ -680,7 +657,6 @@ fn the_ladder_generates_the_filled_column(placement: Placement) {
 fn a_fill_on_a_busy_pool_takes_the_owed_columns_of_its_square() {
     use mcrs_minecraft_worldgen_generator::tests::{bare_fill_context, build_beta_router};
 
-    CHUNK_TASK_POOL.get_or_init(|| TaskPoolBuilder::new().num_threads(4).build());
     let ctx = bare_fill_context(Arc::new(build_beta_router()));
     let square: Vec<ColumnPos> = (4..8)
         .flat_map(|x| (-8..-4).map(move |z| ColumnPos::new(x, z)))
@@ -744,11 +720,85 @@ fn a_column_that_left_every_view_is_abandoned() {
 }
 
 #[test]
+fn a_column_wanted_outside_every_view_after_the_views_arrived_is_generated() {
+    use mcrs_minecraft_worldgen_generator::tests::{bare_fill_context, build_beta_router};
+
+    let ctx = bare_fill_context(Arc::new(build_beta_router()));
+    let mut end = InlineEnd::new(GenerationStage::new(
+        SchedulerConfig {
+            max_in_flight: 64,
+            max_dispatch_per_pass: 64,
+            num_threads: 2,
+        },
+        all_rows(&ctx.y_sections),
+    ));
+    end.receive(GenerationInput::Context(Box::new(ctx)));
+    end.receive(GenerationInput::Views(vec![ChunkTrackingView {
+        center: mcrs_voxel::SectionPos::new(100, 0, 100),
+        distance: 2,
+        vert_distance: 8,
+        min_section_y: i32::MIN,
+        max_section_y: i32::MAX,
+    }]));
+    let col = ColumnPos::new(0, 0);
+    end.receive(GenerationInput::Want(col));
+    let mut answered = false;
+    for _ in 0..10_000 {
+        answered |= end
+            .step()
+            .any(|answer| answer.column == col && answer.stored.is_some());
+        if answered || !end.wait() {
+            break;
+        }
+    }
+    assert!(answered, "a wanted column is generated outside every view");
+}
+
+#[test]
+fn a_fill_that_finishes_outside_every_view_is_not_staged() {
+    use mcrs_minecraft_worldgen_generator::tests::{bare_fill_context, build_beta_router};
+
+    let ctx = bare_fill_context(Arc::new(build_beta_router()));
+    let mut end = InlineEnd::new(GenerationStage::new(
+        SchedulerConfig {
+            max_in_flight: 1,
+            max_dispatch_per_pass: 1,
+            num_threads: 1,
+        },
+        all_rows(&ctx.y_sections),
+    ));
+    end.receive(GenerationInput::Context(Box::new(ctx)));
+    let col = ColumnPos::new(0, 0);
+    end.receive(GenerationInput::Want(col));
+    assert_eq!(end.step().count(), 0, "no column is generated yet");
+    assert!(
+        end.stage().is_in_flight(col),
+        "the fill of the column started"
+    );
+
+    end.receive(GenerationInput::Views(vec![ChunkTrackingView {
+        center: mcrs_voxel::SectionPos::new(100, 0, 100),
+        distance: 2,
+        vert_distance: 8,
+        min_section_y: i32::MIN,
+        max_section_y: i32::MAX,
+    }]));
+    while !end.stage().in_flight.is_empty() {
+        end.wait();
+        let _ = end.step().count();
+    }
+    assert_eq!(
+        end.stage().store.stage(col),
+        None,
+        "the fill of a column that left every view is not staged"
+    );
+}
+
+#[test]
 fn a_filled_column_lays_its_bedrock_floor() {
     use mcrs_minecraft_biome::source::BiomeSource;
 
     use mcrs_minecraft_worldgen_generator::stages::fill_pooled;
-    use mcrs_minecraft_worldgen_generator::task::CancellationToken;
 
     let (registry, ids) = overworld_biome_registry();
     let (router, material) = overworld_material_router(2, &ids);
@@ -765,15 +815,8 @@ fn a_filled_column_lays_its_bedrock_floor() {
 
     let mut scratch = GenerationScratch::default();
     let mut cells = AquiferCells::default();
-    let snapshot = fill_pooled(
-        &ctx,
-        col,
-        None,
-        &mut cells,
-        &CancellationToken::new(),
-        &mut scratch,
-    )
-    .expect("the fill was not cancelled");
+    let snapshot = fill_pooled(&ctx, col, None, &mut cells, &mut scratch)
+        .expect("the dimension has a noise router");
 
     let bedrock = VoxelId::from(
         corpus()
@@ -830,15 +873,8 @@ fn a_fixed_source_stores_the_ids_the_loader_numbered_its_biomes_with() {
 
     let mut scratch = GenerationScratch::default();
     let mut cells = AquiferCells::default();
-    let snapshot = fill_pooled(
-        &ctx,
-        ColumnPos::new(3, -7),
-        None,
-        &mut cells,
-        &CancellationToken::new(),
-        &mut scratch,
-    )
-    .expect("the fill was not cancelled");
+    let snapshot = fill_pooled(&ctx, ColumnPos::new(3, -7), None, &mut cells, &mut scratch)
+        .expect("the dimension has a noise router");
 
     let mut cells = 0;
     for (_, biomes) in snapshot.sections.iter().flatten() {
@@ -914,7 +950,6 @@ fn a_generated_mineshaft_leaves_its_cave_spider_spawner_in_a_stored_column() {
     use mcrs_minecraft_block_entity::GeneratedBlockEntity;
 
     let dim = fill_context(MINESHAFT);
-    CHUNK_TASK_POOL.get_or_init(|| TaskPoolBuilder::new().num_threads(4).build());
     let mut link = Link::new(
         GenerationStage::new(SchedulerConfig::default(), all_rows(&dim.ctx.y_sections)),
         Placement::Inline,
@@ -945,7 +980,6 @@ fn a_generated_mineshaft_leaves_its_cave_spider_spawner_in_a_stored_column() {
 
 fn generated_monument_column() -> (Dimension, GenerationAnswer) {
     let dim = fill_context(MONUMENT);
-    CHUNK_TASK_POOL.get_or_init(|| TaskPoolBuilder::new().num_threads(4).build());
     let mut link = Link::new(
         GenerationStage::new(SchedulerConfig::default(), all_rows(&dim.ctx.y_sections)),
         Placement::Inline,
@@ -1000,7 +1034,6 @@ fn a_generated_monument_start_and_references_are_saved_with_the_column(
     );
 
     let neighbour = ColumnPos::new(start_column.x + 1, start_column.z);
-    CHUNK_TASK_POOL.get_or_init(|| TaskPoolBuilder::new().num_threads(4).build());
     let mut link = Link::new(
         GenerationStage::new(SchedulerConfig::default(), all_rows(&dim.ctx.y_sections)),
         Placement::Inline,

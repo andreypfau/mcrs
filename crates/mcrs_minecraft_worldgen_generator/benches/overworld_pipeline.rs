@@ -26,7 +26,6 @@ use mcrs_minecraft_worldgen_generator::modern_carvers::{
     CarverBiomeTable, ModernCarverBlockIds, TerrainCarving, modern_carving_mask,
 };
 use mcrs_minecraft_worldgen_generator::multi_noise_biomes::{BiomeGrid, MultiNoiseBiomeTable};
-use mcrs_minecraft_worldgen_generator::task::CancellationToken;
 use mcrs_minecraft_worldgen_generator::{
     ColumnBlocks, NO_TOP, SurfaceIds, SurfaceStates, apply_material_surface, fill_column_dense_any,
     multi_noise_grid, multi_noise_palettes,
@@ -131,7 +130,6 @@ struct Pipeline<'a> {
     surface_ids: &'a SurfaceIds,
     surface_states: &'a SurfaceStates,
     height: HeightContext,
-    cancel: &'a CancellationToken,
 }
 
 struct Buffers {
@@ -204,10 +202,8 @@ fn run(
         &ColumnBiomes::None,
         None,
         None,
-        pipeline.cancel,
         &mut ColumnCaches::default(),
-    )
-    .unwrap();
+    );
     s.fill = thread_time() - t;
     let t = thread_time();
     let biomes = multi_noise_palettes(
@@ -509,7 +505,6 @@ fn main() {
         sea_level: router.sea_level,
     };
     let y_sections: Vec<i32> = (-4..20).collect();
-    let cancel = CancellationToken::new();
 
     let pipeline = Pipeline {
         seed,
@@ -522,7 +517,6 @@ fn main() {
         surface_ids: &surface_ids,
         surface_states: &surface_states,
         height,
-        cancel: &cancel,
     };
     let mut buffers = Buffers {
         column: ColumnBlocks::new(&y_sections),

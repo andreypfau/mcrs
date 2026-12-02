@@ -4,7 +4,6 @@ use crate::HeightProbe;
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
 
 use crate::stages::build_terrain_heightmaps;
-use crate::task::CancellationToken;
 use crate::{ColumnBlocks, base_height, fill_column_dense_any};
 use mcrs_minecraft_heightmap::{HeightmapKinds, heightmap_predicates};
 
@@ -33,10 +32,8 @@ fn base_height_matches_a_descent_of_the_raw_fill() {
             &ColumnBiomes::None,
             None,
             None,
-            &CancellationToken::new(),
             &mut ColumnCaches::default(),
-        )
-        .expect("the column is not cancelled");
+        );
         let maps = build_terrain_heightmaps(&column, &predicates).expect("a dense column");
         for (lx, lz) in COLUMNS {
             let (x, z) = (chunk_x * 16 + lx, chunk_z * 16 + lz);

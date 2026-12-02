@@ -21,7 +21,6 @@ use mcrs_minecraft_biome::source::{BiomeSource, MultiNoiseBiomeSource};
 use mcrs_minecraft_registries::{Diagnostics, Registries, Resolver};
 use mcrs_minecraft_worldgen_density::router::NoiseRouter;
 use mcrs_minecraft_worldgen_generator::multi_noise_biomes::MultiNoiseBiomeTable;
-use mcrs_minecraft_worldgen_generator::task::CancellationToken;
 use mcrs_minecraft_worldgen_generator::{
     ColumnBlocks, SurfaceIds, SurfaceStates, apply_material_surface, fill_column_dense_any,
 };
@@ -75,7 +74,6 @@ struct Bench<'a> {
     ids: &'a Ids,
     registry: &'a Registries,
     y_sections: &'a [i32],
-    cancel: &'a CancellationToken,
 }
 
 struct Ids {
@@ -113,7 +111,6 @@ fn main() {
     let (router, material) = material_router("overworld", seed, registry);
     let ids = surface_ids(registry);
     let y_sections: Vec<i32> = (-4..20).collect();
-    let cancel = CancellationToken::new();
 
     let bench = Bench {
         router: &router,
@@ -122,7 +119,6 @@ fn main() {
         ids: &ids,
         registry,
         y_sections: &y_sections,
-        cancel: &cancel,
     };
     match mode.as_str() {
         "natural" => {
@@ -147,7 +143,6 @@ fn run_pinned(
         material,
         ids,
         y_sections,
-        cancel,
         ..
     } = *bench;
     let mut total = Duration::ZERO;
@@ -155,7 +150,7 @@ fn run_pinned(
         for x in 0..side {
             let (cx, cz) = (offset + x, offset + z);
             let mut cells = AquiferCells::default();
-            let Some(mut filled) = fill_column_dense_any(
+            let mut filled = fill_column_dense_any(
                 column,
                 cx,
                 cz,
@@ -165,11 +160,8 @@ fn run_pinned(
                 &ColumnBiomes::new(Some(source), None, None).unwrap(),
                 None,
                 None,
-                cancel,
                 &mut ColumnCaches::default(),
-            ) else {
-                continue;
-            };
+            );
             let t = Instant::now();
             apply_material_surface(
                 column,
@@ -259,7 +251,6 @@ fn natural(bench: &Bench, side: i32, offset: i32) {
         ids,
         registry,
         y_sections,
-        cancel,
     } = *bench;
     let overworld =
         ResourceKeyBuf::from_location(ResourceLocationBuf::read("minecraft:overworld").unwrap());
@@ -277,7 +268,7 @@ fn natural(bench: &Bench, side: i32, offset: i32) {
         for x in 0..side {
             let (cx, cz) = (offset + x, offset + z);
             let mut cells = AquiferCells::default();
-            let Some(filled) = fill_column_dense_any(
+            let filled = fill_column_dense_any(
                 &mut column,
                 cx,
                 cz,
@@ -287,11 +278,8 @@ fn natural(bench: &Bench, side: i32, offset: i32) {
                 &natural,
                 None,
                 None,
-                cancel,
                 &mut ColumnCaches::default(),
-            ) else {
-                continue;
-            };
+            );
             let dominant = dominant_biome(&filled.biomes);
 
             let mut tops = filled.tops;
@@ -324,10 +312,8 @@ fn natural(bench: &Bench, side: i32, offset: i32) {
                 &ColumnBiomes::new(Some(&source), None, None).unwrap(),
                 None,
                 None,
-                cancel,
                 &mut ColumnCaches::default(),
-            )
-            .expect("a fixed source fills the column");
+            );
             let mut tops = filled.tops;
             let t = Instant::now();
             apply_material_surface(

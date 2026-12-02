@@ -9,7 +9,6 @@ use mcrs_minecraft_worldgen_density::compile::build_router;
 use mcrs_minecraft_worldgen_density::proto::DensityFunctionHolder;
 use mcrs_minecraft_worldgen_density::router::NoiseGeneratorSettings;
 use mcrs_minecraft_worldgen_generator::generate_column;
-use mcrs_minecraft_worldgen_generator::task::CancellationToken;
 use std::collections::BTreeMap;
 
 fn load_noise_settings(name: &str) -> NoiseGeneratorSettings {
@@ -52,7 +51,6 @@ fn beta_sections_outside_noise_range_are_air() {
     assert_eq!(router.noise.height.get(), 128);
 
     let y_sections: Vec<i32> = (-4..=19).collect();
-    let cancel = CancellationToken::new();
 
     let results = generate_column(
         0,
@@ -60,7 +58,6 @@ fn beta_sections_outside_noise_range_are_air() {
         &y_sections,
         &router,
         &ColumnBiomes::None,
-        &cancel,
         &mut ColumnCaches::default(),
     );
     assert_eq!(results.len(), y_sections.len());
@@ -70,7 +67,7 @@ fn beta_sections_outside_noise_range_are_air() {
         let section_max_y = section_min_y + 16;
         let inside_range = section_min_y < 128 && section_max_y > 0;
 
-        let (blocks, _biomes) = result.as_ref().expect("section must not be cancelled");
+        let (blocks, _biomes) = result.as_ref().expect("the column generated this section");
 
         if !inside_range {
             assert_eq!(

@@ -8,7 +8,6 @@ use mcrs_voxel::ColumnPos;
 use crate::GenerationScratch;
 use crate::stages::{FillContext, fill_pooled, merge_column, run_region};
 use crate::staging::{FilledSnapshot, StagingStore};
-use crate::task::CancellationToken;
 
 #[must_use]
 pub fn generate_area(
@@ -19,13 +18,12 @@ pub fn generate_area(
     if min.x > max.x || min.z > max.z {
         return BTreeMap::new();
     }
-    let cancel = CancellationToken::new();
     let mut store = StagingStore::default();
     let rungs = ctx.rungs();
     let mut scratch = GenerationScratch::default();
     let mut cells = AquiferCells::default();
     for col in Bounds::around(min, max, halo(rungs)).columns() {
-        if let Some(snapshot) = fill_pooled(ctx, col, None, &mut cells, &cancel, &mut scratch) {
+        if let Some(snapshot) = fill_pooled(ctx, col, None, &mut cells, &mut scratch) {
             store.insert_filled(snapshot);
         }
     }

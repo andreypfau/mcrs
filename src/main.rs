@@ -110,7 +110,7 @@ fn serve() -> AppExit {
             spawn: settings.spawn,
             ..Default::default()
         },
-        world_gen: WorldGenPlugin,
+        world_gen: WorldGenPlugin::default(),
         network,
     }
     .with_local_packs(settings.local_packs.iter().cloned())

@@ -15,7 +15,6 @@ use mcrs_minecraft_worldgen_density::program::Workspace;
 use super::beta_surface::build_beta_biome_source;
 use super::build_beta_router;
 use crate::ColumnBlocks;
-use crate::task::CancellationToken;
 use crate::{apply_beta_surface, generate_column};
 
 #[derive(serde::Deserialize)]
@@ -371,7 +370,6 @@ mod exhaustive {
         let corpus = load_corpus();
         let router = build_beta_router();
         let (biome_source, _) = build_beta_biome_source();
-        let cancel = CancellationToken::new();
         let biome_table = build_beta_lookup_table();
 
         let y_sections: Vec<i32> = (0..8).collect();
@@ -396,7 +394,6 @@ mod exhaustive {
                 &y_sections,
                 &router,
                 &ColumnBiomes::new(Some(&biome_source), None, None).unwrap(),
-                &cancel,
                 &mut ColumnCaches::default(),
             );
 
