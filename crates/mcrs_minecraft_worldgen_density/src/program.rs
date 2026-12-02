@@ -1554,7 +1554,6 @@ impl Program {
     }
 }
 
-#[inline]
 fn hoist_top_surface_inputs(nodes: &mut [Node], axes: &[Axes]) {
     for id in 0..nodes.len() {
         let Some(&Node::FindTopSurface { density, .. }) = nodes.get(id) else {
@@ -1577,7 +1576,8 @@ fn xz_frontier(nodes: &[Node], axes: &[Axes], root: NodeId) -> Box<[NodeId]> {
     if let Some(reached) = reached.get_mut(root as usize) {
         *reached = true;
     }
-    for (i, node) in nodes.iter().enumerate().take(root as usize + 1).rev() {
+    let upstream = nodes.get(..=root as usize).unwrap_or_default();
+    for (i, node) in upstream.iter().enumerate().rev() {
         if reached.get(i) != Some(&true) {
             continue;
         }
@@ -1597,12 +1597,12 @@ fn xz_frontier(nodes: &[Node], axes: &[Axes], root: NodeId) -> Box<[NodeId]> {
             }
         });
     }
-    let hoisted: Vec<NodeId> = (0..nodes.len() as NodeId)
+    (0..nodes.len() as NodeId)
         .filter(|&id| frontier.get(id as usize) == Some(&true))
-        .collect();
-    hoisted.into_boxed_slice()
+        .collect()
 }
 
+#[inline]
 fn seed_origin(plane: &SampleGrid, volume: &SampleGrid) -> Option<IVec3> {
     let step = plane.step_block();
     if step.x != volume.step_block().x || step.z != volume.step_block().z {

@@ -27,5 +27,5 @@ mcrs::exclusive_system 10
 mcrs::marker_toggle 2
 mcrs::missed_set_if_neq 14
 mcrs::time_clock_mismatch 2
-mcrs::too_many_arguments 60
+mcrs::too_many_arguments 59
 mcrs::ungated_system 15
