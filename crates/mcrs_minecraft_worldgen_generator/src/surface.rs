@@ -11,6 +11,7 @@ use mcrs_minecraft_random::Random;
 use mcrs_minecraft_registries::{Diagnostics, Registries};
 use mcrs_minecraft_resource::{Id, ResourceKey};
 use mcrs_minecraft_worldgen_density::aquifer::WAY_BELOW_MIN_Y;
+use mcrs_minecraft_worldgen_density::program::Program;
 use mcrs_minecraft_worldgen_density::router::NoiseRouter;
 use mcrs_minecraft_worldgen_surface::compile::MaterialProgram;
 use mcrs_minecraft_worldgen_surface::{
@@ -143,6 +144,7 @@ pub fn apply_material_surface(
                     column,
                     tops,
                     program,
+                    router.program(),
                     x,
                     z,
                     bx,
@@ -299,6 +301,7 @@ pub fn apply_material_surface(
                     column,
                     tops,
                     program,
+                    router.program(),
                     eval.min_surface_level(),
                     min_y,
                     x,
@@ -500,6 +503,7 @@ fn eroded_badlands(
     column: &ColumnBlocks,
     tops: &mut [i32; 256],
     program: &MaterialProgram,
+    density: &Program,
     x: i32,
     z: i32,
     block_x: i32,
@@ -510,7 +514,7 @@ fn eroded_badlands(
     fluid: VoxelId,
 ) {
     let air = VoxelId::default();
-    let sample = |which, scale: f64| noise_2d(program, which, block_x, block_z, scale);
+    let sample = |which, scale: f64| noise_2d(program, density, which, block_x, block_z, scale);
     let buffer = (f64::from(sample(SurfaceNoise::BadlandsSurface, 1.0)) * 8.25)
         .abs()
         .min(f64::from(sample(SurfaceNoise::BadlandsPillar, 0.2) * 15.0));
@@ -549,6 +553,7 @@ fn frozen_ocean(
     column: &ColumnBlocks,
     tops: &mut [i32; 256],
     program: &MaterialProgram,
+    density: &Program,
     min_surface_level: i32,
     min_y: i32,
     x: i32,
@@ -562,7 +567,7 @@ fn frozen_ocean(
     carving: Option<&TerrainCarving<'_, '_>>,
 ) {
     let air = VoxelId::default();
-    let sample = |which, scale: f64| noise_2d(program, which, block_x, block_z, scale);
+    let sample = |which, scale: f64| noise_2d(program, density, which, block_x, block_z, scale);
     let set_block = |tops: &mut [i32; 256], y: i32, state: VoxelId| {
         if !carving.is_some_and(|carving| carving.is_carved(x, y, z)) {
             set_block(column, tops, min_y, x, y, z, state);
@@ -606,14 +611,15 @@ fn frozen_ocean(
 
 fn noise_2d(
     program: &MaterialProgram,
+    density: &Program,
     which: SurfaceNoise,
     block_x: i32,
     block_z: i32,
     scale: f64,
 ) -> f32 {
-    program.surface_noise_sampler(which).get(
-        f64::from(block_x) * scale,
-        0.0,
-        f64::from(block_z) * scale,
-    )
+    program
+        .surface_noise_sampler(density, which)
+        .map_or(0.0, |noise| {
+            noise.get(f64::from(block_x) * scale, 0.0, f64::from(block_z) * scale)
+        })
 }

@@ -419,8 +419,10 @@ impl<'g, 'a> CellLowering<'g, 'a> {
 
     fn plain_octaves(&mut self, params: &NoiseFunctionParams) -> Option<Vec<OctaveSpec>> {
         let (xz_scale, y_scale) = (params.xz_scale(), params.y_scale());
-        params
-            .noise()
+        let graph = self.graph;
+        graph
+            .program()
+            .sampler(params.sampler())?
             .layers()
             .iter()
             .map(|layer| {

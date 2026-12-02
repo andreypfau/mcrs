@@ -4,7 +4,7 @@ use crate::bounds::{self, Bounds};
 use crate::node::distance::{DistanceMetric, DistanceParams};
 use crate::node::end_island::EndIslandParams;
 use crate::node::gradient::{GradientParams, Tiling};
-use crate::node::noise::NoiseFunctionParams;
+use crate::node::noise::{NoiseFunctionParams, SamplerId};
 use crate::node::spline::{CompiledSpline, Multipoint, SplineValue};
 use crate::program::{
     BinaryOp, Node, NodeId, Program, RoundKind, UnaryOp, drops_offset, node_axes,
@@ -30,7 +30,6 @@ use mcrs_minecraft_random::legacy::LegacyRandom;
 use mcrs_minecraft_random::{Random, RandomSource};
 use mcrs_minecraft_resource::ResourceLocationBuf;
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum CompileError {
@@ -145,7 +144,8 @@ pub struct Compiler<'a> {
     interned: HashMap<Key, NodeId>,
     compiled: HashMap<ResourceLocationBuf, NodeId>,
     resolving: Vec<ResourceLocationBuf>,
-    samplers: HashMap<NoiseHolder, Arc<NoiseStack<Octave>>>,
+    samplers: HashMap<NoiseHolder, SamplerId>,
+    sampler_table: Vec<NoiseStack<Octave>>,
     splines: HashMap<ProtoSpline, usize>,
     beta_terrain: Option<BetaTerrainNoises>,
     beta_climate: Option<BetaClimateNoises>,
@@ -172,6 +172,7 @@ impl<'a> Compiler<'a> {
             compiled: HashMap::new(),
             resolving: Vec::new(),
             samplers: HashMap::new(),
+            sampler_table: Vec::new(),
             splines: HashMap::new(),
             beta_terrain: None,
             beta_climate: None,
@@ -181,7 +182,7 @@ impl<'a> Compiler<'a> {
 
     pub(crate) fn into_program(self, roots: Vec<NodeId>) -> Result<Program, ProgramShapeError> {
         let (nodes, axes, ranges, roots) = prune(self.nodes, self.axes, self.node_ranges, roots);
-        Program::new(nodes, axes, ranges, roots)
+        Program::new(nodes, axes, ranges, roots, self.sampler_table)
     }
 
     fn intern(&mut self, key: Key, node: Node) -> NodeId {
@@ -424,8 +425,8 @@ impl<'a> Compiler<'a> {
 
     fn compile_shift_b(&mut self, noise: &NoiseHolder) -> Result<NodeId, CompileError> {
         let sampler = self.noise_sampler(noise)?;
-        let key = Key::ShiftB(Arc::as_ptr(&sampler) as usize);
-        let params = NoiseFunctionParams::shift_b(sampler);
+        let key = Key::ShiftB(sampler);
+        let params = NoiseFunctionParams::shift_b(sampler, self.sampler_range(sampler));
         Ok(self.intern(key, Node::ShiftB { params }))
     }
 
@@ -498,8 +499,9 @@ impl<'a> Compiler<'a> {
         shift_z: &DensityFunctionHolder,
     ) -> Result<NodeId, CompileError> {
         let sampler = self.noise_sampler(noise)?;
-        let noise_key = NoiseKey::new(&sampler, xz_scale, y_scale);
-        let params = NoiseFunctionParams::new(sampler, xz_scale, y_scale);
+        let noise_key = NoiseKey::new(sampler, xz_scale, y_scale);
+        let params =
+            NoiseFunctionParams::new(sampler, self.sampler_range(sampler), xz_scale, y_scale);
         if self.resolves_to_zero_constant(shift_x)
             && self.resolves_to_zero_constant(shift_y)
             && self.resolves_to_zero_constant(shift_z)
@@ -700,8 +702,8 @@ impl<'a> Compiler<'a> {
 
     fn compile_shift(&mut self, noise: &NoiseHolder, y_scale: f64) -> Result<NodeId, CompileError> {
         let sampler = self.noise_sampler(noise)?;
-        let key = Key::Noise(NoiseKey::new(&sampler, 0.25, y_scale));
-        let params = NoiseFunctionParams::new(sampler, 0.25, y_scale);
+        let key = Key::Noise(NoiseKey::new(sampler, 0.25, y_scale));
+        let params = NoiseFunctionParams::new(sampler, self.sampler_range(sampler), 0.25, y_scale);
         let inner = self.intern(key, Node::Noise { params });
         Ok(self.affine(inner, 4.0, 0.0))
     }
@@ -1019,16 +1021,25 @@ impl<'a> Compiler<'a> {
         )
     }
 
-    pub fn noise_sampler(
-        &mut self,
-        holder: &NoiseHolder,
-    ) -> Result<Arc<NoiseStack<Octave>>, CompileError> {
-        if let Some(sampler) = self.samplers.get(holder) {
-            return Ok(Arc::clone(sampler));
+    pub fn noise_sampler(&mut self, holder: &NoiseHolder) -> Result<SamplerId, CompileError> {
+        if let Some(&sampler) = self.samplers.get(holder) {
+            return Ok(sampler);
         }
-        let sampler = Arc::new(self.create_noise(holder)?);
-        self.samplers.insert(holder.clone(), Arc::clone(&sampler));
+        let noise = self.create_noise(holder)?;
+        let sampler = SamplerId::new(self.sampler_table.len());
+        self.sampler_table.push(noise);
+        self.samplers.insert(holder.clone(), sampler);
         Ok(sampler)
+    }
+
+    #[must_use]
+    pub fn sampler(&self, sampler: SamplerId) -> Option<&NoiseStack<Octave>> {
+        self.sampler_table.get(sampler.index())
+    }
+
+    fn sampler_range(&self, sampler: SamplerId) -> Interval {
+        self.sampler(sampler)
+            .map_or(Interval::INFINITE, NoiseStack::range)
     }
 
     fn create_noise(&mut self, holder: &NoiseHolder) -> Result<NoiseStack<Octave>, CompileError> {
@@ -1190,15 +1201,15 @@ fn remap_inputs(node: &mut Node, map: &[NodeId]) {
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct NoiseKey {
-    sampler: usize,
+    sampler: SamplerId,
     xz_scale: u64,
     y_scale: u64,
 }
 
 impl NoiseKey {
-    fn new(sampler: &Arc<NoiseStack<Octave>>, xz_scale: f64, y_scale: f64) -> Self {
+    fn new(sampler: SamplerId, xz_scale: f64, y_scale: f64) -> Self {
         Self {
-            sampler: Arc::as_ptr(sampler) as usize,
+            sampler,
             xz_scale: xz_scale.to_bits(),
             y_scale: y_scale.to_bits(),
         }
@@ -1211,7 +1222,7 @@ enum Key {
     DeclaredConstant(u32, u32, u32),
     Gradient(Axis, Tiling, u32, u32, u32, u32),
     Noise(NoiseKey),
-    ShiftB(usize),
+    ShiftB(SamplerId),
     DistanceToPoint(DistanceParams),
     EndOuterIslands,
     OldBlendedNoise([u64; 5]),

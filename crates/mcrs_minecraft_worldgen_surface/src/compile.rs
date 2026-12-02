@@ -15,12 +15,12 @@ use mcrs_minecraft_value_provider::HeightContext;
 use mcrs_minecraft_worldgen_density::cell::CellBounds;
 use mcrs_minecraft_worldgen_density::compile::build_router_with;
 use mcrs_minecraft_worldgen_density::compile::{CompileError, Compiler};
-use mcrs_minecraft_worldgen_density::program::NodeId;
+use mcrs_minecraft_worldgen_density::node::noise::SamplerId;
+use mcrs_minecraft_worldgen_density::program::{NodeId, Program};
 use mcrs_minecraft_worldgen_density::proto::DensityFunctionHolder;
 use mcrs_minecraft_worldgen_density::router::{NoiseGeneratorSettings, NoiseRouter, RouterBlocks};
 use mcrs_minecraft_worldgen_density::router_key::RouterBuild;
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
 
 pub type CondId = u32;
 pub type NoiseId = u32;
@@ -166,13 +166,13 @@ impl BiomeMask {
 pub struct MaterialProgram {
     tape: Box<[Op]>,
     conditions: Box<[CompiledCondition]>,
-    noises: Box<[Arc<NoiseStack<Octave>>]>,
+    noises: Box<[SamplerId]>,
     biome_sets: Box<[BiomeMask]>,
     veins: Box<[OreVein]>,
     randoms: Box<[PositionalRandom]>,
     noise_random: PositionalRandom,
     clay_bands: [VoxelId; CLAY_BAND_COUNT],
-    surface_noises: [(NoiseId, Arc<NoiseStack<Octave>>); 9],
+    surface_noises: [(NoiseId, SamplerId); 9],
     vein_bounds: Box<[CellBounds]>,
     vein_grids: Box<[Option<VeinGrid>]>,
     noise_bands: NoiseBands,
@@ -226,8 +226,12 @@ impl MaterialProgram {
         self.vein_grids.get(vein).copied().flatten()
     }
 
-    pub fn noise(&self, noise: NoiseId) -> Option<&NoiseStack<Octave>> {
-        self.noises.get(noise as usize).map(|noise| &**noise)
+    pub fn noise<'p>(
+        &self,
+        density: &'p Program,
+        noise: NoiseId,
+    ) -> Option<&'p NoiseStack<Octave>> {
+        density.sampler(*self.noises.get(noise as usize)?)
     }
 
     pub fn noise_count(&self) -> usize {
@@ -248,11 +252,15 @@ impl MaterialProgram {
         self.surface(noise).0
     }
 
-    pub fn surface_noise_sampler(&self, noise: SurfaceNoise) -> &NoiseStack<Octave> {
-        &self.surface(noise).1
+    pub fn surface_noise_sampler<'p>(
+        &self,
+        density: &'p Program,
+        noise: SurfaceNoise,
+    ) -> Option<&'p NoiseStack<Octave>> {
+        density.sampler(self.surface(noise).1)
     }
 
-    fn surface(&self, noise: SurfaceNoise) -> &(NoiseId, Arc<NoiseStack<Octave>>) {
+    fn surface(&self, noise: SurfaceNoise) -> &(NoiseId, SamplerId) {
         let [
             surface,
             surface_secondary,
@@ -456,7 +464,7 @@ where
     tape: Vec<Op>,
     conditions: Vec<CompiledCondition>,
     interned: HashMap<Condition, CondId>,
-    noises: Vec<Arc<NoiseStack<Octave>>>,
+    noises: Vec<SamplerId>,
     noise_ids: HashMap<(ResourceLocationBuf, bool), NoiseId>,
     biome_sets: Vec<BiomeMask>,
     biome_set_ids: HashMap<BiomeMask, BiomeMaskId>,
@@ -700,17 +708,17 @@ where
         &mut self,
         id: &ResourceLocationBuf,
         is_3d: bool,
-    ) -> Result<(NoiseId, Arc<NoiseStack<Octave>>), CompileError> {
+    ) -> Result<(NoiseId, SamplerId), CompileError> {
         if let Some(&noise) = self.noise_ids.get(&(id.clone(), is_3d))
-            && let Some(sampler) = self.noises.get(noise as usize)
+            && let Some(&sampler) = self.noises.get(noise as usize)
         {
-            return Ok((noise, sampler.clone()));
+            return Ok((noise, sampler));
         }
         let sampler = self
             .compiler
             .noise_sampler(&NoiseHolder::Reference(id.clone()))?;
         let noise = self.noises.len() as NoiseId;
-        self.noises.push(sampler.clone());
+        self.noises.push(sampler);
         self.noise_ids.insert((id.clone(), is_3d), noise);
         Ok((noise, sampler))
     }
@@ -1146,7 +1154,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_nine_surface_noises_are_interned_and_present() {
-        let (_, material) = build("overworld");
+        let (router, material) = build("overworld");
         let ids = [
             SurfaceNoise::Surface,
             SurfaceNoise::SurfaceSecondary,
@@ -1165,7 +1173,13 @@ pub(crate) mod tests {
             "nine distinct samplers"
         );
         for id in ids {
-            assert!(material.noise(id).unwrap().get(1.0, 2.0, 3.0).is_finite());
+            assert!(
+                material
+                    .noise(router.program(), id)
+                    .unwrap()
+                    .get(1.0, 2.0, 3.0)
+                    .is_finite()
+            );
         }
 
         let threshold = material.conditions().iter().find_map(|c| match c.kind {

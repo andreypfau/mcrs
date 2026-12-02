@@ -3,7 +3,7 @@ use crate::branch::{self, Coverage, Fallback, GuardTest, Keep, Scope, Step};
 use crate::node::distance::DistanceParams;
 use crate::node::end_island::EndIslandParams;
 use crate::node::gradient::GradientParams;
-use crate::node::noise::{NoiseFunctionParams, ShiftedScratch};
+use crate::node::noise::{NoiseFunctionParams, SamplerId, ShiftedScratch};
 use crate::node::spline::CompiledSpline;
 use crate::program_shape_error::ProgramShapeError;
 use crate::window::{Window, element};
@@ -17,6 +17,7 @@ use mcrs_minecraft_noise::kernel::{
     Runs, at, each_column, map_columns, zip2_columns, zip3_columns,
 };
 use mcrs_minecraft_noise::sample_grid::{Axis, SampleGrid};
+use mcrs_minecraft_noise::stack::{NoiseStack, Octave};
 use mcrs_minecraft_noise::strata::{
     ALL_AXES, AXIS_X, AXIS_Y, AXIS_Z, Axes, NO_AXES, axis_bit, extent, run_len, stratum,
 };
@@ -454,6 +455,7 @@ pub struct Program {
     descent_of: Box<[u32]>,
     roots: Box<[NodeId]>,
     cell_count: usize,
+    samplers: Box<[NoiseStack<Octave>]>,
 }
 
 struct Plan {
@@ -536,6 +538,7 @@ impl Program {
         axes: Vec<Axes>,
         ranges: Vec<Interval>,
         roots: Vec<NodeId>,
+        samplers: Vec<NoiseStack<Octave>>,
     ) -> Result<Self, ProgramShapeError> {
         if nodes.len() != axes.len() || nodes.len() != ranges.len() {
             return Err(ProgramShapeError {
@@ -544,7 +547,13 @@ impl Program {
                 ranges: ranges.len(),
             });
         }
-        Ok(Self::assemble(nodes, axes, ranges, roots))
+        Ok(Self::assemble(
+            nodes,
+            axes,
+            ranges,
+            roots,
+            samplers.into_boxed_slice(),
+        ))
     }
 
     fn assemble(
@@ -552,6 +561,7 @@ impl Program {
         axes: Vec<Axes>,
         ranges: Vec<Interval>,
         roots: Vec<NodeId>,
+        samplers: Box<[NoiseStack<Octave>]>,
     ) -> Self {
         hoist_top_surface_inputs(&mut nodes, &axes);
         let mut entries: Vec<NodeId> = Vec::new();
@@ -617,11 +627,17 @@ impl Program {
             descent_of: descent_of.into_boxed_slice(),
             roots: roots.into_boxed_slice(),
             cell_count,
+            samplers,
         }
     }
 
     pub fn len(&self) -> usize {
         self.nodes.len()
+    }
+
+    #[must_use]
+    pub fn sampler(&self, id: SamplerId) -> Option<&NoiseStack<Octave>> {
+        self.samplers.get(id.index())
     }
 
     pub fn is_empty(&self) -> bool {
@@ -635,6 +651,7 @@ impl Program {
             self.axes.to_vec(),
             self.ranges.to_vec(),
             roots,
+            self.samplers.clone(),
         )
     }
 
@@ -1372,8 +1389,14 @@ impl Program {
         match node {
             Node::Constant(v) => out.fill(*v),
             Node::Gradient(p) => p.eval(out, &ext),
-            Node::Noise { params } => params.eval_plain(out, &ext),
-            Node::ShiftB { params } => params.eval_shift_b(out, &ext),
+            Node::Noise { params } => match self.sampler(params.sampler()) {
+                Some(noise) => params.eval_plain(noise, out, &ext),
+                None => out.fill(0.0),
+            },
+            Node::ShiftB { params } => match self.sampler(params.sampler()) {
+                Some(noise) => params.eval_shift_b(noise, out, &ext),
+                None => out.fill(0.0),
+            },
             Node::DistanceToPoint(p) => p.eval(out, &ext),
             Node::EndOuterIslands(p) => p.eval(out, &ext),
             Node::OldBlendedNoise(p) => p.eval(out, &ext, blended),
@@ -1471,9 +1494,12 @@ impl Program {
                 read(*second),
                 jmath::sampler_lerp,
             ),
-            Node::ShiftedNoise { params, x, y, z } => {
-                params.eval_shifted(out, read(*x), read(*y), read(*z), &ext, shifted)
-            }
+            Node::ShiftedNoise { params, x, y, z } => match self.sampler(params.sampler()) {
+                Some(noise) => {
+                    params.eval_shifted(noise, out, [read(*x), read(*y), read(*z)], &ext, shifted);
+                }
+                None => out.fill(0.0),
+            },
 
             Node::RangeChoice {
                 input,
@@ -2076,7 +2102,8 @@ mod tests {
 
     fn program(nodes: Vec<Node>, axes: Vec<Axes>, roots: Vec<NodeId>) -> Program {
         let ranges = vec![Interval::INFINITE; nodes.len()];
-        Program::new(nodes, axes, ranges, roots).expect("one axis set and one range per node")
+        Program::new(nodes, axes, ranges, roots, Vec::new())
+            .expect("one axis set and one range per node")
     }
 
     fn run(program: &Program, volume: &SampleGrid, root: usize) -> Vec<f32> {
@@ -2345,7 +2372,8 @@ mod tests {
         ranges: Vec<Interval>,
         roots: Vec<NodeId>,
     ) -> Program {
-        Program::new(nodes, axes, ranges, roots).expect("one axis set and one range per node")
+        Program::new(nodes, axes, ranges, roots, Vec::new())
+            .expect("one axis set and one range per node")
     }
 
     fn run_counting(program: &Program, volume: &SampleGrid, root: usize) -> (Vec<f32>, EvalCount) {

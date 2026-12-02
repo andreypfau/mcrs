@@ -810,7 +810,7 @@ where
         out: &mut Vec<(i32, i32, SettledState)>,
     ) -> bool {
         let program = self.program;
-        let Some(sampler) = program.noise(band.noise) else {
+        let Some(sampler) = program.noise(self.router.program(), band.noise) else {
             return false;
         };
         if self.settling_band {
@@ -1209,7 +1209,7 @@ where
         {
             return value;
         }
-        let Some(sampler) = self.program.noise(noise) else {
+        let Some(sampler) = self.program.noise(self.router.program(), noise) else {
             return 0.0;
         };
         let y = if is_3d { f64::from(self.block_y) } else { 0.0 };
@@ -1232,7 +1232,7 @@ where
         let at = noise as usize * stride;
         let stamp = self.scratch.noise_column_stamps.get_mut(noise as usize)?;
         if *stamp != self.gen_window {
-            let sampler = self.program.noise(noise)?;
+            let sampler = self.program.noise(self.router.program(), noise)?;
             let out = self.scratch.noise_columns.get_mut(at..at + len)?;
             if self.scratch.window_ys_stamp != self.gen_window {
                 self.scratch.window_ys_stamp = self.gen_window;
