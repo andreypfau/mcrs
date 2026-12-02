@@ -2,6 +2,7 @@ use bevy_app::FixedUpdate;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use mcrs_minecraft_engine_item::HolderCommandsExt;
+use mcrs_minecraft_engine_player::UnloadedClient;
 use mcrs_minecraft_item_component::Count;
 use mcrs_minecraft_item_component::Kind;
 use mcrs_minecraft_item_stack::ItemStack;
@@ -105,4 +106,24 @@ fn inv_sel_006_a_rejected_hand_swap_resends_both_hands() {
         sent(world),
         ["slot 36 1x5 state 2", "slot 45 empty state 3"]
     );
+}
+
+#[test]
+fn pld_dth_003_a_client_that_is_not_loaded_drops_and_swaps_nothing() {
+    for action in [
+        PlayerAction::DropItem,
+        PlayerAction::DropAllItems,
+        PlayerAction::SwapItemWithOffhand,
+    ] {
+        let mut app = app();
+        let world = app.world_mut();
+        let player = joined(world);
+        world.entity_mut(player).insert(UnloadedClient::default());
+
+        act(world, player, action);
+
+        assert_eq!(stacks(world, player), [(0, STONE, 5)], "{action:?}");
+        assert_eq!(dropped(world), [], "{action:?}");
+        assert_eq!(sent(world), Vec::<String>::new(), "{action:?}");
+    }
 }

@@ -67,7 +67,7 @@ impl Default for SchedulerConfig {
         Self {
             max_in_flight: parallelism.saturating_mul(8),
             max_dispatch_per_pass: 256,
-            num_threads: (parallelism / 2).max(4),
+            num_threads: parallelism,
         }
     }
 }

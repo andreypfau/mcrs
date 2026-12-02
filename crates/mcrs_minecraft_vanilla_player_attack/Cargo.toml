@@ -1,6 +1,6 @@
 [package]
 name = "mcrs_minecraft_vanilla_player_attack"
-description = "The melee attack of a player on an entity: the attack strength, the damage amount, the hit request from the attack packet and the knockback of the hit"
+description = "The melee attack of a player on an entity: the damage amount, the hit request from the attack packet and the knockback of the hit"
 version.workspace = true
 edition.workspace = true
 
@@ -14,6 +14,7 @@ workspace = true
 bevy_app.workspace = true
 bevy_ecs.workspace = true
 glam.workspace = true
+mcrs_minecraft_attack_cooldown = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_damage = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_engine_block.workspace = true
 mcrs_minecraft_engine_player.workspace = true

@@ -158,7 +158,6 @@ fn apply_group(
         .iter()
         .filter_map(|order| requests.get(order.index))
         .find_map(|request| request.crowd.map(|crowd| crowd.own));
-    let mut counted = false;
     for order in group {
         let Some(request) = requests.get(order.index) else {
             continue;
@@ -187,7 +186,6 @@ fn apply_group(
         );
         vitals.set_if_neq(next_vitals);
         record.set_if_neq(next_record);
-        counted |= next_vitals.is_counting();
         if report.outcome == HitOutcome::Rejected {
             continue;
         }
@@ -208,7 +206,7 @@ fn apply_group(
             }
         }
     }
-    if counted && let Some(first) = group.first().and_then(|order| requests.get(order.index)) {
+    if let Some(first) = group.first().and_then(|order| requests.get(order.index)) {
         reports.work.0.push(first.target);
     }
 }

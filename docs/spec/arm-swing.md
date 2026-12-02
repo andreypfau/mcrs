@@ -25,7 +25,8 @@ Out of scope:
 - **Recipient**: a **viewer** of **actor**, or also **actor** itself in a **self-included swing**.
 - **Loaded client**: a connected player after `player_loaded` or `60` server ticks after join or
   respawn (`block-placing.md`, `PLC-REQ-005`; `movement-checks.md`, `MVC-PKT-012`). Death clears this
-  state until respawn load ends (`player-death.md`, `PLD-DTH-003`).
+  state until respawn load ends (`player-death.md`, `PLD-DTH-003`). A player who joins dead stays
+  not loaded until the server accepts the respawn request (`player-death.md`, `PLD-DTH-005`).
 - **Hand**: a swing slot on the wire, either `main` (`0`) or `off` (`1`).
 - **Animation type**: an arm motion kind on the wire, either `none` (`0`), `whack` (`1`), or
   `stab` (`2`).

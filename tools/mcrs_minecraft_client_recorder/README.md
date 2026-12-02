@@ -291,9 +291,9 @@ conformance tests; C2 is C1 at other frame rates. A line that starts with `#` is
 
 The arena must have at most 32768 blocks, the limit of `fill`. The keys of `input` are `none`
 or a comma list of `forward`, `backward`, `left`, `right`, `jump`, `shift`, `sprint`, `use`,
-`leave_bed`, `drop`, `swap_hands`, `inventory`, `close` and `click:<slot>`. `leave_bed` is not a
+`leave_bed`, `drop`, `swap_hands`, `inventory`, `perspective`, `close` and `click:<slot>`. `leave_bed` is not a
 key: at the tick of its line, the input agent presses Escape on the bed screen, which sends what
-the leave button sends. The input agent presses `drop`, `swap_hands` and `inventory` once at
+the leave button sends. The input agent presses `drop`, `swap_hands`, `inventory` and `perspective` once at
 the tick of their line. At that tick, `close` closes the open screen, and `click:<slot>` clicks
 with the primary button on the slot of that index in the open container screen.
 The input agent takes the client tick after it sees the title `Go` as the tick after `go`.

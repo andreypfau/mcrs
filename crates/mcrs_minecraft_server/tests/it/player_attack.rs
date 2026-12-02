@@ -2,6 +2,7 @@ use bevy_app::{App, FixedUpdate, Last};
 use bevy_ecs::prelude::*;
 use bevy_math::DVec3;
 use bevy_time::TimeUpdateStrategy;
+use mcrs_minecraft_attack_cooldown::AttackCounter;
 use mcrs_minecraft_command_engine::CommandPlugin;
 use mcrs_minecraft_command_vanilla::{VanillaCommands, VanillaCommandsPlugin};
 use mcrs_minecraft_damage::{Defence, Vitals};
@@ -11,6 +12,7 @@ use mcrs_minecraft_engine_host::BirthClockPlugin;
 use mcrs_minecraft_engine_player::PlayerSprinting;
 use mcrs_minecraft_engine_player::player_network_id;
 use mcrs_minecraft_engine_shared::{OutboundPlayerPacket, PacketPayload, PacketTarget};
+use mcrs_minecraft_engine_world::birth_clock::BirthClock;
 use mcrs_minecraft_engine_world::entity::physics::Transform;
 use mcrs_minecraft_engine_world::game_rules::GameRules;
 use mcrs_minecraft_engine_world::world::sub_app::AddDimensionPlugins;
@@ -448,6 +450,31 @@ fn assert_ends(case: &Case, after_hit: Option<Vitals>) {
             );
         }
     }
+}
+
+#[test]
+fn atk_str_002_a_new_player_starts_with_an_attack_counter_of_0() {
+    let mut app = host_app::make_host_app();
+    app.add_plugins(BirthClockPlugin);
+    app.insert_resource(TimeUpdateStrategy::FixedTimesteps(1));
+    app.add_plugins(VanillaPlayerAttackPlugin);
+    let mut server = PlayServer::start(app, &[], 0);
+    let _ = server.ticks_all(20);
+    let before = birth_tick(&mut server);
+    let (alice, _) = server.join(ALICE, "Alice");
+    let after = birth_tick(&mut server);
+    let player = server.player(alice);
+    let counter = *server.world().get::<AttackCounter>(player).unwrap();
+    assert!(before > 0, "the clock runs before the join");
+    assert!(
+        (before..=after).contains(&counter.reset_at),
+        "the counter starts at 0 in the tick of the join, not at the start of the clock: {} outside {before}..={after}",
+        counter.reset_at
+    );
+}
+
+fn birth_tick(server: &mut PlayServer) -> u64 {
+    server.world().resource::<BirthClock>().0
 }
 
 #[test]

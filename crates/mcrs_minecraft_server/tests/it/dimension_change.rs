@@ -554,6 +554,7 @@ fn a_move_of_a_player_that_changed_dimension_is_applied() {
     let (mut server, anchor, overworld, end) = walker_in_the_overworld();
     request_the_end(&mut server, overworld, anchor);
     let arrival = server.ticks(anchor, 3);
+    server.load(anchor);
     let teleport = arrival
         .iter()
         .rev()

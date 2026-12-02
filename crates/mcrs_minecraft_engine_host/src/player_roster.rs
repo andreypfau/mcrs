@@ -10,6 +10,7 @@ use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
 use mcrs_minecraft_pose::Dimensions;
 use mcrs_minecraft_protocol::uuid::Uuid;
 
+use mcrs_minecraft_damage::Vitals;
 use mcrs_minecraft_engine_player::PlayerBody;
 use mcrs_minecraft_engine_shared::GameProfile;
 
@@ -22,6 +23,7 @@ pub struct RosterRow {
     pub transform: Transform,
     pub mode: GameMode,
     pub dimensions: Dimensions,
+    pub has_health: bool,
 }
 
 #[derive(Resource, Default)]
@@ -45,6 +47,7 @@ type RosterQuery<'w, 's> = Populated<
         &'static Transform,
         &'static PlayerGameMode,
         PlayerBody,
+        Option<&'static Vitals>,
     ),
     With<Player>,
 >;
@@ -63,17 +66,16 @@ pub(crate) fn report_own_players(
     mut own: ResMut<OwnPlayers>,
 ) {
     own.0.clear();
-    own.0.extend(
-        players.iter().map(
-            |(&Owner(session), profile, &transform, mode, body)| RosterRow {
-                dim: label.0,
-                session,
-                uuid: profile.id,
-                name: profile.username.clone(),
-                transform,
-                mode: mode.0,
-                dimensions: body.dimensions(),
-            },
-        ),
-    );
+    own.0.extend(players.iter().map(
+        |(&Owner(session), profile, &transform, mode, body, vitals)| RosterRow {
+            dim: label.0,
+            session,
+            uuid: profile.id,
+            name: profile.username.clone(),
+            transform,
+            mode: mode.0,
+            dimensions: body.dimensions(),
+            has_health: vitals.is_none_or(Vitals::has_health),
+        },
+    ));
 }

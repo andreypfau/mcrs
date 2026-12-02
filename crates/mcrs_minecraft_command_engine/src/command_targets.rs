@@ -96,6 +96,7 @@ mod tests {
             transform: Transform::IDENTITY,
             mode: GameMode::Survival,
             dimensions: Dimensions::scalable(0.6, 1.8),
+            has_health: true,
         }
     }
 

@@ -12,6 +12,7 @@ use mcrs_minecraft_item::slots;
 use mcrs_minecraft_item_icon::Overlays;
 use mcrs_minecraft_player_holders::PlayerHolders;
 
+use crate::hud_visibility::{HudVisibility, hud_hidden};
 use crate::menu_stacks::MenuStacks;
 use mcrs_minecraft_gui_primitives::ItemIcons;
 use mcrs_minecraft_gui_primitives::SlotIcon;
@@ -74,10 +75,13 @@ pub(crate) fn hotbar_draw(
     holders: Query<&Slots>,
     icons: Query<&SlotIcon>,
     mut stacks: Local<HotbarStacks>,
-    size: Res<GuiSize>,
+    (size, hud): (Res<GuiSize>, Option<Res<HudVisibility>>),
     mut layer: Single<&mut GuiLayer, With<HotbarLayer>>,
 ) {
     layer.redraw();
+    if hud_hidden(hud.as_deref()) {
+        return;
+    }
     let Ok((player, player_menus, selected, mode)) = player.single() else {
         return;
     };
@@ -107,6 +111,7 @@ impl Plugin for HotbarPlugin {
                 hotbar_draw
                     .run_if(
                         layer_stale::<HotbarLayer>()
+                            .or_else(resource_exists_and_changed::<HudVisibility>)
                             .or_else(changed_or_removed::<PlayerHolders>())
                             .or_else(changed_or_removed::<Menus>())
                             .or_else(changed_or_removed::<Selected>())

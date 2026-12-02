@@ -1,0 +1,146 @@
+{
+ "name": "camera_wall_wide",
+ "description": "The camera behind the local player with a stone wall behind it, at a field of view of 110 degrees.",
+ "resolution": [
+  1260,
+  540
+ ],
+ "world": {
+  "type": "flat_default",
+  "seed": "1",
+  "generate_structures": false,
+  "game_rules": {
+   "advance_time": false,
+   "advance_weather": false,
+   "spawn_mobs": false,
+   "mob_drops": false
+  }
+ },
+ "options": {
+  "fov": "1.0",
+  "fovEffectScale": "0.0",
+  "bobView": "false",
+  "ao": "true",
+  "entityShadows": "false",
+  "renderClouds": "\"false\"",
+  "renderDistance": "5",
+  "gamma": "0.5",
+  "vignette": "false",
+  "entityDistanceScaling": "1.0",
+  "chunkSectionFadeInTime": "0.0",
+  "improvedTransparency": "false",
+  "mipmapLevels": "4"
+ },
+ "script": [
+  {
+   "commands": [
+    "gamerule minecraft:mob_drops false",
+    "time set 6000",
+    "weather clear",
+    "tick freeze"
+   ]
+  },
+  {
+   "wait": 10
+  },
+  {
+   "command": "gamemode creative Capture"
+  },
+  {
+   "command": "fill -2 -60 -2 2 -52 -2 minecraft:stone"
+  },
+  {
+   "wait": 10
+  },
+  {
+   "camera_mode": "third_person_back"
+  },
+  {
+   "capture": "back.l2",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     1.0
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "back.l1",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.0
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "back.l0_5",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     -0.5
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "back.l0_35",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     -0.65
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "command": "gamemode spectator Capture"
+  },
+  {
+   "capture": "spectator.l1",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.0
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "spectator.l0_12",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     -0.88
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "spectator.l0_05",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     -0.95
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  }
+ ]
+}

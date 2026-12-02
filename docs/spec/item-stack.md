@@ -6,7 +6,7 @@ This document states the item stack as data: its parts, its component patch, its
 format that carries it. It states the meaning of four component types, and it lists each component
 type of this game version.
 
-Sections 8.1 to 8.6 state the shape of 40 component types. For
+Sections 8.1 to 8.7 state the shape of 41 component types. For
 each other component type that section 7 does not state, this document gives only the row of
 section 8.
 
@@ -116,7 +116,7 @@ section 8.
 | `STK-DMG` | damage of a stack |
 | `STK-VAL` | strict validation |
 | `STK-TYP` | the list of component types |
-| `STK-SHP` | the shapes of the component types of sections 8.1 to 8.6, and the colour of a potion contents value (STK-SHP-063) |
+| `STK-SHP` | the shapes of the component types of sections 8.1 to 8.7, and the colour of a potion contents value (STK-SHP-063) |
 
 ### 0.5 Notation
 
@@ -1206,7 +1206,7 @@ This section states the shape of 15 component types. The counts of prototypes co
 files of `assets/mcrs/item_definition/`.
 
 **STK-SHP-001** (`source_suggested_black_box_confirmed`, wire). Each rule from STK-SHP-006 to
-STK-SHP-020, and each rule of sections 8.2 to 8.6 that names a component type, states it in a table. The
+STK-SHP-020, and each rule of sections 8.2 to 8.7 that names a component type, states it in a table. The
 columns are:
 
 - "Field": the key of the field in the saved form. `(value)` means that the component is one
@@ -1300,7 +1300,7 @@ size is not specified. Two texts are equal when their content, their style and t
 equal (STK-PAT-007).
 
 **STK-SHP-005** (`design`, unspecified). A server must not send a component of sections 8.1 to
-8.6 with a value out of the range of its saved form. Reason: the client cannot save or hash that component.
+8.7 with a value out of the range of its saved form. Reason: the client cannot save or hash that component.
 For an id that is not in a list of names, the reference reader of the wire form gives the name
 with the id 0. A reader of this project can give a decode error instead. Reason: no vanilla writer
 writes such an id.
@@ -2633,6 +2633,39 @@ VarInt 0 starts an inline painting variant, and such a value has no saved form (
 Reason: a reader must not accept a value that the writer of the saved form and the hash cannot
 write. Deviation D14 records the reference behaviour.
 
+### 8.7 Shape of the attack range type
+
+This section states the shape of 1 more component type. STK-SHP-001 to STK-SHP-005 apply to the
+rule of this section.
+
+**STK-SHP-064** (`source_suggested`, wire). `minecraft:attack_range`:
+
+| Field | Saved form | Range | Absent | Wire form |
+|-------|------------|-------|--------|-----------|
+| `min_reach` | float | `+0.0` to `64.0` | `0.0` | 4 bytes |
+| `max_reach` | float | `+0.0` to `64.0` | `3.0` | 4 bytes |
+| `min_creative_reach` | float | `+0.0` to `64.0` | `0.0` | 4 bytes |
+| `max_creative_reach` | float | `+0.0` to `64.0` | `5.0` | 4 bytes |
+| `hitbox_margin` | float | `+0.0` to `1.0` | `0.3` | 4 bytes |
+| `mob_factor` | float | `+0.0` to `2.0` | `1.0` | 4 bytes |
+
+The ranges use the total order of floats of STK-SHP-046. Thus `-0.0`, a NaN and an infinity are
+errors for each field. The wire form is the six floats in the order of the rows, 24 bytes in total.
+It has no count and no presence byte. The reader of the wire form does not check the ranges. The
+reader does not check that a minimum is at most its maximum. `reach.md`, RCH-RNG-002 to
+RCH-RNG-004, states how a holder uses the values.
+
+For example, the saved form `{}` gives the defaults, with the wire form
+`00000000 40400000 00000000 40A00000 3E99999A 3F800000`. The value of the spears below has the wire
+form `40000000 40900000 40000000 40D00000 3E000000 3F000000`.
+
+Limits: none. Equality: the two values have equal fields. Floats are equal as STK-EQ-005 states.
+Prototypes: 7 prototypes have this component. They are the spears `minecraft:wooden_spear`,
+`minecraft:stone_spear`, `minecraft:copper_spear`, `minecraft:iron_spear`,
+`minecraft:golden_spear`, `minecraft:diamond_spear` and `minecraft:netherite_spear`. Each has the
+value `{"min_reach":2.0,"max_reach":4.5,"min_creative_reach":2.0,"max_creative_reach":6.5,
+"hitbox_margin":0.125,"mob_factor":0.5}`. The other 1679 prototypes do not have it.
+
 ## 9. Intentional deviations
 
 **D1.**
@@ -2853,9 +2886,9 @@ write. Deviation D14 records the reference behaviour.
 - **Q4**: STK-HSH-008. A stack with `minecraft:map_post_processing` can be in a result slot when
   the client clicks. Which hash does the client send, or does the client fail?
 - **Q7**: STK-TYP-003. The wire form of each `own` component type needs a specification. Which
-  document owns each group of types? Sections 8.1 to 8.6 state 40 types, with `map_id`,
+  document owns each group of types? Sections 8.1 to 8.7 state 41 types, with `map_id`,
   `map_decorations`, `profile`, `equippable`, the 11 types of section 8.4, the 8 types of
-  section 8.5 and the 2 types of section 8.6.
+  section 8.5, the 2 types of section 8.6 and the 1 type of section 8.7.
 - **Q9**: STK-SHP-002. The four integer component types are signed 32-bit integers in the game.
   Does this project keep 32 bits, or use a smaller type with a deviation as D3?
 - **U2**: STK-CMD-003. If `[]` is valid in the command form.

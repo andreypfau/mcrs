@@ -4110,6 +4110,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "mcrs_minecraft_attack_cooldown"
+version = "0.5.8"
+dependencies = [
+ "bevy_ecs",
+]
+
+[[package]]
 name = "mcrs_minecraft_banner_pattern"
 version = "0.5.8"
 dependencies = [
@@ -4404,6 +4411,7 @@ dependencies = [
  "mcrs_minecraft_engine_shared",
  "mcrs_minecraft_engine_world",
  "mcrs_minecraft_entity",
+ "mcrs_minecraft_entity_attribute",
  "mcrs_minecraft_entity_render",
  "mcrs_minecraft_entity_visual",
  "mcrs_minecraft_environment",
@@ -4488,6 +4496,7 @@ dependencies = [
  "mcrs_minecraft_entity_attribute",
  "mcrs_minecraft_entity_visual",
  "mcrs_minecraft_game_mode",
+ "mcrs_minecraft_gui_screen",
  "mcrs_minecraft_item",
  "mcrs_minecraft_network",
  "mcrs_minecraft_volume",
@@ -4540,6 +4549,8 @@ version = "0.5.8"
 dependencies = [
  "bevy",
  "getrandom 0.4.1",
+ "mcrs_minecraft_attack_cooldown",
+ "mcrs_minecraft_block",
  "mcrs_minecraft_block_entity",
  "mcrs_minecraft_chat",
  "mcrs_minecraft_chat_client",
@@ -4590,6 +4601,7 @@ dependencies = [
  "mcrs_minecraft_model_file",
  "mcrs_minecraft_nbt",
  "mcrs_minecraft_network",
+ "mcrs_minecraft_physics",
  "mcrs_minecraft_player_holders",
  "mcrs_minecraft_pose",
  "mcrs_minecraft_protocol",
@@ -4683,6 +4695,7 @@ dependencies = [
  "bytes",
  "getrandom 0.4.1",
  "mcrs_minecraft_assets",
+ "mcrs_minecraft_attack_cooldown",
  "mcrs_minecraft_biome",
  "mcrs_minecraft_biome_file",
  "mcrs_minecraft_block",
@@ -4850,6 +4863,7 @@ dependencies = [
  "bytes",
  "mcrs_command",
  "mcrs_minecraft_command",
+ "mcrs_minecraft_damage",
  "mcrs_minecraft_dimension",
  "mcrs_minecraft_dimension_environment",
  "mcrs_minecraft_engine_host",
@@ -5377,6 +5391,7 @@ dependencies = [
  "mcrs_minecraft_block",
  "mcrs_minecraft_command",
  "mcrs_minecraft_core",
+ "mcrs_minecraft_damage",
  "mcrs_minecraft_dimension",
  "mcrs_minecraft_dimension_environment",
  "mcrs_minecraft_engine_block",
@@ -6273,10 +6288,12 @@ dependencies = [
  "bevy_app",
  "bevy_ecs",
  "mcrs_minecraft_container_click",
+ "mcrs_minecraft_damage",
  "mcrs_minecraft_engine",
  "mcrs_minecraft_engine_inventory_click",
  "mcrs_minecraft_engine_inventory_menu",
  "mcrs_minecraft_engine_item",
+ "mcrs_minecraft_engine_player",
  "mcrs_minecraft_engine_registries",
  "mcrs_minecraft_engine_shared",
  "mcrs_minecraft_engine_world",
@@ -7369,6 +7386,7 @@ dependencies = [
  "mcrs_engine_store",
  "mcrs_minecraft_anvil",
  "mcrs_minecraft_assets",
+ "mcrs_minecraft_attack_cooldown",
  "mcrs_minecraft_biome",
  "mcrs_minecraft_biome_file",
  "mcrs_minecraft_block",
@@ -7400,6 +7418,7 @@ dependencies = [
  "mcrs_minecraft_engine_entity_motion",
  "mcrs_minecraft_engine_entity_motion_replication",
  "mcrs_minecraft_engine_host",
+ "mcrs_minecraft_engine_inventory_menu",
  "mcrs_minecraft_engine_item",
  "mcrs_minecraft_engine_mob_attributes",
  "mcrs_minecraft_engine_physics",
@@ -7420,6 +7439,7 @@ dependencies = [
  "mcrs_minecraft_game_rule",
  "mcrs_minecraft_goals",
  "mcrs_minecraft_heightmap",
+ "mcrs_minecraft_inventory_menu",
  "mcrs_minecraft_inventory_server",
  "mcrs_minecraft_item",
  "mcrs_minecraft_item_component",
@@ -7432,6 +7452,7 @@ dependencies = [
  "mcrs_minecraft_loot",
  "mcrs_minecraft_loot_condition",
  "mcrs_minecraft_loot_table",
+ "mcrs_minecraft_menu_key",
  "mcrs_minecraft_move_validate",
  "mcrs_minecraft_nbt",
  "mcrs_minecraft_nbt_path",
@@ -7680,6 +7701,7 @@ dependencies = [
  "mcrs_minecraft_damage",
  "mcrs_minecraft_enchantment",
  "mcrs_minecraft_engine_damage",
+ "mcrs_minecraft_engine_inventory_menu",
  "mcrs_minecraft_engine_item",
  "mcrs_minecraft_engine_physics",
  "mcrs_minecraft_engine_player",
@@ -7844,6 +7866,7 @@ dependencies = [
  "bevy_app",
  "bevy_ecs",
  "glam",
+ "mcrs_minecraft_attack_cooldown",
  "mcrs_minecraft_damage",
  "mcrs_minecraft_engine_block",
  "mcrs_minecraft_engine_damage",
@@ -8239,6 +8262,8 @@ name = "mcrs_minecraft_worldgen_preview"
 version = "0.5.8"
 dependencies = [
  "anyhow",
+ "glam",
+ "mcrs_minecraft_anvil",
  "mcrs_minecraft_biome_file",
  "mcrs_minecraft_block",
  "mcrs_minecraft_chunk",
@@ -8249,14 +8274,19 @@ dependencies = [
  "mcrs_minecraft_fixtures",
  "mcrs_minecraft_game_registries",
  "mcrs_minecraft_heightmap",
+ "mcrs_minecraft_nbt",
+ "mcrs_minecraft_noise",
  "mcrs_minecraft_registries",
  "mcrs_minecraft_resource",
  "mcrs_minecraft_worldgen",
  "mcrs_minecraft_worldgen_builtin",
+ "mcrs_minecraft_worldgen_density",
  "mcrs_minecraft_worldgen_feature",
  "mcrs_minecraft_worldgen_generator",
  "mcrs_voxel",
  "png",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

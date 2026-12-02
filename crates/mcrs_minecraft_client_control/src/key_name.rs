@@ -150,8 +150,19 @@ pub(crate) fn key_code(name: &str) -> Option<KeyCode> {
     let mut chars = name.chars();
     match (chars.next(), chars.next()) {
         (Some(character), None) => char_code(character),
-        _ => KeyCode::deserialize(StrDeserializer::<de::value::Error>::new(name)).ok(),
+        _ => KeyCode::deserialize(StrDeserializer::<de::value::Error>::new(name))
+            .ok()
+            .or_else(|| any_case(name)),
     }
+}
+
+fn any_case(name: &str) -> Option<KeyCode> {
+    KNOWN_KEYS
+        .map(|key| key.code)
+        .into_iter()
+        .chain(LETTERS)
+        .chain(DIGITS)
+        .find(|code| format!("{code:?}").eq_ignore_ascii_case(name))
 }
 
 pub(crate) fn char_code(character: char) -> Option<KeyCode> {

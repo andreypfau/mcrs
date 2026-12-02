@@ -3,6 +3,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use mcrs_minecraft_engine_inventory_menu::Menus;
 use mcrs_minecraft_game_mode::Abilities;
+use mcrs_minecraft_gui_screen::Backdrop;
 use mcrs_minecraft_gui_screen::EscapeRule;
 use mcrs_minecraft_gui_screen::ScreenEntry;
 use mcrs_minecraft_gui_screen::ScreenReplace;
@@ -61,6 +62,11 @@ impl MenuScreenKind {
                 })
             })
             .and_then(|()| app.try_register_required_components::<CreativeScreen, ShowsFigure>())
+            .and_then(|()| {
+                app.try_register_required_components_with::<CreativeScreen, Backdrop>(|| {
+                    Backdrop::InGameGradient
+                })
+            })
         {
             error!("the creative inventory does not require its screen entry: {error}");
         }

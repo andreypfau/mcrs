@@ -14,6 +14,7 @@ use mcrs_minecraft_chat_client::{
 };
 use mcrs_minecraft_client_widget::{Anchor, DOUBLE_CLICK_MS, GuiPoint, KeyModifiers};
 use mcrs_minecraft_command::Source;
+use mcrs_minecraft_gui_screen::Backdrop;
 use mcrs_minecraft_gui_screen::CHAT_KEY;
 use mcrs_minecraft_gui_screen::EscapeRule;
 use mcrs_minecraft_gui_screen::ScreenEntry;
@@ -56,6 +57,9 @@ impl Plugin for ChatScreenPlugin {
                 app.try_register_required_components_with::<ChatScreen, EscapeRule>(|| {
                     EscapeRule::Refuse
                 })
+            })
+            .and_then(|()| {
+                app.try_register_required_components_with::<ChatScreen, Backdrop>(|| Backdrop::None)
             })
         {
             error!("the chat does not require its screen entry: {error}");
@@ -539,6 +543,7 @@ mod tests {
     use mcrs_minecraft_client_widget::Step;
     use mcrs_minecraft_client_world::chat::{CommandTree, OnlinePlayers};
     use mcrs_minecraft_client_world::joined_game::JoinedGame;
+    use mcrs_minecraft_client_world::screen::ScreenMessage;
     use mcrs_minecraft_gui_screen::GuiScreenPlugin;
     use mcrs_minecraft_text::IntoText;
 
@@ -652,7 +657,7 @@ mod tests {
 
         open_chat(&mut app);
         assert_eq!(chat_screens(&mut app).len(), 1);
-        *app.world_mut().resource_mut::<Screen>() = Screen::Pause;
+        *app.world_mut().resource_mut::<Screen>() = Screen::Message(ScreenMessage::SavingWorld);
         app.update();
         assert!(chat_screens(&mut app).is_empty());
         assert!(app.world().resource::<ScreenStack>().is_empty());

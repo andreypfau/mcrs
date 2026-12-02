@@ -104,7 +104,7 @@ fn process_swing_inputs(
         let Ok((unloaded, slots, selected)) = players.get(input.player) else {
             continue;
         };
-        if matches!(input.kind, SwingInputKind::Punch) && unloaded.is_some() {
+        if unloaded.is_some() {
             continue;
         }
         let main_stack =
