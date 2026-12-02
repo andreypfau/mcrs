@@ -1,4 +1,4 @@
-use crate::probe_lattice::ProbeLattice;
+use crate::HeightProbe;
 use mcrs_minecraft_resource::ResourceLocationBuf;
 use mcrs_voxel::ColumnPos;
 use std::sync::{Arc, LazyLock};
@@ -7,7 +7,6 @@ use bytes::Buf;
 use glam::IVec3;
 use mcrs_minecraft_biome::source::BiomeSource;
 use mcrs_minecraft_fixtures::fixture;
-use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_feature::placer::WorldStates;
 use mcrs_minecraft_worldgen_testing::dump_string;
 
@@ -232,20 +231,18 @@ const RING_WINDOW_CHUNKS: i32 = 15;
 
 fn assert_base_heights_match_the_oracle(dump: &[DumpSeed], dimensions: usize) {
     let predicates = heightmap_predicates(blocks(), block_tags());
-    let mut ws = Workspace::new();
     for entry in dump {
         assert_eq!(entry.heights.len(), 2);
         for (dimension_id, probes) in entry.heights.iter().take(dimensions) {
             let dimension = dimension(dimension_id);
             let router = build_settings_router(dimension.settings, entry.seed as u64);
-            let mut lattice = ProbeLattice::default();
+            let mut height_probe = HeightProbe::default();
             assert_eq!(probes.len(), 64);
             for probe in probes {
                 let mut height = |kind| {
                     base_height(
                         &router,
-                        &mut ws,
-                        &mut lattice,
+                        &mut height_probe,
                         &predicates,
                         kind,
                         probe.x,

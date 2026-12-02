@@ -1,3 +1,4 @@
+use crate::GenerationScratch;
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -16,9 +17,8 @@ use mcrs_voxel::ColumnPos;
 use super::carvers_of;
 use super::surface::fill_context;
 use super::{build_settings_router, corpus, corpus_state_of};
-use crate::ColumnBlocks;
 use crate::modern_carvers::{CarverBiomeTable, ModernCarverBlockIds, modern_carving_mask};
-use crate::stages::{ColumnGenerator, FillContext, extent, fill_column};
+use crate::stages::{ColumnGenerator, FillContext, extent, fill_pooled};
 use crate::task::CancellationToken;
 
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
@@ -215,15 +215,15 @@ fn block_key(keys: &mut HashMap<u16, u64>, state: VoxelId) -> u64 {
 }
 
 fn column_digest(context: &FillContext, column: (i32, i32), keys: &mut HashMap<u16, u64>) -> u64 {
-    let mut buffer = ColumnBlocks::new(&context.y_sections);
+    let mut scratch = GenerationScratch::default();
     let mut cells = AquiferCells::default();
-    let snapshot = fill_column(
+    let snapshot = fill_pooled(
         context,
         ColumnPos::new(column.0, column.1),
-        &mut buffer,
         None,
         &mut cells,
         &CancellationToken::new(),
+        &mut scratch,
     )
     .expect("the fill was not cancelled");
     let mut hash = FNV_OFFSET;

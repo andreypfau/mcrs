@@ -9,6 +9,7 @@
 mod common;
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
 use mcrs_minecraft_worldgen_generator::ColumnBiomes;
+use mcrs_minecraft_worldgen_generator::ColumnCaches;
 use std::sync::{Arc, Barrier};
 use std::time::Instant;
 
@@ -93,6 +94,7 @@ fn generate_chunk(
         None,
         None,
         cancel,
+        &mut ColumnCaches::default(),
     )
     .expect("the column is not cancelled")
     .biomes;
@@ -187,6 +189,7 @@ fn report_content(y_sections: &[i32], seed: u64) {
         None,
         None,
         &cancel,
+        &mut ColumnCaches::default(),
     )
     .expect("column");
     let mut rng = beta_surface_rng(0, 0);

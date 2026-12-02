@@ -12,6 +12,7 @@ use mcrs_minecraft_engine_world::palette::ChunkBlocks;
 use mcrs_minecraft_resource::{ResourceKeyBuf, ResourceLocationBuf};
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
 use mcrs_minecraft_worldgen_generator::ColumnBlocks;
+use mcrs_minecraft_worldgen_generator::GenerationScratch;
 use mcrs_minecraft_worldgen_generator::generate_area;
 use mcrs_minecraft_worldgen_generator::stages::{fill_pooled, run_region};
 use mcrs_minecraft_worldgen_generator::staging::{
@@ -399,7 +400,8 @@ fn small_drives() -> Vec<Drive> {
 fn run_writes(dim: &Dimension, wanted: &[ColumnPos]) -> (usize, usize) {
     let ctx = &dim.ctx;
     let mut filled: BTreeMap<ColumnPos, Arc<FilledSnapshot>> = BTreeMap::new();
-    let fill = |col: ColumnPos| {
+    let mut scratch = GenerationScratch::default();
+    let fill = |col: ColumnPos, scratch: &mut GenerationScratch| {
         Arc::new(
             fill_pooled(
                 ctx,
@@ -407,6 +409,7 @@ fn run_writes(dim: &Dimension, wanted: &[ColumnPos]) -> (usize, usize) {
                 None,
                 &mut AquiferCells::default(),
                 &CancellationToken::new(),
+                scratch,
             )
             .expect("the fill was not cancelled"),
         )
@@ -415,10 +418,13 @@ fn run_writes(dim: &Dimension, wanted: &[ColumnPos]) -> (usize, usize) {
     for &col in wanted {
         let snapshots: RegionSnapshots = std::array::from_fn(|slot| {
             let at = region_column(col, slot);
-            filled.entry(at).or_insert_with(|| fill(at)).clone()
+            filled
+                .entry(at)
+                .or_insert_with(|| fill(at, &mut scratch))
+                .clone()
         });
         for rung in 0..ctx.rungs() {
-            for (target, delta) in run_region(ctx, &snapshots, rung) {
+            for (target, delta) in run_region(ctx, &snapshots, rung, &mut scratch) {
                 if delta.writes.is_empty() {
                     continue;
                 }
@@ -612,7 +618,7 @@ fn the_ladder_generates_the_column_the_fill_produced() {
 }
 
 fn the_ladder_generates_the_filled_column(placement: Placement) {
-    use mcrs_minecraft_worldgen_generator::stages::fill_column;
+    use mcrs_minecraft_worldgen_generator::stages::fill_pooled;
     use mcrs_minecraft_worldgen_generator::tests::{bare_fill_context, build_beta_router};
 
     CHUNK_TASK_POOL.get_or_init(|| TaskPoolBuilder::new().num_threads(4).build());
@@ -642,15 +648,15 @@ fn the_ladder_generates_the_filled_column(placement: Placement) {
         "{placement:?}: the ladder never generated the column"
     );
 
-    let mut buffer = ColumnBlocks::new(&y_sections);
+    let mut scratch = GenerationScratch::default();
     let mut cells = AquiferCells::default();
-    let alone = fill_column(
+    let alone = fill_pooled(
         &ctx,
         col,
-        &mut buffer,
         None,
         &mut cells,
         &CancellationToken::new(),
+        &mut scratch,
     )
     .expect("the fill was not cancelled");
     let bottom = y_sections[0];
@@ -741,7 +747,7 @@ fn a_column_that_left_every_view_is_abandoned() {
 fn a_filled_column_lays_its_bedrock_floor() {
     use mcrs_minecraft_biome::source::BiomeSource;
 
-    use mcrs_minecraft_worldgen_generator::stages::fill_column;
+    use mcrs_minecraft_worldgen_generator::stages::fill_pooled;
     use mcrs_minecraft_worldgen_generator::task::CancellationToken;
 
     let (registry, ids) = overworld_biome_registry();
@@ -757,16 +763,15 @@ fn a_filled_column_lays_its_bedrock_floor() {
 
     let col = ColumnPos::new(3, -7);
 
-    let y_sections = ctx.y_sections.clone();
-    let mut column = ColumnBlocks::new(&y_sections);
+    let mut scratch = GenerationScratch::default();
     let mut cells = AquiferCells::default();
-    let snapshot = fill_column(
+    let snapshot = fill_pooled(
         &ctx,
         col,
-        &mut column,
         None,
         &mut cells,
         &CancellationToken::new(),
+        &mut scratch,
     )
     .expect("the fill was not cancelled");
 
@@ -793,7 +798,7 @@ fn a_fixed_source_stores_the_ids_the_loader_numbered_its_biomes_with() {
     use mcrs_minecraft_registries::{Named, Resolve, Resolver};
 
     use mcrs_minecraft_game_registries::registry_load::test_registries;
-    use mcrs_minecraft_worldgen_generator::stages::fill_column;
+    use mcrs_minecraft_worldgen_generator::stages::fill_pooled;
 
     let registries = test_registries().clone();
     let biomes = registries
@@ -823,15 +828,15 @@ fn a_fixed_source_stores_the_ids_the_loader_numbered_its_biomes_with() {
     .expect("a biome id the palette can store");
     let ctx = surface_fill_context(router, material, registries.clone(), source);
 
-    let mut column = ColumnBlocks::new(&ctx.y_sections);
+    let mut scratch = GenerationScratch::default();
     let mut cells = AquiferCells::default();
-    let snapshot = fill_column(
+    let snapshot = fill_pooled(
         &ctx,
         ColumnPos::new(3, -7),
-        &mut column,
         None,
         &mut cells,
         &CancellationToken::new(),
+        &mut scratch,
     )
     .expect("the fill was not cancelled");
 

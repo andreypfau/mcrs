@@ -1,10 +1,12 @@
 use crate::ColumnBiomes;
+use crate::ColumnCaches;
 use glam::IVec3;
 use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_noise::sample_grid::SampleGrid;
 use mcrs_minecraft_worldgen::beard::Beard;
 use mcrs_minecraft_worldgen_density::aquifer::point_barrier;
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
+use mcrs_minecraft_worldgen_density::aquifer_memory::AquiferMemory;
 use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_density::router::FINAL_DENSITY;
 use mcrs_voxel::ColumnPos;
@@ -33,13 +35,20 @@ fn cell_elimination_matches_the_block_by_block_fill() {
         None,
         None,
         &CancellationToken::new(),
+        &mut ColumnCaches::default(),
     )
     .expect("the column is not cancelled");
 
     let stone = router.default_block_state;
     let mut ws = Workspace::new();
     let mut cells = AquiferCells::default();
-    let mut oracle = column_fluid_field(&router, &mut cells, section_x * 16, section_z * 16);
+    let mut oracle = column_fluid_field(
+        &router,
+        &mut cells,
+        section_x * 16,
+        section_z * 16,
+        &mut AquiferMemory::default(),
+    );
     let mut barrier_ws = Workspace::new();
     let mut barrier = point_barrier(&router, &mut barrier_ws);
     let mut checked = 0usize;
@@ -123,7 +132,7 @@ fn bearded_columns_match_the_block_by_block_fill_of_the_summed_density(radius: i
     for (dx, dz) in (-radius..=radius).flat_map(|dx| (-radius..=radius).map(move |dz| (dx, dz))) {
         let col = ColumnPos::new(dim.centre.x + dx, dim.centre.z + dz);
         let beard = index
-            .beard(col)
+            .beard(col, &mut AquiferMemory::default())
             .unwrap_or_else(|| panic!("{col:?} beside the village carries no beard"));
         let fill = |beard: Option<&Beard>| {
             let mut column = ColumnBlocks::new(y_sections);
@@ -139,6 +148,7 @@ fn bearded_columns_match_the_block_by_block_fill_of_the_summed_density(radius: i
                 None,
                 beard,
                 &CancellationToken::new(),
+                &mut ColumnCaches::default(),
             )
             .expect("the column is not cancelled");
             column
@@ -148,7 +158,13 @@ fn bearded_columns_match_the_block_by_block_fill_of_the_summed_density(radius: i
 
         let mut ws = Workspace::new();
         let mut cells = AquiferCells::default();
-        let mut oracle = column_fluid_field(router, &mut cells, col.x * 16, col.z * 16);
+        let mut oracle = column_fluid_field(
+            router,
+            &mut cells,
+            col.x * 16,
+            col.z * 16,
+            &mut AquiferMemory::default(),
+        );
         let mut barrier_ws = Workspace::new();
         let mut barrier = point_barrier(router, &mut barrier_ws);
         for &section_y in y_sections {
@@ -213,6 +229,7 @@ fn a_fill_group_sharing_its_aquifer_cells_fills_each_column_as_alone() {
             None,
             None,
             &CancellationToken::new(),
+            &mut ColumnCaches::default(),
         )
         .expect("the column is not cancelled");
         let mut states = Vec::new();

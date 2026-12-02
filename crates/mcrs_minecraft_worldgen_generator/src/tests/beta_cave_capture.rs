@@ -1,4 +1,5 @@
 use crate::ColumnBiomes;
+use crate::ColumnCaches;
 use mcrs_voxel::LocalPos;
 use std::collections::BTreeMap;
 
@@ -194,6 +195,7 @@ mod exhaustive {
                 &self.router,
                 &ColumnBiomes::new(Some(&self.biome_source), None, None).unwrap(),
                 &self.cancel,
+                &mut ColumnCaches::default(),
             );
             let mut rng = crate::beta_surface_rng(chunk_x, chunk_z);
             let column = ColumnBlocks::from_sections(&sections, &self.y_sections);

@@ -1,3 +1,4 @@
+use mcrs_minecraft_worldgen_density::aquifer_memory::AquiferMemory;
 use mcrs_minecraft_worldgen_testing::worldgen_dir;
 use std::sync::Arc;
 
@@ -108,11 +109,23 @@ fn carving_an_overworld_column_frees_space_and_spares_bedrock() {
             &table,
             overworld_height(),
             &block_ids,
-            &mut column_fluid_field(&router, &mut cells, chunk_x * 16, 0),
+            &mut column_fluid_field(
+                &router,
+                &mut cells,
+                chunk_x * 16,
+                0,
+                &mut AquiferMemory::default(),
+            ),
         );
 
         let mut oracle_cells = AquiferCells::default();
-        let mut oracle = column_fluid_field(&router, &mut oracle_cells, chunk_x * 16, 0);
+        let mut oracle = column_fluid_field(
+            &router,
+            &mut oracle_cells,
+            chunk_x * 16,
+            0,
+            &mut AquiferMemory::default(),
+        );
         let mut oracle_ws = Workspace::new();
         let mut barrier = point_barrier(&router, &mut oracle_ws);
         let mut freed = 0;

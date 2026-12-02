@@ -1,6 +1,8 @@
 #[cfg(test)]
 use crate::ColumnBiomes;
 #[cfg(test)]
+use crate::ColumnCaches;
+#[cfg(test)]
 use mcrs_voxel::LocalPos;
 
 use mcrs_minecraft_biome::source::{BiomeSource, build_beta_lookup_table};
@@ -66,6 +68,7 @@ fn beta_surface_bedrock_matches_back2beta_oracle() {
         &router,
         &ColumnBiomes::new(Some(&biome_source), None, None).unwrap(),
         &cancel,
+        &mut ColumnCaches::default(),
     );
 
     let mut rng = crate::beta_surface_rng(chunk_x, chunk_z);
@@ -226,6 +229,7 @@ fn beta_terrain_height_matches_back2beta_oracle() {
                 &router,
                 &ColumnBiomes::new(Some(&biome_source), None, None).unwrap(),
                 &cancel,
+                &mut ColumnCaches::default(),
             )
         });
 

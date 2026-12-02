@@ -1,6 +1,7 @@
 use mcrs_minecraft_engine_world::palette::non_air_block_count;
 use mcrs_minecraft_resource::ResourceLocationBuf;
 use mcrs_minecraft_worldgen_generator::ColumnBiomes;
+use mcrs_minecraft_worldgen_generator::ColumnCaches;
 
 use mcrs_minecraft_worldgen_builtin as builtin;
 use mcrs_minecraft_worldgen_density::compile::build_router;
@@ -51,7 +52,15 @@ fn beta_sections_outside_noise_range_are_air() {
     let y_sections: Vec<i32> = (-4..=19).collect();
     let cancel = CancellationToken::new();
 
-    let results = generate_column(0, 0, &y_sections, &router, &ColumnBiomes::None, &cancel);
+    let results = generate_column(
+        0,
+        0,
+        &y_sections,
+        &router,
+        &ColumnBiomes::None,
+        &cancel,
+        &mut ColumnCaches::default(),
+    );
     assert_eq!(results.len(), y_sections.len());
 
     for (&sy, result) in y_sections.iter().zip(results.iter()) {

@@ -6,6 +6,7 @@
     reason = "a benchmark has no caller to return an error to"
 )]
 use criterion::{Criterion, criterion_group, criterion_main};
+use mcrs_minecraft_worldgen_generator::ColumnCaches;
 mod common;
 use mcrs_minecraft_worldgen_generator::ColumnBiomes;
 use mcrs_minecraft_worldgen_generator::generate_column;
@@ -25,7 +26,15 @@ fn checksum(label: &str, router: &mcrs_minecraft_worldgen_density::router::Noise
     let y = y_sections();
     let mut checksum = 0u64;
     for i in 0..4 {
-        let results = generate_column(i, -i, &y, router, &ColumnBiomes::None, &cancel);
+        let results = generate_column(
+            i,
+            -i,
+            &y,
+            router,
+            &ColumnBiomes::None,
+            &cancel,
+            &mut ColumnCaches::default(),
+        );
         for (blocks, _) in results.iter().flatten() {
             for y in 0..16 {
                 for z in 0..16 {
@@ -62,6 +71,7 @@ fn bench_settings(c: &mut Criterion, label: &str) {
                 &router,
                 &ColumnBiomes::None,
                 &cancel,
+                &mut ColumnCaches::default(),
             ))
         });
     });

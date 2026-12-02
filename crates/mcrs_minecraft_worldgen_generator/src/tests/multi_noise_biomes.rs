@@ -1,3 +1,4 @@
+use mcrs_minecraft_biome::zoom::FiddleCache;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
@@ -102,7 +103,15 @@ fn a_column_carries_its_cave_biome_under_its_surface_biome(
 ) {
     let sections = y_sections();
 
-    let palettes = multi_noise_palettes(router, table, None, 0, 0, &sections);
+    let palettes = multi_noise_palettes(
+        router,
+        table,
+        None,
+        0,
+        0,
+        &sections,
+        &mut FiddleCache::default(),
+    );
     let grid = multi_noise_grid(router, table, None, 0, 0, &sections)
         .expect("the multi-noise path builds a grid");
     let first = sections[0];
@@ -360,8 +369,15 @@ fn the_grid_rings_the_column_by_one_quart_cell() {
     let (chunk_x, chunk_z) = (26, 90);
     let first = sections[0];
 
-    let palettes =
-        multi_noise_palettes(&router, &table, None, chunk_x * 16, chunk_z * 16, &sections);
+    let palettes = multi_noise_palettes(
+        &router,
+        &table,
+        None,
+        chunk_x * 16,
+        chunk_z * 16,
+        &sections,
+        &mut FiddleCache::default(),
+    );
     let grid = multi_noise_grid(&router, &table, None, chunk_x * 16, chunk_z * 16, &sections)
         .expect("the multi-noise path builds a grid");
     assert_eq!(

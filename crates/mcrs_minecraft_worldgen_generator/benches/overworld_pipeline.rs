@@ -7,7 +7,9 @@
 )]
 
 mod common;
+use mcrs_minecraft_biome::zoom::FiddleCache;
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
+use mcrs_minecraft_worldgen_generator::ColumnCaches;
 use mcrs_minecraft_worldgen_generator::{ClimateBox, ColumnBiomes, cover_fill_group};
 use mcrs_voxel::ColumnPos;
 use std::collections::{BTreeMap, HashMap};
@@ -203,6 +205,7 @@ fn run(
         None,
         None,
         pipeline.cancel,
+        &mut ColumnCaches::default(),
     )
     .unwrap();
     s.fill = thread_time() - t;
@@ -214,6 +217,7 @@ fn run(
         x * 16,
         z * 16,
         pipeline.y_sections,
+        &mut FiddleCache::default(),
     );
     s.biomes = thread_time() - t;
 

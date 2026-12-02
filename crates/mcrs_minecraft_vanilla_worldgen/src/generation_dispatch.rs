@@ -1,6 +1,7 @@
 use std::future::Future;
 use std::sync::Arc;
 
+use bevy_platform::cell::SyncCell;
 use bevy_tasks::TaskPool;
 use mcrs_engine_link::Step;
 use mcrs_engine_link::TaskEnd;
@@ -15,7 +16,7 @@ use mcrs_voxel::ColumnPos;
 use tracing::trace;
 
 use crate::generation_stage::{
-    CHUNK_TASK_POOL, GenerationStage, InFlightStage, StageResult, top_of_ladder,
+    CHUNK_TASK_POOL, GenerationStage, InFlightStage, StageOutput, StageResult, top_of_ladder,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,7 +61,7 @@ fn fill_group(col: ColumnPos) -> (i32, i32) {
 struct GroupFill {
     col: ColumnPos,
     cancel: CancellationToken,
-    end: TaskEnd<StageResult>,
+    end: TaskEnd<StageOutput>,
 }
 
 struct Unstarted(std::vec::IntoIter<GroupFill>);
@@ -128,7 +129,7 @@ impl GenerationStage {
         stage: Stage,
         work: impl FnOnce(CancellationToken) -> F,
     ) where
-        F: Future<Output = Option<StageResult>> + Send + 'static,
+        F: Future<Output = Option<StageOutput>> + Send + 'static,
     {
         let cancel = CancellationToken::new();
         let end = step.begin_task();
@@ -165,6 +166,12 @@ impl GenerationStage {
             fills.push(GroupFill { col, cancel, end });
         }
         let ctx = ctx.clone();
+        let mut scratch = Some(
+            self.fill_scratches
+                .pop()
+                .map(SyncCell::to_inner)
+                .unwrap_or_default(),
+        );
         let mut task = Some(pool.spawn(async move {
             let climate = fill_group_climate(&ctx, fills.iter().map(|fill| fill.col));
             let mut cells = AquiferCells::default();
@@ -172,11 +179,23 @@ impl GenerationStage {
                 cover_fill_group(router, fills.iter().map(|fill| fill.col), &mut cells);
             }
             let mut unstarted = Unstarted(fills.into_iter());
-            for fill in unstarted.0.by_ref() {
-                if let Some(snapshot) =
-                    fill_pooled(&ctx, fill.col, climate.as_ref(), &mut cells, &fill.cancel)
-                {
-                    fill.end.finish(StageResult::Filled(Box::new(snapshot)));
+            while let Some(fill) = unstarted.0.next() {
+                let Some(pooled) = scratch.as_deref_mut() else {
+                    break;
+                };
+                if let Some(snapshot) = fill_pooled(
+                    &ctx,
+                    fill.col,
+                    climate.as_ref(),
+                    &mut cells,
+                    &fill.cancel,
+                    pooled,
+                ) {
+                    let last = unstarted.0.len() == 0;
+                    fill.end.finish(StageOutput {
+                        result: StageResult::Filled(Box::new(snapshot)),
+                        scratch: if last { scratch.take() } else { None },
+                    });
                 }
             }
         }));
@@ -325,9 +344,24 @@ impl Dispatcher<'_, '_> {
                     return;
                 };
                 let ctx = ctx.clone();
-                generation.spawn(self.step, self.pool, v, Stage::Running(rung as u8), |_| async move {
-                    Some(StageResult::Ran(rung, run_region(&ctx, &region, rung)))
-                });
+                let mut scratch = generation
+                    .run_scratches
+                    .pop()
+                    .map(SyncCell::to_inner)
+                    .unwrap_or_default();
+                generation.spawn(
+                    self.step,
+                    self.pool,
+                    v,
+                    Stage::Running(rung as u8),
+                    |_| async move {
+                        let deltas = run_region(&ctx, &region, rung, &mut scratch);
+                        Some(StageOutput {
+                            result: StageResult::Ran(rung, deltas),
+                            scratch: Some(scratch),
+                        })
+                    },
+                );
             }
             Owed::Merge(rung) => {
                 let Some(base) = generation.store.base(v, rung).cloned() else {
@@ -353,17 +387,18 @@ impl Dispatcher<'_, '_> {
                     v,
                     Stage::Merging(rung as u8),
                     |_| async move {
-                        Some(StageResult::Merged(
-                            rung,
-                            Box::new(merge_column(
-                                Arc::unwrap_or_clone(base),
-                                &deltas,
-                                &predicates,
-                                program
-                                    .as_deref()
-                                    .map(|program| &program.world.has_block_entity),
-                            )),
-                        ))
+                        let merged = merge_column(
+                            Arc::unwrap_or_clone(base),
+                            &deltas,
+                            &predicates,
+                            program
+                                .as_deref()
+                                .map(|program| &program.world.has_block_entity),
+                        );
+                        Some(StageOutput {
+                            result: StageResult::Merged(rung, Box::new(merged)),
+                            scratch: None,
+                        })
                     },
                 );
             }

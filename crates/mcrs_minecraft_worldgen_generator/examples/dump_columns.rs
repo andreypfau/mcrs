@@ -7,6 +7,7 @@
 )]
 use mcrs_minecraft_chunk::palette::BlockPalette;
 use mcrs_minecraft_worldgen_generator::ColumnBiomes;
+use mcrs_minecraft_worldgen_generator::ColumnCaches;
 use mcrs_minecraft_worldgen_generator::generate_column;
 use mcrs_minecraft_worldgen_generator::task::CancellationToken;
 use mcrs_voxel::BlockPos;
@@ -68,6 +69,7 @@ fn main() {
                 &router,
                 &ColumnBiomes::None,
                 &cancel,
+                &mut ColumnCaches::default(),
             );
             for (blocks, _) in results.iter().flatten() {
                 dump_section(blocks, &mut ids, &mut legend);

@@ -1,4 +1,6 @@
+use crate::DecorationScratch;
 use mcrs_minecraft_resource::{ResourceKeyBuf, ResourceLocationBuf};
+use mcrs_minecraft_worldgen_density::aquifer_memory::AquiferMemory;
 use std::sync::Arc;
 
 use mcrs_minecraft_block_predicate::provider::Holder;
@@ -114,7 +116,13 @@ fn run_tables(tables: FeatureTables, center: ColumnPos) -> Vec<(ColumnPos, Vec<(
     let column = ColumnBlocks::from_sections(&snapshots[4].sections, &y_sections);
     let mut cubes = crate::RingCubes::default();
     let mut region = ColumnRegion::new(&snapshots, &column, &ctx, &mut cubes);
-    run_column(&ctx, &mut region, 0);
+    run_column(
+        &ctx,
+        &mut region,
+        0,
+        &mut DecorationScratch::default(),
+        &mut AquiferMemory::default(),
+    );
     region
         .finish()
         .into_iter()

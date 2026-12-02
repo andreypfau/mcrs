@@ -5,8 +5,8 @@ use std::sync::Arc;
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
 use mcrs_voxel::ColumnPos;
 
-use crate::ColumnBlocks;
-use crate::stages::{FillContext, fill_column, merge_column, run_region};
+use crate::GenerationScratch;
+use crate::stages::{FillContext, fill_pooled, merge_column, run_region};
 use crate::staging::{FilledSnapshot, StagingStore};
 use crate::task::CancellationToken;
 
@@ -22,10 +22,10 @@ pub fn generate_area(
     let cancel = CancellationToken::new();
     let mut store = StagingStore::default();
     let rungs = ctx.rungs();
-    let mut buffer = ColumnBlocks::new(&ctx.y_sections);
+    let mut scratch = GenerationScratch::default();
     let mut cells = AquiferCells::default();
     for col in Bounds::around(min, max, halo(rungs)).columns() {
-        if let Some(snapshot) = fill_column(ctx, col, &mut buffer, None, &mut cells, &cancel) {
+        if let Some(snapshot) = fill_pooled(ctx, col, None, &mut cells, &cancel, &mut scratch) {
             store.insert_filled(snapshot);
         }
     }
@@ -36,7 +36,7 @@ pub fn generate_area(
             let Some(region) = store.region(col, rung) else {
                 continue;
             };
-            for (target, delta) in run_region(ctx, &region, rung) {
+            for (target, delta) in run_region(ctx, &region, rung, &mut scratch) {
                 store.push_delta(col, rung, target, delta);
             }
         }

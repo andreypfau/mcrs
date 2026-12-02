@@ -11,6 +11,7 @@ use mcrs_minecraft_chunk::palette::BiomePalette;
 use mcrs_minecraft_resource::{ResourceKeyBuf, ResourceLocationBuf};
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
 use mcrs_minecraft_worldgen_generator::ColumnBiomes;
+use mcrs_minecraft_worldgen_generator::ColumnCaches;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -165,6 +166,7 @@ fn run_pinned(
                 None,
                 None,
                 cancel,
+                &mut ColumnCaches::default(),
             ) else {
                 continue;
             };
@@ -286,6 +288,7 @@ fn natural(bench: &Bench, side: i32, offset: i32) {
                 None,
                 None,
                 cancel,
+                &mut ColumnCaches::default(),
             ) else {
                 continue;
             };
@@ -322,6 +325,7 @@ fn natural(bench: &Bench, side: i32, offset: i32) {
                 None,
                 None,
                 cancel,
+                &mut ColumnCaches::default(),
             )
             .expect("a fixed source fills the column");
             let mut tops = filled.tops;

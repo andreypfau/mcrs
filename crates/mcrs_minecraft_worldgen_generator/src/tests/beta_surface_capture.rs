@@ -1,4 +1,5 @@
 use crate::ColumnBiomes;
+use crate::ColumnCaches;
 use mcrs_minecraft_chunk::palette::{BiomePalette, BlockPalette};
 use mcrs_voxel::LocalPos;
 use std::collections::BTreeMap;
@@ -396,6 +397,7 @@ mod exhaustive {
                 &router,
                 &ColumnBiomes::new(Some(&biome_source), None, None).unwrap(),
                 &cancel,
+                &mut ColumnCaches::default(),
             );
 
             let mut rng = crate::beta_surface_rng(*cx, *cz);

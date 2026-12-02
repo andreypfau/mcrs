@@ -1,4 +1,5 @@
 use bytes::Buf;
+use mcrs_minecraft_biome::zoom::FiddleCache;
 use mcrs_minecraft_chunk::palette::BiomePalette;
 use mcrs_minecraft_fixtures::fixture;
 use mcrs_minecraft_worldgen_testing::dump_string;
@@ -111,6 +112,7 @@ mod exhaustive {
                 column.chunk_x * 16,
                 column.chunk_z * 16,
                 &sections,
+                &mut FiddleCache::default(),
             );
             assert_eq!(containers.len(), sections.len());
 

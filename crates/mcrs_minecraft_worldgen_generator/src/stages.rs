@@ -1,7 +1,6 @@
 use mcrs_minecraft_core::BoundingBox;
 use mcrs_voxel::BlockStateId;
 use mcrs_voxel::{BlockPos, LocalPos, SectionPos};
-use std::cell::RefCell;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -21,19 +20,19 @@ use mcrs_minecraft_volume::{
     HeightVolume, Unavailable, Volume, VoxelStore, VoxelStoreMut,
 };
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
+use mcrs_minecraft_worldgen_density::aquifer_memory::AquiferMemory;
 use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_density::router::NoiseRouter;
 use mcrs_minecraft_worldgen_feature::placer::{
-    GenerationKinds, PlacerScratch, StateMask, WorldGenVolume, WorldStates, decorate,
-    scan_height_at_least, set_held,
+    GenerationKinds, StateMask, WorldGenVolume, WorldStates, decorate, scan_height_at_least,
+    set_held,
 };
 use mcrs_minecraft_worldgen_feature_place::entity::GeneratedEntity;
-use mcrs_minecraft_worldgen_surface::MaterialScratch;
 use mcrs_minecraft_worldgen_surface::compile::MaterialProgram;
 use mcrs_voxel::ColumnPos;
 use tracing::{error, info_span};
 
-use crate::feature_program::{FeatureProgram, RunScratch};
+use crate::feature_program::FeatureProgram;
 use crate::flat::FlatLayers;
 use crate::ids::FillIds;
 use crate::modern_carvers::{
@@ -49,8 +48,8 @@ use crate::structures::index::{BiomeLookup, StructureIndex};
 use crate::structures::place::{column_clip, place_structures};
 use crate::task::{CancellationToken, ColumnSource};
 use crate::{
-    AQUIFER_MEMORY, BetaCaveBlockIds, ClimateBox, ColumnBiomes, ColumnBlocks, SurfaceIds,
-    SurfaceStates, apply_beta_carvers, apply_beta_surface, apply_material_surface,
+    BetaCaveBlockIds, ClimateBox, ColumnBiomes, ColumnBlocks, DecorationScratch, GenerationScratch,
+    SurfaceIds, SurfaceStates, apply_beta_carvers, apply_beta_surface, apply_material_surface,
     beta_surface_rng, fill_column_dense_any, spans_dimension,
 };
 use mcrs_minecraft_heightmap::{
@@ -264,13 +263,6 @@ impl FillContext {
     }
 }
 
-fn with_column_buffer<T>(f: impl FnOnce(&mut ColumnBlocks) -> T) -> T {
-    thread_local! {
-        static COLUMN: RefCell<ColumnBlocks> = RefCell::new(ColumnBlocks::new(&[]));
-    }
-    COLUMN.with_borrow_mut(f)
-}
-
 pub fn extent(router: &NoiseRouter) -> HeightContext {
     HeightContext {
         min_y: router.noise.min_y,
@@ -327,14 +319,20 @@ fn beta_surface_and_caves(
     }
 }
 
-pub fn fill_column(
+pub fn fill_pooled(
     ctx: &FillContext,
     col: ColumnPos,
-    column: &mut ColumnBlocks,
     climate: Option<&ClimateBox>,
     cells: &mut AquiferCells,
     cancel: &CancellationToken,
+    scratch: &mut GenerationScratch,
 ) -> Option<FilledSnapshot> {
+    let GenerationScratch {
+        column,
+        caches,
+        material: material_scratch,
+        ..
+    } = scratch;
     let _span = info_span!("world::column_load").entered();
     let y_sections = &ctx.y_sections;
 
@@ -352,7 +350,7 @@ pub fn fill_column(
 
     let beard = ctx.structures.as_deref().and_then(|index| {
         let _beard = info_span!("world::column_beard").entered();
-        index.beard(col)
+        index.beard(col, &mut caches.aquifer)
     });
     let mut filled = {
         let _gen = info_span!("world::column_gen").entered();
@@ -367,6 +365,7 @@ pub fn fill_column(
             climate,
             beard.as_ref(),
             cancel,
+            caches,
         )?
     };
 
@@ -394,29 +393,24 @@ pub fn fill_column(
             });
             let surfaced = match (surface, ctx.material.as_deref()) {
                 (Some((ids, states)), Some(material)) if filled.material_surface => {
-                    thread_local! {
-                        static MATERIAL: RefCell<MaterialScratch> = RefCell::new(MaterialScratch::default());
-                    }
                     debug_assert!(
                         spans_dimension(y_sections, router.noise.min_y, router.noise.height as i32),
                         "the descent needs the whole column, not the sections this dispatch owes"
                     );
-                    MATERIAL.with_borrow_mut(|scratch| {
-                        apply_material_surface(
-                            column,
-                            col.x,
-                            col.z,
-                            &mut filled.tops,
-                            &filled.biomes,
-                            y_sections.first().copied().unwrap_or(0),
-                            router,
-                            material,
-                            ids,
-                            states,
-                            scratch,
-                            carving.as_mut(),
-                        );
-                    });
+                    apply_material_surface(
+                        column,
+                        col.x,
+                        col.z,
+                        &mut filled.tops,
+                        &filled.biomes,
+                        y_sections.first().copied().unwrap_or(0),
+                        router,
+                        material,
+                        ids,
+                        states,
+                        material_scratch,
+                        carving.as_mut(),
+                    );
                     true
                 }
                 _ => false,
@@ -427,7 +421,7 @@ pub fn fill_column(
         }
         ColumnGenerator::Flat(_) => return None,
     }
-    AQUIFER_MEMORY.with_borrow_mut(|levels| filled.fluid.keep_memory(levels));
+    filled.fluid.keep_memory(&mut caches.aquifer);
 
     let terrain = terrain_maps(ctx, column);
 
@@ -891,7 +885,13 @@ impl WorldGenVolume for ColumnRegion<'_> {
     }
 }
 
-pub fn run_column(ctx: &FillContext, region: &mut ColumnRegion, rung: usize) {
+pub fn run_column(
+    ctx: &FillContext,
+    region: &mut ColumnRegion,
+    rung: usize,
+    decoration: &mut DecorationScratch,
+    aquifer: &mut AquiferMemory,
+) {
     let col = region.center();
     let Some(program) = ctx.features() else {
         return;
@@ -914,7 +914,7 @@ pub fn run_column(ctx: &FillContext, region: &mut ColumnRegion, rung: usize) {
     }
     let present = program.present(&slots);
     let starts = match &ctx.structures {
-        Some(index) if index.places_in(&steps) => index.reaching_starts(col),
+        Some(index) if index.places_in(&steps) => index.reaching_starts(col, aquifer),
         _ => Vec::new(),
     };
     if starts.is_empty() && present[steps.clone()].iter().all(FixedBitSet::is_clear) {
@@ -927,36 +927,32 @@ pub fn run_column(ctx: &FillContext, region: &mut ColumnRegion, rung: usize) {
     let origin = BlockPos::new(col.x * 16, router.noise.min_y, col.z * 16);
     let seed = decoration_seed(router.world_seed as i64, origin.x, origin.z);
     let clip = column_clip(col, &ctx.y_sections);
-    thread_local! {
-        static SCRATCH: RefCell<(PlacerScratch, RunScratch)> = RefCell::default();
-    }
-    SCRATCH.with_borrow_mut(|(scratch, pool)| {
-        let mut run = program.run(std::mem::take(pool));
-        for step in steps {
-            if let Some(index) = &ctx.structures {
-                let frozen = &index.tables().frozen;
-                place_structures(frozen, program, &mut run, region, &starts, step, clip, seed);
-            }
-            decorate(
-                &present,
-                step..step + 1,
-                |step, index| program.chain(step, index),
-                |biome, step, index| program.carries(biome, step, index),
-                region,
-                scratch,
-                origin,
-                seed,
-                |(step, index), region, rng, at| match program.generator_at(step, index) {
-                    Some(generator) => {
-                        let carries = |biome: u16| program.carries(biome, step, index);
-                        generator.place(&mut run, region, rng, at, &carries)
-                    }
-                    None => false,
-                },
-            );
+    let DecorationScratch { placer, pool } = decoration;
+    let mut run = program.run(std::mem::take(pool));
+    for step in steps {
+        if let Some(index) = &ctx.structures {
+            let frozen = &index.tables().frozen;
+            place_structures(frozen, program, &mut run, region, &starts, step, clip, seed);
         }
-        (region.entities, *pool) = run.finish();
-    });
+        decorate(
+            &present,
+            step..step + 1,
+            |step, index| program.chain(step, index),
+            |biome, step, index| program.carries(biome, step, index),
+            region,
+            placer,
+            origin,
+            seed,
+            |(step, index), region, rng, at| match program.generator_at(step, index) {
+                Some(generator) => {
+                    let carries = |biome: u16| program.carries(biome, step, index);
+                    generator.place(&mut run, region, rng, at, &carries)
+                }
+                None => false,
+            },
+        );
+    }
+    (region.entities, *pool) = run.finish();
 }
 
 pub(crate) fn decoration_seed(world_seed: i64, origin_x: i32, origin_z: i32) -> i64 {
@@ -1073,35 +1069,26 @@ where
     ClimateBox::sample(ctx.router.as_deref()?, table, columns, &ctx.y_sections)
 }
 
-pub fn fill_pooled(
-    ctx: &FillContext,
-    col: ColumnPos,
-    climate: Option<&ClimateBox>,
-    cells: &mut AquiferCells,
-    cancel: &CancellationToken,
-) -> Option<FilledSnapshot> {
-    with_column_buffer(|column| fill_column(ctx, col, column, climate, cells, cancel))
-}
-
 pub fn run_region(
     ctx: &FillContext,
     snapshots: &RegionSnapshots,
     rung: usize,
+    scratch: &mut GenerationScratch,
 ) -> Vec<(ColumnPos, ColumnDelta)> {
     let centre = &snapshots[4];
     let _span = info_span!("world::column_run").entered();
-    thread_local! {
-        static CUBES: RefCell<RingCubes> = RefCell::new(RingCubes::default());
-    }
-    CUBES.with_borrow_mut(|cubes| {
-        with_column_buffer(|column| {
-            column.reset(&centre.y_sections);
-            column.unpack(&centre.sections);
-            let mut region = ColumnRegion::new(snapshots, column, ctx, cubes);
-            run_column(ctx, &mut region, rung);
-            region.finish()
-        })
-    })
+    let GenerationScratch {
+        column,
+        caches,
+        decoration,
+        cubes,
+        ..
+    } = scratch;
+    column.reset(&centre.y_sections);
+    column.unpack(&centre.sections);
+    let mut region = ColumnRegion::new(snapshots, column, ctx, cubes);
+    run_column(ctx, &mut region, rung, decoration, &mut caches.aquifer);
+    region.finish()
 }
 
 pub fn flat_y_sections(min_y: i32, section_count: u32) -> Arc<[i32]> {
@@ -1407,15 +1394,15 @@ mod tests {
             uncarved.program.carvers = None;
 
             let cancel = CancellationToken::new();
-            let mut buffer = ColumnBlocks::new(&carved.y_sections);
+            let mut scratch = GenerationScratch::default();
             let mut cells = AquiferCells::default();
             let mut opened = 0;
             let columns = (-5..=5).flat_map(|x| (-5..=5).map(move |z| ColumnPos::new(x, z)));
             for col in columns {
                 let after =
-                    fill_column(&carved, col, &mut buffer, None, &mut cells, &cancel).unwrap();
+                    fill_pooled(&carved, col, None, &mut cells, &cancel, &mut scratch).unwrap();
                 let before =
-                    fill_column(&uncarved, col, &mut buffer, None, &mut cells, &cancel).unwrap();
+                    fill_pooled(&uncarved, col, None, &mut cells, &cancel, &mut scratch).unwrap();
                 let (terrain, maps) = (after.terrain.unwrap(), after.maps.unwrap());
                 let before = before.terrain.unwrap();
                 for index in 0..256 {

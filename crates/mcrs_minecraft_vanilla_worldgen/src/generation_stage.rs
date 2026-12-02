@@ -1,3 +1,4 @@
+use bevy_platform::cell::SyncCell;
 use bevy_tasks::{Task, TaskPool, TaskPoolBuilder};
 use mcrs_engine_link::{InFlight, Step, TaskOutcome};
 use mcrs_minecraft_anvil::{ChunkStructures, StructureStart};
@@ -7,6 +8,8 @@ use mcrs_minecraft_engine_world::entity::player::chunk_view::ChunkTrackingView;
 use mcrs_minecraft_engine_world::loading_rings::LOADING_RINGS;
 use mcrs_minecraft_engine_world::palette::{ChunkBlocks, section_states};
 use mcrs_minecraft_region_disk::stored_column::{StoredColumn, StoredSection};
+use mcrs_minecraft_worldgen_density::aquifer_memory::AquiferMemory;
+use mcrs_minecraft_worldgen_generator::GenerationScratch;
 use mcrs_minecraft_worldgen_generator::stages::FillContext;
 use mcrs_minecraft_worldgen_generator::staging::{
     ColumnDelta, FilledSnapshot, Stage, StagingStore,
@@ -52,6 +55,11 @@ pub(crate) enum StageResult {
     Merged(usize, Box<FilledSnapshot>),
 }
 
+pub(crate) struct StageOutput {
+    pub(crate) result: StageResult,
+    pub(crate) scratch: Option<Box<GenerationScratch>>,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct SchedulerConfig {
     pub(crate) max_in_flight: usize,
@@ -87,6 +95,9 @@ pub(crate) struct GenerationStage {
     abandoned: Vec<ColumnPos>,
     pub(crate) store: StagingStore,
     pub(crate) config: SchedulerConfig,
+    pub(crate) fill_scratches: Vec<SyncCell<Box<GenerationScratch>>>,
+    pub(crate) run_scratches: Vec<SyncCell<Box<GenerationScratch>>>,
+    aquifer: AquiferMemory,
 }
 
 impl mcrs_engine_link::Stage for GenerationStage {
@@ -94,7 +105,7 @@ impl mcrs_engine_link::Stage for GenerationStage {
 
     type Input = GenerationInput;
     type Output = GenerationAnswer;
-    type TaskOutput = StageResult;
+    type TaskOutput = StageOutput;
 
     fn receive(&mut self, input: GenerationInput) {
         match input {
@@ -104,7 +115,7 @@ impl mcrs_engine_link::Stage for GenerationStage {
         }
     }
 
-    fn finish(&mut self, outcome: TaskOutcome<StageResult>) {
+    fn finish(&mut self, outcome: TaskOutcome<StageOutput>) {
         self.finish_stage(outcome);
     }
 
@@ -157,6 +168,9 @@ impl GenerationStage {
             abandoned: Vec::new(),
             store: StagingStore::default(),
             config,
+            fill_scratches: Vec::new(),
+            run_scratches: Vec::new(),
+            aquifer: AquiferMemory::default(),
         }
     }
 
@@ -272,11 +286,26 @@ impl GenerationStage {
         }
     }
 
-    fn finish_stage(&mut self, outcome: TaskOutcome<StageResult>) {
+    fn finish_stage(&mut self, mut outcome: TaskOutcome<StageOutput>) {
+        if let TaskOutcome::Finished { output, .. } = &mut outcome
+            && let Some(scratch) = output.scratch.take()
+        {
+            let pool = match output.result {
+                StageResult::Filled(..) => &mut self.fill_scratches,
+                StageResult::Ran(..) | StageResult::Merged(..) => &mut self.run_scratches,
+            };
+            if pool.len() < self.config.max_in_flight {
+                pool.push(SyncCell::new(scratch));
+            }
+        }
         let Some(InFlightStage { col, cancel }) = self.in_flight.retire(outcome.id()) else {
             return;
         };
-        let TaskOutcome::Finished { output: result, .. } = outcome else {
+        let TaskOutcome::Finished {
+            output: StageOutput { result, .. },
+            ..
+        } = outcome
+        else {
             self.store.forget(col);
             if cancel.is_cancelled() {
                 self.forgotten.push(col);
@@ -376,7 +405,7 @@ impl GenerationStage {
             .collect();
         let heightmaps = merged.maps.clone();
         let ticks = generated_ticks::column_ticks(&merged.ticks, &ctx.blocks);
-        let structures = structures_for(ctx, col);
+        let structures = structures_for(ctx, col, &mut self.aquifer);
 
         self.priority_index.remove(&col);
         self.fresh.remove(&key);
@@ -417,13 +446,17 @@ impl GenerationStage {
     }
 }
 
-fn structures_for(ctx: &FillContext, column: ColumnPos) -> ChunkStructures {
+fn structures_for(
+    ctx: &FillContext,
+    column: ColumnPos,
+    aquifer: &mut AquiferMemory,
+) -> ChunkStructures {
     let Some(index) = ctx.structures.as_deref() else {
         return ChunkStructures::default();
     };
     let frozen = &index.tables().frozen;
     let mut structures = ChunkStructures::default();
-    for reaching in index.reaching_starts(column) {
+    for reaching in index.reaching_starts(column, aquifer) {
         let Some(start) = reaching.start() else {
             continue;
         };

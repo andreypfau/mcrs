@@ -13,6 +13,7 @@ use mcrs_minecraft_noise::sample_grid::SampleGrid;
 use mcrs_minecraft_random::legacy::LegacyRandom;
 use mcrs_minecraft_value_provider::HeightContext;
 use mcrs_minecraft_worldgen::beard::{Beard, BeardPiece, JunctionPoint};
+use mcrs_minecraft_worldgen_density::aquifer_memory::AquiferMemory;
 use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_density::router::{CLIMATE_ROOTS, EROSION, NoiseRouter};
 use mcrs_minecraft_worldgen_feature::placer::{BiomeMask, WorldStates};
@@ -31,7 +32,7 @@ use crate::modern_carvers::climate_target_at;
 use crate::multi_noise_biomes::MultiNoiseBiomeTable;
 use crate::probe_lattice::ProbeLattice;
 use crate::stages::extent;
-use crate::{base_column, base_height, first_free_kind, heightmap_kind};
+use crate::{HeightProbe, base_column, base_height, first_free_kind, heightmap_kind};
 use mcrs_minecraft_biome::{Biome, DecorationStep};
 use mcrs_minecraft_heightmap::HeightmapPredicates;
 use mcrs_minecraft_worldgen_structure::frozen::{DimensionStructureTables, SetId, StructureId};
@@ -315,11 +316,14 @@ impl StructureIndex {
         }
     }
 
-    fn view(&self) -> View<'_> {
+    fn view(&self, aquifer: AquiferMemory) -> View<'_> {
         View {
             index: self,
-            ws: Workspace::new(),
-            lattice: ProbeLattice::default(),
+            probe: HeightProbe {
+                ws: Workspace::new(),
+                lattice: ProbeLattice::default(),
+                aquifer,
+            },
             columns: HashMap::new(),
         }
     }
@@ -343,7 +347,7 @@ impl StructureIndex {
     }
 
     pub fn site(&self, chunk: ColumnPos, structure: StructureId) -> Option<Site> {
-        self.site_in(&mut self.view(), chunk, structure)
+        self.site_in(&mut self.view(AquiferMemory::default()), chunk, structure)
     }
 
     fn site_in(
@@ -356,7 +360,7 @@ impl StructureIndex {
     }
 
     pub fn start_of(&self, chunk: ColumnPos, structure: StructureId) -> Option<Start> {
-        let mut view = self.view();
+        let mut view = self.view(AquiferMemory::default());
         let site = self
             .site_in(&mut view, chunk, structure)
             .filter(|site| site.biome_ok)?;
@@ -453,7 +457,7 @@ impl StructureIndex {
     }
 
     pub fn tile_starts(&self, tile: StartTile) -> Vec<(ColumnPos, Start)> {
-        let mut view = self.view();
+        let mut view = self.view(AquiferMemory::default());
         let mut starts = Vec::new();
         for chunk in tile.chunks() {
             for (set, _) in &self.tables.live {
@@ -489,12 +493,16 @@ impl StructureIndex {
         starts
     }
 
-    pub fn reaching_starts(&self, column: ColumnPos) -> Vec<ReachingStart> {
+    pub fn reaching_starts(
+        &self,
+        column: ColumnPos,
+        aquifer: &mut AquiferMemory,
+    ) -> Vec<ReachingStart> {
         if self.tables.live.is_empty() {
             return Vec::new();
         }
         let footprint = footprint(column);
-        let mut view = self.view();
+        let mut view = self.view(std::mem::take(aquifer));
         let mut starts: Vec<ReachingStart> = Vec::new();
         let radius = MAX_STRUCTURE_DISTANCE;
         let min = ColumnPos::new(column.x - radius, column.z - radius);
@@ -511,6 +519,7 @@ impl StructureIndex {
                 starts.push(reaching);
             }
         }
+        *aquifer = view.probe.aquifer;
         starts.sort_by_key(|reaching| {
             reaching
                 .start()
@@ -520,7 +529,7 @@ impl StructureIndex {
     }
 
     pub fn starts_reaching(&self, column: ColumnPos) -> Vec<(ColumnPos, Start)> {
-        self.reaching_starts(column)
+        self.reaching_starts(column, &mut AquiferMemory::default())
             .iter()
             .filter_map(|reaching| {
                 reaching
@@ -539,8 +548,8 @@ impl StructureIndex {
         starts.sort_by_key(|(chunk, start)| self.step_key(*chunk, start));
     }
 
-    pub fn beard(&self, column: ColumnPos) -> Option<Beard> {
-        let reaching = self.reaching_starts(column);
+    pub fn beard(&self, column: ColumnPos, aquifer: &mut AquiferMemory) -> Option<Beard> {
+        let reaching = self.reaching_starts(column, aquifer);
         self.beard_from(column, reaching.iter().filter_map(ReachingStart::start))
     }
 
@@ -599,7 +608,7 @@ impl StructureIndex {
     }
 
     pub fn selected(&self, set: SetId, chunk: ColumnPos) -> Option<StructureId> {
-        self.selected_site(&mut self.view(), set, chunk)
+        self.selected_site(&mut self.view(AquiferMemory::default()), set, chunk)
             .map(|(structure, _)| structure)
     }
 
@@ -626,7 +635,7 @@ impl StructureIndex {
     }
 
     pub fn noise_biomes(&self) -> impl FnMut(IVec3) -> Option<u16> + '_ {
-        let mut view = self.view();
+        let mut view = self.view(AquiferMemory::default());
         move |block| view.biome_at(block)
     }
 
@@ -651,7 +660,7 @@ impl StructureIndex {
                 }
             }
         }
-        let mut view = self.view();
+        let mut view = self.view(AquiferMemory::default());
         locate(
             self.seed,
             origin,
@@ -764,8 +773,7 @@ fn plane_admits(
 
 struct View<'a> {
     index: &'a StructureIndex,
-    ws: Workspace,
-    lattice: ProbeLattice,
+    probe: HeightProbe,
     columns: HashMap<(i32, i32), Vec<VoxelId>>,
 }
 
@@ -775,7 +783,7 @@ impl SiteWorld for View<'_> {
             BiomeLookup::MultiNoise(table) => {
                 let target = climate_target_at(
                     &self.index.router,
-                    &mut self.ws,
+                    &mut self.probe.ws,
                     block.x >> 2,
                     block.y >> 2,
                     block.z >> 2,
@@ -783,7 +791,9 @@ impl SiteWorld for View<'_> {
                 table.biome_at(target).map(u16::from)
             }
             BiomeLookup::Fixed(biome) => Some(*biome),
-            BiomeLookup::TheEnd(end) => Some(end.at(&self.index.router, &mut self.ws, block >> 2)),
+            BiomeLookup::TheEnd(end) => {
+                Some(end.at(&self.index.router, &mut self.probe.ws, block >> 2))
+            }
             BiomeLookup::None => None,
         }
     }
@@ -804,7 +814,7 @@ impl SiteWorld for View<'_> {
             BiomeLookup::TheEnd(end) => {
                 return (min_quart_y..=max_quart_y).any(|quart_y| {
                     let quart = IVec3::new(x >> 2, quart_y, z >> 2);
-                    biomes.contains(end.at(&self.index.router, &mut self.ws, quart) as usize)
+                    biomes.contains(end.at(&self.index.router, &mut self.probe.ws, quart) as usize)
                 });
             }
             BiomeLookup::None => return false,
@@ -818,7 +828,7 @@ impl SiteWorld for View<'_> {
         let mut values = vec![0.0f32; CLIMATE_ROOTS.len() * cells];
         self.index
             .router
-            .fill_climate(&mut self.ws, &volume, &mut values);
+            .fill_climate(&mut self.probe.ws, &volume, &mut values);
         (0..cells).any(|at| {
             let target = TargetPoint::new(
                 values[at],
@@ -845,8 +855,9 @@ impl SiteWorld for View<'_> {
                     (lo.y..=hi.y).all(|y| {
                         (lo.z..=hi.z).all(|z| {
                             let quart = IVec3::new(x, y, z);
-                            biomes
-                                .contains(end.at(&self.index.router, &mut self.ws, quart) as usize)
+                            biomes.contains(
+                                end.at(&self.index.router, &mut self.probe.ws, quart) as usize
+                            )
                         })
                     })
                 });
@@ -859,7 +870,7 @@ impl SiteWorld for View<'_> {
         let mut values = vec![0.0f32; CLIMATE_ROOTS.len() * cells];
         self.index
             .router
-            .fill_climate(&mut self.ws, &volume, &mut values);
+            .fill_climate(&mut self.probe.ws, &volume, &mut values);
         (0..cells).all(|at| {
             let target = TargetPoint::new(
                 values[at],
@@ -883,8 +894,7 @@ impl SiteWorld for View<'_> {
             .expect("a structure projected to a heightmap needs the heightmap predicates");
         base_height(
             &self.index.router,
-            &mut self.ws,
-            &mut self.lattice,
+            &mut self.probe,
             predicates,
             first_free_kind(heightmap),
             x,
@@ -900,8 +910,7 @@ impl SiteWorld for View<'_> {
         let states = self.columns.entry((x, z)).or_insert_with(|| {
             base_column(
                 &index.router,
-                &mut self.ws,
-                &mut self.lattice,
+                &mut self.probe,
                 x,
                 z,
                 index.accessor_min_y,

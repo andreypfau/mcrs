@@ -3,6 +3,10 @@ use super::corpus;
 #[cfg(test)]
 use crate::ColumnBiomes;
 #[cfg(test)]
+use crate::ColumnCaches;
+#[cfg(test)]
+use crate::GenerationScratch;
+#[cfg(test)]
 use crate::modern_carvers::{ModernCarverBlockIds, TerrainCarving};
 use crate::multi_noise_biomes::MultiNoiseBiomeTable;
 #[cfg(test)]
@@ -18,6 +22,8 @@ use crate::{
 use mcrs_minecraft_biome::overworld_preset::overworld_parameter_list;
 #[cfg(test)]
 use mcrs_minecraft_biome::parameter_list::Preset;
+#[cfg(test)]
+use mcrs_minecraft_biome::zoom::FiddleCache;
 use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_registries::Registries;
 #[cfg(test)]
@@ -225,6 +231,7 @@ fn surfaced_column_with(
         None,
         None,
         &CancellationToken::new(),
+        &mut ColumnCaches::default(),
     )
     .expect("the column fills");
     let biomes = multi_noise_palettes(
@@ -234,6 +241,7 @@ fn surfaced_column_with(
         section_x * 16,
         section_z * 16,
         y_sections,
+        &mut FiddleCache::default(),
     );
 
     let mut mask = CarvingMask::new(-63, 319 - 7);
@@ -394,13 +402,8 @@ fn a_carved_top_bares_dirt_that_is_surfaced_again_and_water_is_never_carved() {
             false,
         );
 
-        let grass = VoxelId::from(
-            corpus()
-                .default_state("minecraft:grass_block")
-                .unwrap()
-                .number(),
-        );
-        let dirt = VoxelId::from(corpus().default_state("minecraft:dirt").unwrap().number());
+        let state = |name| VoxelId::from(corpus().default_state(name).unwrap().number());
+        let (grass, dirt) = (state("minecraft:grass_block"), state("minecraft:dirt"));
         let fluid = router.default_fluid_state;
         let CarvedTops {
             mask,
@@ -422,6 +425,7 @@ fn a_carved_top_bares_dirt_that_is_surfaced_again_and_water_is_never_carved() {
             None,
             None,
             &CancellationToken::new(),
+            &mut ColumnCaches::default(),
         )
         .expect("the column fills");
         let biomes = multi_noise_palettes(
@@ -431,6 +435,7 @@ fn a_carved_top_bares_dirt_that_is_surfaced_again_and_water_is_never_carved() {
             section_x * 16,
             section_z * 16,
             &y_sections,
+            &mut FiddleCache::default(),
         );
         let carver_ids = ModernCarverBlockIds::for_test(Vec::new());
         apply_material_surface(
@@ -654,7 +659,7 @@ fn a_fixed_biome_source_drives_that_biome_s_material_rules() {
     use mcrs_minecraft_biome::source::BiomeSource;
     use mcrs_voxel::ColumnPos;
 
-    use crate::stages::fill_column;
+    use crate::stages::fill_pooled;
     use crate::task::CancellationToken;
 
     let generate = |biome: &str| -> (Vec<VoxelId>, Vec<u8>) {
@@ -668,16 +673,15 @@ fn a_fixed_biome_source_drives_that_biome_s_material_rules() {
             BiomeSource::Fixed { biome: fixed },
         );
 
-        let y_sections = ctx.y_sections.clone();
-        let mut column = ColumnBlocks::new(&y_sections);
+        let mut scratch = GenerationScratch::default();
         let mut cells = AquiferCells::default();
-        let snapshot = fill_column(
+        let snapshot = fill_pooled(
             &ctx,
             ColumnPos::new(3, -7),
-            &mut column,
             None,
             &mut cells,
             &CancellationToken::new(),
+            &mut scratch,
         )
         .expect("the fill was not cancelled");
 
@@ -763,6 +767,7 @@ fn surfaced_column_fixed(
         None,
         None,
         &CancellationToken::new(),
+        &mut ColumnCaches::default(),
     )
     .expect("the column fills");
 
