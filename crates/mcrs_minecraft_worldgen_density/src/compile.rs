@@ -664,6 +664,7 @@ impl<'a> Compiler<'a> {
                 upper_bound,
                 lower_bound,
                 cell_height: cell_height as i32,
+                hoisted: Box::new([]),
             },
         ))
     }

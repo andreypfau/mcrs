@@ -508,6 +508,7 @@ mod tests {
                 upper_bound: 1,
                 lower_bound: -64,
                 cell_height: 8,
+                hoisted: Box::new([]),
             },
             Node::Constant(-8.0),
             Node::Binary {

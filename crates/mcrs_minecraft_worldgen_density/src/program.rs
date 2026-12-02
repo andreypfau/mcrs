@@ -233,6 +233,7 @@ pub enum Node {
         upper_bound: NodeId,
         lower_bound: i32,
         cell_height: i32,
+        hoisted: Box<[NodeId]>,
     },
 }
 
@@ -389,10 +390,14 @@ impl Node {
             Node::FindTopSurface {
                 density,
                 upper_bound,
+                hoisted,
                 ..
             } => {
                 f(density);
                 f(upper_bound);
+                for id in hoisted {
+                    f(id);
+                }
             }
         }
     }
@@ -400,7 +405,14 @@ impl Node {
     pub(crate) fn visit_local_inputs(&self, f: &mut impl FnMut(NodeId)) {
         match self {
             Node::Interpolated { .. } | Node::Slice { .. } => {}
-            Node::FindTopSurface { upper_bound, .. } => f(*upper_bound),
+            Node::FindTopSurface {
+                upper_bound,
+                hoisted,
+                ..
+            } => {
+                f(*upper_bound);
+                hoisted.iter().copied().for_each(&mut *f);
+            }
             other => other.visit_inputs(f),
         }
     }
@@ -438,6 +450,7 @@ pub struct Program {
     ranges: Box<[Interval]>,
     plans: Box<[Plan]>,
     plan_of: Box<[u32]>,
+    descent_of: Box<[u32]>,
     roots: Box<[NodeId]>,
     cell_count: usize,
 }
@@ -458,6 +471,15 @@ pub(crate) struct SeededPlan {
     target: NodeId,
 }
 
+struct Descent<'a> {
+    density: NodeId,
+    upper_bound: NodeId,
+    lower_bound: i32,
+    cell_height: i32,
+    hoisted: &'a [NodeId],
+    seeded: Option<SeededPlan>,
+}
+
 pub(crate) struct Seed<'a> {
     pub plane: &'a SampleGrid,
     pub values: &'a [f32],
@@ -469,6 +491,7 @@ pub struct Workspace {
     offset: Vec<u32>,
     lattices: Vec<Lattice>,
     probe: Vec<f32>,
+    given: Vec<f32>,
     sliced: Vec<f32>,
     windows: Vec<Window>,
     nested: Option<Box<Workspace>>,
@@ -506,13 +529,14 @@ impl Lattice {
 
 impl Program {
     pub fn new(
-        nodes: Vec<Node>,
+        mut nodes: Vec<Node>,
         axes: Vec<Axes>,
         ranges: Vec<Interval>,
         roots: Vec<NodeId>,
     ) -> Self {
         assert_eq!(nodes.len(), axes.len());
         assert_eq!(nodes.len(), ranges.len());
+        hoist_top_surface_inputs(&mut nodes, &axes);
         let mut entries: Vec<NodeId> = Vec::new();
         let add = |entries: &mut Vec<NodeId>, id: NodeId| {
             if !entries.contains(&id) {
@@ -555,6 +579,17 @@ impl Program {
             }
             plans.push(Plan::new(&nodes, &axes, &ranges, entry, &[], &[]));
         }
+        let mut descent_of = vec![u32::MAX; nodes.len()];
+        for (node, descent) in nodes.iter().zip(&mut descent_of) {
+            if let Node::FindTopSurface {
+                density, hoisted, ..
+            } = node
+                && !hoisted.is_empty()
+            {
+                *descent = plans.len() as u32;
+                plans.push(Plan::new(&nodes, &axes, &ranges, *density, hoisted, &[]));
+            }
+        }
 
         Self {
             nodes: nodes.into_boxed_slice(),
@@ -562,6 +597,7 @@ impl Program {
             ranges: ranges.into_boxed_slice(),
             plans: plans.into_boxed_slice(),
             plan_of: plan_of.into_boxed_slice(),
+            descent_of: descent_of.into_boxed_slice(),
             roots: roots.into_boxed_slice(),
             cell_count,
         }
@@ -588,6 +624,17 @@ impl Program {
     #[inline]
     pub fn root_node(&self, root: usize) -> NodeId {
         self.roots.get(root).copied().unwrap_or_default()
+    }
+
+    fn descent_of(&self, id: NodeId) -> Option<SeededPlan> {
+        let plan = self.descent_of.get(id as usize).copied()?;
+        let Node::FindTopSurface { density, .. } = self.node(id) else {
+            return None;
+        };
+        (plan != u32::MAX).then_some(SeededPlan {
+            plan,
+            target: *density,
+        })
     }
 
     #[inline]
@@ -1036,23 +1083,13 @@ impl Program {
         ws.sliced = sliced;
     }
 
-    #[cfg_attr(
-        mcrs_lint,
-        expect(
-            mcrs::too_many_arguments,
-            reason = "independent inputs of one top-surface fill"
-        )
-    )]
     fn fill_top_surface(
         &self,
         ws: &mut Workspace,
         volume: &SampleGrid,
         window: &Window,
         id: NodeId,
-        density: NodeId,
-        upper_bound: NodeId,
-        lower_bound: i32,
-        cell_height: i32,
+        descent: &Descent<'_>,
     ) {
         let axes = self.axes_of(id);
         let ext = stratum(axes, &window.grid);
@@ -1068,10 +1105,7 @@ impl Program {
                     ext.block_z(iz),
                     window.x + ix as usize,
                     window.z + iz as usize,
-                    density,
-                    upper_bound,
-                    lower_bound,
-                    cell_height,
+                    descent,
                 );
                 if let Some(out) = ws.values.get_mut(slot) {
                     *out = value;
@@ -1096,12 +1130,17 @@ impl Program {
         bz: i32,
         ix: usize,
         iz: usize,
-        density: NodeId,
-        upper_bound: NodeId,
-        lower_bound: i32,
-        cell_height: i32,
+        descent: &Descent<'_>,
     ) -> f32 {
         const BATCH: i64 = 64;
+        let &Descent {
+            density,
+            upper_bound,
+            lower_bound,
+            cell_height,
+            hoisted,
+            seeded,
+        } = descent;
 
         let upper = if self.axes_of(upper_bound) & AXIS_Y == 0 {
             let buf = ws.read(self, upper_bound, volume);
@@ -1127,6 +1166,23 @@ impl Program {
             return lower_bound as f32;
         }
 
+        let mut given = std::mem::take(&mut ws.given);
+        given.clear();
+        for &id in hoisted {
+            let buf = ws.read(self, id, volume);
+            let value = Runs::new(buf, self.axes_of(id), volume)
+                .col(ix, iz)
+                .first()
+                .copied()
+                .unwrap_or_default();
+            given.push(value);
+        }
+        let plane = SampleGrid::point(IVec3::new(bx, 0, bz));
+        let seed = Seed {
+            plane: &plane,
+            values: &given,
+        };
+
         let mut nested = ws.nested.take().unwrap_or_default();
         let mut probe = std::mem::take(&mut ws.probe);
         let mut found = lower_bound;
@@ -1142,7 +1198,12 @@ impl Program {
                 IVec3::new(bx, min_y, bz),
                 IVec3::new(1, cell_height, 1),
             );
-            self.fill_node(&mut nested, &span, density, &mut probe);
+            let filled = seeded.is_some_and(|seeded| {
+                self.fill_seeded(&mut nested, &span, seeded, &seed, &mut probe)
+            });
+            if !filled {
+                self.fill_node(&mut nested, &span, density, &mut probe);
+            }
             if let Some(k) = probe.iter().rposition(|&v| v > 0.0) {
                 found = min_y + k as i32 * cell_height;
                 break;
@@ -1153,6 +1214,7 @@ impl Program {
         ws.absorb(&mut nested);
         ws.nested = Some(nested);
         ws.probe = probe;
+        ws.given = given;
         found as f32
     }
 
@@ -1229,23 +1291,23 @@ impl Program {
             self.fill_slice(ws, volume, id, input, axis, coordinate);
             return;
         }
-        if let &Node::FindTopSurface {
+        if let Node::FindTopSurface {
             density,
             upper_bound,
             lower_bound,
             cell_height,
+            hoisted,
         } = node
         {
-            self.fill_top_surface(
-                ws,
-                volume,
-                window,
-                id,
-                density,
-                upper_bound,
-                lower_bound,
-                cell_height,
-            );
+            let descent = Descent {
+                density: *density,
+                upper_bound: *upper_bound,
+                lower_bound: *lower_bound,
+                cell_height: *cell_height,
+                hoisted,
+                seeded: self.descent_of(id),
+            };
+            self.fill_top_surface(ws, volume, window, id, &descent);
             return;
         }
         let axes = self.axes_of(id);
@@ -1493,6 +1555,54 @@ impl Program {
 }
 
 #[inline]
+fn hoist_top_surface_inputs(nodes: &mut [Node], axes: &[Axes]) {
+    for id in 0..nodes.len() {
+        let Some(&Node::FindTopSurface { density, .. }) = nodes.get(id) else {
+            continue;
+        };
+        let frontier = xz_frontier(nodes, axes, density);
+        if let Some(Node::FindTopSurface { hoisted, .. }) = nodes.get_mut(id) {
+            *hoisted = frontier;
+        }
+    }
+}
+
+fn xz_frontier(nodes: &[Node], axes: &[Axes], root: NodeId) -> Box<[NodeId]> {
+    let axes_of = |id: NodeId| axes.get(id as usize).copied().unwrap_or(NO_AXES);
+    if axes_of(root) & AXIS_Y == 0 {
+        return Box::new([]);
+    }
+    let mut reached = vec![false; nodes.len()];
+    let mut frontier = vec![false; nodes.len()];
+    if let Some(reached) = reached.get_mut(root as usize) {
+        *reached = true;
+    }
+    for (i, node) in nodes.iter().enumerate().take(root as usize + 1).rev() {
+        if reached.get(i) != Some(&true) {
+            continue;
+        }
+        node.visit_local_inputs(&mut |j| {
+            let hoistable = !matches!(
+                nodes.get(j as usize),
+                Some(Node::Interpolated { .. } | Node::Slice { .. })
+            );
+            let slot = match axes_of(j) {
+                NO_AXES => None,
+                axes if axes & AXIS_Y != 0 => reached.get_mut(j as usize),
+                _ if hoistable => frontier.get_mut(j as usize),
+                _ => None,
+            };
+            if let Some(slot) = slot {
+                *slot = true;
+            }
+        });
+    }
+    let hoisted: Vec<NodeId> = (0..nodes.len() as NodeId)
+        .filter(|&id| frontier.get(id as usize) == Some(&true))
+        .collect();
+    hoisted.into_boxed_slice()
+}
+
 fn seed_origin(plane: &SampleGrid, volume: &SampleGrid) -> Option<IVec3> {
     let step = plane.step_block();
     if step.x != volume.step_block().x || step.z != volume.step_block().z {
@@ -2174,6 +2284,7 @@ mod tests {
                 upper_bound: 1,
                 lower_bound,
                 cell_height: 8,
+                hoisted: Box::new([]),
             },
         ];
         program(nodes, vec![AXIS_Y, NO_AXES, NO_AXES], vec![2])
