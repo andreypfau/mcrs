@@ -378,7 +378,7 @@ pub fn fill_pooled(
 
     let beard = ctx.structures.as_deref().and_then(|index| {
         let _beard = info_span!("world::column_beard").entered();
-        index.beard_from(col, plan.starts.iter().map(|(_, start)| start))
+        index.beard_from(col, plan.adapting_starts.iter().map(|(_, start)| start))
     });
     let mut filled = {
         let _gen = info_span!("world::column_gen").entered();

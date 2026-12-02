@@ -47,7 +47,7 @@ pub enum ColumnCarving {
 #[derive(Clone, Default)]
 pub struct ColumnPlan {
     pub carving: ColumnCarving,
-    pub starts: Vec<(ColumnPos, Start)>,
+    pub adapting_starts: Vec<(ColumnPos, Start)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -242,7 +242,11 @@ impl GenerationPlanner {
         match carving.and(starts) {
             Readiness::Ready => Some(ColumnPlan {
                 carving: self.carving_of(inputs, column)?,
-                starts: self.reaching(inputs, column)?,
+                adapting_starts: self.reaching_where(
+                    inputs,
+                    column,
+                    StructureIndex::adapts_terrain,
+                )?,
             }),
             Readiness::Waiting => None,
         }
@@ -266,6 +270,15 @@ impl GenerationPlanner {
         inputs: &PlanInputs<'_>,
         column: ColumnPos,
     ) -> Option<Vec<(ColumnPos, Start)>> {
+        self.reaching_where(inputs, column, |_, _| true)
+    }
+
+    fn reaching_where(
+        &self,
+        inputs: &PlanInputs<'_>,
+        column: ColumnPos,
+        keep: impl Fn(&StructureIndex, &Start) -> bool,
+    ) -> Option<Vec<(ColumnPos, Start)>> {
         let Some(index) = inputs.structures() else {
             return Some(Vec::new());
         };
@@ -275,9 +288,11 @@ impl GenerationPlanner {
         {
             return None;
         }
-        Some(index.reaching(column, |tile| {
-            ready(&self.start_tiles, &tile).map_or(&[][..], |starts| &starts[..])
-        }))
+        Some(index.reaching_where(
+            column,
+            |tile| ready(&self.start_tiles, &tile).map_or(&[][..], |starts| &starts[..]),
+            |start| keep(index, start),
+        ))
     }
 
     #[must_use]

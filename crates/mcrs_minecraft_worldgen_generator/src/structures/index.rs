@@ -21,11 +21,11 @@ use mcrs_minecraft_worldgen_feature::template::Projection;
 use mcrs_minecraft_worldgen_feature_place::terrain_skin::{
     BiomeClimate, RAIN_TEMPERATURE, temperature,
 };
-use mcrs_minecraft_worldgen_structure::StructurePlacement;
 use mcrs_minecraft_worldgen_structure::placement::{
     SpreadPlacement, excluded_in_range, fixed_biome_window, frequency_gate, ring_starts,
     scan_biome_window, select_with_removal,
 };
+use mcrs_minecraft_worldgen_structure::{StructurePlacement, TerrainAdaptation};
 use rayon::prelude::*;
 
 use crate::modern_carvers::climate_target_at;
@@ -448,6 +448,15 @@ impl StructureIndex {
         column: ColumnPos,
         tile: impl FnMut(StartTile) -> &'a [(ColumnPos, Start)],
     ) -> Vec<(ColumnPos, Start)> {
+        self.reaching_where(column, tile, |_| true)
+    }
+
+    pub fn reaching_where<'a>(
+        &self,
+        column: ColumnPos,
+        tile: impl FnMut(StartTile) -> &'a [(ColumnPos, Start)],
+        keep: impl Fn(&Start) -> bool,
+    ) -> Vec<(ColumnPos, Start)> {
         if self.tables.live.is_empty() {
             return Vec::new();
         }
@@ -458,6 +467,7 @@ impl StructureIndex {
             .filter(|(chunk, start)| {
                 chunk.chebyshev_distance(column) <= MAX_STRUCTURE_DISTANCE
                     && start.bounds.intersects(footprint)
+                    && keep(start)
             })
             .cloned()
             .collect();
@@ -494,6 +504,14 @@ impl StructureIndex {
 
     fn in_step_order(&self, starts: &mut [(ColumnPos, Start)]) {
         starts.sort_by_key(|(chunk, start)| self.step_key(*chunk, start));
+    }
+
+    #[must_use]
+    pub fn adapts_terrain(&self, start: &Start) -> bool {
+        self.tables
+            .frozen
+            .structure(start.structure)
+            .is_some_and(|structure| structure.adaptation != TerrainAdaptation::None)
     }
 
     pub fn beard_from<'a>(
