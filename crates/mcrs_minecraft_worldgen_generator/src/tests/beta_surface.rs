@@ -72,9 +72,9 @@ fn beta_surface_bedrock_matches_back2beta_oracle() {
     );
 
     let mut rng = crate::beta_surface_rng(chunk_x, chunk_z);
-    let column = ColumnBlocks::from_sections(&sections, &y_sections);
+    let mut column = ColumnBlocks::from_sections(&sections, &y_sections);
     apply_beta_surface(
-        &column,
+        &mut column,
         block_x,
         block_z,
         &router,

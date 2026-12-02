@@ -87,7 +87,7 @@ pub fn spans_dimension(y_sections: &[i32], min_y: i32, height: i32) -> bool {
     reason = "rewrites every strip of the column from the top down in one pass"
 )]
 pub fn apply_material_surface(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     section_x: i32,
     section_z: i32,
     tops: &mut [i32; 256],
@@ -175,7 +175,7 @@ pub fn apply_material_surface(
                 height,
                 min_y,
                 [fluid, lava],
-                |step| match step {
+                |column, step| match step {
                     Visit::Run {
                         top,
                         bottom,
@@ -345,13 +345,13 @@ pub(crate) enum Descent {
 }
 
 pub(crate) fn descend_strip(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     x: i32,
     z: i32,
     height: i32,
     min_y: i32,
     fluids: [VoxelId; 2],
-    mut visit: impl FnMut(Visit) -> Descent,
+    mut visit: impl FnMut(&mut ColumnBlocks, Visit) -> Descent,
 ) {
     let air = VoxelId::default();
     let is_fluid = |state: VoxelId| fluids.contains(&state);
@@ -372,35 +372,41 @@ pub(crate) fn descend_strip(
             depth_above = 0;
             water_level = NO_WATER;
             let bottom = column.run_bottom(x, z, y, min_y, old);
-            visit(Visit::OpenRun { top: y, bottom });
+            visit(column, Visit::OpenRun { top: y, bottom });
             y = bottom;
         } else if is_fluid(old) {
             if water_level == NO_WATER {
                 water_level = y + 1;
             }
             let bottom = column.run_bottom(x, z, y, min_y, old);
-            visit(Visit::OpenRun { top: y, bottom });
+            visit(column, Visit::OpenRun { top: y, bottom });
             y = bottom;
         } else {
             if next_ceiling >= y {
                 next_ceiling = column
                     .highest_below(x, z, y, min_y, |state| state == air || is_fluid(state))
                     .map_or(WAY_BELOW_MIN_Y, |floor| floor + 1);
-                visit(Visit::Run {
-                    top: y,
-                    bottom: next_ceiling.max(min_y),
-                    ceiling: next_ceiling,
-                    depth_above: depth_above + 1,
-                    water_level,
-                });
+                visit(
+                    column,
+                    Visit::Run {
+                        top: y,
+                        bottom: next_ceiling.max(min_y),
+                        ceiling: next_ceiling,
+                        depth_above: depth_above + 1,
+                        water_level,
+                    },
+                );
             }
             depth_above += 1;
-            let descent = visit(Visit::Block {
-                y,
-                depth_above,
-                depth_below: y - next_ceiling + 1,
-                water_level,
-            });
+            let descent = visit(
+                column,
+                Visit::Block {
+                    y,
+                    depth_above,
+                    depth_below: y - next_ceiling + 1,
+                    water_level,
+                },
+            );
             if let Descent::Through(bottom) = descent {
                 let bottom = bottom
                     .max(next_ceiling.max(min_y).max(column.present_bottom(y)))
@@ -424,7 +430,7 @@ struct Span {
 }
 
 fn write_span(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     tops: &mut [i32; 256],
     min_y: i32,
     mut carving: Option<&mut TerrainCarving<'_, '_>>,
@@ -468,7 +474,7 @@ fn height_of(tops: &[i32; 256], x: i32, z: i32, min_y: i32) -> i32 {
 }
 
 pub(crate) fn set_block(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     tops: &mut [i32; 256],
     min_y: i32,
     x: i32,
@@ -500,7 +506,7 @@ pub(crate) fn set_block(
     )
 )]
 fn eroded_badlands(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     tops: &mut [i32; 256],
     program: &MaterialProgram,
     density: &Program,
@@ -550,7 +556,7 @@ fn eroded_badlands(
     )
 )]
 fn frozen_ocean(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     tops: &mut [i32; 256],
     program: &MaterialProgram,
     density: &Program,
@@ -568,7 +574,7 @@ fn frozen_ocean(
 ) {
     let air = VoxelId::default();
     let sample = |which, scale: f64| noise_2d(program, density, which, block_x, block_z, scale);
-    let set_block = |tops: &mut [i32; 256], y: i32, state: VoxelId| {
+    let set_block = |column: &mut ColumnBlocks, tops: &mut [i32; 256], y: i32, state: VoxelId| {
         if !carving.is_some_and(|carving| carving.is_carved(x, y, z)) {
             set_block(column, tops, min_y, x, y, z, state);
         }
@@ -600,10 +606,10 @@ fn frozen_ocean(
             || old == fluid && y > bottom as i32 && y < sea_level && random.next_f64() > 0.15
         {
             if snow_depth <= max_snow_depth && y > min_snow_height {
-                set_block(tops, y, states.snow_block);
+                set_block(column, tops, y, states.snow_block);
                 snow_depth += 1;
             } else {
-                set_block(tops, y, states.packed_ice);
+                set_block(column, tops, y, states.packed_ice);
             }
         }
     }

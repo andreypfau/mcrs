@@ -292,7 +292,7 @@ fn terrain_maps(ctx: &FillContext, column: &ColumnBlocks) -> Option<TerrainHeigh
 fn beta_surface_and_caves(
     ctx: &FillContext,
     col: ColumnPos,
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     router: &NoiseRouter,
     ws: &mut Workspace,
     height: HeightContext,
@@ -478,7 +478,7 @@ pub struct ColumnRegion<'a> {
     center: ColumnPos,
     layout: ColumnLayout,
     snapshots: &'a RegionSnapshots,
-    blocks: &'a ColumnBlocks,
+    blocks: &'a mut ColumnBlocks,
     ctx: &'a FillContext,
     state_count: usize,
     maps: Option<ColumnHeightmapSet>,
@@ -492,7 +492,7 @@ pub struct ColumnRegion<'a> {
 impl<'a> ColumnRegion<'a> {
     pub fn new(
         snapshots: &'a RegionSnapshots,
-        blocks: &'a ColumnBlocks,
+        blocks: &'a mut ColumnBlocks,
         ctx: &'a FillContext,
         cubes: &'a mut RingCubes,
     ) -> Self {
@@ -1159,11 +1159,11 @@ mod tests {
         let y_sections: Arc<[i32]> = Arc::from(vec![0i32, 1]);
         let center = ColumnPos::new(-1, 2);
         let snapshots = region_of(center, &y_sections, VoxelId(1));
-        let column = ColumnBlocks::new(&y_sections);
+        let mut column = ColumnBlocks::new(&y_sections);
         column.unpack(&snapshots[4].sections);
         let ctx = bare_fill_context(build_beta_router());
         let mut cubes = crate::RingCubes::default();
-        let mut region = ColumnRegion::new(&snapshots, &column, &ctx, &mut cubes);
+        let mut region = ColumnRegion::new(&snapshots, &mut column, &ctx, &mut cubes);
 
         let (cx, cz) = (center.x * 16 + 3, center.z * 16 + 4);
         region.set(BlockPos::new(cx, 20, cz), VoxelId(7));
@@ -1208,11 +1208,11 @@ mod tests {
         let y_sections: Arc<[i32]> = Arc::from(vec![0i32, 1]);
         let center = ColumnPos::new(-1, 2);
         let snapshots = region_of(center, &y_sections, VoxelId(1));
-        let column = ColumnBlocks::new(&y_sections);
+        let mut column = ColumnBlocks::new(&y_sections);
         column.unpack(&snapshots[4].sections);
         let ctx = bare_fill_context(build_beta_router());
         let mut cubes = crate::RingCubes::default();
-        let mut region = ColumnRegion::new(&snapshots, &column, &ctx, &mut cubes);
+        let mut region = ColumnRegion::new(&snapshots, &mut column, &ctx, &mut cubes);
         let mut rng = WorldgenRandom::new(3);
         let own = witch(
             BlockPos::new(center.x * 16 + 3, 20, center.z * 16 + 4),

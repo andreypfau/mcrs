@@ -101,7 +101,7 @@ fn beta_id_for_modern(modern: BlockStateId) -> u8 {
 }
 
 fn carve(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     chunk_x: i32,
     chunk_z: i32,
     world_seed: i64,
@@ -198,9 +198,9 @@ mod exhaustive {
                 &mut ColumnCaches::default(),
             );
             let mut rng = crate::beta_surface_rng(chunk_x, chunk_z);
-            let column = ColumnBlocks::from_sections(&sections, &self.y_sections);
+            let mut column = ColumnBlocks::from_sections(&sections, &self.y_sections);
             apply_beta_surface(
-                &column,
+                &mut column,
                 chunk_x * 16,
                 chunk_z * 16,
                 &self.router,
@@ -209,9 +209,9 @@ mod exhaustive {
                 &mut rng,
             );
             column.write_back(&mut sections);
-            let column = ColumnBlocks::from_sections(&sections, &self.y_sections);
+            let mut column = ColumnBlocks::from_sections(&sections, &self.y_sections);
             carve(
-                &column,
+                &mut column,
                 chunk_x,
                 chunk_z,
                 self.router.world_seed as i64,
@@ -312,8 +312,8 @@ mod exhaustive {
                 write_pre_cave(&mut sections, &y_sections, fix_col, local_x, local_z);
             }
 
-            let column = ColumnBlocks::from_sections(&sections, &y_sections);
-            carve(&column, *cx, *cz, world_seed, &router, &table);
+            let mut column = ColumnBlocks::from_sections(&sections, &y_sections);
+            carve(&mut column, *cx, *cz, world_seed, &router, &table);
             column.write_back(&mut sections);
 
             for fix_col in fixture_cols.iter() {

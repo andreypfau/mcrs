@@ -401,9 +401,9 @@ mod exhaustive {
             );
 
             let mut rng = crate::beta_surface_rng(*cx, *cz);
-            let column = ColumnBlocks::from_sections(&sections, &y_sections);
+            let mut column = ColumnBlocks::from_sections(&sections, &y_sections);
             apply_beta_surface(
-                &column,
+                &mut column,
                 block_x,
                 block_z,
                 &router,

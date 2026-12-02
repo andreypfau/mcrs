@@ -193,10 +193,18 @@ fn report_content(y_sections: &[i32], seed: u64) {
     )
     .expect("column");
     let mut rng = beta_surface_rng(0, 0);
-    apply_beta_surface(&column, 0, 0, &router, &biome_source, corpus(), &mut rng);
+    apply_beta_surface(
+        &mut column,
+        0,
+        0,
+        &router,
+        &biome_source,
+        corpus(),
+        &mut rng,
+    );
     let world_seed = router.world_seed as i64;
     apply_beta_carvers(
-        &column,
+        &mut column,
         0,
         0,
         world_seed,
@@ -212,7 +220,7 @@ fn report_content(y_sections: &[i32], seed: u64) {
     for (section, &section_y) in y_sections.iter().enumerate() {
         let mut count = 0u32;
         for cell in column.section_cells(section) {
-            if cell.get() != mcrs_minecraft_chunk::VoxelId::default() {
+            if *cell != mcrs_minecraft_chunk::VoxelId::default() {
                 count += 1;
             }
         }

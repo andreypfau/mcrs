@@ -441,7 +441,7 @@ struct FillBuffers {
     )
 )]
 fn fill_column(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     block_x: i32,
     block_z: i32,
     noise_router: &NoiseRouter,
@@ -542,7 +542,7 @@ fn fill_column(
     )
 )]
 fn fill_column_dense(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     block_x: i32,
     block_z: i32,
     noise_router: &NoiseRouter,
@@ -554,7 +554,10 @@ fn fill_column_dense(
 ) -> bool {
     let noise_min_y = noise_router.noise.min_y;
     let noise_max_y = noise_min_y + noise_router.noise.height.get() as i32;
-    for (index, &section_y) in column.y_sections().iter().enumerate() {
+    for index in 0..column.y_sections().len() {
+        let Some(&section_y) = column.y_sections().get(index) else {
+            break;
+        };
         if cancel.is_cancelled() {
             return false;
         }
@@ -590,7 +593,13 @@ fn record_tops(tops: &mut [i32; 256], base: IVec3, cell: IVec3, top: i32) {
     }
 }
 
-fn fill_cell_box(column: &ColumnBlocks, index: usize, base: IVec3, cell: IVec3, state: VoxelId) {
+fn fill_cell_box(
+    column: &mut ColumnBlocks,
+    index: usize,
+    base: IVec3,
+    cell: IVec3,
+    state: VoxelId,
+) {
     column.fill_box_in_section(
         index,
         base.x,
@@ -611,7 +620,7 @@ fn fill_cell_box(column: &ColumnBlocks, index: usize, base: IVec3, cell: IVec3, 
     )
 )]
 fn fill_blocks(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     index: usize,
     volume: &SampleGrid,
     origin: IVec3,
@@ -1172,7 +1181,7 @@ pub fn beta_surface_rng(chunk_x: i32, chunk_z: i32) -> LegacyRandom {
     reason = "the depth cases share one random stream in one pass"
 )]
 pub fn apply_beta_surface(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     block_x: i32,
     block_z: i32,
     noise_router: &NoiseRouter,

@@ -48,24 +48,32 @@ const STONE: VoxelId = VoxelId(1);
 const WATER: VoxelId = VoxelId(2);
 
 #[cfg(test)]
-fn walk(column: &ColumnBlocks, height: i32, min_y: i32) -> Vec<(i32, i32, i32, i32)> {
+fn walk(column: &mut ColumnBlocks, height: i32, min_y: i32) -> Vec<(i32, i32, i32, i32)> {
     let mut seen = Vec::new();
-    descend_strip(column, 0, 0, height, min_y, [WATER, VoxelId(3)], |step| {
-        if let Visit::Block {
-            y,
-            depth_above,
-            depth_below,
-            water_level,
-        } = step
-        {
-            seen.push((y, depth_above, depth_below, water_level));
-        }
-        Descent::Step
-    });
+    descend_strip(
+        column,
+        0,
+        0,
+        height,
+        min_y,
+        [WATER, VoxelId(3)],
+        |_, step| {
+            if let Visit::Block {
+                y,
+                depth_above,
+                depth_below,
+                water_level,
+            } = step
+            {
+                seen.push((y, depth_above, depth_below, water_level));
+            }
+            Descent::Step
+        },
+    );
     seen
 }
 
-pub fn fill(column: &ColumnBlocks, range: std::ops::RangeInclusive<i32>, state: VoxelId) {
+pub fn fill(column: &mut ColumnBlocks, range: std::ops::RangeInclusive<i32>, state: VoxelId) {
     for y in range {
         column.set(0, y, 0, state);
     }
@@ -73,11 +81,11 @@ pub fn fill(column: &ColumnBlocks, range: std::ops::RangeInclusive<i32>, state: 
 
 #[test]
 fn the_descent_reports_depths_water_and_the_floor_below_a_run() {
-    let column = ColumnBlocks::new(&[0, 1]);
-    fill(&column, 3..=9, STONE);
-    fill(&column, 10..=12, WATER);
+    let mut column = ColumnBlocks::new(&[0, 1]);
+    fill(&mut column, 3..=9, STONE);
+    fill(&mut column, 10..=12, WATER);
 
-    let seen = walk(&column, 13, 0);
+    let seen = walk(&mut column, 13, 0);
 
     let expected: Vec<_> = (3..=9)
         .rev()
@@ -89,10 +97,10 @@ fn the_descent_reports_depths_water_and_the_floor_below_a_run() {
 
 #[test]
 fn a_run_down_to_the_bottom_of_the_dimension_has_no_floor_under_it() {
-    let column = ColumnBlocks::new(&[0, 1]);
-    fill(&column, 0..=31, STONE);
+    let mut column = ColumnBlocks::new(&[0, 1]);
+    fill(&mut column, 0..=31, STONE);
 
-    let seen = walk(&column, 32, 0);
+    let seen = walk(&mut column, 32, 0);
 
     let below = |y: i32| y - WAY_BELOW_MIN_Y + 1;
     assert_eq!(seen.first().copied(), Some((31, 1, below(31), NO_WATER)));
@@ -101,11 +109,11 @@ fn a_run_down_to_the_bottom_of_the_dimension_has_no_floor_under_it() {
 
 #[test]
 fn a_section_this_dispatch_does_not_carry_is_skipped_rather_than_the_bottom() {
-    let column = ColumnBlocks::new(&[0, 2]);
-    fill(&column, 0..=15, STONE);
-    fill(&column, 32..=47, STONE);
+    let mut column = ColumnBlocks::new(&[0, 2]);
+    fill(&mut column, 0..=15, STONE);
+    fill(&mut column, 32..=47, STONE);
 
-    let seen = walk(&column, 48, 0);
+    let seen = walk(&mut column, 48, 0);
 
     let below = |y: i32| y - WAY_BELOW_MIN_Y + 1;
     assert_eq!(seen.first().copied(), Some((47, 1, below(47), NO_WATER)));
@@ -118,23 +126,23 @@ fn a_section_this_dispatch_does_not_carry_is_skipped_rather_than_the_bottom() {
 
 #[test]
 fn writing_air_at_the_top_lowers_the_height_and_writing_a_block_raises_it() {
-    let column = ColumnBlocks::new(&[0, 1]);
-    fill(&column, 0..=9, STONE);
-    fill(&column, 12..=12, STONE);
+    let mut column = ColumnBlocks::new(&[0, 1]);
+    fill(&mut column, 0..=9, STONE);
+    fill(&mut column, 12..=12, STONE);
     let mut tops = [NO_TOP; 256];
     tops[0] = 12;
 
-    set_block(&column, &mut tops, 0, 0, 12, 0, AIR);
+    set_block(&mut column, &mut tops, 0, 0, 12, 0, AIR);
     assert_eq!(tops[0], 9);
-    set_block(&column, &mut tops, 0, 0, 5, 0, AIR);
+    set_block(&mut column, &mut tops, 0, 0, 5, 0, AIR);
     assert_eq!(tops[0], 9, "carving below the top leaves the height alone");
-    set_block(&column, &mut tops, 0, 0, 20, 0, STONE);
+    set_block(&mut column, &mut tops, 0, 0, 20, 0, STONE);
     assert_eq!(tops[0], 20);
 
     for y in (0..=9).rev() {
-        set_block(&column, &mut tops, 0, 0, y, 0, AIR);
+        set_block(&mut column, &mut tops, 0, 0, y, 0, AIR);
     }
-    set_block(&column, &mut tops, 0, 0, 20, 0, AIR);
+    set_block(&mut column, &mut tops, 0, 0, 20, 0, AIR);
     assert_eq!(tops[0], NO_TOP);
 }
 
@@ -269,7 +277,7 @@ fn surfaced_column_with(
     let mut scratch = MaterialScratch::default();
     scratch.bypass_shortcuts(bypass_shortcuts);
     apply_material_surface(
-        &column,
+        &mut column,
         section_x,
         section_z,
         &mut filled.tops,
@@ -331,11 +339,10 @@ fn bypassing_every_shortcut_writes_the_same_blocks_under_carving() {
             let plain = uncarved.section_cells(section).iter();
             for (at, ((left, right), plain)) in cells.zip(others).zip(plain).enumerate() {
                 assert_eq!(
-                    left.get(),
-                    right.get(),
+                    *left, *right,
                     "section {section_y} block {at} of {section_x},{section_z} differs under carving"
                 );
-                carved_changes += usize::from(left.get() != plain.get());
+                carved_changes += usize::from(*left != *plain);
             }
         }
     }
@@ -439,7 +446,7 @@ fn a_carved_top_bares_dirt_that_is_surfaced_again_and_water_is_never_carved() {
         );
         let carver_ids = ModernCarverBlockIds::for_test(Vec::new());
         apply_material_surface(
-            &column,
+            &mut column,
             section_x,
             section_z,
             &mut filled.tops,
@@ -534,7 +541,7 @@ fn bypassing_every_shortcut_writes_the_same_blocks() {
         for (index, &section_y) in y_sections.iter().enumerate() {
             let (left, right) = (memoised.section_cells(index), bypassed.section_cells(index));
             for (at, (left, right)) in left.iter().zip(right).enumerate() {
-                let (left, right) = (left.get(), right.get());
+                let (left, right) = (*left, *right);
                 assert_eq!(
                     left, right,
                     "section {section_y} block {at} of {section_x},{section_z} differs with the shortcuts bypassed"
@@ -777,7 +784,7 @@ fn surfaced_column_fixed(
     let mut scratch = MaterialScratch::default();
     scratch.bypass_shortcuts(bypass_shortcuts);
     apply_material_surface(
-        &column,
+        &mut column,
         section_x,
         section_z,
         &mut filled.tops,
@@ -842,7 +849,7 @@ fn shortcuts_write_the_blocks_of_the_full_descent(seeds: &[u64], columns: i32) {
             for (section, &section_y) in y_sections.iter().enumerate() {
                 let cells = memoised.section_cells(section).iter();
                 for (at, (left, right)) in cells.zip(bypassed.section_cells(section)).enumerate() {
-                    let (left, right) = (left.get(), right.get());
+                    let (left, right) = (*left, *right);
                     assert_eq!(
                         left, right,
                         "seed {seed}: section {section_y} block {at} of {section_x},{section_z} \
@@ -907,7 +914,7 @@ fn settled_badlands_runs_write_the_bands_the_descent_would(columns: &[(i32, i32)
             for index in 0..y_sections.len() {
                 let (left, right) = (settled.section_cells(index), walked.section_cells(index));
                 for (at, (left, right)) in left.iter().zip(right).enumerate() {
-                    let (left, right) = (left.get(), right.get());
+                    let (left, right) = (*left, *right);
                     assert_eq!(
                         left, right,
                         "{biome} block {at} of section {index} at {section_x},{section_z} \

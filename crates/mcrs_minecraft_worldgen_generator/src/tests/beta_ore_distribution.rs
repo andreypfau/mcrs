@@ -107,10 +107,10 @@ fn the_region_takes_the_veins_the_box_takes() {
             None,
         )
     });
-    let column = ColumnBlocks::new(&ctx.y_sections);
+    let mut column = ColumnBlocks::new(&ctx.y_sections);
     column.unpack(&snapshots[4].sections);
     let mut cubes = crate::RingCubes::default();
-    let mut region = ColumnRegion::new(&snapshots, &column, &ctx, &mut cubes);
+    let mut region = ColumnRegion::new(&snapshots, &mut column, &ctx, &mut cubes);
     apply_beta_ores_in(&mut region, center.x, center.z, 12345, &ids);
 
     let mut counts = (0, 0);
@@ -155,10 +155,10 @@ fn the_populate_feature_is_the_populate_step() {
     });
 
     let writes = |populate: &dyn Fn(&mut ColumnRegion<'_>)| {
-        let column = ColumnBlocks::new(&ctx.y_sections);
+        let mut column = ColumnBlocks::new(&ctx.y_sections);
         column.unpack(&snapshots[4].sections);
         let mut cubes = crate::RingCubes::default();
-        let mut region = ColumnRegion::new(&snapshots, &column, &ctx, &mut cubes);
+        let mut region = ColumnRegion::new(&snapshots, &mut column, &ctx, &mut cubes);
         populate(&mut region);
         region
             .finish()

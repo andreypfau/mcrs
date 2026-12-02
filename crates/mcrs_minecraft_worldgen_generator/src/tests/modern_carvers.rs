@@ -32,7 +32,7 @@ fn y_sections() -> Vec<i32> {
 
 fn stone_column() -> (ColumnBlocks, VoxelId, VoxelId) {
     let sections = y_sections();
-    let column = ColumnBlocks::new(&sections);
+    let mut column = ColumnBlocks::new(&sections);
     let stone: VoxelId = corpus()
         .default_state("minecraft:stone")
         .unwrap()
@@ -97,10 +97,10 @@ fn carving_an_overworld_column_frees_space_and_spares_bedrock() {
 
     let mut carved_columns = 0;
     for chunk_x in 0..3 {
-        let (column, stone, bedrock) = stone_column();
+        let (mut column, stone, bedrock) = stone_column();
         let mut cells = AquiferCells::default();
         apply_modern_carvers(
-            &column,
+            &mut column,
             chunk_x,
             0,
             12345,

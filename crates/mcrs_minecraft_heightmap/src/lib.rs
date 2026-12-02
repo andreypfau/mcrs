@@ -8,7 +8,6 @@ use mcrs_minecraft_chunk::{ColumnHeights, PalettedContainer, VoxelId};
 use mcrs_minecraft_registries::Tags;
 use mcrs_minecraft_resource::TagId;
 use mcrs_voxel::{LocalPos, SectionPos};
-use std::cell::Cell;
 use std::sync::Arc;
 
 #[derive(Debug, Clone)]
@@ -203,7 +202,7 @@ pub fn build_column_heightmaps(
 pub fn build_dense_heightmaps<'a>(
     y_sections: &[i32],
     wanted: HeightmapKinds,
-    section: impl Fn(usize) -> &'a [Cell<VoxelId>],
+    section: impl Fn(usize) -> &'a [VoxelId],
     predicates: &HeightmapPredicates,
 ) -> Option<ColumnHeightmapSet> {
     if (0..y_sections.len()).any(|index| section(index).len() != SectionPos::VOLUME) {
@@ -217,16 +216,16 @@ pub fn build_dense_heightmaps<'a>(
     )
 }
 
-fn uniform(cells: &[Cell<VoxelId>]) -> Option<VoxelId> {
-    let first = cells.first()?.get();
+fn uniform(cells: &[VoxelId]) -> Option<VoxelId> {
+    let first = *cells.first()?;
     let difference = cells
         .iter()
-        .fold(0u16, |bits, cell| bits | (cell.get().0 ^ first.0));
+        .fold(0u16, |bits, cell| bits | (cell.0 ^ first.0));
     (difference == 0).then_some(first)
 }
 
 enum SectionCells<'a> {
-    Dense(&'a [Cell<VoxelId>]),
+    Dense(&'a [VoxelId]),
     Palette(&'a PalettedContainer<VoxelId, { SectionPos::SIZE }>),
 }
 
@@ -255,7 +254,7 @@ impl SectionCells<'_> {
         match self {
             SectionCells::Dense(cells) => cells
                 .get(local_y * SectionPos::AREA + cell)
-                .map(Cell::get)
+                .copied()
                 .unwrap_or_default(),
             SectionCells::Palette(palette) => palette.get_local(LocalPos::new(
                 (cell & SectionPos::MASK) as u8,

@@ -297,7 +297,7 @@ fn natural(bench: &Bench, side: i32, offset: i32) {
             let mut tops = filled.tops;
             let t = Instant::now();
             apply_material_surface(
-                &column,
+                &mut column,
                 cx,
                 cz,
                 &mut tops,
@@ -331,7 +331,7 @@ fn natural(bench: &Bench, side: i32, offset: i32) {
             let mut tops = filled.tops;
             let t = Instant::now();
             apply_material_surface(
-                &column,
+                &mut column,
                 cx,
                 cz,
                 &mut tops,

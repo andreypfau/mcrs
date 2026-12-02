@@ -667,7 +667,7 @@ impl<'a, 'f> TerrainCarving<'a, 'f> {
     )
 )]
 pub fn apply_modern_carvers(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     chunk_x: i32,
     chunk_z: i32,
     world_seed: i64,
@@ -685,7 +685,7 @@ pub fn apply_modern_carvers(
     );
 }
 
-pub fn carve_unsurfaced(column: &ColumnBlocks, carving: &mut TerrainCarving<'_, '_>) {
+pub fn carve_unsurfaced(column: &mut ColumnBlocks, carving: &mut TerrainCarving<'_, '_>) {
     let router = carving.router;
     let open = [
         VoxelId::default(),
