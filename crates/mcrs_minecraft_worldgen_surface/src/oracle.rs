@@ -4,24 +4,33 @@ use crate::proto::{
     CaveSurface, MaterialCondition, MaterialConditionHolder, MaterialRule, MaterialRuleHolder,
 };
 use glam::IVec3;
+use mcrs_minecraft_biome::Biome;
+use mcrs_minecraft_block_predicate::block_state::BlockState;
 use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_numeric::remap;
 use mcrs_minecraft_random::Random;
+use mcrs_minecraft_registries::KeySet;
 use mcrs_minecraft_resource::ResourceLocationBuf;
 use mcrs_minecraft_value_provider::HeightContext;
 use std::collections::BTreeSet;
 
 pub(crate) type Visited = BTreeSet<(&'static str, bool)>;
 
+pub(crate) type TestInputs<'a> = MaterialInputs<
+    'a,
+    dyn Fn(&BlockState) -> Option<VoxelId> + 'a,
+    dyn Fn(&KeySet<Biome>) -> Option<Vec<u16>> + 'a,
+>;
+
 pub(crate) struct MaterialOracle<'a> {
-    inputs: &'a MaterialInputs<'a>,
+    inputs: &'a TestInputs<'a>,
     root: &'a MaterialRuleHolder,
     height: HeightContext,
 }
 
 impl<'a> MaterialOracle<'a> {
     pub(crate) fn new(
-        inputs: &'a MaterialInputs<'a>,
+        inputs: &'a TestInputs<'a>,
         root: &ResourceLocationBuf,
         height: HeightContext,
     ) -> Self {
@@ -363,7 +372,7 @@ mod tests {
     fn the_tape_and_the_oracle_agree_over_the_whole_context_range() {
         let (router, material) = build("overworld");
         let (rules, conditions) = material_corpus();
-        let inputs = MaterialInputs {
+        let inputs: TestInputs<'_> = MaterialInputs {
             rules: &rules,
             conditions: &conditions,
             block: &resolve_block,

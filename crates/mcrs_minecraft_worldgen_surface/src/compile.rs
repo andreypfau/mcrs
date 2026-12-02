@@ -297,21 +297,29 @@ pub enum SurfaceNoise {
     IcebergSurface,
 }
 
-pub struct MaterialInputs<'a> {
+pub struct MaterialInputs<'a, BlockFn, BiomeFn>
+where
+    BlockFn: ?Sized + Fn(&BlockState) -> Option<VoxelId>,
+    BiomeFn: ?Sized + Fn(&KeySet<mcrs_minecraft_biome::Biome>) -> Option<Vec<u16>>,
+{
     pub rules: &'a BTreeMap<ResourceLocationBuf, MaterialRuleHolder>,
     pub conditions: &'a BTreeMap<ResourceLocationBuf, MaterialConditionHolder>,
-    pub block: &'a dyn Fn(&BlockState) -> Option<VoxelId>,
-    pub biomes: &'a dyn Fn(&KeySet<mcrs_minecraft_biome::Biome>) -> Option<Vec<u16>>,
+    pub block: &'a BlockFn,
+    pub biomes: &'a BiomeFn,
 }
 
-pub fn build_router_and_material(
+pub fn build_router_and_material<BlockFn, BiomeFn>(
     settings: &NoiseGeneratorSettings,
     registry: &BTreeMap<ResourceLocationBuf, DensityFunctionHolder>,
     noises: &BTreeMap<ResourceLocationBuf, NoiseParam>,
     seed: u64,
     blocks: RouterBlocks,
-    inputs: &MaterialInputs<'_>,
-) -> Result<(NoiseRouter, MaterialProgram), CompileError> {
+    inputs: &MaterialInputs<'_, BlockFn, BiomeFn>,
+) -> Result<(NoiseRouter, MaterialProgram), CompileError>
+where
+    BlockFn: ?Sized + Fn(&BlockState) -> Option<VoxelId>,
+    BiomeFn: ?Sized + Fn(&KeySet<mcrs_minecraft_biome::Biome>) -> Option<Vec<u16>>,
+{
     let (mut router, mut material) = build_router_with(
         settings,
         registry,
@@ -333,12 +341,16 @@ pub fn build_router_and_material(
     Ok((router, material))
 }
 
-fn compile_material<'a>(
+fn compile_material<'a, BlockFn, BiomeFn>(
     compiler: &mut Compiler<'_>,
     roots: &mut Vec<NodeId>,
     settings: &NoiseGeneratorSettings,
-    inputs: &'a MaterialInputs<'a>,
-) -> Result<MaterialProgram, CompileError> {
+    inputs: &'a MaterialInputs<'a, BlockFn, BiomeFn>,
+) -> Result<MaterialProgram, CompileError>
+where
+    BlockFn: ?Sized + Fn(&BlockState) -> Option<VoxelId>,
+    BiomeFn: ?Sized + Fn(&KeySet<mcrs_minecraft_biome::Biome>) -> Option<Vec<u16>>,
+{
     let mut builder = Builder {
         compiler,
         roots,
@@ -412,10 +424,14 @@ fn compile_material<'a>(
     })
 }
 
-struct Builder<'a, 'c, 'r> {
+struct Builder<'a, 'c, 'r, BlockFn, BiomeFn>
+where
+    BlockFn: ?Sized + Fn(&BlockState) -> Option<VoxelId>,
+    BiomeFn: ?Sized + Fn(&KeySet<mcrs_minecraft_biome::Biome>) -> Option<Vec<u16>>,
+{
     compiler: &'a mut Compiler<'c>,
     roots: &'a mut Vec<NodeId>,
-    inputs: &'r MaterialInputs<'r>,
+    inputs: &'r MaterialInputs<'r, BlockFn, BiomeFn>,
     height: HeightContext,
     tape: Vec<Op>,
     conditions: Vec<CompiledCondition>,
@@ -431,7 +447,11 @@ struct Builder<'a, 'c, 'r> {
     condition_stack: Vec<ResourceLocationBuf>,
 }
 
-impl<'r> Builder<'_, '_, 'r> {
+impl<'r, BlockFn, BiomeFn> Builder<'_, '_, 'r, BlockFn, BiomeFn>
+where
+    BlockFn: ?Sized + Fn(&BlockState) -> Option<VoxelId>,
+    BiomeFn: ?Sized + Fn(&KeySet<mcrs_minecraft_biome::Biome>) -> Option<Vec<u16>>,
+{
     fn rule(&mut self, holder: &'r MaterialRuleHolder) -> Result<(), CompileError> {
         let depth = self.rule_stack.len();
         let rule = self.resolve_rule(holder)?;
