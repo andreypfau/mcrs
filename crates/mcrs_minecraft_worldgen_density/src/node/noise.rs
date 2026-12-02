@@ -3,6 +3,8 @@ use mcrs_minecraft_noise::interval::Interval;
 use mcrs_minecraft_noise::kernel::{Runs, at, each_column};
 use mcrs_minecraft_noise::sample_grid::SampleGrid;
 use mcrs_minecraft_noise::stack::ColumnScratch;
+#[cfg(feature = "fast")]
+use mcrs_minecraft_noise::stack::PlaneScale;
 use mcrs_minecraft_noise::stack::{NoiseStack, Octave};
 use mcrs_minecraft_noise::strata::{ALL_AXES, AXIS_X, AXIS_Y, AXIS_Z, Axes};
 
@@ -78,8 +80,26 @@ impl NoiseFunctionParams {
         Self::new(sampler, range, 0.25, 0.25)
     }
 
-    pub fn eval_plain(&self, noise: &NoiseStack<Octave>, out: &mut [f32], ext: &SampleGrid) {
+    pub fn eval_plain(
+        &self,
+        noise: &NoiseStack<Octave>,
+        out: &mut [f32],
+        ext: &SampleGrid,
+        scratch: &mut ShiftedScratch,
+    ) {
         out.fill(0.0);
+        #[cfg(feature = "fast")]
+        if ext.size().y == 1 {
+            let scale = PlaneScale {
+                xz_scale: self.xz_scale,
+                y_scale: self.y_scale,
+                amplitude: 1.0,
+            };
+            noise.add_to_plane(out, ext, scale, &mut scratch.coords);
+            return;
+        }
+        #[cfg(not(feature = "fast"))]
+        let _ = scratch;
         noise.add_to_volume(out, ext, self.xz_scale, self.y_scale, 1.0);
     }
 
@@ -239,9 +259,9 @@ mod tests {
         let head = column(-9, 13, -8, 2, 1);
 
         let mut run = [0.0f32; 5];
-        p.eval_plain(&n, &mut run, &c);
+        p.eval_plain(&n, &mut run, &c, &mut ShiftedScratch::default());
         let mut first = [0.0f32; 1];
-        p.eval_plain(&n, &mut first, &head);
+        p.eval_plain(&n, &mut first, &head, &mut ShiftedScratch::default());
         assert_eq!(first[0].to_bits(), run[0].to_bits());
 
         let shifted_run = shifted(&n, &p, &c, &[0.3], &[-0.2], &[0.7]);
@@ -259,13 +279,13 @@ mod tests {
             IVec3::new(2, 4, 3),
         );
         let mut box_out = vec![0.0f32; ext.len()];
-        p.eval_plain(&n, &mut box_out, &ext);
+        p.eval_plain(&n, &mut box_out, &ext, &mut ShiftedScratch::default());
 
         for iz in 0..2 {
             for ix in 0..3 {
                 let c = column(ext.block_x(ix), ext.block_z(iz), -8, 4, 5);
                 let mut run = [0.0f32; 5];
-                p.eval_plain(&n, &mut run, &c);
+                p.eval_plain(&n, &mut run, &c, &mut ShiftedScratch::default());
                 let base = ext.index_unchecked(ix, 0, iz);
                 for (i, value) in run.iter().enumerate() {
                     assert_eq!(
@@ -360,7 +380,7 @@ mod tests {
         for bx in -40..40 {
             let c = column(bx, 3, -2, 1, 4);
             let mut out = [0.0f32; 4];
-            p.eval_plain(&n, &mut out, &c);
+            p.eval_plain(&n, &mut out, &c, &mut ShiftedScratch::default());
             for (i, value) in out.iter().enumerate() {
                 let scalar = n.get(
                     bx as f64 * 0.25,
@@ -380,7 +400,12 @@ mod tests {
         let mut differing = 0;
         for bx in -10000..10000 {
             let mut out = [0.0f32; 1];
-            p.eval_plain(&n, &mut out, &column(bx, 7333, 0, 1, 1));
+            p.eval_plain(
+                &n,
+                &mut out,
+                &column(bx, 7333, 0, 1, 1),
+                &mut ShiftedScratch::default(),
+            );
             let scalar = n.get(bx as f64 * 0.6, 0.0, 7333.0 * 0.6);
             differing += (out[0].to_bits() != scalar.to_bits()) as usize;
         }

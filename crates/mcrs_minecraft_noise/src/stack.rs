@@ -2,6 +2,8 @@ use crate::Noise;
 use crate::gradient::GradientNoise;
 use crate::interval::Interval;
 use crate::jmath::mul_add;
+#[cfg(feature = "fast")]
+use crate::perlin::ScaledPoints;
 use crate::perlin::{LegacyPerlin2dNoise, PerlinNoise};
 use crate::sample_grid::SampleGrid;
 use crate::simplex::SimplexNoise;
@@ -176,18 +178,6 @@ impl<N: Noise> NoiseStack<N> {
         }
     }
 
-    pub fn fill_points(&self, out: &mut [f32], xs: &[f64], ys: &[f64], zs: &[f64]) {
-        out.fill(0.0);
-        for layer in &self.layers {
-            let frequency = layer.frequency;
-            let points = xs.iter().zip(ys).zip(zs);
-            for (slot, ((&x, &y), &z)) in out.iter_mut().zip(points) {
-                let sampled = layer.noise.get(x * frequency, y * frequency, z * frequency);
-                *slot = mul_add(layer.amplitude, sampled, *slot);
-            }
-        }
-    }
-
     #[cfg_attr(
         mcrs_lint,
         expect(
@@ -287,6 +277,84 @@ impl<N: Noise> NoiseStack<N> {
             );
         }
     }
+}
+
+impl NoiseStack<Octave> {
+    pub fn fill_points(&self, out: &mut [f32], xs: &[f64], ys: &[f64], zs: &[f64]) {
+        out.fill(0.0);
+        for layer in &self.layers {
+            let frequency = layer.frequency;
+            #[cfg(feature = "fast")]
+            if let Octave::Perlin(perlin) = &layer.noise {
+                let points = ScaledPoints {
+                    xs,
+                    ys,
+                    zs,
+                    scale: [frequency; 3],
+                };
+                perlin.add_points(out, &points, layer.amplitude);
+                continue;
+            }
+            let points = xs.iter().zip(ys).zip(zs);
+            for (slot, ((&x, &y), &z)) in out.iter_mut().zip(points) {
+                let sampled = layer.noise.get(x * frequency, y * frequency, z * frequency);
+                *slot = mul_add(layer.amplitude, sampled, *slot);
+            }
+        }
+    }
+
+    #[cfg(feature = "fast")]
+    pub fn add_to_plane(
+        &self,
+        out: &mut [f32],
+        plane: &SampleGrid,
+        scale: PlaneScale,
+        coords: &mut Vec<f64>,
+    ) {
+        let PlaneScale {
+            xz_scale,
+            y_scale,
+            amplitude,
+        } = scale;
+        let size = plane.size();
+        let count = out.len();
+        coords.clear();
+        for _ in 0..size.z {
+            coords.extend((0..size.x).map(|ix| f64::from(plane.block_x(ix))));
+        }
+        coords.extend((0..count).map(|_| f64::from(plane.block_y(0))));
+        for iz in 0..size.z {
+            coords.extend((0..size.x).map(|_| f64::from(plane.block_z(iz))));
+        }
+        let (xs, rest) = coords.split_at(count.min(coords.len()));
+        let (ys, zs) = rest.split_at(count.min(rest.len()));
+        for layer in &self.layers {
+            let layer_xz = xz_scale * layer.frequency;
+            let layer_y = y_scale * layer.frequency;
+            let layer_amplitude = amplitude * layer.amplitude;
+            if let Octave::Perlin(perlin) = &layer.noise {
+                let points = ScaledPoints {
+                    xs,
+                    ys,
+                    zs,
+                    scale: [layer_xz, layer_y, layer_xz],
+                };
+                perlin.add_points(out, &points, layer_amplitude);
+                continue;
+            }
+            layer
+                .noise
+                .add_to_volume(out, plane, layer_xz, layer_y, layer_amplitude);
+        }
+    }
+}
+
+#[cfg(feature = "fast")]
+#[derive(Debug, Clone, Copy)]
+pub struct PlaneScale {
+    pub xz_scale: f64,
+    pub y_scale: f64,
+    pub amplitude: f32,
 }
 
 impl ColumnScratch {

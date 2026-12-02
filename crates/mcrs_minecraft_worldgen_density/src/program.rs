@@ -1390,7 +1390,7 @@ impl Program {
             Node::Constant(v) => out.fill(*v),
             Node::Gradient(p) => p.eval(out, &ext),
             Node::Noise { params } => match self.sampler(params.sampler()) {
-                Some(noise) => params.eval_plain(noise, out, &ext),
+                Some(noise) => params.eval_plain(noise, out, &ext, shifted),
                 None => out.fill(0.0),
             },
             Node::ShiftB { params } => match self.sampler(params.sampler()) {
