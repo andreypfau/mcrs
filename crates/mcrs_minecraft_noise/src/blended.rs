@@ -7,7 +7,6 @@ use crate::stack::{ColumnScratch, NoiseStack};
 use mcrs_minecraft_numeric as numeric;
 use mcrs_minecraft_random::RandomSource;
 use std::fmt;
-use std::sync::Arc;
 
 #[derive(Default)]
 pub struct BlendedScratch {
@@ -29,12 +28,14 @@ const MAIN_FACTOR: f64 = 12.75;
 const LIMIT_FIRST_OCTAVE: i32 = -15;
 const MAIN_FIRST_OCTAVE: i32 = -7;
 
+#[derive(Clone)]
 struct FbmSet {
     min_limit: NoiseStack<SmearedPerlinNoise>,
     max_limit: NoiseStack<SmearedPerlinNoise>,
     main: NoiseStack<SmearedPerlinNoise>,
 }
 
+#[derive(Clone)]
 struct Inner {
     xz_scale: f64,
     y_scale: f64,
@@ -91,7 +92,7 @@ fn declared_range(y_scale: f64, smear_scale_multiplier: f64) -> Interval {
 
 #[derive(Clone)]
 pub struct BlendedNoise {
-    inner: Arc<Inner>,
+    inner: Inner,
 }
 
 impl BlendedNoise {
@@ -123,7 +124,7 @@ impl BlendedNoise {
         let main = create_fbm(random, MAIN_FIRST_OCTAVE, main_smear_scale_y, MAIN_FACTOR);
 
         Self {
-            inner: Arc::new(Inner {
+            inner: Inner {
                 xz_scale,
                 y_scale,
                 xz_factor,
@@ -139,7 +140,7 @@ impl BlendedNoise {
                     max_limit,
                     main,
                 },
-            }),
+            },
         }
     }
 
@@ -177,7 +178,7 @@ impl BlendedNoise {
 
     pub fn eval(&self, out: &mut [f32], ext: &SampleGrid, scratch: &mut BlendedScratch) {
         let n = ext.size().y as usize;
-        let inner = &*self.inner;
+        let inner = &self.inner;
 
         let BlendedScratch { min, max, read } = scratch;
         min.clear();
@@ -401,7 +402,7 @@ mod tests {
     #[test]
     fn a_column_crossing_both_factor_bounds_matches_the_full_limit_columns() {
         let params = overworld();
-        let inner = &*params.inner;
+        let inner = &params.inner;
         let ext = SampleGrid::new(
             IVec3::new(1, 49, 1),
             IVec3::new(0, -64, 0),

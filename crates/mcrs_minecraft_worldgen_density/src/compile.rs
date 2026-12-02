@@ -138,12 +138,9 @@ pub struct Compiler<'a> {
     compiled: HashMap<ResourceLocationBuf, NodeId>,
     resolving: Vec<ResourceLocationBuf>,
     samplers: HashMap<NoiseHolder, Arc<NoiseStack<Octave>>>,
-    noise_params: HashMap<(usize, u64, u64), Arc<NoiseFunctionParams>>,
-    splines: HashMap<ProtoSpline, Arc<CompiledSpline>>,
-    blended: HashMap<[u64; 5], Arc<BlendedNoise>>,
-    end_islands: Option<Arc<EndIslandParams>>,
-    beta_terrain: Option<Arc<BetaTerrainNoises>>,
-    beta_climate: Option<Arc<BetaClimateNoises>>,
+    splines: HashMap<ProtoSpline, usize>,
+    beta_terrain: Option<BetaTerrainNoises>,
+    beta_climate: Option<BetaClimateNoises>,
     cells: usize,
 }
 
@@ -167,10 +164,7 @@ impl<'a> Compiler<'a> {
             compiled: HashMap::new(),
             resolving: Vec::new(),
             samplers: HashMap::new(),
-            noise_params: HashMap::new(),
             splines: HashMap::new(),
-            blended: HashMap::new(),
-            end_islands: None,
             beta_terrain: None,
             beta_climate: None,
             cells: 0,
@@ -405,21 +399,25 @@ impl<'a> Compiler<'a> {
         &mut self,
         x: &BlendedNoiseArguments,
     ) -> Result<NodeId, CompileError> {
-        let params = self.blended_params(
+        let scales = [
             x.xz_scale.0,
             x.y_scale.0,
             x.xz_factor.0,
             x.y_factor.0,
             x.smear_scale_multiplier.0,
-        );
-        let key = Key::OldBlendedNoise(Arc::as_ptr(&params) as usize);
-        Ok(self.intern(key, Node::OldBlendedNoise(params)))
+        ];
+        let key = Key::OldBlendedNoise(scales.map(f64::to_bits));
+        if let Some(&id) = self.interned.get(&key) {
+            return Ok(id);
+        }
+        let params = self.blended_noise(scales);
+        Ok(self.intern(key, Node::OldBlendedNoise(Box::new(params))))
     }
 
     fn compile_shift_b(&mut self, noise: &NoiseHolder) -> Result<NodeId, CompileError> {
         let sampler = self.noise_sampler(noise)?;
-        let params = self.shift_b_params(&sampler);
-        let key = Key::ShiftB(Arc::as_ptr(&params) as usize);
+        let key = Key::ShiftB(Arc::as_ptr(&sampler) as usize);
+        let params = NoiseFunctionParams::shift_b(sampler);
         Ok(self.intern(key, Node::ShiftB { params }))
     }
 
@@ -475,16 +473,11 @@ impl<'a> Compiler<'a> {
     }
 
     fn compile_end_islands(&mut self) -> Result<NodeId, CompileError> {
-        let params = match &self.end_islands {
-            Some(params) => Arc::clone(params),
-            None => {
-                let params = Arc::new(EndIslandParams::new(self.seed));
-                self.end_islands = Some(Arc::clone(&params));
-                params
-            }
-        };
-        let key = Key::EndOuterIslands(Arc::as_ptr(&params) as usize);
-        Ok(self.intern(key, Node::EndOuterIslands(params)))
+        if let Some(&id) = self.interned.get(&Key::EndOuterIslands) {
+            return Ok(id);
+        }
+        let params = Box::new(EndIslandParams::new(self.seed));
+        Ok(self.intern(Key::EndOuterIslands, Node::EndOuterIslands(params)))
     }
 
     fn compile_noise(
@@ -497,19 +490,19 @@ impl<'a> Compiler<'a> {
         shift_z: &DensityFunctionHolder,
     ) -> Result<NodeId, CompileError> {
         let sampler = self.noise_sampler(noise)?;
-        let params = self.noise_params(&sampler, xz_scale, y_scale);
-        let pointer = Arc::as_ptr(&params) as usize;
+        let noise_key = NoiseKey::new(&sampler, xz_scale, y_scale);
+        let params = NoiseFunctionParams::new(sampler, xz_scale, y_scale);
         if self.resolves_to_zero_constant(shift_x)
             && self.resolves_to_zero_constant(shift_y)
             && self.resolves_to_zero_constant(shift_z)
         {
-            return Ok(self.intern(Key::Noise(pointer), Node::Noise { params }));
+            return Ok(self.intern(Key::Noise(noise_key), Node::Noise { params }));
         }
         let x = self.compile(shift_x)?;
         let y = self.compile(shift_y)?;
         let z = self.compile(shift_z)?;
         Ok(self.intern(
-            Key::ShiftedNoise(pointer, x, y, z),
+            Key::ShiftedNoise(noise_key, x, y, z),
             Node::ShiftedNoise { params, x, y, z },
         ))
     }
@@ -699,8 +692,8 @@ impl<'a> Compiler<'a> {
 
     fn compile_shift(&mut self, noise: &NoiseHolder, y_scale: f64) -> Result<NodeId, CompileError> {
         let sampler = self.noise_sampler(noise)?;
-        let params = self.noise_params(&sampler, 0.25, y_scale);
-        let key = Key::Noise(Arc::as_ptr(&params) as usize);
+        let key = Key::Noise(NoiseKey::new(&sampler, 0.25, y_scale));
+        let params = NoiseFunctionParams::new(sampler, 0.25, y_scale);
         let inner = self.intern(key, Node::Noise { params });
         Ok(self.affine(inner, 4.0, 0.0))
     }
@@ -719,17 +712,15 @@ impl<'a> Compiler<'a> {
         for coordinate in &order {
             coords.push(self.compile(coordinate)?);
         }
-        let compiled = match self.splines.get(spline) {
-            Some(compiled) => Arc::clone(compiled),
-            None => {
-                let compiled = Arc::new(CompiledSpline {
-                    root: spline_value(spline, &order),
-                });
-                self.splines.insert(spline.clone(), Arc::clone(&compiled));
-                compiled
-            }
-        };
-        let key = Key::Spline(Arc::as_ptr(&compiled) as *const u8 as usize, coords.clone());
+        let next = self.splines.len();
+        let ordinal = *self.splines.entry(spline.clone()).or_insert(next);
+        let key = Key::Spline(ordinal, coords.clone());
+        if let Some(&id) = self.interned.get(&key) {
+            return Ok(id);
+        }
+        let compiled = Box::new(CompiledSpline {
+            root: spline_value(spline, &order),
+        });
         Ok(self.intern(
             key,
             Node::Spline {
@@ -996,73 +987,28 @@ impl<'a> Compiler<'a> {
         )
     }
 
-    fn noise_params(
-        &mut self,
-        sampler: &Arc<NoiseStack<Octave>>,
-        xz_scale: f64,
-        y_scale: f64,
-    ) -> Arc<NoiseFunctionParams> {
-        let key = (
-            Arc::as_ptr(sampler) as usize,
-            xz_scale.to_bits(),
-            y_scale.to_bits(),
-        );
-        if let Some(params) = self.noise_params.get(&key) {
-            return Arc::clone(params);
-        }
-        let params = Arc::new(NoiseFunctionParams::new(
-            Arc::clone(sampler),
+    fn blended_noise(&self, scales: [f64; 5]) -> BlendedNoise {
+        let [
             xz_scale,
             y_scale,
-        ));
-        self.noise_params.insert(key, Arc::clone(&params));
-        params
-    }
-
-    fn shift_b_params(&mut self, sampler: &Arc<NoiseStack<Octave>>) -> Arc<NoiseFunctionParams> {
-        let key = (Arc::as_ptr(sampler) as usize, u64::MAX, u64::MAX);
-        if let Some(params) = self.noise_params.get(&key) {
-            return Arc::clone(params);
-        }
-        let params = Arc::new(NoiseFunctionParams::shift_b(Arc::clone(sampler)));
-        self.noise_params.insert(key, Arc::clone(&params));
-        params
-    }
-
-    fn blended_params(
-        &mut self,
-        xz_scale: f64,
-        y_scale: f64,
-        xz_factor: f64,
-        y_factor: f64,
-        smear_scale_multiplier: f64,
-    ) -> Arc<BlendedNoise> {
-        let key = [
-            xz_scale.to_bits(),
-            y_scale.to_bits(),
-            xz_factor.to_bits(),
-            y_factor.to_bits(),
-            smear_scale_multiplier.to_bits(),
-        ];
-        if let Some(params) = self.blended.get(&key) {
-            return Arc::clone(params);
-        }
+            xz_factor,
+            y_factor,
+            smear_scale_multiplier,
+        ] = scales;
         let mut random = if self.legacy_random {
             RandomSource::new(self.seed, true)
         } else {
             let mut root = self.random.clone();
             root.fork_hash("minecraft:terrain")
         };
-        let params = Arc::new(BlendedNoise::new(
+        BlendedNoise::new(
             &mut random,
             xz_scale,
             y_scale,
             xz_factor,
             y_factor,
             smear_scale_multiplier,
-        ));
-        self.blended.insert(key, Arc::clone(&params));
-        params
+        )
     }
 
     pub fn noise_sampler(
@@ -1130,18 +1076,16 @@ impl<'a> Compiler<'a> {
         root.fork_hash(name)
     }
 
-    fn beta_terrain(&mut self) -> Arc<BetaTerrainNoises> {
-        Arc::clone(
-            self.beta_terrain
-                .get_or_insert_with(|| Arc::new(BetaTerrainNoises::new(self.seed))),
-        )
+    fn beta_terrain(&mut self) -> &BetaTerrainNoises {
+        let seed = self.seed;
+        self.beta_terrain
+            .get_or_insert_with(|| BetaTerrainNoises::new(seed))
     }
 
-    fn beta_climate(&mut self) -> Arc<BetaClimateNoises> {
-        Arc::clone(
-            self.beta_climate
-                .get_or_insert_with(|| Arc::new(BetaClimateNoises::new(self.seed))),
-        )
+    fn beta_climate(&mut self) -> &BetaClimateNoises {
+        let seed = self.seed;
+        self.beta_climate
+            .get_or_insert_with(|| BetaClimateNoises::new(seed))
     }
 
     fn create_legacy_noise(&mut self, id: &ResourceLocationBuf) -> Option<NoiseStack<Octave>> {
@@ -1236,16 +1180,33 @@ fn remap_inputs(node: &mut Node, map: &[NodeId]) {
     node.visit_inputs_mut(&mut |id| *id = map.get(*id as usize).copied().unwrap_or_default());
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct NoiseKey {
+    sampler: usize,
+    xz_scale: u64,
+    y_scale: u64,
+}
+
+impl NoiseKey {
+    fn new(sampler: &Arc<NoiseStack<Octave>>, xz_scale: f64, y_scale: f64) -> Self {
+        Self {
+            sampler: Arc::as_ptr(sampler) as usize,
+            xz_scale: xz_scale.to_bits(),
+            y_scale: y_scale.to_bits(),
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Eq, Hash)]
 enum Key {
     Constant(u32),
     DeclaredConstant(u32, u32, u32),
     Gradient(Axis, Tiling, u32, u32, u32, u32),
-    Noise(usize),
+    Noise(NoiseKey),
     ShiftB(usize),
     DistanceToPoint(DistanceParams),
-    EndOuterIslands(usize),
-    OldBlendedNoise(usize),
+    EndOuterIslands,
+    OldBlendedNoise([u64; 5]),
     Affine(NodeId, u32, u32),
     PiecewiseAffine(NodeId, u32, u32, u32),
     Unary(UnaryOp, NodeId),
@@ -1255,7 +1216,7 @@ enum Key {
     Binary(BinaryOp, NodeId, NodeId),
     Round(NodeId, NodeId, RoundKind),
     Lerp(NodeId, NodeId, NodeId),
-    ShiftedNoise(usize, NodeId, NodeId, NodeId),
+    ShiftedNoise(NoiseKey, NodeId, NodeId, NodeId),
     RangeChoice(NodeId, u32, u32, NodeId, NodeId),
     ConstRangeChoice(NodeId, u32, u32, u32, u32),
     IntervalSelect(NodeId, Vec<u32>, Vec<NodeId>),

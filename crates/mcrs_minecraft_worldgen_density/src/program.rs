@@ -20,7 +20,6 @@ use mcrs_minecraft_noise::strata::{
     ALL_AXES, AXIS_X, AXIS_Y, AXIS_Z, Axes, NO_AXES, axis_bit, extent, run_len, stratum,
 };
 use mcrs_minecraft_numeric as numeric;
-use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum UnaryOp {
@@ -131,14 +130,14 @@ pub enum Node {
     Constant(f32),
     Gradient(GradientParams),
     Noise {
-        params: Arc<NoiseFunctionParams>,
+        params: NoiseFunctionParams,
     },
     ShiftB {
-        params: Arc<NoiseFunctionParams>,
+        params: NoiseFunctionParams,
     },
     DistanceToPoint(DistanceParams),
-    EndOuterIslands(Arc<EndIslandParams>),
-    OldBlendedNoise(Arc<BlendedNoise>),
+    EndOuterIslands(Box<EndIslandParams>),
+    OldBlendedNoise(Box<BlendedNoise>),
 
     Affine {
         input: NodeId,
@@ -189,7 +188,7 @@ pub enum Node {
         second: NodeId,
     },
     ShiftedNoise {
-        params: Arc<NoiseFunctionParams>,
+        params: NoiseFunctionParams,
         x: NodeId,
         y: NodeId,
         z: NodeId,
@@ -210,12 +209,12 @@ pub enum Node {
     },
     IntervalSelect {
         input: NodeId,
-        thresholds: Arc<[f32]>,
-        arms: Arc<[NodeId]>,
+        thresholds: Box<[f32]>,
+        arms: Box<[NodeId]>,
     },
     Spline {
-        spline: Arc<CompiledSpline>,
-        coords: Arc<[NodeId]>,
+        spline: Box<CompiledSpline>,
+        coords: Box<[NodeId]>,
     },
 
     Interpolated {
@@ -325,10 +324,10 @@ impl Node {
     }
 
     pub(crate) fn visit_inputs_mut(&mut self, f: &mut impl FnMut(&mut NodeId)) {
-        fn rewrite_all(slice: &mut Arc<[NodeId]>, f: &mut impl FnMut(&mut NodeId)) {
-            let mut owned = slice.to_vec();
-            owned.iter_mut().for_each(&mut *f);
-            *slice = owned.into();
+        fn rewrite_all(slice: &mut [NodeId], f: &mut impl FnMut(&mut NodeId)) {
+            for id in slice {
+                f(id);
+            }
         }
         match self {
             Node::Constant(_)
