@@ -94,6 +94,7 @@ pub(crate) struct GenerationStage {
     pub(crate) run_scratches: Vec<GenerationScratch>,
     pub(crate) planner: GenerationPlanner,
     pub(crate) parked: Vec<ColumnPos>,
+    pub(crate) prefetch: Vec<ColumnKey>,
     pub(crate) pool: TaskPool,
 }
 
@@ -169,6 +170,7 @@ impl GenerationStage {
             run_scratches: Vec::new(),
             planner: GenerationPlanner::default(),
             parked: Vec::new(),
+            prefetch: Vec::new(),
             pool,
         }
     }
@@ -198,6 +200,7 @@ impl GenerationStage {
         };
         self.priority_index.insert(col, key);
         self.fresh.insert(key);
+        self.prefetch.push(key);
         self.climbed.push(col);
         self.unscreened.push(col);
     }

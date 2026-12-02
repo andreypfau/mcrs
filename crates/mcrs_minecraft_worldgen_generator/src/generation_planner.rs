@@ -253,6 +253,16 @@ impl GenerationPlanner {
         }
     }
 
+    pub fn prefetch(
+        &mut self,
+        inputs: &PlanInputs<'_>,
+        columns: ColumnSpan,
+        jobs: &mut Vec<PlanJob>,
+    ) {
+        self.request_carving(inputs, columns, jobs);
+        self.request_starts(inputs, columns, jobs);
+    }
+
     pub fn starts(
         &mut self,
         inputs: &PlanInputs<'_>,

@@ -101,6 +101,7 @@ impl GenerationStage {
             fills: Vec::new(),
             jobs: Vec::new(),
         };
+        self.prefetch_plans(&ctx, &mut dispatcher.jobs);
         if dispatcher.continue_ladders(self, &mut remaining) == Pass::Going {
             dispatcher.walk_fresh(self, &mut remaining);
         }
@@ -115,6 +116,18 @@ impl GenerationStage {
                 in_flight = self.in_flight.len(),
                 "dispatched column stages"
             );
+        }
+    }
+
+    fn prefetch_plans(&mut self, ctx: &FillContext, jobs: &mut Vec<PlanJob>) {
+        let Some(inputs) = ctx.plan_inputs() else {
+            return;
+        };
+        let reach = self.fill_reach();
+        self.prefetch.sort_unstable();
+        for key in self.prefetch.drain(..) {
+            self.planner
+                .prefetch(&inputs, ColumnSpan::around(key.col, reach), jobs);
         }
     }
 
