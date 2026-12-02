@@ -1,7 +1,7 @@
 use crate::density::{
-    AMPLIFIED_TERRAIN, BASE_3D_NOISE_END, CELL_4, CELL_8, END_ISLANDS, LARGE_BIOMES_TERRAIN,
-    OVERWORLD, OVERWORLD_TERRAIN, RIDGES, SLOPED_CHEESE_END, Terrain, full_noise,
-    peaks_and_valleys, slide_end_like, slide_nether_like,
+    AMPLIFIED_TERRAIN, BASE_3D_NOISE_END, CELL_4, CELL_8, END_ISLANDS, HEIGHT_128, HEIGHT_192,
+    HEIGHT_256, LARGE_BIOMES_TERRAIN, OVERWORLD, OVERWORLD_TERRAIN, RIDGES, SLOPED_CHEESE_END,
+    Terrain, full_noise, peaks_and_valleys, slide_end_like, slide_nether_like,
 };
 use mcrs_minecraft_block::block_keys::Block;
 use mcrs_minecraft_block_predicate::block_state::BlockState;
@@ -101,7 +101,7 @@ fn overworld(climate: &Climate, terrain: &Terrain) -> NoiseGeneratorSettings {
 }
 
 fn nether() -> NoiseGeneratorSettings {
-    let bounds = NoiseSettings::new(0, 128);
+    let bounds = NoiseSettings::new(0, HEIGHT_128);
     let router = RouterFunctions {
         temperature: Df::noise(rl!("minecraft:nether/temperature"), 0.25, 0.0),
         vegetation: Df::noise(rl!("minecraft:nether/vegetation"), 0.25, 0.0),
@@ -125,7 +125,7 @@ fn nether() -> NoiseGeneratorSettings {
 }
 
 fn end() -> NoiseGeneratorSettings {
-    let bounds = NoiseSettings::new(0, 128);
+    let bounds = NoiseSettings::new(0, HEIGHT_128);
     let slide = slide_end_like(Df::reference(SLOPED_CHEESE_END), bounds);
     let router = RouterFunctions {
         erosion: Df::reference(END_ISLANDS),
@@ -171,7 +171,7 @@ fn density_only(
 }
 
 fn caves() -> NoiseGeneratorSettings {
-    let bounds = NoiseSettings::new(-64, 192);
+    let bounds = NoiseSettings::new(-64, HEIGHT_192);
     density_only(
         bounds,
         slide_nether_like(bounds),
@@ -183,7 +183,7 @@ fn caves() -> NoiseGeneratorSettings {
 }
 
 fn floating_islands() -> NoiseGeneratorSettings {
-    let bounds = NoiseSettings::new(0, 256);
+    let bounds = NoiseSettings::new(0, HEIGHT_256);
     let slide = slide_end_like(Df::reference(BASE_3D_NOISE_END), bounds);
     density_only(
         bounds,

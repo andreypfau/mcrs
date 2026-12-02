@@ -54,10 +54,12 @@ pub fn place_modern_ore<W: WorldGenVolume>(
     let z_start = origin_z - ceil_spread - max_radius;
     let size_xz = 2 * (ceil_spread + max_radius);
 
-    let reaches = (x_start..x_start + size_xz).any(|x| {
-        (z_start..z_start + size_xz)
-            .any(|z| volume.height(HeightmapName::OceanFloorWg, x, z) >= y_start)
-    });
+    let reaches = volume.any_height_at_least(
+        HeightmapName::OceanFloorWg,
+        x_start..x_start + size_xz,
+        z_start..z_start + size_xz,
+        y_start,
+    );
     reaches
         && do_place(
             cfg,
@@ -70,10 +72,6 @@ pub fn place_modern_ore<W: WorldGenVolume>(
         )
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one pass keeps the reference's arithmetic"
-)]
 fn do_place<W: WorldGenVolume>(
     cfg: &CompiledOre,
     volume: &mut W,
@@ -90,53 +88,10 @@ fn do_place<W: WorldGenVolume>(
     } = scratch;
     let size = cfg.size;
     let mut placed = 0u32;
-    spheres.clear();
-    let mut largest_radius = 0.0f64;
-
-    for i in 0..size.max(0) {
-        let step = i as f32 / size as f32;
-        let alpha = step as f64;
-        let scale = rng.next_f64() * size as f64 / 16.0;
-        let bulge = (sin_truncated((std::f32::consts::PI * step) as f64) + 1.0) as f64;
-        let radius = (bulge * scale + 1.0) / 2.0;
-        spheres.push([
-            lerp(alpha, x0, x1),
-            lerp(alpha, y0, y1),
-            lerp(alpha, z0, z1),
-            radius,
-        ]);
-        largest_radius = largest_radius.max(radius);
-    }
-
+    let largest_radius = fill_spheres(spheres, rng, size, [x0, x1, z0, z1, y0, y1]);
     let (dx, dy, dz) = (x1 - x0, y1 - y0, z1 - z0);
     let step_distance = (dx * dx + dy * dy + dz * dz).sqrt() / size as f64;
-
-    let mut rest = spheres.as_mut_slice();
-    while let Some((sphere, others)) = std::mem::take(&mut rest).split_first_mut() {
-        rest = others;
-        let radius = sphere[3];
-        if radius <= 0.0 {
-            continue;
-        }
-        for (gap, other) in (1u32..).zip(rest.iter_mut()) {
-            let other_radius = other[3];
-            if other_radius <= 0.0 {
-                continue;
-            }
-            let distance = f64::from(gap) * step_distance;
-            let dr = radius - other_radius;
-            if dr * dr > distance * distance {
-                if dr <= 0.0 {
-                    sphere[3] = -1.0;
-                    break;
-                }
-                other[3] = -1.0;
-            }
-            if distance > largest_radius {
-                break;
-            }
-        }
-    }
+    drop_nested_spheres(spheres, step_distance, largest_radius);
 
     let extent = volume.extent();
     let lowest_y = extent.min_y;
@@ -165,14 +120,14 @@ fn do_place<W: WorldGenVolume>(
         touched_min_z = touched_min_z.min(z_min - z_start);
         touched_max_z = touched_max_z.max(z_max - z_start);
 
-        for x in x_min..=x_max {
+        for x in x_min..x_max + 1 {
             let dx = x as f64 + 0.5 - xx;
             let remaining_after_x = r_squared - dx * dx;
             if remaining_after_x <= 0.0 {
                 continue;
             }
             let row_offset = (x - x_start) * size_xz - z_start;
-            for z in z_min..=z_max {
+            for z in z_min..z_max + 1 {
                 let dz = z as f64 + 0.5 - zz;
                 let remaining = remaining_after_x - dz * dz;
                 if remaining <= 0.0 {
@@ -193,9 +148,9 @@ fn do_place<W: WorldGenVolume>(
         }
     }
 
-    for grid_x in touched_min_x..=touched_max_x {
+    for grid_x in touched_min_x..touched_max_x + 1 {
         let x = x_start + grid_x;
-        for grid_z in touched_min_z..=touched_max_z {
+        for grid_z in touched_min_z..touched_max_z + 1 {
             let index = (grid_x * size_xz + grid_z) as usize;
             let (Some(&y_min), Some(&y_max)) = (column_min_y.get(index), column_max_y.get(index))
             else {
@@ -205,7 +160,7 @@ fn do_place<W: WorldGenVolume>(
                 continue;
             }
             let z = z_start + grid_z;
-            for y in y_min..=y_max {
+            for y in y_min..y_max + 1 {
                 let pos = BlockPos::new(x, y, z);
                 let current = volume.get(pos);
                 for target in &cfg.targets {
@@ -220,6 +175,60 @@ fn do_place<W: WorldGenVolume>(
     }
 
     placed > 0
+}
+
+fn fill_spheres(
+    spheres: &mut Vec<[f64; 4]>,
+    rng: &mut WorldgenRandom,
+    size: i32,
+    [x0, x1, z0, z1, y0, y1]: [f64; 6],
+) -> f64 {
+    spheres.clear();
+    let mut largest_radius = 0.0f64;
+    for i in 0..size.max(0) {
+        let step = i as f32 / size as f32;
+        let alpha = step as f64;
+        let scale = rng.next_f64() * size as f64 / 16.0;
+        let bulge = (sin_truncated((std::f32::consts::PI * step) as f64) + 1.0) as f64;
+        let radius = (bulge * scale + 1.0) / 2.0;
+        spheres.push([
+            lerp(alpha, x0, x1),
+            lerp(alpha, y0, y1),
+            lerp(alpha, z0, z1),
+            radius,
+        ]);
+        largest_radius = largest_radius.max(radius);
+    }
+    largest_radius
+}
+
+fn drop_nested_spheres(spheres: &mut [[f64; 4]], step_distance: f64, largest_radius: f64) {
+    let mut rest = spheres;
+    while let Some((sphere, others)) = std::mem::take(&mut rest).split_first_mut() {
+        rest = others;
+        let radius = sphere[3];
+        if radius <= 0.0 {
+            continue;
+        }
+        for (gap, other) in (1u32..).zip(rest.iter_mut()) {
+            let other_radius = other[3];
+            if other_radius <= 0.0 {
+                continue;
+            }
+            let distance = f64::from(gap) * step_distance;
+            let dr = radius - other_radius;
+            if dr * dr > distance * distance {
+                if dr <= 0.0 {
+                    sphere[3] = -1.0;
+                    break;
+                }
+                other[3] = -1.0;
+            }
+            if distance > largest_radius {
+                break;
+            }
+        }
+    }
 }
 
 pub(crate) fn can_place_ore<W: WorldGenVolume>(

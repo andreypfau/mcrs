@@ -3,18 +3,14 @@ use mcrs_minecraft_resource::ResourceLocationBuf;
 use mcrs_minecraft_worldgen_feature::compile::LoadedFeatures;
 use mcrs_minecraft_worldgen_feature::proto::Feature;
 
-fn id(name: &str) -> ResourceLocationBuf {
-    ResourceLocationBuf::read(name).unwrap()
-}
-
-fn features_of(json: &str) -> (Feature, String) {
-    let read: Feature = serde_json::from_str(json).unwrap();
-    let written = serde_json::to_string(&read).unwrap();
-    (read, written)
-}
-
 #[test]
 fn a_placed_feature_tag_writes_back_as_the_tag_and_expands_at_compile() {
+    let id = |name: &str| ResourceLocationBuf::read(name).unwrap();
+    let features_of = |json: &str| {
+        let read: Feature = serde_json::from_str(json).unwrap();
+        let written = serde_json::to_string(&read).unwrap();
+        (read, written)
+    };
     let members = ["minecraft:oak", "minecraft:birch_bees_0002"];
     let mut loaded = LoadedFeatures::default();
     loaded

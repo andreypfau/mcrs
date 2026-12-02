@@ -71,7 +71,11 @@ pub fn place_iceberg<W: WorldGenVolume>(
                 };
                 if is_ellipse || xo < radius {
                     let local = IVec3::new(xo, y_off, zo);
-                    generate_block(cfg, volume, rng, &berg, over_water, local, radius, a);
+                    let layer = Layer {
+                        height: over_water,
+                        a,
+                    };
+                    generate_block(cfg, volume, rng, &berg, layer, local, radius);
                 }
             }
         }
@@ -92,7 +96,11 @@ pub fn place_iceberg<W: WorldGenVolume>(
                 let radius = radius_steep(rng, -y_off, under_water, width);
                 if xo < radius {
                     let local = IVec3::new(xo, y_off, zo);
-                    generate_block(cfg, volume, rng, &berg, under_water, local, radius, layer_a);
+                    let layer = Layer {
+                        height: under_water,
+                        a: layer_a,
+                    };
+                    generate_block(cfg, volume, rng, &berg, layer, local, radius);
                 }
                 y_off -= 1;
             }
@@ -147,36 +155,42 @@ fn generate_cut_out<W: WorldGenVolume>(
         rng.next_f64() * 2.0 * std::f64::consts::PI
     };
 
+    let cut = Cut { local, angle };
     for y_off in 0..height - 3 {
         let radius = radius_round(rng, y_off, height, width);
-        carve(cfg, volume, berg, radius, y_off, false, angle, local);
+        carve(cfg, volume, berg, cut, radius, y_off, false);
     }
 
     let mut y_off = -1;
     while y_off > -height + rng.next_i32_bound(5) {
         let radius = radius_steep(rng, -y_off, height, width);
-        carve(cfg, volume, berg, radius, y_off, true, angle, local);
+        carve(cfg, volume, berg, cut, radius, y_off, true);
         y_off -= 1;
     }
 }
 
-#[cfg_attr(
-    mcrs_lint,
-    expect(
-        mcrs::too_many_arguments,
-        reason = "independent inputs of one carved block"
-    )
-)]
+#[derive(Clone, Copy)]
+struct Cut {
+    local: IVec3,
+    angle: f64,
+}
+
+#[derive(Clone, Copy)]
+struct Layer {
+    height: i32,
+    a: i32,
+}
+
 fn carve<W: WorldGenVolume>(
     cfg: &CompiledIceberg,
     volume: &mut W,
     berg: &Iceberg,
+    cut: Cut,
     radius: i32,
     y_off: i32,
     under_water: bool,
-    angle: f64,
-    local: IVec3,
 ) {
+    let Cut { local, angle } = cut;
     let origin = berg.origin;
     let a = radius + 1 + berg.ellipse_a / 3;
     let c = (radius - 3).min(3) + berg.ellipse_c / 2 - 1;
@@ -203,23 +217,16 @@ fn carve<W: WorldGenVolume>(
     }
 }
 
-#[cfg_attr(
-    mcrs_lint,
-    expect(
-        mcrs::too_many_arguments,
-        reason = "independent inputs of one iceberg block"
-    )
-)]
 fn generate_block<W: WorldGenVolume>(
     cfg: &CompiledIceberg,
     volume: &mut W,
     rng: &mut WorldgenRandom,
     berg: &Iceberg,
-    height: i32,
+    layer: Layer,
     local: IVec3,
     radius: i32,
-    a: i32,
 ) {
+    let Layer { height, a } = layer;
     let IVec3 {
         x: xo,
         y: y_off,

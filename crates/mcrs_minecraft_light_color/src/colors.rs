@@ -102,10 +102,6 @@ mod load {
     }
 
     impl LightColors {
-        #[expect(
-            clippy::excessive_nesting,
-            reason = "a double claim names both entries"
-        )]
         pub fn from_files(
             files: impl IntoIterator<Item = (String, Vec<u8>)>,
             blocks: &BlockDefinitions,
@@ -116,9 +112,11 @@ mod load {
                 return Err(LightColorError::TooManyColours { count: files.len() });
             }
             let mut colours = Vec::with_capacity(files.len());
-            let mut types = vec![LightType::DEFAULT; blocks.state_count()];
-            let mut claimants: Vec<String> = Vec::new();
-            let mut claimed_by: Vec<Option<usize>> = vec![None; blocks.state_count()];
+            let mut claims = Claims {
+                types: vec![LightType::DEFAULT; blocks.state_count()],
+                claimants: Vec::new(),
+                claimed_by: vec![None; blocks.state_count()],
+            };
             for (path, bytes) in files {
                 if bytes.is_empty() {
                     return Err(LightColorError::Empty { path });
@@ -133,28 +131,10 @@ mod load {
                 for entry in &file.blocks {
                     let members = members(entry, blocks, tags, &path)?;
                     check_predicate(entry, &members, &path)?;
-                    let claimant = claimants.len();
                     let name = format!("`{entry}` in `{path}`");
                     let mut emits = false;
                     for block in members {
-                        for id in states(block).filter(|&id| matches(block, id, entry)) {
-                            let slot = id.index();
-                            let (Some(claim), Some(state_type)) =
-                                (claimed_by.get_mut(slot), types.get_mut(slot))
-                            else {
-                                continue;
-                            };
-                            if let Some(first) = *claim {
-                                return Err(LightColorError::TwoColours {
-                                    state: describe(block, id),
-                                    first: claimants.get(first).cloned().unwrap_or_default(),
-                                    second: name,
-                                });
-                            }
-                            *claim = Some(claimant);
-                            *state_type = light_type;
-                            emits |= blocks.state(id).light_emission > 0;
-                        }
+                        emits |= claims.claim(block, entry, light_type, &name, blocks)?;
                     }
                     if !emits {
                         return Err(LightColorError::NoEmittingState {
@@ -162,10 +142,49 @@ mod load {
                             entry: entry.to_string(),
                         });
                     }
-                    claimants.push(name);
+                    claims.claimants.push(name);
                 }
             }
-            Ok(LightColors::new(colours, types))
+            Ok(LightColors::new(colours, claims.types))
+        }
+    }
+
+    struct Claims {
+        types: Vec<LightType>,
+        claimants: Vec<String>,
+        claimed_by: Vec<Option<usize>>,
+    }
+
+    impl Claims {
+        fn claim(
+            &mut self,
+            block: &BlockEntry,
+            entry: &BlockStateRef,
+            light_type: LightType,
+            name: &str,
+            blocks: &BlockDefinitions,
+        ) -> Result<bool, LightColorError> {
+            let claimant = self.claimants.len();
+            let mut emits = false;
+            for id in states(block).filter(|&id| matches(block, id, entry)) {
+                let slot = id.index();
+                let (Some(claim), Some(state_type)) =
+                    (self.claimed_by.get_mut(slot), self.types.get_mut(slot))
+                else {
+                    continue;
+                };
+                if let Some(first) = *claim {
+                    return Err(LightColorError::TwoColours {
+                        state: describe(block, id),
+                        first: self.claimants.get(first).cloned().unwrap_or_default(),
+                        second: name.to_owned(),
+                    });
+                }
+                *claim = Some(claimant);
+                *state_type = light_type;
+                emits |= blocks.state(id).light_emission > 0;
+            }
+            Ok(emits)
         }
     }
 

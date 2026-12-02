@@ -1,4 +1,5 @@
 use crate::aquifer::{FluidStatus, X_SPACING_SHIFT, Y_SPACING, anchor, flat};
+use crate::aquifer_memory::AquiferMemory;
 use crate::router::NoiseRouter;
 use crate::router_key::RouterKey;
 use glam::IVec3;
@@ -49,6 +50,25 @@ impl AquiferCells {
         flat(grid - self.min_grid, self.size)
     }
 
+    pub(crate) fn recall(&mut self, levels: &AquiferMemory, min_grid: IVec3, max_grid: IVec3) {
+        for cell in cells_between(min_grid, max_grid) {
+            let index = self.index(cell);
+            if self.status(index).is_none()
+                && let Some(status) = levels.status(cell)
+            {
+                self.put(index, status);
+            }
+        }
+    }
+
+    pub(crate) fn keep(&self, levels: &mut AquiferMemory, min_grid: IVec3, max_grid: IVec3) {
+        for cell in cells_between(min_grid, max_grid) {
+            if let Some(status) = self.status(self.index(cell)) {
+                levels.put_status(cell, status);
+            }
+        }
+    }
+
     #[inline]
     pub(crate) fn centre(&self, index: usize) -> Option<IVec3> {
         self.centres.get(index).copied()
@@ -76,4 +96,10 @@ fn centre(random: &RandomSource, gx: i32, gy: i32, gz: i32) -> IVec3 {
         gy * Y_SPACING + jy,
         (gz << X_SPACING_SHIFT) + jz,
     )
+}
+
+fn cells_between(min: IVec3, max: IVec3) -> impl Iterator<Item = IVec3> {
+    (min.y..=max.y).flat_map(move |y| {
+        (min.z..=max.z).flat_map(move |z| (min.x..=max.x).map(move |x| IVec3::new(x, y, z)))
+    })
 }

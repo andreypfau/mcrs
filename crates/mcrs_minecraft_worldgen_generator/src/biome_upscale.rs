@@ -1,5 +1,5 @@
 use crate::biome_window::BiomeWindow;
-use mcrs_minecraft_biome::zoom::FiddleCache;
+use mcrs_minecraft_biome::zoom::{CellTerms, FiddleCache};
 use mcrs_minecraft_chunk::VoxelPalette;
 use mcrs_minecraft_core::QuartPos;
 use mcrs_voxel::{BlockPos, SectionPos};
@@ -91,10 +91,48 @@ fn cell_span(cell: usize) -> Range<usize> {
     (cell * QuartPos::SIZE).saturating_sub(2)..(cell * QuartPos::SIZE + 2).min(EDGE)
 }
 
-#[expect(
-    clippy::excessive_nesting,
-    reason = "fills the upscaled cells of each quart cell in y, z, x order"
-)]
+#[inline]
+fn fill_uniform(
+    cells: &mut [u8],
+    xs: &Range<usize>,
+    ys: &Range<usize>,
+    zs: &Range<usize>,
+    biome: u8,
+) {
+    for y in ys.clone() {
+        for z in zs.clone() {
+            let row = (y * EDGE + z) * EDGE;
+            if let Some(span) = cells.get_mut(row + xs.start..row + xs.end) {
+                span.fill(biome);
+            }
+        }
+    }
+}
+
+#[inline]
+fn fill_nearest(
+    cells: &mut [u8],
+    terms: &CellTerms,
+    corners: &[u8; 8],
+    origin: BlockPos,
+    xs: &Range<usize>,
+    ys: Range<usize>,
+    zs: &Range<usize>,
+) {
+    for y in ys {
+        for z in zs.clone() {
+            for x in xs.clone() {
+                let pos = BlockPos::new(
+                    origin.x + x as i32,
+                    origin.y + y as i32,
+                    origin.z + z as i32,
+                );
+                cells[(y * EDGE + z) * EDGE + x] = terms.nearest(corners, pos);
+            }
+        }
+    }
+}
+
 pub fn upscale_biomes(
     grid: BiomeWindow<'_>,
     zoom_seed: i64,
@@ -144,19 +182,11 @@ pub fn upscale_biomes(
                             continue;
                         };
                         let [first, ..] = corners;
-                        if corners.iter().all(|&biome| biome == first) {
-                            if first != common {
-                                for y in ys {
-                                    for z in zs.clone() {
-                                        let row = (y * EDGE + z) * EDGE;
-                                        if let Some(span) =
-                                            cells.get_mut(row + xs.start..row + xs.end)
-                                        {
-                                            span.fill(first);
-                                        }
-                                    }
-                                }
-                            }
+                        let uniform = corners.iter().all(|&biome| biome == first);
+                        if uniform && first != common {
+                            fill_uniform(cells, &xs, &ys, &zs, first);
+                        }
+                        if uniform {
                             continue;
                         }
                         let terms = cache.cell_terms(BlockPos::new(
@@ -164,18 +194,8 @@ pub fn upscale_biomes(
                             block_y + ys.start as i32,
                             block_z + zs.start as i32,
                         ));
-                        for y in ys {
-                            for z in zs.clone() {
-                                for x in xs.clone() {
-                                    let pos = BlockPos::new(
-                                        block_x + x as i32,
-                                        block_y + y as i32,
-                                        block_z + z as i32,
-                                    );
-                                    cells[(y * EDGE + z) * EDGE + x] = terms.nearest(&corners, pos);
-                                }
-                            }
-                        }
+                        let origin = BlockPos::new(block_x, block_y, block_z);
+                        fill_nearest(cells, &terms, &corners, origin, &xs, ys, &zs);
                     }
                 }
             }

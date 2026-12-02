@@ -1,6 +1,10 @@
 #!/bin/sh
-driver="$(dirname "$0")/../lints/target/release/mcrs-lint-driver"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+driver="$root/lints/target/release/mcrs-lint-driver"
 if [ -x "$driver" ]; then
     exec "$driver" "$@"
 fi
-exec "$@"
+echo "error: the ECS lint driver is not built at $driver" >&2
+echo "build it with: $root/scripts/hooks/run-checks lint-driver" >&2
+echo "or compile without the lints: CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER= cargo ..." >&2
+exit 1

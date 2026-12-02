@@ -47,10 +47,6 @@ impl Region {
         Region::covering(min, output_size + 2 * REACH, bounds, registry, blocks)
     }
 
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "index arithmetic of the source reads once"
-    )]
     pub fn covering(
         min: BlockPos,
         size: i32,
@@ -77,28 +73,39 @@ impl Region {
                         blocks.section(section).map_err(|_| registry.unloaded())
                     };
                     let base = BlockPos::new(sx * width, sy * width, sz * width);
-                    for y in base.y.max(min.y)..(base.y + width).min(max.y + 1) {
-                        for z in base.z.max(min.z)..(base.z + width).min(max.z + 1) {
-                            for x in base.x.max(min.x)..(base.x + width).min(max.x + 1) {
-                                let block = match source {
-                                    Ok(ref cells) => {
-                                        let local =
-                                            (x - base.x) | (z - base.z) << 4 | (y - base.y) << 8;
-                                        cells.get(LocalPos::from_index(local as usize)).into()
-                                    }
-                                    Err(filler) => filler,
-                                };
-                                let index = region.index(x - min.x, y - min.y, z - min.z);
-                                if let Some(cell) = region.blocks.get_mut(index) {
-                                    *cell = block;
-                                }
-                            }
-                        }
-                    }
+                    region.fill_section(base, max, source);
                 }
             }
         }
         region
+    }
+
+    #[inline]
+    fn fill_section(
+        &mut self,
+        base: BlockPos,
+        max: BlockPos,
+        source: Result<impl SectionBlocks, VoxelId>,
+    ) {
+        let min = self.min;
+        let width = SectionPos::SIZE as i32;
+        for y in base.y.max(min.y)..(base.y + width).min(max.y + 1) {
+            for z in base.z.max(min.z)..(base.z + width).min(max.z + 1) {
+                for x in base.x.max(min.x)..(base.x + width).min(max.x + 1) {
+                    let block = match source {
+                        Ok(ref cells) => {
+                            let local = (x - base.x) | (z - base.z) << 4 | (y - base.y) << 8;
+                            cells.get(LocalPos::from_index(local as usize)).into()
+                        }
+                        Err(filler) => filler,
+                    };
+                    let index = self.index(x - min.x, y - min.y, z - min.z);
+                    if let Some(cell) = self.blocks.get_mut(index) {
+                        *cell = block;
+                    }
+                }
+            }
+        }
     }
 
     #[inline]
@@ -117,25 +124,12 @@ pub struct EdgeCosts {
 }
 
 impl EdgeCosts {
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "both directions stay together in one pass"
-    )]
     pub fn new(region: &Region, registry: &LightRegistry) -> EdgeCosts {
         let cells = region.cell_count();
         let size = region.size as usize;
-        let mut entry = vec![0u8; cells];
-        let mut veto = vec![0u8; cells];
-        let mut record = |cell: usize, cost: u8| {
-            let Some(entry) = entry.get_mut(cell) else {
-                return;
-            };
-            debug_assert!(
-                *entry == 0 || *entry == cost,
-                "entering a block costs {} from one side and {cost} from another",
-                *entry
-            );
-            *entry = cost;
+        let mut costs = EdgeCosts {
+            entry: vec![0u8; cells].into_boxed_slice(),
+            veto: vec![0u8; cells].into_boxed_slice(),
         };
 
         for y in 0..size {
@@ -143,48 +137,84 @@ impl EdgeCosts {
                 for x in 0..size {
                     let here = x + size * (z + size * y);
                     let faces = [
-                        (EAST_FACE, Direction::East, x + 1 < size, 1),
-                        (UP_FACE, Direction::Up, y + 1 < size, size * size),
-                        (SOUTH_FACE, Direction::South, z + 1 < size, size),
+                        Face {
+                            bit: EAST_FACE,
+                            dir: Direction::East,
+                            inside: x + 1 < size,
+                            stride: 1,
+                        },
+                        Face {
+                            bit: UP_FACE,
+                            dir: Direction::Up,
+                            inside: y + 1 < size,
+                            stride: size * size,
+                        },
+                        Face {
+                            bit: SOUTH_FACE,
+                            dir: Direction::South,
+                            inside: z + 1 < size,
+                            stride: size,
+                        },
                     ];
-                    for (bit, dir, inside, stride) in faces {
-                        if !inside {
-                            continue;
-                        }
-                        let there = here + stride;
-                        let (Some(&a), Some(&b)) =
-                            (region.blocks.get(here), region.blocks.get(there))
-                        else {
-                            continue;
-                        };
-                        let forward = registry.attenuation(a, b, dir);
-                        let backward = registry.attenuation(b, a, dir.opposite());
-                        debug_assert_eq!(
-                            forward.is_none(),
-                            backward.is_none(),
-                            "the shape veto between {a:?} and {b:?} depends on direction"
-                        );
-                        match forward {
-                            None => {
-                                if let Some(veto) = veto.get_mut(here) {
-                                    *veto |= bit;
-                                }
-                            }
-                            Some(cost) => record(there, cost),
-                        }
-                        if let Some(cost) = backward {
-                            record(here, cost);
-                        }
+                    for face in faces {
+                        costs.edge(region, registry, here, face);
                     }
                 }
             }
         }
 
-        EdgeCosts {
-            entry: entry.into_boxed_slice(),
-            veto: veto.into_boxed_slice(),
+        costs
+    }
+
+    #[inline]
+    fn edge(&mut self, region: &Region, registry: &LightRegistry, here: usize, face: Face) {
+        if !face.inside {
+            return;
+        }
+        let Face { bit, dir, .. } = face;
+        let there = here + face.stride;
+        let (Some(&a), Some(&b)) = (region.blocks.get(here), region.blocks.get(there)) else {
+            return;
+        };
+        let forward = registry.attenuation(a, b, dir);
+        let backward = registry.attenuation(b, a, dir.opposite());
+        debug_assert_eq!(
+            forward.is_none(),
+            backward.is_none(),
+            "the shape veto between {a:?} and {b:?} depends on direction"
+        );
+        match forward {
+            None => {
+                if let Some(veto) = self.veto.get_mut(here) {
+                    *veto |= bit;
+                }
+            }
+            Some(cost) => self.record(there, cost),
+        }
+        if let Some(cost) = backward {
+            self.record(here, cost);
         }
     }
+
+    #[inline]
+    fn record(&mut self, cell: usize, cost: u8) {
+        let Some(entry) = self.entry.get_mut(cell) else {
+            return;
+        };
+        debug_assert!(
+            *entry == 0 || *entry == cost,
+            "entering a block costs {} from one side and {cost} from another",
+            *entry
+        );
+        *entry = cost;
+    }
+}
+
+struct Face {
+    bit: u8,
+    dir: Direction,
+    inside: bool,
+    stride: usize,
 }
 
 pub struct Palette {

@@ -1,19 +1,26 @@
-use core::sync::atomic::{AtomicU64, Ordering};
-
-static NEXT_BUILD: AtomicU64 = AtomicU64::new(0);
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct RouterKey {
-    build: u64,
+    build: RouterBuild,
     seed: u64,
 }
 
 impl RouterKey {
-    pub(crate) fn new(build: u64, seed: u64) -> Self {
+    pub(crate) fn new(build: RouterBuild, seed: u64) -> Self {
         Self { build, seed }
     }
 }
 
-pub(crate) fn next_build() -> u64 {
-    NEXT_BUILD.fetch_add(1, Ordering::Relaxed)
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct RouterBuild(u64);
+
+impl RouterBuild {
+    #[must_use]
+    pub const fn new(id: u64) -> Self {
+        Self(id)
+    }
+
+    #[must_use]
+    pub const fn next(self) -> Self {
+        Self(self.0.wrapping_add(1))
+    }
 }

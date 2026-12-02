@@ -1,3 +1,4 @@
+use crate::GenerationScratch;
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -9,17 +10,16 @@ use mcrs_minecraft_biome::source::{BiomeSource, MultiNoiseBiomeSource};
 use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_registries::Registries;
 use mcrs_minecraft_worldgen_carver::mask::CarvingMask;
-use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_density::router::NoiseRouter;
 use mcrs_voxel::ColumnPos;
 
 use super::carvers_of;
+use super::carving_regions::planned_mask;
 use super::surface::fill_context;
 use super::{build_settings_router, corpus, corpus_state_of};
-use crate::ColumnBlocks;
-use crate::modern_carvers::{CarverBiomeTable, ModernCarverBlockIds, modern_carving_mask};
-use crate::stages::{ColumnGenerator, FillContext, extent, fill_column};
-use crate::task::CancellationToken;
+use crate::generation_planner::GenerationPlanner;
+use crate::modern_carvers::{CarverBiomeTable, ModernCarverBlockIds};
+use crate::stages::{ColumnGenerator, FillContext, extent, fill_pooled, plan_alone};
 
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x100_0000_01b3;
@@ -144,10 +144,9 @@ fn assert_masks_are_pinned(sets: &[MaskSet], pinned: &[u64]) {
         .map(|set| {
             let (router, table) = world(set.dimension, set.seed);
             let height = extent(&router);
-            let mut ws = Workspace::new();
-            let digest = set.columns.iter().fold(FNV_OFFSET, |hash, &(x, z)| {
-                let mask =
-                    modern_carving_mask(x, z, set.seed as i64, &router, &mut ws, &table, height);
+            let mut planner = GenerationPlanner::default();
+            let digest = set.columns.iter().fold(FNV_OFFSET, |hash, &column| {
+                let mask = planned_mask(&mut planner, &router, &table, height, column);
                 mix(hash, mask_digest(&mask))
             });
             (set.label(), digest)
@@ -215,17 +214,18 @@ fn block_key(keys: &mut HashMap<u16, u64>, state: VoxelId) -> u64 {
 }
 
 fn column_digest(context: &FillContext, column: (i32, i32), keys: &mut HashMap<u16, u64>) -> u64 {
-    let mut buffer = ColumnBlocks::new(&context.y_sections);
+    let mut scratch = GenerationScratch::default();
     let mut cells = AquiferCells::default();
-    let snapshot = fill_column(
+    let col = ColumnPos::new(column.0, column.1);
+    let snapshot = fill_pooled(
         context,
-        ColumnPos::new(column.0, column.1),
-        &mut buffer,
+        col,
+        plan_alone(context, col),
         None,
         &mut cells,
-        &CancellationToken::new(),
+        &mut scratch,
     )
-    .expect("the fill was not cancelled");
+    .expect("the dimension has a noise router");
     let mut hash = FNV_OFFSET;
     for (index, section) in snapshot.sections.iter().enumerate() {
         hash = mix(hash, index as u64);

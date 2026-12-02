@@ -7,33 +7,28 @@ use mcrs_minecraft_engine_world::entity::player::chunk_view::ChunkTrackingView;
 use mcrs_minecraft_engine_world::loading_rings::LOADING_RINGS;
 use mcrs_minecraft_engine_world::palette::{ChunkBlocks, section_states};
 use mcrs_minecraft_region_disk::stored_column::{StoredColumn, StoredSection};
+use mcrs_minecraft_worldgen_generator::GenerationScratch;
+use mcrs_minecraft_worldgen_generator::generation_planner::{
+    GenerationPlanner, PlanResult, PlanTicket,
+};
 use mcrs_minecraft_worldgen_generator::stages::FillContext;
 use mcrs_minecraft_worldgen_generator::staging::{
     ColumnDelta, FilledSnapshot, Stage, StagingStore,
 };
-use mcrs_minecraft_worldgen_generator::task::{CancellationToken, ColumnSource};
+use mcrs_minecraft_worldgen_generator::task::ColumnSource;
 use mcrs_minecraft_worldgen_structure::piece::PieceContext;
 use mcrs_voxel::ColumnPos;
 use rustc_hash::FxHashMap;
 use std::collections::BTreeSet;
 use std::mem;
+use std::num::NonZeroUsize;
 use std::ops::Range;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use tracing::{error, trace, warn};
 
 use crate::generated_ticks;
+use crate::generation_dispatch::fill_group_span;
 use crate::generation_input::GenerationInput;
-
-pub(crate) static CHUNK_TASK_POOL: OnceLock<TaskPool> = OnceLock::new();
-
-pub(crate) fn init_chunk_task_pool(config: &SchedulerConfig) {
-    CHUNK_TASK_POOL.get_or_init(|| {
-        TaskPoolBuilder::new()
-            .thread_name("ChunkGen".to_string())
-            .num_threads(config.num_threads)
-            .build()
-    });
-}
 
 #[derive(Ord, PartialOrd, Eq, PartialEq, Clone, Copy, Debug)]
 pub(crate) struct ColumnKey {
@@ -41,15 +36,21 @@ pub(crate) struct ColumnKey {
     pub(crate) col: ColumnPos,
 }
 
-pub(crate) struct InFlightStage {
-    pub(crate) col: ColumnPos,
-    pub(crate) cancel: CancellationToken,
+pub(crate) enum InFlightStage {
+    Column(ColumnPos),
+    Plan(PlanTicket),
 }
 
 pub(crate) enum StageResult {
+    Planned(PlanResult),
     Filled(Box<FilledSnapshot>),
     Ran(usize, Vec<(ColumnPos, ColumnDelta)>),
     Merged(usize, Box<FilledSnapshot>),
+}
+
+pub(crate) struct StageOutput {
+    pub(crate) result: StageResult,
+    pub(crate) scratch: Option<GenerationScratch>,
 }
 
 #[derive(Clone, Debug)]
@@ -59,11 +60,13 @@ pub(crate) struct SchedulerConfig {
     pub(crate) num_threads: usize,
 }
 
+pub(crate) fn available_threads() -> NonZeroUsize {
+    std::thread::available_parallelism().unwrap_or(NonZeroUsize::MIN.saturating_add(3))
+}
+
 impl Default for SchedulerConfig {
     fn default() -> Self {
-        let parallelism = std::thread::available_parallelism()
-            .map(|p| p.get())
-            .unwrap_or(4);
+        let parallelism = available_threads().get();
         Self {
             max_in_flight: parallelism.saturating_mul(8),
             max_dispatch_per_pass: 256,
@@ -87,6 +90,12 @@ pub(crate) struct GenerationStage {
     abandoned: Vec<ColumnPos>,
     pub(crate) store: StagingStore,
     pub(crate) config: SchedulerConfig,
+    pub(crate) fill_scratches: Vec<GenerationScratch>,
+    pub(crate) run_scratches: Vec<GenerationScratch>,
+    pub(crate) planner: GenerationPlanner,
+    pub(crate) parked: Vec<ColumnPos>,
+    pub(crate) prefetch: Vec<ColumnKey>,
+    pub(crate) pool: TaskPool,
 }
 
 impl mcrs_engine_link::Stage for GenerationStage {
@@ -94,17 +103,21 @@ impl mcrs_engine_link::Stage for GenerationStage {
 
     type Input = GenerationInput;
     type Output = GenerationAnswer;
-    type TaskOutput = StageResult;
+    type TaskOutput = StageOutput;
 
     fn receive(&mut self, input: GenerationInput) {
         match input {
-            GenerationInput::Context(ctx) => self.ctx = Some(*ctx),
+            GenerationInput::Context(ctx) => {
+                self.ctx = Some(*ctx);
+                self.planner.reset();
+                self.wake_parked();
+            }
             GenerationInput::Want(col) => self.want(col),
             GenerationInput::Views(views) => self.screen(views),
         }
     }
 
-    fn finish(&mut self, outcome: TaskOutcome<StageResult>) {
+    fn finish(&mut self, outcome: TaskOutcome<StageOutput>) {
         self.finish_stage(outcome);
     }
 
@@ -117,12 +130,12 @@ impl mcrs_engine_link::Stage for GenerationStage {
         }
         self.dispatch(step);
         self.emit_generated(step);
+        self.retain_plans();
     }
 
     fn has_work(&self) -> bool {
         let dispatchable = self.ctx.is_some()
-            && CHUNK_TASK_POOL.get().is_some()
-            && self.in_flight.len() < self.config.max_in_flight
+            && self.occupied() < self.config.max_in_flight
             && !(self.forgotten.is_empty() && self.touched.is_empty() && self.fresh.is_empty());
         dispatchable || !self.abandoned.is_empty() || !self.climbed.is_empty()
     }
@@ -132,16 +145,12 @@ impl mcrs_engine_link::Stage for GenerationStage {
     }
 }
 
-impl Drop for GenerationStage {
-    fn drop(&mut self) {
-        for stage in self.in_flight.iter() {
-            stage.cancel.cancel();
-        }
-    }
-}
-
 impl GenerationStage {
     pub(crate) fn new(config: SchedulerConfig, rows: Range<i32>) -> Self {
+        let pool = TaskPoolBuilder::new()
+            .thread_name("ChunkGen".to_string())
+            .num_threads(config.num_threads)
+            .build();
         Self {
             ctx: None,
             rows,
@@ -157,7 +166,17 @@ impl GenerationStage {
             abandoned: Vec::new(),
             store: StagingStore::default(),
             config,
+            fill_scratches: Vec::new(),
+            run_scratches: Vec::new(),
+            planner: GenerationPlanner::default(),
+            parked: Vec::new(),
+            prefetch: Vec::new(),
+            pool,
         }
+    }
+
+    pub(crate) fn occupied(&self) -> usize {
+        self.in_flight.len().saturating_add(self.parked.len())
     }
 
     pub(crate) fn rungs(&self) -> usize {
@@ -185,6 +204,7 @@ impl GenerationStage {
         };
         self.priority_index.insert(col, key);
         self.fresh.insert(key);
+        self.prefetch.push(key);
         self.climbed.push(col);
         self.unscreened.push(col);
     }
@@ -235,17 +255,20 @@ impl GenerationStage {
         }
     }
 
-    fn evict_outside_halo(&mut self) {
+    fn halo_reach(&self) -> i32 {
         let halo = i32::try_from(self.rungs())
             .unwrap_or(i32::MAX)
             .saturating_mul(2);
-        let reach = LOADING_RINGS.saturating_add(halo);
+        LOADING_RINGS.saturating_add(halo)
+    }
+
+    fn outside_halo(&self, col: ColumnPos) -> bool {
+        !self.views.is_empty() && !self.within_views(col, self.halo_reach())
+    }
+
+    fn evict_outside_halo(&mut self) {
+        let reach = self.halo_reach();
         let views = &self.views;
-        for stage in self.in_flight.iter() {
-            if !views.iter().any(|view| view.reaches(stage.col, reach)) {
-                stage.cancel.cancel();
-            }
-        }
         self.store.retain(|col, stage| {
             stage.in_flight() || views.iter().any(|view| view.reaches(col, reach))
         });
@@ -272,20 +295,53 @@ impl GenerationStage {
         }
     }
 
-    fn finish_stage(&mut self, outcome: TaskOutcome<StageResult>) {
-        let Some(InFlightStage { col, cancel }) = self.in_flight.retire(outcome.id()) else {
-            return;
-        };
-        let TaskOutcome::Finished { output: result, .. } = outcome else {
-            self.store.forget(col);
-            if cancel.is_cancelled() {
-                self.forgotten.push(col);
-            } else {
-                tracing::error!(?col, "the generation of a column panicked");
+    fn finish_stage(&mut self, mut outcome: TaskOutcome<StageOutput>) {
+        if let TaskOutcome::Finished { output, .. } = &mut outcome
+            && let Some(scratch) = output.scratch.take()
+        {
+            let pool = match output.result {
+                StageResult::Filled(..) | StageResult::Planned(..) => &mut self.fill_scratches,
+                StageResult::Ran(..) | StageResult::Merged(..) => &mut self.run_scratches,
+            };
+            if pool.len() < self.config.max_in_flight {
+                pool.push(scratch);
             }
+        }
+        let col = match self.in_flight.retire(outcome.id()) {
+            Some(InFlightStage::Column(col)) => col,
+            Some(InFlightStage::Plan(ticket)) => {
+                match outcome {
+                    TaskOutcome::Finished {
+                        output:
+                            StageOutput {
+                                result: StageResult::Planned(planned),
+                                ..
+                            },
+                        ..
+                    } => self.planner.accept(planned),
+                    _ => self.planner.abandon(ticket),
+                }
+                self.wake_parked();
+                return;
+            }
+            None => return,
+        };
+        let TaskOutcome::Finished {
+            output: StageOutput { result, .. },
+            ..
+        } = outcome
+        else {
+            self.store.forget(col);
+            tracing::error!(?col, "the generation of a column ended without a result");
             return;
         };
+        if self.outside_halo(col) && !self.feeds_a_wanted_column(col) {
+            self.store.forget(col);
+            self.forgotten.push(col);
+            return;
+        }
         let ticket = match &result {
+            StageResult::Planned(..) => return,
             StageResult::Filled(..) => Stage::Filling,
             StageResult::Ran(rung, _) => Stage::Running(*rung as u8),
             StageResult::Merged(rung, _) => Stage::Merging(*rung as u8),
@@ -296,6 +352,7 @@ impl GenerationStage {
         self.touched.extend(col.square(1));
         self.climbed.push(col);
         match result {
+            StageResult::Planned(..) => {}
             StageResult::Filled(snapshot) => {
                 let source = snapshot.source;
                 self.store.insert_filled(*snapshot);
@@ -320,6 +377,41 @@ impl GenerationStage {
                 self.store.set_stage(col, Stage::Merged(rung as u8));
             }
         }
+    }
+
+    pub(crate) fn wake_parked(&mut self) {
+        let inputs = self.ctx.as_ref().and_then(FillContext::plan_inputs);
+        let mut at = 0;
+        while let Some(&col) = self.parked.get(at) {
+            let stage = self.store.stage(col);
+            let waits = inputs.as_ref().is_some_and(|inputs| match stage {
+                Some(Stage::Planning) => self.planner.fill_waits(inputs, fill_group_span(col)),
+                _ => self.planner.starts_wait(inputs, col),
+            });
+            if waits {
+                at += 1;
+                continue;
+            }
+            self.parked.swap_remove(at);
+            if stage == Some(Stage::Planning) {
+                self.store.forget(col);
+                self.forgotten.push(col);
+            } else {
+                self.touched.push(col);
+            }
+        }
+    }
+
+    fn retain_plans(&mut self) {
+        if !self.planner.wants_retain() {
+            return;
+        }
+        let reach = self.fill_reach();
+        if let Some(inputs) = self.ctx.as_ref().and_then(FillContext::plan_inputs) {
+            self.planner
+                .retain(&inputs, self.priority_index.keys().copied(), reach);
+        }
+        self.wake_parked();
     }
 
     fn emit_generated(&mut self, step: &mut Step<'_, Self>) {
@@ -376,7 +468,7 @@ impl GenerationStage {
             .collect();
         let heightmaps = merged.maps.clone();
         let ticks = generated_ticks::column_ticks(&merged.ticks, &ctx.blocks);
-        let structures = structures_for(ctx, col);
+        let structures = structures_for(ctx, &self.planner, col);
 
         self.priority_index.remove(&col);
         self.fresh.remove(&key);
@@ -417,13 +509,24 @@ impl GenerationStage {
     }
 }
 
-fn structures_for(ctx: &FillContext, column: ColumnPos) -> ChunkStructures {
-    let Some(index) = ctx.structures.as_deref() else {
+fn structures_for(
+    ctx: &FillContext,
+    planner: &GenerationPlanner,
+    column: ColumnPos,
+) -> ChunkStructures {
+    let (Some(index), Some(inputs)) = (ctx.structures.as_deref(), ctx.plan_inputs()) else {
+        return ChunkStructures::default();
+    };
+    let Some(starts) = planner.reaching(&inputs, column) else {
+        error!(
+            ?column,
+            "the structure starts of a delivered column were not planned"
+        );
         return ChunkStructures::default();
     };
     let frozen = &index.tables().frozen;
     let mut structures = ChunkStructures::default();
-    for (start_column, start) in index.starts_reaching(column) {
+    for (start_column, start) in starts {
         let Some(structure) = frozen.structure(start.structure) else {
             continue;
         };

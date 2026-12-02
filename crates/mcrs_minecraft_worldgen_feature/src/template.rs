@@ -350,14 +350,10 @@ fn id_or(
 }
 
 impl Template {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "each error reads against the stage that raises it"
-    )]
     pub fn freeze(
         &self,
         id: &ResourceLocationBuf,
-        resolve: &dyn Fn(&PaletteState) -> Option<ResolvedState>,
+        resolve: &(impl Fn(&PaletteState) -> Option<ResolvedState> + ?Sized),
     ) -> Result<(FrozenTemplate, TemplateManifest), TemplateError> {
         let err_id = || id.clone();
         if self.data_version != VERSION.world_version {
@@ -367,24 +363,8 @@ impl Template {
                 expected: VERSION.world_version,
             });
         }
-        let palettes: Vec<&[PaletteState]> = match (&self.palette, &self.palettes) {
-            (Some(p), None) => vec![p.as_slice()],
-            (None, Some(ps)) if !ps.is_empty() => ps.iter().map(Vec::as_slice).collect(),
-            (None, _) => return Err(TemplateError::NoPalette { id: err_id() }),
-            (Some(_), Some(_)) => return Err(TemplateError::BothPalettes { id: err_id() }),
-        };
-        let size: [u16; 3] = {
-            let fits = |v: i32| (v >= 1 && v <= i32::from(u16::MAX)).then_some(v as u16);
-            match self.size.map(fits) {
-                [Some(x), Some(y), Some(z)] => [x, y, z],
-                _ => {
-                    return Err(TemplateError::Size {
-                        id: err_id(),
-                        size: self.size,
-                    });
-                }
-            }
-        };
+        let palettes = self.palette_list(id)?;
+        let size = self.frozen_size(id)?;
         let Some(expected) = palettes.first().map(|palette| palette.len()) else {
             return Err(TemplateError::NoPalette { id: err_id() });
         };
@@ -411,50 +391,9 @@ impl Template {
                 .collect::<Result<Vec<_>, _>>()?;
             resolved.push(states);
         }
-        let mut blocks = Vec::with_capacity(self.blocks.len());
-        for (index, block) in self.blocks.iter().enumerate() {
-            let inside = |p: i32, size: u16| (p >= 0 && p < i32::from(size)).then_some(p as u16);
-            let ([x, y, z], [size_x, size_y, size_z]) = (block.pos, size);
-            let Some(pos) = inside(x, size_x)
-                .zip(inside(y, size_y))
-                .zip(inside(z, size_z))
-            else {
-                return Err(TemplateError::OutOfBounds {
-                    id: err_id(),
-                    index,
-                    pos: block.pos,
-                    size,
-                });
-            };
-            let state = usize::try_from(block.state)
-                .ok()
-                .filter(|&s| s < expected)
-                .ok_or_else(|| TemplateError::StateIndex {
-                    id: err_id(),
-                    index,
-                    state: block.state,
-                    len: expected,
-                })?;
-            blocks.push(([pos.0.0, pos.0.1, pos.1], state, block.nbt.as_ref()));
-        }
+        let blocks = self.frozen_positions(id, size, expected)?;
 
-        let mut entities = Vec::with_capacity(self.entities.len());
-        for (index, entity) in self.entities.iter().enumerate() {
-            let tag: EntityTag = Nbt::new(String::new(), entity.nbt.clone())
-                .write_unnamed()
-                .and_then(|bytes| from_bytes_unnamed(Cursor::new(bytes)))
-                .map_err(|error| TemplateError::Entity {
-                    id: err_id(),
-                    index,
-                    what: error.to_string(),
-                })?;
-            entities.push(FrozenEntity {
-                pos: entity.pos,
-                block_pos: entity.block_pos,
-                rotation: tag.rotation,
-                kind: tag.kind,
-            });
-        }
+        let entities = self.frozen_entities(id)?;
 
         let mut frozen = Vec::with_capacity(palettes.len());
         let mut jigsaws = Vec::with_capacity(palettes.len());
@@ -485,80 +424,11 @@ impl Template {
             let mut palette_markers = Vec::new();
             for &(pos, entry, _, nbt) in &ordered {
                 if entry.id.as_str() == Block::StructureBlock.as_static_str() {
-                    let Some(nbt) = nbt else { continue };
-                    match nbt.get_string("mode") {
-                        Some("DATA") => palette_markers.push(DataMarker {
-                            pos,
-                            metadata: nbt.get_string("metadata").unwrap_or_default().to_owned(),
-                        }),
-                        Some("SAVE" | "LOAD" | "CORNER") => {}
-                        other => {
-                            return Err(TemplateError::Marker {
-                                id: err_id(),
-                                pos,
-                                what: match other {
-                                    Some(mode) => format!("unknown mode `{mode}`"),
-                                    None => "missing mode".to_owned(),
-                                },
-                            });
-                        }
-                    }
+                    let marker = nbt.map(|nbt| data_marker(id, pos, nbt)).transpose()?;
+                    palette_markers.extend(marker.flatten());
+                } else if entry.id.as_str() == Block::Jigsaw.as_static_str() {
+                    palette_jigsaws.push(jigsaw_block(id, pos, entry, nbt, resolve)?);
                 }
-                if entry.id.as_str() != Block::Jigsaw.as_static_str() {
-                    continue;
-                }
-                let jigsaw = |what: String| TemplateError::Jigsaw {
-                    id: err_id(),
-                    pos,
-                    what,
-                };
-                let Some(nbt) = nbt else {
-                    return Err(jigsaw("missing nbt".into()));
-                };
-                let (front, top) = entry
-                    .properties
-                    .as_ref()
-                    .and_then(|p| p.get("orientation"))
-                    .ok_or_else(|| jigsaw("missing orientation".into()))
-                    .and_then(|name| {
-                        orientation(name)
-                            .ok_or_else(|| jigsaw(format!("unknown orientation `{name}`")))
-                    })?;
-                let joint = match nbt.get_string("joint") {
-                    Some("rollable") => Joint::Rollable,
-                    Some("aligned") => Joint::Aligned,
-                    Some(other) => return Err(jigsaw(format!("unknown joint `{other}`"))),
-                    None if front.is_vertical() => Joint::Rollable,
-                    None => Joint::Aligned,
-                };
-                let final_state = nbt
-                    .get_string("final_state")
-                    .unwrap_or(Block::Air.as_static_str())
-                    .parse::<PaletteState>()
-                    .map_err(|e| jigsaw(format!("final_state {e}")))?;
-                let final_state = if final_state.id.as_str() == Block::StructureVoid.as_static_str()
-                {
-                    None
-                } else {
-                    Some(
-                        resolve(&final_state)
-                            .ok_or_else(|| jigsaw(format!("unknown final_state {final_state}")))?
-                            .id,
-                    )
-                };
-                palette_jigsaws.push(JigsawBlock {
-                    pos,
-                    front,
-                    top,
-                    joint,
-                    name: id_or(nbt, "name", EMPTY_LABEL).map_err(&jigsaw)?,
-                    pool: id_or(nbt, "pool", crate::template_pool_keys::EMPTY.location())
-                        .map_err(&jigsaw)?,
-                    target: id_or(nbt, "target", EMPTY_LABEL).map_err(&jigsaw)?,
-                    placement_priority: int_or_zero(nbt, "placement_priority").map_err(&jigsaw)?,
-                    selection_priority: int_or_zero(nbt, "selection_priority").map_err(&jigsaw)?,
-                    final_state,
-                });
             }
             frozen.push(
                 ordered
@@ -586,6 +456,168 @@ impl Template {
             },
         ))
     }
+
+    fn palette_list(
+        &self,
+        id: &ResourceLocationBuf,
+    ) -> Result<Vec<&[PaletteState]>, TemplateError> {
+        match (&self.palette, &self.palettes) {
+            (Some(p), None) => Ok(vec![p.as_slice()]),
+            (None, Some(ps)) if !ps.is_empty() => Ok(ps.iter().map(Vec::as_slice).collect()),
+            (None, _) => Err(TemplateError::NoPalette { id: id.clone() }),
+            (Some(_), Some(_)) => Err(TemplateError::BothPalettes { id: id.clone() }),
+        }
+    }
+
+    fn frozen_size(&self, id: &ResourceLocationBuf) -> Result<[u16; 3], TemplateError> {
+        let fits = |v: i32| (v >= 1 && v <= i32::from(u16::MAX)).then_some(v as u16);
+        match self.size.map(fits) {
+            [Some(x), Some(y), Some(z)] => Ok([x, y, z]),
+            _ => Err(TemplateError::Size {
+                id: id.clone(),
+                size: self.size,
+            }),
+        }
+    }
+
+    fn frozen_positions(
+        &self,
+        id: &ResourceLocationBuf,
+        size: [u16; 3],
+        expected: usize,
+    ) -> Result<Vec<([u16; 3], usize, Option<&NbtCompound>)>, TemplateError> {
+        let mut blocks = Vec::with_capacity(self.blocks.len());
+        for (index, block) in self.blocks.iter().enumerate() {
+            let inside = |p: i32, size: u16| (p >= 0 && p < i32::from(size)).then_some(p as u16);
+            let ([x, y, z], [size_x, size_y, size_z]) = (block.pos, size);
+            let Some(pos) = inside(x, size_x)
+                .zip(inside(y, size_y))
+                .zip(inside(z, size_z))
+            else {
+                return Err(TemplateError::OutOfBounds {
+                    id: id.clone(),
+                    index,
+                    pos: block.pos,
+                    size,
+                });
+            };
+            let state = usize::try_from(block.state)
+                .ok()
+                .filter(|&s| s < expected)
+                .ok_or_else(|| TemplateError::StateIndex {
+                    id: id.clone(),
+                    index,
+                    state: block.state,
+                    len: expected,
+                })?;
+            blocks.push(([pos.0.0, pos.0.1, pos.1], state, block.nbt.as_ref()));
+        }
+        Ok(blocks)
+    }
+
+    fn frozen_entities(
+        &self,
+        id: &ResourceLocationBuf,
+    ) -> Result<Vec<FrozenEntity>, TemplateError> {
+        let mut entities = Vec::with_capacity(self.entities.len());
+        for (index, entity) in self.entities.iter().enumerate() {
+            let tag: EntityTag = Nbt::new(String::new(), entity.nbt.clone())
+                .write_unnamed()
+                .and_then(|bytes| from_bytes_unnamed(Cursor::new(bytes)))
+                .map_err(|error| TemplateError::Entity {
+                    id: id.clone(),
+                    index,
+                    what: error.to_string(),
+                })?;
+            entities.push(FrozenEntity {
+                pos: entity.pos,
+                block_pos: entity.block_pos,
+                rotation: tag.rotation,
+                kind: tag.kind,
+            });
+        }
+        Ok(entities)
+    }
+}
+
+fn data_marker(
+    id: &ResourceLocationBuf,
+    pos: [u16; 3],
+    nbt: &NbtCompound,
+) -> Result<Option<DataMarker>, TemplateError> {
+    match nbt.get_string("mode") {
+        Some("DATA") => Ok(Some(DataMarker {
+            pos,
+            metadata: nbt.get_string("metadata").unwrap_or_default().to_owned(),
+        })),
+        Some("SAVE" | "LOAD" | "CORNER") => Ok(None),
+        other => Err(TemplateError::Marker {
+            id: id.clone(),
+            pos,
+            what: match other {
+                Some(mode) => format!("unknown mode `{mode}`"),
+                None => "missing mode".to_owned(),
+            },
+        }),
+    }
+}
+
+fn jigsaw_block(
+    id: &ResourceLocationBuf,
+    pos: [u16; 3],
+    entry: &PaletteState,
+    nbt: Option<&NbtCompound>,
+    resolve: impl Fn(&PaletteState) -> Option<ResolvedState>,
+) -> Result<JigsawBlock, TemplateError> {
+    let jigsaw = |what: String| TemplateError::Jigsaw {
+        id: id.clone(),
+        pos,
+        what,
+    };
+    let Some(nbt) = nbt else {
+        return Err(jigsaw("missing nbt".into()));
+    };
+    let (front, top) = entry
+        .properties
+        .as_ref()
+        .and_then(|p| p.get("orientation"))
+        .ok_or_else(|| jigsaw("missing orientation".into()))
+        .and_then(|name| {
+            orientation(name).ok_or_else(|| jigsaw(format!("unknown orientation `{name}`")))
+        })?;
+    let joint = match nbt.get_string("joint") {
+        Some("rollable") => Joint::Rollable,
+        Some("aligned") => Joint::Aligned,
+        Some(other) => return Err(jigsaw(format!("unknown joint `{other}`"))),
+        None if front.is_vertical() => Joint::Rollable,
+        None => Joint::Aligned,
+    };
+    let final_state = nbt
+        .get_string("final_state")
+        .unwrap_or(Block::Air.as_static_str())
+        .parse::<PaletteState>()
+        .map_err(|e| jigsaw(format!("final_state {e}")))?;
+    let final_state = if final_state.id.as_str() == Block::StructureVoid.as_static_str() {
+        None
+    } else {
+        Some(
+            resolve(&final_state)
+                .ok_or_else(|| jigsaw(format!("unknown final_state {final_state}")))?
+                .id,
+        )
+    };
+    Ok(JigsawBlock {
+        pos,
+        front,
+        top,
+        joint,
+        name: id_or(nbt, "name", EMPTY_LABEL).map_err(&jigsaw)?,
+        pool: id_or(nbt, "pool", crate::template_pool_keys::EMPTY.location()).map_err(&jigsaw)?,
+        target: id_or(nbt, "target", EMPTY_LABEL).map_err(&jigsaw)?,
+        placement_priority: int_or_zero(nbt, "placement_priority").map_err(&jigsaw)?,
+        selection_priority: int_or_zero(nbt, "selection_priority").map_err(&jigsaw)?,
+        final_state,
+    })
 }
 
 pub fn transform(pos: IVec3, mirror: Mirror, rotation: Rotation, pivot: IVec3) -> IVec3 {
@@ -887,10 +919,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one case per error freeze names, each built from the same valid template"
-    )]
     fn each_error_is_named() {
         let planks = state("minecraft:oak_planks", &[]);
         let ok = template(vec![planks.clone()], vec![block([0, 0, 0], 0, None)]);
@@ -966,7 +994,15 @@ mod tests {
                 expected: 1
             }
         );
+    }
 
+    #[test]
+    fn each_block_error_is_named() {
+        let ok = template(
+            vec![state("minecraft:oak_planks", &[])],
+            vec![block([0, 0, 0], 0, None)],
+        );
+        let freeze = |t: &Template| t.freeze(&id(), &resolve).unwrap_err();
         let t = Template {
             blocks: vec![block([0, 0, 0], 1, None)],
             ..ok.clone()
@@ -1019,7 +1055,11 @@ mod tests {
                 state: "minecraft:unknown_block[lit=true]".into()
             }
         );
+    }
 
+    #[test]
+    fn each_jigsaw_error_is_named() {
+        let freeze = |t: &Template| t.freeze(&id(), &resolve).unwrap_err();
         let jigsaw = |nbt: Option<NbtCompound>, orientation: &[(&str, &str)]| {
             template(
                 vec![state("minecraft:jigsaw", orientation)],

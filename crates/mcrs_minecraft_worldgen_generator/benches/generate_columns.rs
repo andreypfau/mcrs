@@ -6,10 +6,10 @@
     reason = "a benchmark has no caller to return an error to"
 )]
 use criterion::{Criterion, criterion_group, criterion_main};
+use mcrs_minecraft_worldgen_generator::ColumnCaches;
 mod common;
 use mcrs_minecraft_worldgen_generator::ColumnBiomes;
 use mcrs_minecraft_worldgen_generator::generate_column;
-use mcrs_minecraft_worldgen_generator::task::CancellationToken;
 use mcrs_voxel::BlockPos;
 use mcrs_voxel::LocalPos;
 use std::hint::black_box;
@@ -21,11 +21,17 @@ fn y_sections() -> Vec<i32> {
 }
 
 fn checksum(label: &str, router: &mcrs_minecraft_worldgen_density::router::NoiseRouter) {
-    let cancel = CancellationToken::new();
     let y = y_sections();
     let mut checksum = 0u64;
     for i in 0..4 {
-        let results = generate_column(i, -i, &y, router, &ColumnBiomes::None, &cancel);
+        let results = generate_column(
+            i,
+            -i,
+            &y,
+            router,
+            &ColumnBiomes::None,
+            &mut ColumnCaches::default(),
+        );
         for (blocks, _) in results.iter().flatten() {
             for y in 0..16 {
                 for z in 0..16 {
@@ -46,7 +52,6 @@ fn bench_settings(c: &mut Criterion, label: &str) {
     let router = build_settings_router(label, 845);
     checksum(label, &router);
 
-    let cancel = CancellationToken::new();
     let y = y_sections();
     let mut group = c.benchmark_group("generate_column");
     group.sample_size(10);
@@ -61,7 +66,7 @@ fn bench_settings(c: &mut Criterion, label: &str) {
                 &y,
                 &router,
                 &ColumnBiomes::None,
-                &cancel,
+                &mut ColumnCaches::default(),
             ))
         });
     });

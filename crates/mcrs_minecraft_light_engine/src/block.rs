@@ -55,7 +55,20 @@ impl LightProperties {
     fn is_shaped(&self) -> bool {
         self.occlusion.is_some()
     }
+
+    #[inline]
+    fn packed(&self) -> u8 {
+        let cost = self.dampening.clamp(1, PACKED_COST_MASK);
+        if self.is_shaped() {
+            cost | PACKED_SHAPED
+        } else {
+            cost
+        }
+    }
 }
+
+pub(crate) const PACKED_SHAPED: u8 = 0x80;
+pub(crate) const PACKED_COST_MASK: u8 = 0x7F;
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct SpecialBlocks {
@@ -94,6 +107,11 @@ impl LightRegistry {
             properties,
             special,
         }
+    }
+
+    #[inline]
+    pub fn packed(&self, id: VoxelId) -> u8 {
+        self.get(id).packed()
     }
 
     pub fn get(&self, id: VoxelId) -> &LightProperties {

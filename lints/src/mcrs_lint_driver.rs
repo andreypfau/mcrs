@@ -25,14 +25,13 @@ mod ecs_lint;
 mod event_conditions;
 mod facts;
 mod lints;
+mod path_packages;
 mod resolve;
 mod set_graph;
 mod signature_rules;
 mod system_rules;
 
 use std::path::Path;
-use std::path::PathBuf;
-use std::process::Command;
 use std::process::ExitCode;
 
 use callbacks::LintCallbacks;
@@ -54,9 +53,9 @@ fn main() -> ExitCode {
         && built != active
     {
         eprintln!(
-            "warning: mcrs_lint is built for {built}, the toolchain is {active}; rebuild it with `cargo build --release --manifest-path lints/Cargo.toml`"
+            "error: mcrs_lint is built for {built}, the toolchain is {active}; rebuild it with `scripts/hooks/run-checks lint-driver`"
         );
-        return run_rustc();
+        return ExitCode::FAILURE;
     }
     let early = EarlyDiagCtxt::new(ErrorOutputType::default());
     rustc_driver::init_rustc_env_logger(&early);
@@ -75,24 +74,4 @@ fn is_wrapper_call(args: &[String]) -> bool {
     args.get(1)
         .and_then(|first| Path::new(first).file_stem())
         .is_some_and(|stem| stem == "rustc")
-}
-
-fn run_rustc() -> ExitCode {
-    let all: Vec<String> = std::env::args().collect();
-    let mut args = all.iter().skip(1);
-    let rustc = if is_wrapper_call(&all) {
-        match args.next() {
-            Some(rustc) => PathBuf::from(rustc),
-            None => return ExitCode::FAILURE,
-        }
-    } else {
-        PathBuf::from("rustc")
-    };
-    Command::new(rustc)
-        .args(args)
-        .status()
-        .ok()
-        .and_then(|status| status.code())
-        .and_then(|code| u8::try_from(code).ok())
-        .map_or(ExitCode::FAILURE, ExitCode::from)
 }

@@ -1,4 +1,4 @@
-use crate::density::{CELL_4, CELL_8};
+use crate::density::{CELL_4, CELL_8, HEIGHT_128};
 use mcrs_minecraft_block::block_keys::Block;
 use mcrs_minecraft_block_predicate::block_state::BlockState;
 use mcrs_minecraft_noise::proto::NoiseParam;
@@ -115,7 +115,7 @@ pub fn noise_settings() -> (ResourceLocationBuf, NoiseGeneratorSettings) {
         disable_mob_generation: true,
         legacy_random_source: true,
         ..NoiseGeneratorSettings::new(
-            NoiseSettings::new(0, 128),
+            NoiseSettings::new(0, HEIGHT_128),
             BlockState::from(Block::Water).with("level", "0"),
             router,
             mcrs_minecraft_worldgen_surface::material_rule_keys::OVERWORLD

@@ -16,7 +16,7 @@ use super::structures::frozen_shared;
 use mcrs_minecraft_worldgen_structure::frozen::{
     ElementId, FrozenElement, FrozenStructures, TemplateId,
 };
-use mcrs_minecraft_worldgen_structure::piece::{Junction, Piece};
+use mcrs_minecraft_worldgen_structure::piece::{Junction, Piece, Start};
 
 const MAGIC: &[u8; 8] = b"MCJIGSW0";
 
@@ -159,11 +159,56 @@ fn render(
 mod exhaustive {
     use super::*;
 
+    fn check_piece(
+        frozen: &FrozenStructures,
+        template_names: &HashMap<TemplateId, &ResourceLocationBuf>,
+        label: &str,
+        piece_index: usize,
+        piece: &Piece,
+        want: &DumpPiece,
+    ) {
+        let Piece::Jigsaw(piece) = piece else {
+            panic!("{label} piece #{piece_index}: not a jigsaw piece");
+        };
+        let label = format!("{label} piece #{piece_index} {}", want.element);
+        assert_eq!(
+            render(frozen, template_names, piece.element),
+            want.element,
+            "{label}: element"
+        );
+        assert_eq!(piece.projection, want.projection, "{label}: projection");
+        assert_eq!(piece.position, want.position, "{label}: position");
+        assert_eq!(piece.rotation, want.rotation, "{label}: rotation");
+        assert_eq!(piece.bounds, want.bounds, "{label}: box");
+        assert_eq!(
+            piece.ground_level_delta, want.ground_level_delta,
+            "{label}: ground_level_delta"
+        );
+        assert_eq!(piece.junctions, want.junctions, "{label}: junctions");
+    }
+
+    fn check_start(
+        frozen: &FrozenStructures,
+        template_names: &HashMap<TemplateId, &ResourceLocationBuf>,
+        label: &str,
+        pair: Option<(&Start, &DumpStart)>,
+    ) -> usize {
+        let Some((start, expected)) = pair else {
+            return 0;
+        };
+        assert_eq!(start.bounds, expected.bounds, "{label}: start box");
+        assert_eq!(
+            start.pieces.len(),
+            expected.pieces.len(),
+            "{label}: piece count"
+        );
+        for (i, (piece, want)) in start.pieces.iter().zip(&expected.pieces).enumerate() {
+            check_piece(frozen, template_names, label, i, piece, want);
+        }
+        start.pieces.len()
+    }
+
     #[test]
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "a mismatch names the structure and the piece"
-    )]
     fn structure_layouts_match_the_oracle() {
         let dump = read_dump();
         assert_eq!(dump.len(), 5, "the dump lost seeds");
@@ -191,39 +236,9 @@ mod exhaustive {
                         cases += 1;
                         let ours = index.start_of(case.chunk, id);
                         assert_eq!(ours.is_some(), case.start.is_some(), "{label}: present");
-                        let (Some(start), Some(expected)) = (&ours, &case.start) else {
-                            continue;
-                        };
-                        present += 1;
-                        assert_eq!(start.bounds, expected.bounds, "{label}: start box");
-                        assert_eq!(
-                            start.pieces.len(),
-                            expected.pieces.len(),
-                            "{label}: piece count"
-                        );
-                        for (i, (piece, want)) in
-                            start.pieces.iter().zip(&expected.pieces).enumerate()
-                        {
-                            let Piece::Jigsaw(piece) = piece else {
-                                panic!("{label} piece #{i}: not a jigsaw piece");
-                            };
-                            let label = format!("{label} piece #{i} {}", want.element);
-                            assert_eq!(
-                                render(frozen, &template_names, piece.element),
-                                want.element,
-                                "{label}: element"
-                            );
-                            assert_eq!(piece.projection, want.projection, "{label}: projection");
-                            assert_eq!(piece.position, want.position, "{label}: position");
-                            assert_eq!(piece.rotation, want.rotation, "{label}: rotation");
-                            assert_eq!(piece.bounds, want.bounds, "{label}: box");
-                            assert_eq!(
-                                piece.ground_level_delta, want.ground_level_delta,
-                                "{label}: ground_level_delta"
-                            );
-                            assert_eq!(piece.junctions, want.junctions, "{label}: junctions");
-                            pieces += 1;
-                        }
+                        let pair = ours.as_ref().zip(case.start.as_ref());
+                        present += usize::from(pair.is_some());
+                        pieces += check_start(frozen, &template_names, &label, pair);
                     }
                 }
             }

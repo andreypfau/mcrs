@@ -106,23 +106,44 @@ impl NoiseBands {
     }
 
     pub(crate) fn targets(&self, band: NoiseBand) -> impl Iterator<Item = usize> + '_ {
-        self.entries
-            .get(band.first as usize..band.end as usize)
-            .unwrap_or_default()
+        self.entries_of(band)
             .iter()
             .map(|entry| entry.on_true as usize)
             .chain(iter::once(band.otherwise as usize))
     }
 
     pub(crate) fn select(&self, band: NoiseBand, value: f64) -> usize {
-        let entries = self
-            .entries
+        let entries = self.entries_of(band);
+        let position = BandThresholds { entries }.position(value);
+        entries
+            .get(position)
+            .map_or(band.otherwise, |entry| entry.on_true) as usize
+    }
+
+    pub(crate) fn thresholds(&self, band: NoiseBand) -> BandThresholds<'_> {
+        BandThresholds {
+            entries: self.entries_of(band),
+        }
+    }
+
+    fn entries_of(&self, band: NoiseBand) -> &[BandEntry] {
+        self.entries
             .get(band.first as usize..band.end as usize)
-            .unwrap_or_default();
-        let target = entries
+            .unwrap_or_default()
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct BandThresholds<'a> {
+    entries: &'a [BandEntry],
+}
+
+impl BandThresholds<'_> {
+    #[inline]
+    pub(crate) fn position(self, value: f64) -> usize {
+        self.entries
             .iter()
-            .find(|entry| value >= entry.min && value <= entry.max)
-            .map_or(band.otherwise, |entry| entry.on_true);
-        target as usize
+            .position(|entry| value >= entry.min && value <= entry.max)
+            .unwrap_or(self.entries.len())
     }
 }

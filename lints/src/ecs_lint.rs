@@ -1,4 +1,5 @@
 use std::mem;
+use std::path::Path;
 use std::path::PathBuf;
 
 use rustc_data_structures::fx::FxHashMap;
@@ -27,6 +28,7 @@ use crate::event_conditions;
 use crate::facts::Facts;
 use crate::facts::SystemWrites;
 use crate::lints;
+use crate::path_packages::PathPackages;
 use crate::resolve::resolve;
 use crate::signature_rules;
 use crate::system_rules;
@@ -48,14 +50,10 @@ impl<'tcx> LateLintPass<'tcx> for EcsLint {
         let tcx = cx.tcx;
         arguments_rule::check(tcx, system_param_trait(tcx));
         let Some(anchors) = Anchors::resolve(tcx) else {
+            store_facts(tcx, &Facts::default());
             return;
         };
-        let deps: Vec<Facts> = tcx
-            .crates(())
-            .iter()
-            .filter_map(|krate| facts_path(tcx, *krate))
-            .filter_map(|path| Facts::read(&path).ok())
-            .collect();
+        let deps = dependency_facts(tcx);
         let helper_crates: Vec<u64> = deps
             .iter()
             .flat_map(|facts| &facts.helpers)
@@ -126,15 +124,41 @@ impl<'tcx> LateLintPass<'tcx> for EcsLint {
                 .collect(),
             reaches: dep_reach::export(tcx, &bodies, &dep_reach),
         };
-        if let Some(path) = facts_path(tcx, LOCAL_CRATE)
-            && let Err(error) = facts.store(&path)
-        {
-            tcx.dcx().warn(format!(
-                "mcrs_lint: cannot write {}: {error}",
-                path.display()
-            ));
+        store_facts(tcx, &facts);
+    }
+}
+
+fn store_facts(tcx: TyCtxt<'_>, facts: &Facts) {
+    if let Some(path) = facts_path(tcx, LOCAL_CRATE)
+        && let Err(error) = facts.store(&path)
+    {
+        tcx.dcx().warn(format!(
+            "mcrs_lint: cannot write {}: {error}",
+            path.display()
+        ));
+    }
+}
+
+fn dependency_facts(tcx: TyCtxt<'_>) -> Vec<Facts> {
+    let members = PathPackages::read(Path::new("Cargo.lock"));
+    let mut deps = Vec::new();
+    for krate in tcx.crates(()) {
+        let Some(path) = facts_path(tcx, *krate) else {
+            continue;
+        };
+        match Facts::read(&path) {
+            Ok(facts) => deps.push(facts),
+            Err(error) => {
+                if let Some(package) = members.package_of(tcx.crate_name(*krate).as_str()) {
+                    tcx.dcx().err(format!(
+                        "mcrs_lint: the workspace crate `{package}` has no facts at {}: {error}; it was compiled without the lint driver, so run `cargo clean -p {package}` and build again",
+                        path.display()
+                    ));
+                }
+            }
         }
     }
+    deps
 }
 
 fn facts_path(tcx: TyCtxt<'_>, krate: CrateNum) -> Option<PathBuf> {

@@ -15,13 +15,23 @@ use crate::column_store::ColumnStoreLink;
 use crate::column_streams::ColumnStreams;
 use crate::foreign_views::ForeignViews;
 
-#[cfg_attr(
-    mcrs_lint,
-    expect(
-        mcrs::ungated_system,
-        reason = "drains the column store answers, which arrive from another thread without a change in the world"
-    )
-)]
+pub(crate) fn production_has_work(
+    production: Res<ColumnProduction>,
+    store: Res<ColumnStoreLink>,
+    sent_views: Query<&SentChunkView>,
+    foreign_views: Option<Res<ForeignViews>>,
+    placed: MessageReader<BlockPlaced>,
+) -> bool {
+    let views = sent_views
+        .iter()
+        .filter_map(|view| view.0)
+        .chain(foreign_views.iter().flat_map(|foreign| foreign.views()));
+    !production.is_idle()
+        || !store.is_idle()
+        || !placed.is_empty()
+        || !production.views_match(views)
+}
+
 #[cfg_attr(
     mcrs_lint,
     expect(

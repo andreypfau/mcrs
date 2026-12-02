@@ -1,10 +1,12 @@
 use crate::{entries_per_long, packed_len};
+use core::num::NonZeroU32;
 use mcrs_voxel::SectionPos;
 
 #[derive(Debug, Clone)]
 pub struct ColumnHeights {
     longs: Vec<u64>,
     bits: u32,
+    per_long: NonZeroU32,
     height: u32,
     min_y: i32,
 }
@@ -15,6 +17,7 @@ impl ColumnHeights {
         Self {
             longs: vec![0; packed_len(bits, SectionPos::AREA)],
             bits,
+            per_long: NonZeroU32::new(entries_per_long(bits) as u32).unwrap_or(NonZeroU32::MIN),
             height,
             min_y,
         }
@@ -52,10 +55,10 @@ impl ColumnHeights {
 
     #[inline]
     fn slot(&self, x: usize, z: usize) -> (usize, u32, u64) {
-        let index = Self::index(x, z);
-        let per_long = entries_per_long(self.bits);
-        let shift = (index % per_long) as u32 * self.bits;
-        (index / per_long, shift, (1u64 << self.bits) - 1)
+        let index = Self::index(x, z) as u32;
+        let word = index / self.per_long;
+        let shift = (index - word * self.per_long.get()) * self.bits;
+        (word as usize, shift, (1u64 << self.bits) - 1)
     }
 
     pub fn get(&self, x: usize, z: usize) -> i32 {

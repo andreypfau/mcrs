@@ -30,9 +30,10 @@ fn empty_region() -> RegionSnapshots {
 #[should_panic = "left the region"]
 fn a_write_past_the_ring_is_a_debug_assertion() {
     let snapshots = empty_region();
-    let blocks = ColumnBlocks::new(&Y_SECTIONS);
+    let mut blocks = ColumnBlocks::new(&Y_SECTIONS);
     let ctx = bare_fill_context(build_beta_router());
-    let mut region = ColumnRegion::new(&snapshots, &blocks, &ctx);
+    let mut cubes = crate::RingCubes::default();
+    let mut region = ColumnRegion::new(&snapshots, &mut blocks, &ctx, &mut cubes);
     region.set(BlockPos::new(32, 8, 0), VoxelId::default());
 }
 
@@ -41,18 +42,20 @@ fn a_write_past_the_ring_is_a_debug_assertion() {
 #[should_panic = "left the region"]
 fn a_read_past_the_ring_is_a_debug_assertion() {
     let snapshots = empty_region();
-    let blocks = ColumnBlocks::new(&Y_SECTIONS);
+    let mut blocks = ColumnBlocks::new(&Y_SECTIONS);
     let ctx = bare_fill_context(build_beta_router());
-    let region = ColumnRegion::new(&snapshots, &blocks, &ctx);
+    let mut cubes = crate::RingCubes::default();
+    let region = ColumnRegion::new(&snapshots, &mut blocks, &ctx, &mut cubes);
     let _ = region.get(BlockPos::new(0, 8, -17));
 }
 
 #[test]
 fn the_region_grants_its_corners_and_refuses_one_block_past_them() {
     let snapshots = empty_region();
-    let blocks = ColumnBlocks::new(&Y_SECTIONS);
+    let mut blocks = ColumnBlocks::new(&Y_SECTIONS);
     let ctx = bare_fill_context(build_beta_router());
-    let mut region = ColumnRegion::new(&snapshots, &blocks, &ctx);
+    let mut cubes = crate::RingCubes::default();
+    let mut region = ColumnRegion::new(&snapshots, &mut blocks, &ctx, &mut cubes);
     let state = corpus().default_state("minecraft:stone").unwrap();
     let (bottom, top) = (0, 15);
     let corners: [((i32, i32), &[(i32, i32)]); 4] = [
@@ -116,10 +119,11 @@ fn a_rewrite_answers_the_earlier_write() {
     let snapshots = region_of(CENTRE, |col| {
         flat_snapshot(col, &y_sections, |_| Some(stone), None)
     });
-    let blocks = ColumnBlocks::new(&Y_SECTIONS);
+    let mut blocks = ColumnBlocks::new(&Y_SECTIONS);
     blocks.unpack(&snapshots[4].sections);
     let ctx = bare_fill_context(build_beta_router());
-    let mut region = ColumnRegion::new(&snapshots, &blocks, &ctx);
+    let mut cubes = crate::RingCubes::default();
+    let mut region = ColumnRegion::new(&snapshots, &mut blocks, &ctx, &mut cubes);
     let (first, second) = (
         corpus().default_state("minecraft:dirt").unwrap(),
         corpus().default_state("minecraft:gravel").unwrap(),
@@ -141,9 +145,10 @@ fn a_tick_goes_to_the_column_it_falls_in() {
     use mcrs_minecraft_simulation::{PendingTick, ScheduleTicks, TickPriority};
 
     let snapshots = empty_region();
-    let blocks = ColumnBlocks::new(&Y_SECTIONS);
+    let mut blocks = ColumnBlocks::new(&Y_SECTIONS);
     let ctx = bare_fill_context(build_beta_router());
-    let mut region = ColumnRegion::new(&snapshots, &blocks, &ctx);
+    let mut cubes = crate::RingCubes::default();
+    let mut region = ColumnRegion::new(&snapshots, &mut blocks, &ctx, &mut cubes);
     let tick = |pos| PendingTick::Fluid {
         pos,
         fluid: Fluid::Water,

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::common::{AIR, Reference, WATER, filled, registry};
+use crate::common::{AIR, Reference, STONE, TORCH, TestWorld, WATER, filled, registry};
 use mcrs_minecraft_chunk::LightLayer;
 use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_light_engine::prelude::*;
@@ -27,9 +27,12 @@ fn check(world: &LightWorld, columns_x: i32, columns_z: i32) {
     let min = BlockPos::new(0, 0, 0);
     let max = BlockPos::new(columns_x * 16 - 1, SECTIONS_Y * 16 - 1, columns_z * 16 - 1);
     let reference = Reference::compute(world, min, max);
-    if let Some(diff) = reference.diff(world) {
-        panic!("engine disagrees with the reference solver: {diff}");
-    }
+    let diff = reference.diff(world);
+    assert!(
+        diff.is_none(),
+        "engine disagrees with the reference solver: {}",
+        diff.unwrap_or_default()
+    );
 }
 
 fn water_columns_arriving_one_at_a_time_match_one_pass(columns: i32) {
@@ -123,6 +126,27 @@ fn an_ocean_surface_is_lit_the_same_everywhere_including_chunk_borders() {
             );
         }
     }
+}
+
+#[test]
+fn a_section_replaced_by_solid_stone_takes_its_emitters_light_from_its_neighbour() {
+    let mut world = TestWorld::new(2, SECTIONS_Y, 1);
+    world.world.update_now([Edit::LoadSection {
+        entity: 0,
+        pos: SectionPos::new(1, SECTIONS_Y - 1, 0),
+        blocks: Arc::new(filled(STONE)),
+    }]);
+    world.set(BlockPos::new(17, 24, 8), TORCH);
+    assert!(world.block_light(BlockPos::new(14, 24, 8)) > 0);
+
+    world.world.update_now([Edit::LoadSection {
+        entity: 0,
+        pos: SectionPos::new(1, 1, 0),
+        blocks: Arc::new(filled(STONE)),
+    }]);
+
+    assert_eq!(world.block_light(BlockPos::new(14, 24, 8)), 0);
+    world.check_against_reference();
 }
 
 mod exhaustive {

@@ -15,9 +15,7 @@
 
 use crate::biome_upscale::upscale_biomes;
 use crate::multi_noise_biomes::{BiomeGrid, MultiNoiseBiomeTable};
-use crate::probe_lattice::ProbeLattice;
 use crate::structures::index::EndBiomes;
-use crate::task::CancellationToken;
 use glam::IVec3;
 use mcrs_minecraft_biome::registry_keys::BIOME;
 use mcrs_minecraft_biome::source::{BetaLandBiome, BiomeSource, beta_biome_from_climate};
@@ -33,9 +31,10 @@ use mcrs_minecraft_noise::sample_grid::SampleGrid;
 use mcrs_minecraft_random::Random;
 use mcrs_minecraft_random::legacy::LegacyRandom;
 use mcrs_minecraft_resource::NarrowError;
-use mcrs_minecraft_worldgen::beard::Beard;
+use mcrs_minecraft_worldgen::beard::{Beard, BeardScratch};
 use mcrs_minecraft_worldgen_density::aquifer::{FluidField, FluidStatus};
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
+use mcrs_minecraft_worldgen_density::aquifer_memory::AquiferMemory;
 use mcrs_minecraft_worldgen_density::cell::{CELL_BOUNDS_SLACK, corner_bounds, sampled_bounds};
 use mcrs_minecraft_worldgen_density::column_bound::ColumnBoundScratch;
 use mcrs_minecraft_worldgen_density::program::Workspace;
@@ -43,9 +42,7 @@ use mcrs_minecraft_worldgen_density::router::{
     FINAL_DENSITY, NoiseRouter, TEMPERATURE, VEGETATION,
 };
 use mcrs_minecraft_worldgen_density::router_key::RouterKey;
-use mcrs_minecraft_worldgen_density::surface_levels::SurfaceLevels;
 use mcrs_voxel::{BlockStateId, ColumnPos};
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -58,7 +55,7 @@ struct CellLattice {
 }
 
 #[derive(Default)]
-struct LatticePlanes {
+pub(crate) struct LatticePlanes {
     owner: Option<RouterKey>,
     current: HashMap<i64, Box<[f32]>>,
     previous: HashMap<i64, Box<[f32]>>,
@@ -90,11 +87,34 @@ impl LatticePlanes {
         }
         self.current.insert(key, column.into());
     }
-}
 
-thread_local! {
-    static LATTICE_PLANES: RefCell<LatticePlanes> = RefCell::new(LatticePlanes::default());
-    static SURFACE_LEVELS: RefCell<SurfaceLevels> = RefCell::new(SurfaceLevels::default());
+    fn holds_corner(&self, col: ColumnPos) -> bool {
+        self.get(plane_key(col.x * 16, col.z * 16)).is_some()
+    }
+
+    fn lend(
+        &self,
+        volume: &SampleGrid,
+        borrowed: &[(i32, i32)],
+        width: usize,
+        values: &mut [f32],
+    ) -> Option<usize> {
+        let rows = volume.size().y as usize;
+        let held = borrowed.iter().try_fold(rows, |low, &(x, z)| {
+            let column = self.get(plane_key(volume.block_x(x), volume.block_z(z)))?;
+            Some(low.min(column.len().checked_div(width).unwrap_or(rows)))
+        })?;
+        for &(x, z) in borrowed {
+            let column = self.get(plane_key(volume.block_x(x), volume.block_z(z)))?;
+            let stride = column.len().checked_div(width).unwrap_or(rows);
+            for k in 0..width {
+                let at = k * volume.len() + volume.index_unchecked(x, 0, z);
+                let source = column.get(k * stride..k * stride + held)?;
+                values.get_mut(at..at + held)?.copy_from_slice(source);
+            }
+        }
+        Some(held)
+    }
 }
 
 fn plane_key(node_x: i32, node_z: i32) -> i64 {
@@ -115,12 +135,13 @@ impl CellLattice {
         block_z: i32,
         beard: Option<&Beard>,
         fill: &mut FillBuffers,
+        planes: &mut LatticePlanes,
     ) -> Option<Self> {
         let cell = noise_router.cell_size()?;
         if 16 % cell.x != 0 || 16 % cell.y != 0 || 16 % cell.z != 0 {
             return None;
         }
-        let height = noise_router.noise.height as i32;
+        let height = noise_router.noise.height.get() as i32;
         if noise_router.noise.min_y % 16 != 0 || height % 16 != 0 {
             return None;
         }
@@ -131,14 +152,12 @@ impl CellLattice {
         );
         let cell_rows = full.size().y - 1;
         let width = noise_router.cell_inputs().len();
-        let hint = LATTICE_PLANES.with_borrow_mut(|planes| {
-            planes.retarget(noise_router);
-            borrowed_columns(&full)
-                .filter_map(|(x, z)| planes.get(plane_key(full.block_x(x), full.block_z(z))))
-                .filter_map(|column| column.len().checked_div(width))
-                .max()
-                .map(|held| held as i32 - 1)
-        });
+        planes.retarget(noise_router);
+        let hint = borrowed_columns(&full)
+            .filter_map(|(x, z)| planes.get(plane_key(full.block_x(x), full.block_z(z))))
+            .filter_map(|column| column.len().checked_div(width))
+            .max()
+            .map(|held| held as i32 - 1);
         let first_air =
             noise_router.final_density_first_air_row(&mut fill.ws, &full, hint, &mut fill.columns);
         let bearded = beard.and_then(|beard| {
@@ -167,7 +186,7 @@ impl CellLattice {
             values: Vec::new(),
             width,
         };
-        lattice.compute(noise_router, fill);
+        lattice.compute(noise_router, fill, planes);
         Some(lattice)
     }
 
@@ -175,7 +194,12 @@ impl CellLattice {
         cell_y + 1 < self.volume.size().y
     }
 
-    fn extend(&mut self, noise_router: &NoiseRouter, fill: &mut FillBuffers) {
+    fn extend(
+        &mut self,
+        noise_router: &NoiseRouter,
+        fill: &mut FillBuffers,
+        planes: &mut LatticePlanes,
+    ) {
         self.volume = SampleGrid::new(
             IVec3::new(
                 self.volume.size().x,
@@ -185,10 +209,15 @@ impl CellLattice {
             self.volume.min_block(),
             self.cell,
         );
-        self.compute(noise_router, fill);
+        self.compute(noise_router, fill, planes);
     }
 
-    fn compute(&mut self, noise_router: &NoiseRouter, fill: &mut FillBuffers) {
+    fn compute(
+        &mut self,
+        noise_router: &NoiseRouter,
+        fill: &mut FillBuffers,
+        planes: &mut LatticePlanes,
+    ) {
         let volume = self.volume;
         let FillBuffers {
             ws,
@@ -204,24 +233,11 @@ impl CellLattice {
         values.resize(width * volume.len(), 0.0);
 
         let borrowed = borrowed_columns(&volume).collect::<Vec<_>>();
-        let shared = LATTICE_PLANES.with_borrow_mut(|planes| {
-            planes.retarget(noise_router);
-            let held = borrowed.iter().try_fold(rows, |low, &(x, z)| {
-                let column = planes.get(plane_key(volume.block_x(x), volume.block_z(z)))?;
-                Some(low.min(column.len().checked_div(width).unwrap_or(rows)))
-            })?;
-            for &(x, z) in &borrowed {
-                let column = planes.get(plane_key(volume.block_x(x), volume.block_z(z)))?;
-                let stride = column.len().checked_div(width).unwrap_or(rows);
-                for k in 0..width {
-                    let at = k * volume.len() + volume.index_unchecked(x, 0, z);
-                    let source = column.get(k * stride..k * stride + held)?;
-                    values.get_mut(at..at + held)?.copy_from_slice(source);
-                }
-            }
-            Some(held)
-        });
-        let filled = shared.and_then(|held| {
+        planes.retarget(noise_router);
+        let (x_edge, z_edge) = borrowed.split_at((nz as usize).min(borrowed.len()));
+        let held_x = planes.lend(&volume, x_edge, width, values);
+        let held_z = planes.lend(&volume, z_edge, width, values);
+        let filled = (held_x.is_some() || held_z.is_some()).then(|| {
             let size_y = volume.size().y;
             let lattice = LatticeBlocks {
                 noise_router,
@@ -236,43 +252,47 @@ impl CellLattice {
                 IVec3::new(nx - 1, size_y, nz - 1),
                 values,
             )?;
-            let held = held as i32;
+            let held = held_x.map_or(0, |held| held as i32);
             if held < size_y {
-                let missing = size_y - held;
                 lattice.fill(
                     ws,
                     block_values,
                     IVec3::new(0, held, 0),
-                    IVec3::new(1, missing, nz),
+                    IVec3::new(1, size_y - held, nz),
                     values,
                 )?;
+            }
+            let held = held_z.map_or(0, |held| held as i32);
+            if held < size_y {
                 lattice.fill(
                     ws,
                     block_values,
                     IVec3::new(1, held, 0),
-                    IVec3::new(nx - 1, missing, 1),
+                    IVec3::new(nx - 1, size_y - held, 1),
                     values,
                 )?;
             }
             Some(())
         });
-        if filled.is_none() {
-            noise_router.fill_cell_inputs(ws, &volume, columns, values);
+        if filled.flatten().is_none()
+            && noise_router
+                .fill_cell_inputs(ws, &volume, columns, values)
+                .is_err()
+        {
+            return;
         }
 
         let mut column = vec![0.0f32; width * rows];
-        LATTICE_PLANES.with_borrow_mut(|planes| {
-            for (x, z) in (0..nz)
-                .map(|z| (nx - 1, z))
-                .chain((0..nx - 1).map(|x| (x, nz - 1)))
-            {
-                for k in 0..width {
-                    let at = k * volume.len() + volume.index_unchecked(x, 0, z);
-                    column[k * rows..(k + 1) * rows].copy_from_slice(&values[at..at + rows]);
-                }
-                planes.put(plane_key(volume.block_x(x), volume.block_z(z)), &column);
+        for (x, z) in (0..nz)
+            .map(|z| (nx - 1, z))
+            .chain((0..nx - 1).map(|x| (x, nz - 1)))
+        {
+            for k in 0..width {
+                let at = k * volume.len() + volume.index_unchecked(x, 0, z);
+                column[k * rows..(k + 1) * rows].copy_from_slice(&values[at..at + rows]);
             }
-        });
+            planes.put(plane_key(volume.block_x(x), volume.block_z(z)), &column);
+        }
 
         noise_router.pin_cell_lattice(ws, &volume, values);
     }
@@ -381,7 +401,8 @@ impl LatticeBlocks<'_> {
         block_values.clear();
         block_values.resize(self.width * block.len(), 0.0);
         self.noise_router
-            .fill_cell_inputs(ws, &block, self.columns, block_values);
+            .fill_cell_inputs(ws, &block, self.columns, block_values)
+            .ok()?;
         let rows = size.y as usize;
         for z in 0..size.z {
             for x in 0..size.x {
@@ -416,6 +437,7 @@ struct FillBuffers {
     cell_terms: Vec<Interval>,
     columns: ColumnBoundScratch,
     block_values: Vec<f32>,
+    beard_scratch: BeardScratch,
 }
 
 #[cfg_attr(
@@ -426,19 +448,20 @@ struct FillBuffers {
     )
 )]
 fn fill_column(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     block_x: i32,
     block_z: i32,
     noise_router: &NoiseRouter,
     tops: &mut [i32; 256],
     fluid: &mut FluidField<'_>,
     beard: Option<&Beard>,
-    cancel: &CancellationToken,
-) -> bool {
+    planes: &mut LatticePlanes,
+) {
     let default_block = noise_router.default_block_state;
     let mut fill = FillBuffers::default();
 
-    let Some(mut lattice) = CellLattice::fill(noise_router, block_x, block_z, beard, &mut fill)
+    let Some(mut lattice) =
+        CellLattice::fill(noise_router, block_x, block_z, beard, &mut fill, planes)
     else {
         return fill_column_dense(
             column,
@@ -449,7 +472,6 @@ fn fill_column(
             fluid,
             beard,
             &mut fill,
-            cancel,
         );
     };
 
@@ -457,9 +479,6 @@ fn fill_column(
     fill.corners.resize(lattice.width, Interval::exact(0.0));
 
     for cell_z in 0..lattice.volume.size().z - 1 {
-        if cancel.is_cancelled() {
-            return false;
-        }
         for cell_x in 0..lattice.volume.size().x - 1 {
             for cell_y in (0..lattice.cell_rows).rev() {
                 let at = IVec3::new(cell_x, cell_y, cell_z);
@@ -473,13 +492,13 @@ fn fill_column(
                 };
                 let base = IVec3::new(cell_x * cell.x, world.y.rem_euclid(16), cell_z * cell.z);
                 let grid = SampleGrid::dense(cell, world);
-                let verdict = if beard.is_some_and(|beard| beard.intersects(&grid)) {
+                let verdict = if beard.is_some_and(|beard| beard.reaches(&grid)) {
                     CellFill::Mixed
                 } else {
                     lattice.classify(noise_router, at, fluid, &mut fill)
                 };
                 if verdict == CellFill::Mixed && !lattice.holds(cell_y) {
-                    lattice.extend(noise_router, &mut fill);
+                    lattice.extend(noise_router, &mut fill, planes);
                 }
                 match verdict {
                     CellFill::Solid => {
@@ -514,7 +533,6 @@ fn fill_column(
             }
         }
     }
-    true
 }
 
 #[cfg_attr(
@@ -525,7 +543,7 @@ fn fill_column(
     )
 )]
 fn fill_column_dense(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     block_x: i32,
     block_z: i32,
     noise_router: &NoiseRouter,
@@ -533,14 +551,13 @@ fn fill_column_dense(
     fluid: &mut FluidField<'_>,
     beard: Option<&Beard>,
     fill: &mut FillBuffers,
-    cancel: &CancellationToken,
-) -> bool {
+) {
     let noise_min_y = noise_router.noise.min_y;
-    let noise_max_y = noise_min_y + noise_router.noise.height as i32;
-    for (index, &section_y) in column.y_sections().iter().enumerate() {
-        if cancel.is_cancelled() {
-            return false;
-        }
+    let noise_max_y = noise_min_y + noise_router.noise.height.get() as i32;
+    for index in 0..column.y_sections().len() {
+        let Some(&section_y) = column.y_sections().get(index) else {
+            break;
+        };
         let section_min_y = section_y * 16;
         if section_min_y >= noise_max_y || section_min_y + 16 <= noise_min_y {
             continue;
@@ -561,7 +578,6 @@ fn fill_column_dense(
             fill,
         );
     }
-    true
 }
 
 fn record_tops(tops: &mut [i32; 256], base: IVec3, cell: IVec3, top: i32) {
@@ -573,7 +589,13 @@ fn record_tops(tops: &mut [i32; 256], base: IVec3, cell: IVec3, top: i32) {
     }
 }
 
-fn fill_cell_box(column: &ColumnBlocks, index: usize, base: IVec3, cell: IVec3, state: VoxelId) {
+fn fill_cell_box(
+    column: &mut ColumnBlocks,
+    index: usize,
+    base: IVec3,
+    cell: IVec3,
+    state: VoxelId,
+) {
     column.fill_box_in_section(
         index,
         base.x,
@@ -594,7 +616,7 @@ fn fill_cell_box(column: &ColumnBlocks, index: usize, base: IVec3, cell: IVec3, 
     )
 )]
 fn fill_blocks(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     index: usize,
     volume: &SampleGrid,
     origin: IVec3,
@@ -609,15 +631,14 @@ fn fill_blocks(
         ws,
         density,
         barrier,
+        beard_scratch,
         ..
     } = fill;
     density.clear();
     density.resize(volume.len(), 0.0);
-    noise_router
-        .program()
-        .fill(ws, volume, FINAL_DENSITY, density);
+    noise_router.fill_final_density(ws, volume, density);
     if let Some(beard) = beard {
-        beard.fill(volume, density);
+        beard.fill(volume, density, beard_scratch);
     }
     let mut barrier_at = volume_barrier(noise_router, ws, volume, barrier);
     let min = volume.min_block();
@@ -713,8 +734,7 @@ pub fn first_free_kind(name: HeightmapName) -> HeightmapKinds {
 )]
 pub fn base_height(
     router: &NoiseRouter,
-    ws: &mut Workspace,
-    lattice: &mut ProbeLattice,
+    probe: &mut HeightProbe,
     predicates: &HeightmapPredicates,
     kind: HeightmapKinds,
     x: i32,
@@ -722,7 +742,7 @@ pub fn base_height(
     accessor_min_y: i32,
     accessor_height: i32,
 ) -> i32 {
-    let (min_y, column) = base_column(router, ws, lattice, x, z, accessor_min_y, accessor_height);
+    let (min_y, column) = base_column(router, probe, x, z, accessor_min_y, accessor_height);
     column
         .iter()
         .rposition(|state| predicates.get(*state).contains(kind))
@@ -731,15 +751,19 @@ pub fn base_height(
 
 pub fn base_column(
     router: &NoiseRouter,
-    ws: &mut Workspace,
-    lattice: &mut ProbeLattice,
+    probe: &mut HeightProbe,
     x: i32,
     z: i32,
     accessor_min_y: i32,
     accessor_height: i32,
 ) -> (i32, Vec<VoxelId>) {
+    let HeightProbe {
+        ws,
+        lattice,
+        aquifer: memory,
+    } = probe;
     let min_y = router.noise.min_y.max(accessor_min_y);
-    let height = (router.noise.min_y + router.noise.height as i32)
+    let height = (router.noise.min_y + router.noise.height.get() as i32)
         .min(accessor_min_y + accessor_height)
         - min_y;
     if height <= 0 {
@@ -756,8 +780,7 @@ pub fn base_column(
         IVec3::new(x, min_y + height - 1, z),
     );
     let mut cells = AquiferCells::default();
-    let mut fluid = SURFACE_LEVELS
-        .with_borrow_mut(|levels| FluidField::new(router, levels, &mut cells, min, max));
+    let mut fluid = FluidField::new(router, memory, &mut cells, min, max);
     let mut barrier_buffer = Vec::new();
     let mut barrier_at = volume_barrier(router, ws, &volume, &mut barrier_buffer);
     let mut column = vec![VoxelId(0); height as usize];
@@ -772,7 +795,7 @@ pub fn base_column(
             &mut barrier_at,
         );
     }
-    SURFACE_LEVELS.with_borrow_mut(|levels| fluid.keep_surface_levels(levels));
+    fluid.keep_memory(memory);
     (min_y, column)
 }
 
@@ -845,11 +868,19 @@ fn column_biome_palettes(
     block_x: i32,
     block_z: i32,
     y_sections: &[i32],
+    fiddle: &mut FiddleCache,
 ) -> (Vec<BiomePalette>, bool) {
     match biomes {
         ColumnBiomes::MultiNoise(table) => {
-            let palettes =
-                multi_noise_palettes(noise_router, table, climate, block_x, block_z, y_sections);
+            let palettes = multi_noise_palettes(
+                noise_router,
+                table,
+                climate,
+                block_x,
+                block_z,
+                y_sections,
+                fiddle,
+            );
             (palettes, true)
         }
         ColumnBiomes::Fixed(biome) => (
@@ -859,14 +890,14 @@ fn column_biome_palettes(
         ColumnBiomes::Beta(beta) => {
             let grid = beta_biome_grid(noise_router, beta, block_x, block_z);
             (
-                upscale_column(grid.window(), noise_router, y_sections),
+                upscale_column(grid.window(), noise_router, y_sections, fiddle),
                 false,
             )
         }
         ColumnBiomes::TheEnd(end) => {
             let palettes = end_biome_grid(noise_router, end, block_x, block_z, y_sections)
                 .map_or_else(Vec::new, |grid| {
-                    upscale_column(grid.window(), noise_router, y_sections)
+                    upscale_column(grid.window(), noise_router, y_sections, fiddle)
                 });
             (palettes, true)
         }
@@ -878,12 +909,10 @@ fn upscale_column(
     grid: BiomeWindow<'_>,
     noise_router: &NoiseRouter,
     y_sections: &[i32],
+    fiddle: &mut FiddleCache,
 ) -> Vec<BiomePalette> {
-    thread_local! {
-        static FIDDLE: RefCell<FiddleCache> = RefCell::new(FiddleCache::default());
-    }
     let zoom_seed = obfuscate_seed(noise_router.world_seed as i64);
-    FIDDLE.with_borrow_mut(|fiddle| upscale_biomes(grid, zoom_seed, y_sections, fiddle))
+    upscale_biomes(grid, zoom_seed, y_sections, fiddle)
 }
 
 pub fn multi_noise_palettes(
@@ -893,8 +922,10 @@ pub fn multi_noise_palettes(
     block_x: i32,
     block_z: i32,
     y_sections: &[i32],
+    fiddle: &mut FiddleCache,
 ) -> Vec<BiomePalette> {
-    let upscale = |window: BiomeWindow<'_>| upscale_column(window, noise_router, y_sections);
+    let upscale =
+        |window: BiomeWindow<'_>| upscale_column(window, noise_router, y_sections, fiddle);
     with_column_window(
         noise_router,
         table,
@@ -998,11 +1029,11 @@ pub fn generate_column(
     y_sections: &[i32],
     noise_router: &NoiseRouter,
     biomes: &ColumnBiomes,
-    cancel: &CancellationToken,
+    caches: &mut ColumnCaches,
 ) -> Vec<Option<(BlockPalette, BiomePalette)>> {
     let mut column = ColumnBlocks::new(y_sections);
     let mut cells = AquiferCells::default();
-    let Some(filled) = fill_column_dense_any(
+    let filled = fill_column_dense_any(
         &mut column,
         section_x,
         section_z,
@@ -1012,10 +1043,8 @@ pub fn generate_column(
         biomes,
         None,
         None,
-        cancel,
-    ) else {
-        return vec![None; y_sections.len()];
-    };
+        caches,
+    );
 
     column.into_sections(&filled.biomes)
 }
@@ -1037,17 +1066,24 @@ pub fn fill_column_dense_any<'a>(
     biomes: &ColumnBiomes,
     climate: Option<&ClimateBox>,
     beard: Option<&Beard>,
-    cancel: &CancellationToken,
-) -> Option<FilledColumn<'a>> {
+    caches: &mut ColumnCaches,
+) -> FilledColumn<'a> {
     let block_x = section_x * 16;
     let block_z = section_z * 16;
-    let (biomes, material_surface) =
-        column_biome_palettes(noise_router, biomes, climate, block_x, block_z, y_sections);
+    let (biomes, material_surface) = column_biome_palettes(
+        noise_router,
+        biomes,
+        climate,
+        block_x,
+        block_z,
+        y_sections,
+        &mut caches.fiddle,
+    );
     column.reset(y_sections);
 
     let mut tops = [NO_TOP; 256];
-    let mut fluid = column_fluid_field(noise_router, cells, block_x, block_z);
-    if !fill_column(
+    let mut fluid = column_fluid_field(noise_router, cells, block_x, block_z, &mut caches.aquifer);
+    fill_column(
         column,
         block_x,
         block_z,
@@ -1055,17 +1091,15 @@ pub fn fill_column_dense_any<'a>(
         &mut tops,
         &mut fluid,
         beard,
-        cancel,
-    ) {
-        return None;
-    }
-    SURFACE_LEVELS.with_borrow_mut(|levels| fluid.keep_surface_levels(levels));
-    Some(FilledColumn {
+        &mut caches.planes,
+    );
+    fluid.keep_memory(&mut caches.aquifer);
+    FilledColumn {
         biomes,
         tops,
         material_surface,
         fluid,
-    })
+    }
 }
 
 pub fn column_fluid_field<'a>(
@@ -1073,9 +1107,10 @@ pub fn column_fluid_field<'a>(
     cells: &'a mut AquiferCells,
     block_x: i32,
     block_z: i32,
+    memory: &mut AquiferMemory,
 ) -> FluidField<'a> {
     let (min, max) = fill_bounds(noise_router, block_x, block_z, block_x, block_z);
-    SURFACE_LEVELS.with_borrow_mut(|levels| FluidField::new(noise_router, levels, cells, min, max))
+    FluidField::new(noise_router, memory, cells, min, max)
 }
 
 pub fn cover_fill_group(
@@ -1115,7 +1150,7 @@ fn fill_bounds(
         IVec3::new(low_x, min_y, low_z),
         IVec3::new(
             high_x + 15,
-            min_y + noise_router.noise.height as i32 - 1,
+            min_y + noise_router.noise.height.get() as i32 - 1,
             high_z + 15,
         ),
     )
@@ -1134,7 +1169,7 @@ pub fn beta_surface_rng(chunk_x: i32, chunk_z: i32) -> LegacyRandom {
     reason = "the depth cases share one random stream in one pass"
 )]
 pub fn apply_beta_surface(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     block_x: i32,
     block_z: i32,
     noise_router: &NoiseRouter,
@@ -1295,11 +1330,17 @@ pub mod world_tables;
 pub mod world_tables_error;
 use end_biome_grid::end_biome_grid;
 pub mod column_blocks;
+mod column_caches;
+pub use column_caches::ColumnCaches;
+mod generation_scratch;
+pub use generation_scratch::{DecorationScratch, GenerationScratch};
 pub mod task;
 pub mod template_names;
 pub use column_blocks::ColumnBlocks;
 mod generate_area;
+mod ring_cubes;
 pub use generate_area::generate_area;
+pub use ring_cubes::RingCubes;
 pub mod beta_caves;
 pub use beta_caves::{BetaCaveBlockIds, apply_beta_carvers};
 pub mod beta_ores;
@@ -1311,10 +1352,13 @@ pub use climate_box::ClimateBox;
 pub mod feature_program;
 pub mod features;
 pub mod flat;
+pub mod generation_planner;
+mod height_probe;
 pub mod ids;
 pub mod modern_carvers;
 pub mod multi_noise_biomes;
 pub mod probe_lattice;
+pub use height_probe::HeightProbe;
 pub mod routers;
 pub mod stages;
 pub mod staging;

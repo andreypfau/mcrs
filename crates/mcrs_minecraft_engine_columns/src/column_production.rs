@@ -65,6 +65,10 @@ impl ColumnProduction {
             && self.halo_changes.is_empty()
     }
 
+    pub(crate) fn views_match(&self, views: impl Iterator<Item = ChunkTrackingView>) -> bool {
+        self.views.iter().copied().eq(views)
+    }
+
     pub(crate) fn take_halo_changes(&mut self) -> Vec<BlockChange> {
         mem::take(&mut self.halo_changes)
     }
