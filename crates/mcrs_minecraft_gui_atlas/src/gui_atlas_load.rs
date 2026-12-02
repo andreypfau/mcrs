@@ -24,7 +24,7 @@ pub(crate) const MISSING: &str = "missing";
 pub(crate) const MISSING_GLYPH: &str = "font/missing";
 pub(crate) const GLYPH_CACHE: &str = "glyph cache";
 
-pub const GUI_TEXTURES: [&str; 26] = [
+pub const GUI_TEXTURES: [&str; 30] = [
     "hud/hotbar",
     "hud/hotbar_selection",
     "hud/hotbar_offhand_left",
@@ -37,6 +37,10 @@ pub const GUI_TEXTURES: [&str; 26] = [
     "hud/food_empty",
     "hud/food_full",
     "hud/food_half",
+    "hud/crosshair",
+    "hud/crosshair_attack_indicator_full",
+    "hud/crosshair_attack_indicator_background",
+    "hud/crosshair_attack_indicator_progress",
     "container/slot_highlight_back",
     "container/slot_highlight_front",
     "container/slot/helmet",

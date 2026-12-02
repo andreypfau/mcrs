@@ -3,6 +3,7 @@
 pub mod configuration;
 mod data_pack;
 mod dimension_worlds_plugin;
+mod join_sources;
 mod keep_alive;
 pub mod login;
 mod loopback_ops;

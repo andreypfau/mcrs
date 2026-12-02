@@ -1,6 +1,7 @@
 use alloc::borrow::Cow;
 
 use crate::AttackAnimation;
+use crate::AttackRange;
 use crate::AttributeModifiers;
 use crate::BannerPatterns;
 use crate::Bees;
@@ -55,6 +56,8 @@ impl EntityForm for Damage {}
 impl EntityForm for Unbreakable {}
 
 impl EntityForm for Food {}
+
+impl EntityForm for AttackRange {}
 
 impl EntityForm for MapId {}
 

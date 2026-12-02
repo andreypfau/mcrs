@@ -3,7 +3,6 @@ use mcrs_minecraft_client_widget::{SelectionList, Widget, WidgetKind, WidgetPlac
 
 use crate::leaf_draw::draw_leaf;
 use crate::menu::Menu;
-use crate::world_presence::WorldPresence;
 use mcrs_minecraft_font::Font;
 use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_atlas::GuiSpriteId;
@@ -14,29 +13,32 @@ use mcrs_minecraft_gui_primitives::draw_text;
 use mcrs_minecraft_gui_primitives::tile_texture;
 use mcrs_minecraft_gui_primitives::{irect, point};
 use mcrs_minecraft_gui_scene::GuiQuad;
+use mcrs_minecraft_gui_scene::QuadSink;
 use mcrs_minecraft_gui_scene::WHITE;
+use mcrs_minecraft_gui_screen::WorldShown;
 
 const BACKGROUND_TILE: i32 = 32;
 const ROW_INSET: i32 = 2;
 
 pub(crate) fn draw_scroll_area(
     menu: &Menu,
+    world: WorldShown,
     widget: &Widget,
     now_ms: u64,
     atlas: &GuiAtlasLayout,
     font: &Font,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) -> bool {
     let rect = irect(widget.rect());
     let frame = widget.list_frame();
     let mut scrolls = false;
-    let (background, header, footer) = match menu.world {
-        WorldPresence::NoWorld => (
+    let (background, header, footer) = match world {
+        WorldShown::Hidden => (
             GuiTextureId::MenuListBackground,
             GuiTextureId::HeaderSeparator,
             GuiTextureId::FooterSeparator,
         ),
-        WorldPresence::InWorld => (
+        WorldShown::Shown => (
             GuiTextureId::InworldMenuListBackground,
             GuiTextureId::InworldHeaderSeparator,
             GuiTextureId::InworldFooterSeparator,
@@ -56,11 +58,9 @@ pub(crate) fn draw_scroll_area(
     });
     for member in members {
         if let WidgetPlacement::Area { shift, .. } = menu.widgets.placement(member) {
-            let start = out.len();
+            let start = out.written();
             scrolls |= draw_leaf(menu, member, now_ms, atlas, font, out);
-            if let Some(quads) = out.get_mut(start..) {
-                shift_up(quads, shift);
-            }
+            shift_up(out.since_mut(start), shift);
         }
     }
     out.push(GuiQuad::EndClip);
@@ -92,7 +92,7 @@ fn draw_rows(
     list: &SelectionList,
     atlas: &GuiAtlasLayout,
     font: &Font,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     let area = irect(widget.rect());
     let shift = widget
@@ -162,6 +162,7 @@ fn shift_up(quads: &mut [GuiQuad], shift: i32) {
             | GuiQuad::FillGradient { rect, .. }
             | GuiQuad::Texels { rect, .. }
             | GuiQuad::Highlight { rect, .. }
+            | GuiQuad::InvertedSprite { rect, .. }
             | GuiQuad::Clip { rect }
             | GuiQuad::Figure { rect } => {
                 rect.min = rect.min.saturating_sub(offset);
@@ -188,7 +189,6 @@ mod tests {
         };
 
         use super::*;
-        use crate::menu::MenuBackground;
         use crate::menu_draw::draw_menu;
         use crate::menu_test_app::ATLAS;
         use mcrs_minecraft_gui_primitives::gui_test_assets::corpus_font;
@@ -208,8 +208,16 @@ mod tests {
 
         fn quads(widgets: Widgets) -> Vec<GuiQuad> {
             let mut quads = Vec::new();
-            let menu = Menu::new(widgets, MenuBackground::None);
-            draw_menu(&menu, 0, GUI, &ATLAS.layout, corpus_font(), &mut quads);
+            let menu = Menu::new(widgets);
+            draw_menu(
+                &menu,
+                WorldShown::Hidden,
+                0,
+                GUI,
+                &ATLAS.layout,
+                corpus_font(),
+                &mut quads,
+            );
             quads
         }
 

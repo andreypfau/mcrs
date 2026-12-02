@@ -11,6 +11,7 @@ use crate::chat_view::{
     BOTTOM, CHAT_WIDTH, ChatFocus, GRAY, LINE, RED, input_bounds, per_page, text_origin, text_under,
 };
 use crate::edit_box_draw;
+use crate::hud_visibility::{HudVisibility, hud_hidden};
 use mcrs_minecraft_client_world::GuiTick;
 use mcrs_minecraft_client_world::chat::Chat;
 use mcrs_minecraft_font::{ClientLanguage, Font, Hover, Span, SpanEvents, Wrap, text_spans, wrap};
@@ -24,6 +25,7 @@ use mcrs_minecraft_gui_scene::GuiPhase;
 use mcrs_minecraft_gui_scene::GuiPointer;
 use mcrs_minecraft_gui_scene::GuiQuad;
 use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::QuadSink;
 use mcrs_minecraft_gui_scene::WHITE;
 use mcrs_minecraft_gui_scene::gui_clock;
 use mcrs_minecraft_gui_scene::layer_stale;
@@ -75,7 +77,7 @@ pub(crate) fn chat_lines<'c>(
     lines: &'c mcrs_minecraft_chat_client::ChatLines<Vec<Span>>,
     events: &'c SpanEvents,
     mut pointer: Option<ChatPointer<'_>>,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
     font: &Font,
 ) -> Option<&'c Hover> {
     let open = pointer.is_some();
@@ -160,7 +162,7 @@ fn scroll_bar(
     lines: &mcrs_minecraft_chat_client::ChatLines<Vec<Span>>,
     shown: usize,
     bottom: i32,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     let count = lines.lines().len();
     if count > shown {
@@ -249,7 +251,7 @@ fn input_box(
     screen: &ChatScreen,
     now_ms: u64,
     runs: &mut Vec<EditBoxRun>,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     out.push(GuiQuad::Fill {
         rect: IRect::new(2, size.height - 14, size.width - 2, size.height - 2),
@@ -282,11 +284,12 @@ pub fn draw(
     config: Res<GuiConfig>,
     size: Res<GuiSize>,
     pointer: Res<GuiPointer>,
+    hud: Option<Res<HudVisibility>>,
     mut layer: Single<(&mut GuiLayer, &mut Tooltip), With<ChatLayer>>,
     mut runs: Local<Vec<EditBoxRun>>,
 ) {
     let (layer, tooltip) = &mut *layer;
-    let out = layer.redraw();
+    let mut out = layer.redraw();
     tooltip.clear();
     let (Some(atlas), Some(font), Some(language)) = (atlas, font, language) else {
         return;
@@ -295,6 +298,10 @@ pub fn draw(
     let size = *size;
     let mouse = point(pointer.point());
     let open = input.is_some();
+    let hud_hidden = hud_hidden(hud.as_deref());
+    if hud_hidden && !open {
+        return;
+    }
     let pointer = open.then(|| ChatPointer {
         at: mouse,
         language: &language,
@@ -310,12 +317,12 @@ pub fn draw(
         &lines.lines,
         &lines.events,
         pointer,
-        out,
+        &mut out,
         font,
     );
-    if let Some((text, alpha)) = chat.overlay.shown(tick.0, 0.0) {
+    if let Some((text, alpha)) = chat.overlay.shown(tick.0, 0.0).filter(|_| !hud_hidden) {
         let spans = text_spans(text, &language, u32::from(alpha) << 24 | 0x00FF_FFFF);
-        draw_centered_text(font, size.width / 2, size.height - 72, &spans, out);
+        draw_centered_text(font, size.width / 2, size.height - 72, &spans, &mut out);
     }
     let Some(screen) = input else {
         return;
@@ -323,9 +330,9 @@ pub fn draw(
     let screen = *screen;
     let now_ms = gui_clock(&time);
     let blink = screen.next_blink_ms(now_ms);
-    input_box(size, &atlas, font, screen, now_ms, &mut runs, out);
+    input_box(size, &atlas, font, screen, now_ms, &mut runs, &mut out);
     if let Some(rows) = chat_suggestions::list_rows(size, font, screen) {
-        chat_suggestions::suggestion_list(font, screen, &rows, out);
+        chat_suggestions::suggestion_list(font, screen, &rows, &mut out);
         let tip = chat_suggestions::row_at(rows.rect, mouse).and(screen.suggestion_tooltip());
         if let Some(tip) = tip {
             tooltip.request(mouse, |rows| {
@@ -336,7 +343,7 @@ pub fn draw(
             });
         }
     } else {
-        chat_suggestions::hint_lines(size, font, &language, screen, out);
+        chat_suggestions::hint_lines(size, font, &language, screen, &mut out);
     }
     if let Some(hover) = hovered {
         tooltip.request(mouse, |rows| {
@@ -394,6 +401,7 @@ impl Plugin for ChatDrawPlugin {
                         .or_else(resource_changed::<GuiPointer>)
                         .or_else(resource_changed::<GuiConfig>)
                         .or_else(resource_exists_and_changed::<ClientLanguage>)
+                        .or_else(resource_exists_and_changed::<HudVisibility>)
                         .or_else(chat_fading),
                 ),
             );
@@ -489,6 +497,59 @@ mod tests {
             );
         }
         use mcrs_minecraft_protocol_game::text::Text;
+
+        #[test]
+        fn chat_log_003_and_chat_recv_005_the_hidden_hud_hides_the_closed_chat_and_the_overlay() {
+            use crate::hud_visibility::HudVisibilityPlugin;
+            use crate::menu_test_app::insert_gui_assets;
+
+            let mut chat = Chat::default();
+            chat.log.push(Text::text("hi"), 0, None);
+            chat.overlay.set(Text::text("bar"), 0);
+            let mut lines = crate::chat_input::ChatLines::default();
+            lines.lines.sync(&chat.log, None, |text, _, rows| {
+                rows.push(text_spans(text, corpus_language(), WHITE));
+            });
+            let mut app = App::new();
+            app.add_plugins((ChatDrawPlugin, HudVisibilityPlugin))
+                .init_resource::<ButtonInput<KeyCode>>()
+                .init_resource::<Time<Real>>()
+                .init_resource::<GuiPointer>()
+                .init_resource::<ClientLanguage>()
+                .insert_resource(GuiConfig {
+                    scale: 1,
+                    cursor: None,
+                    frozen_ticks: None,
+                    advanced_tooltips: false,
+                })
+                .insert_resource(GuiSize {
+                    width: 400,
+                    height: 240,
+                    scale: 1,
+                })
+                .insert_resource(GuiTick(1))
+                .insert_resource(chat)
+                .insert_resource(lines);
+            insert_gui_assets(app.world_mut());
+            let drawn = |app: &mut App| {
+                app.update();
+                let mut layer = app
+                    .world_mut()
+                    .query_filtered::<&GuiLayer, With<ChatLayer>>();
+                layer.single(app.world()).unwrap().quads().len()
+            };
+            let press_f1 = |app: &mut App| {
+                let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+                keys.clear();
+                keys.release(KeyCode::F1);
+                keys.press(KeyCode::F1);
+            };
+            assert_ne!(drawn(&mut app), 0, "the line and the overlay show");
+            press_f1(&mut app);
+            assert_eq!(drawn(&mut app), 0, "the hidden HUD hides both");
+            press_f1(&mut app);
+            assert_ne!(drawn(&mut app), 0, "both show again");
+        }
 
         #[test]
         fn the_newest_line_sits_forty_units_above_the_bottom_and_is_gone_after_ten_seconds() {

@@ -19,3 +19,9 @@ rustc-hash.workspace = true
 
 [dev-dependencies]
 mcrs_minecraft_physics = { workspace = true, features = ["testing"] }
+criterion.workspace = true
+mcrs_test_alloc.workspace = true
+
+[[bench]]
+name = "search"
+harness = false

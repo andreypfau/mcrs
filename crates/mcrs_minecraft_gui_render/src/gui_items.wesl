@@ -128,6 +128,9 @@ fn fs_gui(in: VertexOut) -> @location(0) vec4<f32> {
     if (in.sprite & GUI_ATLAS_BIT) != 0u {
         let texel = textureSampleLevel(gui_atlas, atlas_sampler, in.uv, 0.0);
         let color = vec4<f32>(to_srgb(texel.rgb), texel.a) * in.color;
+        if color.a == 0.0 {
+            discard;
+        }
         return vec4<f32>(to_linear(color.rgb), color.a);
     }
     let entry = sprite_entry(in.sprite & 0xFFFFu);

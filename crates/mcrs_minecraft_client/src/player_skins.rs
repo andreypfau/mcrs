@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use crate::local_player_body::LocalPlayerBody;
 use bevy::prelude::*;
 use mcrs_minecraft_client_gui::inventory_figure::InventoryFigure;
 use mcrs_minecraft_client_world::registries::SessionSet;
@@ -94,7 +95,11 @@ fn on_player_info_remove(
     }
 }
 
-type Dressed = Or<(Without<HostEntity>, With<InventoryFigure>)>;
+type Dressed = Or<(
+    Without<HostEntity>,
+    With<InventoryFigure>,
+    With<LocalPlayerBody>,
+)>;
 
 #[cfg_attr(mcrs_lint, mcrs::event_condition)]
 fn dress_due(skins: Res<ProfileSkins>, added: Query<(), (Added<ClientEntity>, Dressed)>) -> bool {

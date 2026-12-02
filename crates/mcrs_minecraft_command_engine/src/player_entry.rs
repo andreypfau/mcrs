@@ -15,4 +15,5 @@ pub struct PlayerEntry {
     pub transform: Transform,
     pub mode: GameMode,
     pub dimensions: Dimensions,
+    pub has_health: bool,
 }

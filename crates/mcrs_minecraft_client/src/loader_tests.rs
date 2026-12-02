@@ -1018,3 +1018,39 @@ mod exhaustive {
         );
     }
 }
+
+#[test]
+fn the_terrain_around_the_focus_is_meshed_while_far_columns_still_stream() {
+    let mut app = stream_app(budget(), ONE_AT_A_TIME);
+    let meshed = |app: &App| {
+        let world = app.world();
+        world.resource::<Loader>().meshed_around(
+            world.resource::<ColumnStore>(),
+            ColumnPos::new(0, 0),
+            0,
+        )
+    };
+    insert_columns(&mut app, around_origin(), 1);
+    catch_up_catalog(&mut app);
+    assert!(!meshed(&app), "the centre section is queued, not meshed");
+    for _ in 0..100 {
+        if meshed(&app) {
+            break;
+        }
+        finish_meshes(&app);
+        app.update();
+    }
+    assert!(meshed(&app), "the centre section is meshed");
+
+    let far = around_origin().map(|pos| ColumnPos::new(pos.x + 20, pos.z));
+    insert_columns(&mut app, far, 1);
+    let far_work = status(&mut app);
+    assert!(
+        far_work.queued + far_work.meshing > 0,
+        "a far section waits for its mesh"
+    );
+    assert!(
+        meshed(&app),
+        "work on far columns does not take back the terrain around the focus"
+    );
+}

@@ -4,7 +4,6 @@ use mcrs_minecraft_client_world::GuiTick;
 use mcrs_minecraft_client_world::food_level::FoodLevel;
 use mcrs_minecraft_client_world::hardcore_mode::HardcoreMode;
 use mcrs_minecraft_client_world::player::Player;
-use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_damage::Vitals;
 use mcrs_minecraft_entity_attribute::AttributeInstances;
 use mcrs_minecraft_entity_attribute::attribute_keys::Attribute;
@@ -13,9 +12,13 @@ use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
 use mcrs_minecraft_gui_scene::GuiBand;
 use mcrs_minecraft_gui_scene::GuiPhase;
 use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::QuadSink;
 use mcrs_minecraft_gui_scene::layer_stale;
+use mcrs_minecraft_gui_scene::sprite;
 use mcrs_minecraft_gui_scene::{GuiLayer, spawn_layer};
-use mcrs_minecraft_gui_scene::{GuiQuad, sprite};
+
+use crate::hud_visibility::{HudVisibility, hud_hidden};
+use crate::level_loading_screen::LevelLoadingScreen;
 
 const ICON: IVec2 = IVec2::splat(9);
 const HALF_HOTBAR_WIDTH: i32 = 91;
@@ -37,7 +40,9 @@ impl Plugin for HealthHudPlugin {
                 draw_health_hud
                     .run_if(
                         layer_stale::<HealthLayer>()
-                            .or_else(resource_changed_or_removed::<Screen>)
+                            .or_else(any_match_filter::<Added<LevelLoadingScreen>>)
+                            .or_else(any_component_removed::<LevelLoadingScreen>)
+                            .or_else(resource_exists_and_changed::<HudVisibility>)
                             .or_else(resource_changed::<GuiTick>.and_then(hearts_shaking))
                             .or_else(
                                 any_match_filter::<(
@@ -104,17 +109,19 @@ fn draw_health_hud(
         ),
         With<Player>,
     >,
-    screen: Option<Res<Screen>>,
+    level_loading: Query<(), With<LevelLoadingScreen>>,
+    hud: Option<Res<HudVisibility>>,
     ticks: Res<GuiTick>,
     size: Res<GuiSize>,
     mut layer: Single<&mut GuiLayer, With<HealthLayer>>,
 ) {
-    let out = layer.redraw();
+    let mut out = layer.redraw();
     let Ok((mode, vitals, food, attributes, hardcore)) = player.single() else {
         return;
     };
     if !matches!(mode.0, GameMode::Survival | GameMode::Adventure)
-        || screen.is_some_and(|screen| *screen == Screen::LevelLoading)
+        || !level_loading.is_empty()
+        || hud_hidden(hud.as_deref())
     {
         return;
     }
@@ -126,11 +133,11 @@ fn draw_health_hud(
         hardcore: hardcore.copied().unwrap_or_default(),
         tick: ticks.0,
     };
-    push_hearts(hearts, *size, out);
-    push_food_bar(food.food, *size, out);
+    push_hearts(hearts, *size, &mut out);
+    push_food_bar(food.food, *size, &mut out);
 }
 
-fn push_hearts(hearts: Hearts, size: GuiSize, quads: &mut Vec<GuiQuad>) {
+fn push_hearts(hearts: Hearts, size: GuiSize, quads: &mut impl QuadSink) {
     let limit = max_health_limit();
     let health = displayed_health(hearts.health);
     let health_limit = hearts.max_health.clamp(0.0, limit).max(health as f32);
@@ -166,7 +173,7 @@ fn push_hearts(hearts: Hearts, size: GuiSize, quads: &mut Vec<GuiQuad>) {
     }
 }
 
-fn push_food_bar(food: i32, size: GuiSize, quads: &mut Vec<GuiQuad>) {
+fn push_food_bar(food: i32, size: GuiSize, quads: &mut impl QuadSink) {
     let right = size.width.div_euclid(2) + HALF_HOTBAR_WIDTH - ICON.x;
     let top = size.height - ROW_ZERO_ABOVE_BOTTOM;
     for index in 0..ICONS_PER_ROW {
@@ -211,6 +218,7 @@ fn shake(tick: u64, heart: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mcrs_minecraft_gui_scene::GuiQuad;
 
     enum Bar {
         Hearts(Hearts),

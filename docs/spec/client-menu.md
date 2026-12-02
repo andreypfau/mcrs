@@ -64,6 +64,13 @@ architecture.
   columns (MENU-DIST-004).
 - **Render distance of the client** (`r`): the radius in columns in which the client draws the
   world (MENU-DIST-001).
+- The terms of `client-chat.md`, section 0.1, apply with their words: **paused** and **screen
+  that pauses**. A **pause** is the time in which the game is paused (MENU-PAUSE-009).
+- **Game tick**: a server tick that runs the steps of `block-simulation.md`, SIM-TICK-001,
+  step 2. A server tick that handles only the connections is not a game tick.
+- **World tick**: the part of a client tick that changes the world of the client: the time, the
+  weather, the entities, the block entities, the particles and the timers of the HUD
+  (MENU-PAUSE-012). The other part of a client tick runs the screens.
 
 ### 0.2 Provenance, confidence and observer
 
@@ -105,8 +112,9 @@ Each example uses W = 427 and H = 240, with the window of 854 × 480 pixels and 
 In scope:
 
 - the pause screen with its menu: the key that opens it, the close, the title and the buttons;
-- the pause screen with no menu: the keys that open it, its text, its draw, the pause of the
-  local world and the close;
+- the pause screen with no menu: the keys that open it, its text, its draw and the close;
+- the pause of a local world: when it starts and ends, what the client and the server of the
+  local world do in it, and a leave of the world in it;
 - the options screen;
 - the option sub-screens "Video Settings" and "Accessibility Settings", for the order of their
   rows;
@@ -119,7 +127,6 @@ In scope:
 
 Out of scope:
 
-- whether the game pauses while the pause screen with its menu is open;
 - the pause on a loss of the window focus;
 - the debug screen, the other keys of the debug modifier, and the release of the debug modifier
   in other cases than MENU-PAUSE-007 and MENU-PAUSE-010;
@@ -355,17 +362,38 @@ Confidence: medium.
 
 ### MENU-PAUSE-009: Pause of the local world
 
-- **Inputs:** the pause screen with no menu is open. It opens only in a local world that is not
-  open to LAN (MENU-PAUSE-007).
+- **Observer:** a player in the world, the client on the wire and the save files.
+- **Inputs:** the current screen, whether the world is a local world, and whether it is open to
+  LAN.
 - **Behavior:**
-  1. The local world pauses. It runs no tick while the screen is open. The time of the world
-     stops, and the entities and the player do not move.
-  2. When the pause starts, each sound pauses, except the music and the sounds of the GUI.
-  3. The game releases the mouse pointer when the screen opens (WID-SCR-001, step 2).
-- **Postconditions:** when the screen closes (MENU-PAUSE-010), the local world runs its ticks
-  again. The paused sounds continue, and the game takes the mouse pointer again.
+  1. The game is paused while the conditions of `client-chat.md`, section 0.1, "Paused", are
+     true. The pause screen and the pause screen with no menu are screens that pause. A dialog
+     screen with `pause` = `true` is also a screen that pauses (`dialog.md`, DLG-KEY-003).
+  2. The level loading screen (`client-title-screen.md`, section 0.1) does not pause the game.
+  3. On a server that the client does not run, and in a local world that is open to LAN, the
+     game is never paused. There, the client and the server run all their ticks while each
+     screen is open.
+  4. The pause starts in the frame in which a screen that pauses becomes the current screen.
+     After that frame, the client runs no world tick (MENU-PAUSE-012).
+  5. The server of the local world runs at most one game tick that starts after that frame.
+     Then it runs no game tick until the pause ends (MENU-PAUSE-011).
+- **Postconditions:**
+  - The pause ends in the frame in which the current screen is no longer a screen that pauses,
+    for example when the screen closes (MENU-PAUSE-010). The first client tick after that frame
+    runs the world tick.
+  - The server of the local world starts its next game tick at most one tick length after that
+    frame. The tick length is 50 ms at the tick rate 20 (`command-tick.md`).
+  - No tick of the pause runs later. After the pause, the client and the server do not run
+    extra ticks for the time of the pause. The game time continues from its value in the pause.
+- **Edge cases:**
+  - A screen that pauses can open over a screen that pauses, or replace it. The pause then
+    continues, and it does not start again.
+  - When a screen that does not pause replaces a screen that pauses, the pause ends. A later
+    screen that pauses starts a new pause, with a new save (MENU-PAUSE-011, step 5).
 
-Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
+Provenance: `source_suggested`; `design` for the bounds of step 5 and of the postconditions,
+because the server of the local world gets the pause from its client. Kind: semantic;
+unspecified for the bounds of the server. Confidence: medium.
 
 ### MENU-PAUSE-010: Close of the pause screen with no menu, and other input
 
@@ -389,6 +417,92 @@ Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
 
 Provenance: `source_suggested`; `design` for the release of the debug modifier after a close
 with Escape (MENU-DEV-015). Kind: semantic; deviation for step 5. Confidence: medium.
+
+### MENU-PAUSE-011: The server of the local world in a pause
+
+- **Observer:** a player in the world, the client on the wire and the save files.
+- **Inputs:** a pause (MENU-PAUSE-009).
+- **Behavior:**
+  1. The server runs no game tick. Thus these results stop for the time of the pause:
+     - The game time and each world clock do not advance. The day cycle stops.
+     - The weather does not change.
+     - No dimension tick runs: no entity, block entity, scheduled tick, random tick or block
+       event changes the world.
+     - The function tag `#minecraft:tick` does not run.
+     - The base tick of each player does not run. For example, the food level, the health and
+       the time left of an effect do not change.
+     - A tick of the pause does not count toward the autosave interval (SIM-TICK-001, step 2.6;
+       `persistence.md`, SAVE-COLUMN-004).
+     - A change of Render Distance or Simulation Distance waits (MENU-DIST-004, MENU-DIST-005).
+  2. The server sends no column. A column that waits for its send stays in the queue until the
+     pause ends.
+  3. The server handles each packet that the host sends in the pause, as it does between two
+     server ticks (`block-simulation.md`, SIM-TICK-001). A command in such a packet runs in the
+     pause. Its feedback message goes to the client at once.
+  4. Each change in the world that the server sends from its game tick waits for the end of the
+     pause. For example, a block that a command sets in the pause shows on the client after the
+     pause.
+  5. At the start of each pause, the server saves the world: the data of each player, each
+     loaded column that changed, and `level.dat`. The save runs although no game tick and no
+     dimension tick run in the pause. When the writes end, the files hold the world at the start
+     of the pause.
+  6. In each server tick of the pause, the statistic `minecraft:total_world_time` of each player
+     increases by 1. The statistic `minecraft:play_time` does not change.
+  7. At the first game tick after the pause, the server sends `set_time` to each player. The
+     packet carries the game time from before the advance of that tick, as the time
+     synchronization of SIM-TICK-001, step 2.3, does.
+  8. The pause does not end the connection of the host. The `keep_alive` exchange and the probe
+     of `movement-checks.md`, MVC-LAT-012, continue in the pause, with the same time limits. The
+     client answers them in the pause (MENU-PAUSE-012, step 3). Thus a pause of each length
+     causes no timeout.
+  9. Before the server sends `login` to the host, it runs no game tick. In that time, it handles
+     the login and the configuration of the host. It also loads the columns of the spawn
+     placement (`persistence.md`, SAVE-DEV-007). This wait is not a pause, and step 5 does not
+     apply to it. A screen that pauses in this time, for example a dialog of the configuration
+     phase, starts no pause and no save.
+  10. From the `login` of the host, only the screens of the client pause the server. The level
+      loading screen does not pause, so the game ticks run while it shows.
+- **Postconditions:** the host can leave the world in a pause, for example with "Save and Quit to
+  Title" (MENU-PAUSE-006, step 5). The server then runs no more game ticks. It stops and saves the
+  world at once (`client-title-screen.md`, TITLE-LEAVE-001, step 2). The game time in the save
+  is the game time of the pause.
+
+Provenance: `source_suggested`; `design` for step 8, because the reference sends no
+`keep_alive` to the host, and for the column load of step 9 (SAVE-DEV-007). Kind: semantic; wire
+for step 7. Confidence: medium.
+
+### MENU-PAUSE-012: The client in a pause
+
+- **Observer:** a player in the world, and the server on the wire.
+- **Inputs:** a pause (MENU-PAUSE-009).
+- **Behavior:**
+  1. The client runs its ticks at the usual rate, but no world tick. Thus:
+     - The time of the world of the client and the sky do not change. The rain level does not
+       change.
+     - No entity moves. An entity does not move to the last position that the server sent, and
+       its animations stop.
+     - The player of the client does not move and does not fall.
+     - No block entity changes, for example the lid of a chest.
+     - The client makes no ambient particle. Each particle keeps its position and its age.
+     - The timers of the HUD do not change, for example the time of a title.
+  2. The client sends no packet of its world tick: no move packet, no `player_input` and no
+     `client_tick_end`.
+  3. The client applies each packet that it receives in the pause. It answers each `keep_alive`
+     and each `ping` in the pause. It sends `client_information` when an option changes
+     (MENU-DIST-002).
+  4. The client draws frames in the pause. The world draws with the partial tick of the start of
+     the pause, so the image of the world stands still. The HUD and the current screen draw over
+     it.
+  5. The current screen keeps its own ticks, for example the blink of the caret of a text field.
+  6. When the pause starts, each sound pauses, except the music and the sounds of the GUI. The
+     music continues.
+  7. The game releases the mouse pointer when the screen opens (WID-SCR-001, step 2).
+- **Postconditions:** after the pause, the partial tick continues from its value at the start of
+  the pause. The paused sounds continue. When the last screen closes, the game takes the mouse
+  pointer again.
+
+Provenance: `source_suggested`; `design` for the answers of step 3, because in the reference the
+host receives no `keep_alive` and no `ping`. Kind: semantic. Confidence: medium.
 
 ---
 
@@ -1008,8 +1122,8 @@ columns. Confidence: medium.
   3. Then the server view distance becomes `V = clamp(v, 2, 32)`. The server computes the view
      of each player again at once (MENU-DIST-003).
   4. The `login` of a player carries the current `v` as its chunk radius.
-  5. While the server of a local world runs no tick, a change of `o` waits. The pause of a
-     local world is out of scope (section 0.5).
+  5. While the server of a local world runs no game tick, for example in a pause
+     (MENU-PAUSE-011), a change of `o` waits.
   6. A server that the client does not run takes `V` from its own configuration. A vanilla
      dedicated server clamps its property `view-distance` to [2, 32].
 - **Postconditions:**

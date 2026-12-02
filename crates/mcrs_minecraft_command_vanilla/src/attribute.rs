@@ -1,5 +1,5 @@
 use crate::entity_view::EntityView;
-use crate::select::{SelectionBuffers, select};
+use crate::select::{DeadPlayers, SelectionBuffers, select};
 use crate::set::{VanillaCommands, VanillaContext};
 use bevy_ecs::prelude::*;
 use mcrs_command::{ArgumentHandle, BuildError, DoubleArgument, NodeId};
@@ -109,7 +109,11 @@ pub(crate) fn run(
     let location = context.arg(&call.invocation, command.attribute)?;
     let attribute = Attribute::get(location).ok_or_else(CommandFailure::failed)?;
     found.with(|targets| {
-        select(&context, &call.invocation, command.target, targets)?;
+        let dead = match call.branch {
+            Branch::Get | Branch::BaseGet => DeadPlayers::Select,
+            Branch::BaseSet | Branch::BaseReset => DeadPlayers::Skip,
+        };
+        select(&context, &call.invocation, command.target, dead, targets)?;
         let view = targets
             .first()
             .ok_or_else(|| CommandFailure::translate("argument.entity.notfound.entity", vec![]))?;

@@ -2,12 +2,13 @@ use bevy::math::{IVec2, Vec2};
 
 use mcrs_minecraft_font::{Font, Span, Weight, styled};
 use mcrs_minecraft_gui_scene::GuiQuad;
+use mcrs_minecraft_gui_scene::QuadSink;
 
 pub fn shadow_color(color: u32) -> u32 {
     (color & 0xFF00_0000) | ((color & 0x00FC_FCFC) >> 2)
 }
 
-pub fn draw_text(font: &Font, origin: IVec2, spans: &[Span], out: &mut Vec<GuiQuad>) {
+pub fn draw_text(font: &Font, origin: IVec2, spans: &[Span], out: &mut impl QuadSink) {
     draw_tinted_text(font, origin, spans, |color| color, out);
 }
 
@@ -16,7 +17,7 @@ pub fn draw_tinted_text(
     origin: IVec2,
     spans: &[Span],
     tint: impl Fn(u32) -> u32,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     draw_spans(font, origin, spans, tint, Shadow::Drawn, out);
 }
@@ -25,7 +26,7 @@ pub fn draw_text_without_shadow(
     font: &Font,
     origin: IVec2,
     spans: &[Span],
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     draw_spans(font, origin, spans, |color| color, Shadow::Omitted, out);
 }
@@ -42,7 +43,7 @@ fn draw_spans(
     spans: &[Span],
     tint: impl Fn(u32) -> u32,
     shadow: Shadow,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     let mut x = origin.x as f32;
     for span in spans {
@@ -63,7 +64,7 @@ pub fn draw_str(
     text: &str,
     color: u32,
     bold: bool,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) -> f32 {
     draw_glyphs(font, origin, styled(text, bold), color, Shadow::Drawn, out)
 }
@@ -73,7 +74,7 @@ pub fn draw_str_without_shadow(
     origin: Vec2,
     text: &str,
     color: u32,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     draw_glyphs(
         font,
@@ -91,7 +92,7 @@ pub fn draw_glyphs(
     glyphs: impl Iterator<Item = (char, bool)>,
     color: u32,
     shadow: Shadow,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) -> f32 {
     let mut x = origin.x;
     for (ch, bold) in glyphs {
@@ -125,7 +126,7 @@ pub fn draw_centered_text(
     center_x: i32,
     y: i32,
     spans: &[Span],
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     let origin = IVec2::new(center_x - font.width(spans) / 2, y);
     draw_text(font, origin, spans, out);

@@ -3,7 +3,7 @@ use mcrs_minecraft_entity_visual::{SyncedData, UPSIDE_DOWN_NAMES, VariantId};
 use mcrs_minecraft_protocol_game::entity::{MetaDataValue, MetadataEntry};
 use mcrs_minecraft_protocol_game::entity_data_index::{
     AGE_LOCKED, BABY, CUSTOM_NAME, HEALTH, LIVING_FLAGS, MOB_FLAGS, NAME_VISIBLE, POSE,
-    SHARED_FLAGS, SLEEPING_POSITION, TICKS_FROZEN,
+    SHARED_FLAGS, SLEEPING_POSITION, TAME_FLAGS, TICKS_FROZEN,
 };
 use mcrs_minecraft_protocol_game::text::{Text, TextContent};
 
@@ -20,6 +20,7 @@ pub fn apply_entity_data<'a>(
 fn apply_entry(synced: &mut SyncedData, data: Option<&EntityTypeData>, entry: &MetadataEntry<'_>) {
     let living = data.is_some_and(EntityTypeData::is_living);
     let ageable = data.is_some_and(EntityTypeData::is_ageable);
+    let tame = data.is_some_and(EntityTypeData::is_tame);
     let mob = data.is_some_and(|data| data.mob().is_some());
     match (entry.index, &entry.value) {
         (SHARED_FLAGS, MetaDataValue::Byte(flags)) => synced.shared_flags = *flags as u8,
@@ -40,6 +41,7 @@ fn apply_entry(synced: &mut SyncedData, data: Option<&EntityTypeData>, entry: &M
         (MOB_FLAGS, MetaDataValue::Byte(flags)) if mob => synced.mob_flags = *flags as u8,
         (BABY, MetaDataValue::Boolean(baby)) if ageable => synced.baby = *baby,
         (AGE_LOCKED, MetaDataValue::Boolean(locked)) if ageable => synced.age_locked = *locked,
+        (TAME_FLAGS, MetaDataValue::Byte(flags)) if tame => synced.tame_flags = *flags as u8,
         (_, MetaDataValue::PigVariant(id)) => synced.variant = Some(VariantId::Pig(*id)),
         (_, MetaDataValue::FrogVariant(id)) => synced.variant = Some(VariantId::Frog(*id)),
         _ => {}
@@ -115,6 +117,27 @@ mod tests {
         assert_eq!(data.custom_name, None, "a removed name clears the tag text");
         apply_entity_data(&mut data, type_data, &[name(Text::text("Pig"))]);
         assert_eq!(data.custom_name, Some(Text::text("Pig")));
+    }
+
+    #[test]
+    fn only_a_tame_mob_reads_the_tame_flags() {
+        let sitting = MetaDataValue::Byte(0x01);
+        for (kind, expected) in [(EntityType::Cat, true), (EntityType::Pig, false)] {
+            let mut data = SyncedData::default();
+            apply_entity_data(
+                &mut data,
+                EntityTypeData::of(kind),
+                &[entry(18, sitting.clone())],
+            );
+            assert_eq!(data.is_sitting(), expected, "{kind:?}");
+        }
+        let mut pig = SyncedData::default();
+        apply_entity_data(
+            &mut pig,
+            EntityTypeData::of(EntityType::Pig),
+            &[entry(18, MetaDataValue::VarInt(VarInt(1)))],
+        );
+        assert_eq!(pig.tame_flags, 0);
     }
 
     #[test]

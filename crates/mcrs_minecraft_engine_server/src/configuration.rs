@@ -1,3 +1,4 @@
+use crate::join_sources::JoinSources;
 use crate::session_state::{
     AwaitingConfigurationAck, SessionsById, disconnect, duplicate_login_reason,
 };
@@ -17,13 +18,10 @@ use mcrs_minecraft_engine_host::{JoinPlaced, JoinRequested, place_joining_player
 use mcrs_minecraft_engine_player::ClientInfo;
 use mcrs_minecraft_engine_player::PersistedSnapshotExt;
 use mcrs_minecraft_engine_registries::SyncedRegistries;
-use mcrs_minecraft_engine_shared::{
-    GameProfile, PersistedError, PersistedRegistry, PersistedSnapshot, SavedSpawn, SpawnOverride,
-};
+use mcrs_minecraft_engine_shared::{GameProfile, PersistedError, PersistedSnapshot};
 use mcrs_minecraft_engine_world::entity::physics::{Rotation, Transform};
 use mcrs_minecraft_engine_world::entity::player::chunk_view::PlayerViewDistance;
 use mcrs_minecraft_engine_world::session::{Place, Session, SessionPlacement};
-use mcrs_minecraft_engine_world::world::world_save::WorldSave;
 use mcrs_minecraft_network::event::Received;
 use mcrs_minecraft_network::identity;
 use mcrs_minecraft_network::{ConnectionState, ServerSideConnection};
@@ -42,7 +40,7 @@ use mcrs_minecraft_protocol::packets::game::serverbound::ServerboundConfiguratio
 use mcrs_minecraft_protocol::resource_pack::KnownPack;
 use mcrs_minecraft_protocol::{EncodedBody, WritePacket};
 use mcrs_minecraft_registries::{CurrentRegistries, Registries};
-use mcrs_minecraft_save::{RespawnData, player_dat_path, read_player_dat};
+use mcrs_minecraft_save::RespawnData;
 use tracing::{debug, info};
 
 use mcrs_minecraft_engine_world::world::dimension_list::DimensionList;
@@ -255,18 +253,11 @@ pub fn initial_player_spawn() -> ScheduleConfigs<ScheduleSystem> {
         .chain()
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "a Bevy system: each resource and query is its own parameter so the scheduler sees the access"
-)]
 pub(crate) fn request_initial_player_spawn(
     connections: Query<(&HostAnchorRef, &ConnectionState, Option<&ClientInfo>)>,
     sessions: Query<(&Session, &SessionPlacement, &GameProfile)>,
     dim_inputs: Res<DimInputs>,
-    save: Option<Res<WorldSave>>,
-    saved_spawn: Option<Res<SavedSpawn>>,
-    spawn_override: Option<Res<SpawnOverride>>,
-    registry: Res<PersistedRegistry>,
+    sources: JoinSources,
     mut requests: MessageWriter<JoinRequested>,
 ) {
     if dim_inputs.is_empty() {
@@ -283,28 +274,10 @@ pub(crate) fn request_initial_player_spawn(
         if placement.place() != Place::Unplaced {
             continue;
         }
-        let (saved_dimension, mut snapshot) = match save.as_ref() {
-            None => (None, PersistedSnapshot::default()),
-            Some(save) => match read_player_dat(&save.0, profile.id) {
-                Ok(None) => (None, PersistedSnapshot::default()),
-                Ok(Some(dat)) => {
-                    let path = player_dat_path(&save.0, profile.id);
-                    let snapshot = PersistedSnapshot::from_dat(&dat, &registry, &path)
-                        .unwrap_or_else(|err| {
-                            tracing::error!("player data not loaded, never saving it: {err}");
-                            PersistedSnapshot::unreadable()
-                        });
-                    (dat.dimension(), snapshot)
-                }
-                Err(err) => {
-                    tracing::error!(uuid = %profile.id, "player data unreadable, joining empty and never saved: {err}");
-                    (None, PersistedSnapshot::unreadable())
-                }
-            },
-        };
+        let (saved_dimension, mut snapshot) = sources.load_player(profile);
         snapshot.insert_profile(profile);
-        let spawn = saved_spawn.as_deref().map(|spawn| &spawn.0);
-        let spawn_override = spawn_override.as_deref().map(|spawn| spawn.0);
+        let spawn = sources.spawn();
+        let spawn_override = sources.spawn_override();
         let placement = match join_placement(&snapshot, spawn, spawn_override) {
             Ok(placement) => placement,
             Err(err) => {

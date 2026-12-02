@@ -58,8 +58,8 @@ The document has these subjects:
 - **Cursor point** `P`: for `use_item_on`, the block position plus the cursor of the packet.
 - **Entity range** `R_e` and **block range** `R_b`: the values of the attributes
   `entity_interaction_range` and `block_interaction_range` of the player (RCH-RNG-001).
-- **Attack range item**: an item stack with the component `attack_range` (`item-stack.md`). Its
-  fields are `min_reach`, `max_reach`, `min_creative_reach`, `max_creative_reach`,
+- **Attack range item**: an item stack with the component `attack_range` (`item-stack.md`,
+  STK-SHP-064). Its fields are `min_reach`, `max_reach`, `min_creative_reach`, `max_creative_reach`,
   `hitbox_margin` and `mob_factor`.
 - **Intake**: the part that keeps the actions of a client tick until the check (RCH-TCK-002).
 - **Hit distance**: the distance that orders the candidates of RCH-CMP-007.

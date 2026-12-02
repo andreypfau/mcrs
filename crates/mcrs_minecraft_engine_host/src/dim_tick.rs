@@ -37,6 +37,7 @@ use mcrs_minecraft_engine_shared::{
 };
 use mcrs_minecraft_engine_world::birth_clock::BirthClock;
 use mcrs_minecraft_engine_world::entity_ids::{CellEntityIds, EntityIdRange};
+use mcrs_minecraft_engine_world::game_pause::GamePause;
 use mcrs_minecraft_engine_world::game_rules::GameRules;
 use mcrs_minecraft_engine_world::tick_pace::TickPace;
 
@@ -54,6 +55,7 @@ pub type DimWorld = SubAppWorld<DimInput, DimOutput>;
 pub struct DimInput {
     pub(crate) save: Option<mcrs_minecraft_engine_columns::SaveRequest>,
     pub(crate) game_time: GameTime,
+    pub(crate) pause: GamePause,
     pub(crate) birth_clock: BirthClock,
     pub(crate) clocks: Option<WorldClocks>,
     pub(crate) ops: Option<OpList>,
@@ -159,6 +161,12 @@ fn apply_input(world: &mut World, _tick: Tick, input: DimInput) {
     }
     if let Some(mut time) = world.get_resource_mut::<GameTime>() {
         time.set_if_neq(input.game_time);
+    }
+    match world.get_resource_mut::<GamePause>() {
+        Some(mut pause) => {
+            pause.set_if_neq(input.pause);
+        }
+        None => world.insert_resource(input.pause),
     }
     world.insert_resource(input.birth_clock);
     if let Some(clocks) = input.clocks {
@@ -334,6 +342,7 @@ mod tests {
         DimInput {
             save,
             game_time: GameTime(0),
+            pause: GamePause::Running,
             birth_clock: BirthClock(0),
             clocks: None,
             ops: None,

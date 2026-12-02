@@ -45,6 +45,12 @@ const ANIMAL: Life = Life::Mob(MobData {
     ..MobData::DEFAULT
 });
 
+const TAME_ANIMAL: Life = Life::Mob(MobData {
+    ageable: true,
+    tame: true,
+    ..MobData::DEFAULT
+});
+
 impl EntityTypeData {
     pub const DEFAULT_UPDATE_INTERVAL: u32 = 3;
 
@@ -87,6 +93,27 @@ impl EntityTypeData {
         eye_height: 0.644,
         life: ANIMAL,
         variant_indices: VariantIndices::CHICKEN,
+        ..MOB_DEFAULTS
+    };
+
+    pub const CAT: Self = Self {
+        entity_type: EntityType::Cat,
+        width: 0.6,
+        height: 0.7,
+        eye_height: 0.35,
+        tracking_range: 8,
+        baby_scale: Some(0.5),
+        life: TAME_ANIMAL,
+        ..MOB_DEFAULTS
+    };
+
+    pub const WOLF: Self = Self {
+        entity_type: EntityType::Wolf,
+        width: 0.6,
+        height: 0.85,
+        eye_height: 0.68,
+        baby_scale: Some(0.5),
+        life: TAME_ANIMAL,
         ..MOB_DEFAULTS
     };
 
@@ -173,11 +200,13 @@ impl EntityTypeData {
         ..MOB_DEFAULTS
     };
 
-    pub const ALL: [&'static Self; 11] = [
+    pub const ALL: [&'static Self; 13] = [
         &Self::PIG,
         &Self::COW,
         &Self::SHEEP,
         &Self::CHICKEN,
+        &Self::CAT,
+        &Self::WOLF,
         &Self::ZOMBIFIED_PIGLIN,
         &Self::FROG,
         &Self::PLAYER,
@@ -194,6 +223,8 @@ impl EntityTypeData {
             EntityType::Cow => Some(&Self::COW),
             EntityType::Sheep => Some(&Self::SHEEP),
             EntityType::Chicken => Some(&Self::CHICKEN),
+            EntityType::Cat => Some(&Self::CAT),
+            EntityType::Wolf => Some(&Self::WOLF),
             EntityType::ZombifiedPiglin => Some(&Self::ZOMBIFIED_PIGLIN),
             EntityType::Frog => Some(&Self::FROG),
             EntityType::Player => Some(&Self::PLAYER),
@@ -226,6 +257,11 @@ impl EntityTypeData {
     #[must_use]
     pub const fn is_ageable(&self) -> bool {
         matches!(self.life, Life::Mob(MobData { ageable: true, .. }))
+    }
+
+    #[must_use]
+    pub const fn is_tame(&self) -> bool {
+        matches!(self.life, Life::Mob(MobData { tame: true, .. }))
     }
 }
 

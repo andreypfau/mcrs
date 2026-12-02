@@ -1,3 +1,4 @@
+use bevy::prelude::Component;
 use mcrs_minecraft_client_widget::{
     Alignment, BUTTON_HEIGHT, Child, GuiExtent, GuiRect, LayoutCell, Overflow, Padding, Stack,
     Widget, WidgetId, WidgetKind, text_line_extent, text_lines_extent,
@@ -5,6 +6,11 @@ use mcrs_minecraft_client_widget::{
 
 use mcrs_minecraft_font::{ClientLanguage, Wrap, wrap};
 use mcrs_minecraft_font::{Font, Span};
+use mcrs_minecraft_gui_screen::EscapeRule;
+use mcrs_minecraft_gui_screen::ScreenEntry;
+use mcrs_minecraft_gui_screen::ScreenReplace;
+
+use crate::menu_draw::MenuLayer;
 
 pub(crate) const TITLE: WidgetId = WidgetId(0);
 pub(crate) const REASON: WidgetId = WidgetId(1);
@@ -14,6 +20,14 @@ const TEXT_PADDING: i32 = 10;
 const BUTTON_PADDING: i32 = 2;
 const REASON_MARGIN: i32 = 50;
 const BUTTON_WIDTH: i32 = 200;
+
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[require(
+    ScreenEntry = ScreenEntry { replace: ScreenReplace::All },
+    MenuLayer,
+    EscapeRule = EscapeRule::Refuse
+)]
+pub(crate) struct DisconnectedScreen;
 
 pub(crate) fn disconnected_screen(
     screen: GuiExtent,

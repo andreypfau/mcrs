@@ -12,6 +12,7 @@ use crate::ban_list_host_plugin::BanListHostPlugin;
 use crate::birth_clock::BirthClockPlugin;
 use crate::dim::DimSubAppHandle;
 use crate::dim_cells::DimCellsPlugin;
+use crate::game_pause_host_plugin::GamePauseHostPlugin;
 use crate::op_list_host_plugin::OpListHostPlugin;
 use crate::server_state_host_plugin::ServerStateHostPlugin;
 use crate::whitelist_host_plugin::WhitelistHostPlugin;
@@ -38,6 +39,7 @@ impl Plugin for CoordinatorPlugin {
             OpListHostPlugin,
             ServerStateHostPlugin,
             WorldStatePlugin,
+            GamePauseHostPlugin,
         ));
         app.add_systems(
             OnEnter(AppState::Playing),

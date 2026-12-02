@@ -23,6 +23,7 @@ use crate::full_sends::FullSends;
 use crate::full_sends::any_full_send;
 use crate::menu_queue::MenuQueue;
 use crate::open_menu_sync::open_menu_sync;
+use crate::refuse_menu_of_dead::refuse_menu_of_dead;
 use crate::send_full_state::send_full_state;
 use crate::sent_selected::SentSelected;
 use crate::set_carried_item::set_carried_item;
@@ -76,6 +77,7 @@ impl Plugin for InventoryServerPlugin {
             .add_observer(set_creative_mode_slot)
             .add_observer(forget_rejected_swap)
             .add_observer(open_menu_sync)
+            .add_observer(refuse_menu_of_dead)
             .add_observer(close_menu_sync);
     }
 }

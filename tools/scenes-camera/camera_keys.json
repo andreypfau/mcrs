@@ -1,0 +1,185 @@
+{
+ "name": "camera_keys",
+ "description": "The perspective key, the interface and the held item in the three camera modes, with named zombies as a name tag control.",
+ "resolution": [
+  960,
+  540
+ ],
+ "world": {
+  "type": "flat_default",
+  "seed": "1",
+  "generate_structures": false,
+  "game_rules": {
+   "advance_time": false,
+   "advance_weather": false,
+   "spawn_mobs": false,
+   "mob_drops": false
+  }
+ },
+ "options": {
+  "fov": "0.5",
+  "fovEffectScale": "0.0",
+  "bobView": "false",
+  "ao": "true",
+  "entityShadows": "false",
+  "renderClouds": "\"false\"",
+  "renderDistance": "5",
+  "gamma": "0.5",
+  "vignette": "false",
+  "entityDistanceScaling": "1.0",
+  "chunkSectionFadeInTime": "0.0",
+  "improvedTransparency": "false",
+  "mipmapLevels": "4"
+ },
+ "script": [
+  {
+   "commands": [
+    "gamerule minecraft:mob_drops false",
+    "time set 6000",
+    "weather clear",
+    "tick freeze"
+   ]
+  },
+  {
+   "wait": 10
+  },
+  {
+   "command": "gamemode creative Capture"
+  },
+  {
+   "command": "item replace entity Capture weapon.mainhand with minecraft:diamond_sword"
+  },
+  {
+   "command": "summon minecraft:zombie 2.5 -60 -2.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,CustomName:'\"Control\"',CustomNameVisible:1b,Rotation:[0f,0f]}"
+  },
+  {
+   "command": "summon minecraft:zombie 2.5 -60 3.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,CustomName:'\"Control\"',CustomNameVisible:1b,Rotation:[0f,0f]}"
+  },
+  {
+   "hud": true
+  },
+  {
+   "wait": 10
+  },
+  {
+   "capture": "start",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "press_key": "key.togglePerspective"
+  },
+  {
+   "capture": "press1",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "press_key": "key.togglePerspective"
+  },
+  {
+   "capture": "press2",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "press_key": "key.togglePerspective"
+  },
+  {
+   "capture": "press3",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "press_key": "key.togglePerspective"
+  },
+  {
+   "capture": "press4",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "press_key": "key.chat"
+  },
+  {
+   "press_key": "key.togglePerspective"
+  },
+  {
+   "capture": "in_chat",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "close_screen": true
+  },
+  {
+   "capture": "after_chat",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "press_key": "key.togglePerspective"
+  },
+  {
+   "capture": "press5",
+   "at": {
+    "position": [
+     0.5,
+     -58.38,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  }
+ ]
+}

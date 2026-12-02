@@ -26,6 +26,7 @@ const LAST_SLOT: u8 = 8;
 pub enum Request<'a> {
     Ready,
     Player,
+    Screen,
     Target,
     Entities {
         radius: f64,
@@ -89,7 +90,7 @@ impl fmt::Display for RequestError {
         formatter.write_str(match self {
             Self::Empty => "empty request",
             Self::UnknownVerb => {
-                "unknown request; use ready, player, target, entities, block, look, look_at, look_entity, hold, attack, slot, chat, command, key, press, release, pointer, click, scroll or type"
+                "unknown request; use ready, player, screen, target, entities, block, look, look_at, look_entity, hold, attack, slot, chat, command, key, press, release, pointer, click, scroll or type"
             }
             Self::MissingArgument => "an argument is missing",
             Self::BadNumber => "an argument is not a number",
@@ -131,6 +132,7 @@ impl<'a> Request<'a> {
             "type" => return Ok(Self::Type(rest)),
             "ready" => Self::Ready,
             "player" => Self::Player,
+            "screen" => Self::Screen,
             "target" => Self::Target,
             "entities" => Self::Entities {
                 radius: optional(&mut words, DEFAULT_RADIUS)
@@ -298,9 +300,10 @@ mod tests {
             ..MovementInput::EMPTY
         };
         let chord = |keys| Chord::parse(keys).expect("the chord names known keys");
-        let cases: [(&str, Result<Request<'_>, RequestError>); 35] = [
+        let cases: [(&str, Result<Request<'_>, RequestError>); 36] = [
             ("ready", Ok(Request::Ready)),
             ("  player \n", Ok(Request::Player)),
+            ("screen", Ok(Request::Screen)),
             ("entities", Ok(Request::Entities { radius: 16.0 })),
             ("entities 4.5", Ok(Request::Entities { radius: 4.5 })),
             ("entities 500", Err(RequestError::OutOfRange)),

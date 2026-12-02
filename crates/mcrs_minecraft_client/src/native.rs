@@ -99,6 +99,7 @@ pub fn run() -> AppExit {
     let world = arguments.world;
     let game_directory = game_directory();
     let knobs = knobs(game_directory.as_ref());
+    knobs.validate_screen();
     let frozen_at = knobs.frozen_time();
     let resolution = knobs.resolution();
     let scene = scene_dir(&knobs);
@@ -223,8 +224,14 @@ pub fn run() -> AppExit {
         }
         .add(screenshot::ScreenshotPlugin)
     })
-    .insert_resource(knobs.start_screen())
     .init_resource::<mcrs_minecraft_gui_atlas::StitchRequests>()
+    .add_systems(
+        First,
+        mcrs_minecraft_client::show_world.run_if(
+            any_match_filter::<Added<player::Player>>
+                .or_else(any_component_removed::<player::Player>),
+        ),
+    )
     .add_systems(
         Update,
         mcrs_minecraft_client::load_gui_atlas.run_if(not(resource_exists::<
@@ -318,12 +325,23 @@ pub fn run() -> AppExit {
     }
     app.init_resource::<mcrs_minecraft_client_world::screen::Screen>();
     app.add_plugins(game_mode_switcher::GameModeSwitcherPlugin);
+    app.add_plugins(mcrs_minecraft_client_gui::hud_visibility::HudVisibilityPlugin);
+    app.add_plugins(mcrs_minecraft_client_gui::crosshair::CrosshairPlugin);
     app.add_plugins(health_hud::HealthHudPlugin);
     app.add_plugins(mcrs_minecraft_client_gui::hotbar::HotbarPlugin);
     app.add_plugins(death_screen_plugin::DeathScreenPlugin);
     app.add_plugins(mcrs_minecraft_client_gui::inventory_clicks::InventoryClicksPlugin);
     if knobs.opens_inventory() {
         app.add_observer(mcrs_minecraft_client_gui::open_start_inventory::open_start_inventory);
+    }
+    if knobs.opens_pause() {
+        app.add_systems(
+            Startup,
+            mcrs_minecraft_client_gui::open_start_pause::open_start_pause,
+        );
+    }
+    if let Some(start) = knobs.start_option_screens() {
+        app.insert_resource(start);
     }
     app.add_plugins((
         mcrs_minecraft_client_gui::creative_screen_plugin::CreativeScreenPlugin,
@@ -371,7 +389,7 @@ pub fn run() -> AppExit {
     }
     #[cfg(all(feature = "control", unix))]
     if control.is_some() {
-        app.add_plugins(mcrs_minecraft_client::control::MeshedPlugin);
+        app.add_plugins(mcrs_minecraft_client::control::ControlStatePlugin);
     }
 
     app.run()

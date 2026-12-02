@@ -410,7 +410,7 @@ fn draw_progress(
             (BAR_WIDTH / TEXT_SCALE) as i32 / 2,
             0,
             &[Span::new(text.as_str(), color)],
-            &mut glyphs,
+            &mut *glyphs,
         );
         commands
             .entity(entity)

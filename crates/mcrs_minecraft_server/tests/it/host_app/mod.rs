@@ -45,6 +45,7 @@ use mcrs_minecraft_network::{ConnectionState, Instant};
 use mcrs_minecraft_protocol::uuid::Uuid;
 use mcrs_minecraft_protocol::{Decode, Encode, Packet, VarInt};
 use mcrs_minecraft_protocol_game::clientbound::ClientboundLogin;
+use mcrs_minecraft_protocol_game::serverbound::ServerboundPlayerLoaded;
 use mcrs_minecraft_vanilla_light::LightingPlugin;
 
 pub fn add_assets(app: &mut App) {
@@ -281,6 +282,10 @@ impl PlayServer {
             view_distance: 2,
         };
         admit(&mut self.app, dim, &arrival)
+    }
+
+    pub fn load(&mut self, anchor: Entity) {
+        self.queue(anchor, &ServerboundPlayerLoaded);
     }
 
     pub fn queue<P: Packet + Encode>(&mut self, anchor: Entity, packet: &P) {
