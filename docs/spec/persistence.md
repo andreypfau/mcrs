@@ -15,6 +15,15 @@ The label `design` marks a rule that states a choice of mcrs where the game stat
 - **Stored column**: the form of a column while it is cold or on disk.
 - **Dirty column**: a stored column that the data layer holds and the region file does not hold yet.
 - **Data layer**: the part of the server that holds stored columns and writes them to region files.
+  Each dimension has one data layer.
+- **Read request**: a request to the data layer for the stored column at one position. The answer
+  is found, missing or unreadable.
+- **Write request**: a request that gives one stored column to the data layer. The column is then a
+  dirty column.
+- **Region write**: one replacement of one region file that puts the dirty columns of that region
+  into the file (SAVE-REGION-002).
+- **Flush**: the region writes of all dirty columns. A flush request asks the data layer for a
+  flush, and its answer comes when the flush is complete (SAVE-IO-005).
 - **Saved data file**: a gzip NBT file below `data/`, with the layout of SAVE-DATA-001.
 - **Unknown field**: a field in a save file that the field set of this document does not list.
 
@@ -468,8 +477,8 @@ column is written.
 
 A saved column whose status is below `minecraft:full` reads as a missing column. The server does
 not quarantine the region for it. The world can generate the column. The server does not write over
-the saved bytes of that column until the world produces a full column at that position. A flush
-that writes other columns of the region keeps the record of that column unchanged.
+the saved bytes of that column until the world produces a full column at that position. A region
+write that writes other columns of the region keeps the record of that column unchanged.
 
 The game runs a datafixer for a file of an older version. Thus the server writes `DataVersion`
 `5127` in each file that has the field. The game then reads the file with no conversion.
@@ -506,18 +515,19 @@ Provenance: `source_suggested`. Kind: file format. Confidence: high.
 The server keeps only the two header sectors of a region in memory. It reads a record when a column
 is requested. The data layer keeps at most four region files open.
 
-A flush groups all dirty columns by region. The server writes each affected region once. A record
-that is not in the flush set is copied unchanged from the source region, so a flush does not lose
-other columns. The server writes the new region to a temporary file and renames it over the target.
-If a write or the rename fails, the server keeps the dirty columns and writes each of them again
-in the next flush. One layer owns this retry. A failed region does not stop the write of the other regions.
+A flush groups all dirty columns by region. The server writes each affected region once. The data
+layer also starts region writes with no flush request (SAVE-IO-004). A record that is not dirty is
+copied unchanged from the source region, so a region write does not lose other columns. The server
+writes the new region to a temporary file and renames it over the target. If a write or the rename
+fails, the server keeps the dirty columns and writes each of them again in a later region write
+(SAVE-IO-004). One layer owns this retry. A failed region does not stop the write of the other regions.
 
 A column with an external payload follows this order. The server writes each new `.mcc` file to a
 temporary file and renames it over the old `.mcc` file. Then the server renames the new region
 file over the target. The format has no way to commit both in one step. If the region rename fails,
 the old record still refers to the `.mcc` file, and that file holds the new payload. A read in
 this state returns the new payload of the same column, or, when its decode fails, follows
-SAVE-QUARANTINE-001. The column stays dirty, and the next flush repairs the state.
+SAVE-QUARANTINE-001. The column stays dirty, and a later region write repairs the state.
 
 Provenance: `design`. Kind: durability. Confidence: high.
 
@@ -727,7 +737,8 @@ Every `6000` host ticks, the dimension writes the loaded columns that have a cha
 changed scheduled ticks. The write copies their scheduled ticks and does not take them out of the
 queues, so the world keeps running. It clears the section marks of the columns that it writes. A
 save-all still writes every loaded column and takes the ticks out. It runs at shutdown only, when
-the dimension stops, so this is safe.
+the dimension stops, so this is safe. The command `save-all` uses the periodic write, not this
+save-all (SAVE-IO-006).
 
 Provenance: `design`. Kind: semantic. Confidence: high.
 
@@ -955,20 +966,167 @@ decision #388 (SAVE-FILE-002). Kind: semantic. Confidence: high.
 ## SAVE-COLUMN-004: Write order
 
 A cold column is put into the data layer while its sections still hold their blocks. The data layer
-keeps it until a flush. A read sees the dirty column before the column on disk. Thus a column that
-cooled and loads again in the same run does not read the older region record.
+keeps it until its region write (SAVE-IO-004). A read request sees the dirty column before the column
+on disk (SAVE-IO-001). Thus a column that cooled and loads again in the same run does not read the
+older region record.
 
 A save-all request is serviced after the heightmaps are updated, at the end of the tick of the
 dimension. It snapshots every loaded column that this server owns, without light. It takes the
 scheduled ticks out of the simulation, sets `last_update` to the current game time, and puts each
-column into the data layer. The host then flushes the data layer of every dimension and waits for
-the answers. The region rewrite happens in that flush.
+column into the data layer. The host then sends a flush request to the data layer of every
+dimension and waits for the answers (SAVE-IO-005).
 
 The server asks for a save-all one time during the shutdown. Every 6000 host ticks, the host
 autosave tick, the periodic write of SAVE-COLUMN-002 runs instead, and the world keeps running. The
 first tick of a world does not count as an autosave tick.
 
 Provenance: `design`. Kind: semantic. Confidence: high.
+
+## SAVE-IO-001: A read request after a write request
+
+The order of arrival is the order in which a dimension gives its requests to the data layer. This
+order includes the read requests and the write requests of one position. The data layer keeps it.
+
+The answer to a read request is the stored column of the last write request of that position that
+arrived before the read request. This is also true when no region write of that column has run. A
+write request that arrives after the read request does not change the answer of that read request.
+
+A read request of a dirty column gets the dirty column from memory. The data layer does not read the
+region file for this answer, and the answer needs no region write of the column. The only wait is
+the bound of SAVE-IO-002. A column stays dirty until its region write is complete. Thus a read
+request during that region write also gets the dirty column.
+
+A write request can arrive during the region write of the same column. The column then stays dirty
+with the new stored column, and a later region write puts the new stored column into the file.
+
+Example: the owner unloads column C after a block change in C, and C loads again in the next tick.
+The answer holds C with the change, also when no region write of C has started.
+
+Provenance: `design`. Reason: a player who comes back to a column must find each change that he
+made there. The game gives the same answer. Kind: semantic. Confidence: high.
+
+## SAVE-IO-002: Read requests before region writes
+
+The data layer must not start a region write while a read request waits. A read request that
+arrives during a region write waits for that region write and for no other region write. Thus the
+time to answer a read request does not increase with the number of dirty columns. It also does not
+increase with the write requests that arrived first.
+
+The data layer gives each answer when the answer is ready. It must not keep an answer until other
+requests, a group of requests or a flush are complete. A flush request does not give region writes
+a higher priority than read requests (SAVE-IO-005).
+
+All read requests have the same priority in the data layer. The order in which it answers two read
+requests is unspecified. The server can put read requests in order before it sends them, for
+example the columns nearest to a player first.
+
+A constant stream of read requests can delay the region writes. No change is lost, because a dirty
+column stays in memory until its region write (SAVE-IO-007).
+
+Provenance: `design`. Reason: the server reads a column before the world generator makes it
+(SAVE-OWNERSHIP-001). A player who moves fast must not wait for the region writes of the columns
+that he left. The game gives read requests the same priority over its disk work. Kind:
+unspecified, with the bound above. Confidence: high.
+
+## SAVE-IO-003: One dirty column for each position
+
+The data layer holds at most one dirty column for each position. A write request of a position that
+is already dirty replaces the stored column. Only the stored column of the last write request goes
+into the region file. A replaced stored column never goes into the file. A replaced dirty column
+keeps its place in the write order of SAVE-IO-004.
+
+Example: the periodic write of SAVE-COLUMN-002 puts column C into the data layer, and C unloads
+before its region write. The region file then gets only the stored column of the unload.
+
+Provenance: `design`. Reason: the disk work follows the number of dirty positions, not the number
+of write requests. The game also keeps one pending column for each position. Kind: semantic.
+Confidence: high.
+
+## SAVE-IO-004: Region writes with no flush request
+
+When a dirty column exists and no read request waits, the data layer starts the next region write
+at once. It does not wait for a flush request, for a timer or for a number of dirty columns.
+
+The write order is the order in which the positions became dirty. The next region write is the
+region of the first dirty column in this order. That region write puts all the dirty columns of the
+region into the file, also the columns that became dirty later. One region write changes one region
+file and the external files of its records (SAVE-REGION-001).
+
+When a region write fails, its columns stay dirty (SAVE-REGION-002). The region goes to the end of
+the write order. The data layer does not try that region again before the next request arrives.
+Thus a damaged region does not block the other regions, and a failed disk does not get a loop of
+attempts.
+
+A failed region write with no flush request has no caller. The data layer reports it in a message
+that a user can see, for example the log of the server. The answer of the next flush request also
+reports it when the region write fails again (SAVE-IO-005).
+
+Provenance: `design`. Reason: a change that waits in memory is lost at a crash, so the oldest
+change goes to the disk first. The game also writes in the order of the first pending column, but
+one column at a time. Kind: unspecified, with the bound "the oldest dirty column first".
+Confidence: high.
+
+## SAVE-IO-005: Flush request
+
+A flush request is complete when each column that was dirty at its arrival is in its region file.
+A column whose region write failed after that arrival also counts. The answer states whether all of
+these region writes succeeded. When a write request replaces such a column before its region write,
+the flush puts the new stored column into the file. A write request of another position that
+arrives later does not delay the answer.
+
+During a flush, read requests keep the priority of SAVE-IO-002. A flush request does not change the
+write order of SAVE-IO-004.
+
+Provenance: `design`. Reason: a save-all and the shutdown need a point after which each change
+before that point is on disk. The game gives such a point in the same way. Kind: semantic.
+Confidence: high.
+
+## SAVE-IO-006: When the server gives a column to the data layer
+
+The server gives a column to the data layer with a write request at these moments:
+
+1. At the unload of the column, when SAVE-COLUMN-002 selects the column. The owner releases the
+   column at once and does not wait for its region write. The region file changes later
+   (SAVE-IO-004).
+2. At the periodic write of SAVE-COLUMN-002, every 6000 host ticks. The server sends no flush
+   request, and the tick does not wait for the data layer.
+3. At the save-all of the shutdown (SAVE-COLUMN-004 and SAVE-SHUTDOWN-001). The host then sends a
+   flush request to each dimension and waits for the answers.
+
+The server can offer the command `save-all`. For the columns, `save-all` runs the periodic write of
+SAVE-COLUMN-002 in each dimension. It sends no flush request. The command `save-all flush` also
+sends a flush request to each dimension. Its message of success comes after each dimension answered.
+The tick does not wait for these answers (SAVE-DEV-010).
+
+Provenance: `design`. Reason: only the shutdown must wait for the disk. Each other request leaves
+the tick free for the players. Kind: semantic. Confidence: high.
+
+## SAVE-IO-007: No limit on dirty columns
+
+The number of dirty columns has no limit. The data layer does not drop a write request, and a write
+request does not fail because of the number of requests that wait. The tick does not wait for a
+region write. Only the shutdown waits (SAVE-SHUTDOWN-001, step 3). When the data layer falls behind,
+the dirty columns stay in memory until their region writes. A read request of such a column follows
+SAVE-IO-001.
+
+Provenance: `design`. Reason: a wait stops the world for each player, and a drop loses changes.
+The memory of the dirty columns is the cost. The game also keeps its pending columns with no limit.
+Kind: semantic. Confidence: medium.
+
+## SAVE-IO-008: A missing column
+
+A read request answers missing when the region file of the column does not exist. It also answers
+missing when the header entry of the column is zero. For this answer, the data layer reads no
+record. It makes no file and no directory, and it writes nothing. It reads at most the two header
+sectors of the region, and only when it does not hold them already (SAVE-REGION-002).
+
+The data layer can remember that a region file does not exist. It must forget this when a region
+write makes that file. The data layer has no separate request that tests whether a column exists.
+A read request gives this answer. A dirty column never reads as missing (SAVE-IO-001).
+
+Provenance: `design`. Reason: the server reads each column before the world generator makes it
+(SAVE-OWNERSHIP-001). In a new world most read requests answer missing, so this answer must not
+cost a record read. The game answers missing in the same way. Kind: semantic. Confidence: high.
 
 ## SAVE-QUARANTINE-001: Quarantine
 
@@ -1237,8 +1395,9 @@ a column can ask the owner or the data layer for it. It can keep a copy for its 
 
 A hot column lives in a cell. When the server unloads it, the owner writes it to the data layer and
 the cell releases its sections. A later load takes the column from the data layer before the world
-generator runs. The data layer keeps a dirty column until a flush makes it durable. The number of
-open region files is bounded. A file that a flush does not use is released.
+generator runs. The data layer keeps a dirty column until its region write makes it durable
+(SAVE-IO-004). The number of open region files is bounded. A file that no read and no region write
+uses is released.
 
 Provenance: `design`. Kind: architecture. Confidence: high.
 
@@ -1383,3 +1542,43 @@ and `flock` attempts of E2 ran by hand with a script, and the fixture does not h
 - **Bug reference:** `none`.
 - **Test:** a differential test does not compare the time from the end of the configuration
   phase to the `login` packet.
+
+### SAVE-DEV-008: An unchanged column is not written again
+
+- **Rule:** SAVE-COLUMN-002.
+- **Reference:** the game marks a column that it reads from a region file as unsaved
+  (`block-simulation.md`, SIM-SCH-015). It writes the column again at its unload or before, also
+  when nothing in the column changed. Thus each load of a column gives one write.
+- **Reason:** the disk work must follow the changes. The record that the game writes again holds
+  the same blocks.
+- **Visible to the client:** no. In the save file, the header timestamp and `LastUpdate` of an
+  unchanged column keep their old values.
+- **Bug reference:** `none`.
+- **Test:** a differential test does not compare the header timestamp or `LastUpdate` of a column
+  with no change.
+
+### SAVE-DEV-009: Changed columns wait for the periodic write
+
+- **Rule:** SAVE-COLUMN-002 and SAVE-IO-006.
+- **Reference:** between two autosaves, the game also writes changed loaded columns. It writes at
+  most 20 columns in each tick, and each column at most one time in 10 seconds (SIM-SCH-015). It
+  writes them only while the tick has time left and fewer than 128 of its column writes wait.
+- **Reason:** SAVE-COLUMN-002 writes the changed loaded columns at fixed points, so the disk work
+  does not depend on the time that is left in a tick. A crash loses at most the changes of 6000
+  host ticks.
+- **Visible to the client:** no. After a crash, the save of mcrs can lack changes that the game
+  has written already.
+- **Bug reference:** `none`.
+- **Test:** a differential test stops a server only with its shutdown.
+
+### SAVE-DEV-010: `save-all flush` does not stop the tick
+
+- **Rule:** SAVE-IO-006.
+- **Reference:** the command `save-all flush` stops the tick of the game until each changed column
+  is on disk.
+- **Reason:** a stop of the tick delays each player. The message of success comes after the flush,
+  so the operator gets the same point of durability.
+- **Visible to the client:** yes. During `save-all flush`, the world of the game stops for each
+  player, and the world of mcrs keeps running.
+- **Bug reference:** `none`.
+- **Test:** a differential test does not compare the tick times during `save-all flush`.
