@@ -568,9 +568,11 @@ fn frozen_ocean(
             set_block(column, tops, min_y, x, y, z, state);
         }
     };
-    let iceberg = (f64::from(sample(SurfaceNoise::IcebergSurface, 1.0)) * 8.25)
-        .abs()
-        .min(f64::from(sample(SurfaceNoise::IcebergPillar, 1.28) * 15.0));
+    let surface = (f64::from(sample(SurfaceNoise::IcebergSurface, 1.0)) * 8.25).abs();
+    if surface <= 1.8 {
+        return;
+    }
+    let iceberg = surface.min(f64::from(sample(SurfaceNoise::IcebergPillar, 1.28) * 15.0));
     if iceberg <= 1.8 {
         return;
     }
