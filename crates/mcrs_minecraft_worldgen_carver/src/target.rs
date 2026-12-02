@@ -1,3 +1,5 @@
+use std::num::NonZeroUsize;
+
 use crate::mask::CarvingMask;
 use crate::modern::SOURCE_RADIUS;
 use crate::tunnel::can_reach;
@@ -128,7 +130,7 @@ impl Columns {
 pub struct Region<'a> {
     origin_x: i32,
     origin_z: i32,
-    width: i32,
+    width: NonZeroUsize,
     masks: &'a mut [CarvingMask],
     no_water: WaterMask,
 }
@@ -136,29 +138,36 @@ pub struct Region<'a> {
 impl<'a> Region<'a> {
     pub const MAX_WIDTH: i32 = 8;
 
-    pub fn new(origin_x: i32, origin_z: i32, width: i32, masks: &'a mut [CarvingMask]) -> Self {
-        assert!(
-            (1..=Self::MAX_WIDTH).contains(&width),
-            "a region is at most {} columns wide, not {width}",
-            Self::MAX_WIDTH
-        );
-        assert_eq!(masks.len(), (width * width) as usize);
-        Region {
+    pub fn new(
+        origin_x: i32,
+        origin_z: i32,
+        width: NonZeroUsize,
+        masks: &'a mut [CarvingMask],
+    ) -> Option<Self> {
+        let fits = i32::try_from(width.get()).is_ok_and(|side| side <= Self::MAX_WIDTH);
+        if !fits || width.get().checked_mul(width.get()) != Some(masks.len()) {
+            return None;
+        }
+        Some(Region {
             origin_x,
             origin_z,
             width,
             masks,
             no_water: WaterMask::default(),
-        }
+        })
     }
 
     #[inline]
     fn column_of(&self, slot: usize) -> (i32, i32) {
-        let slot = slot as i32;
         (
-            self.origin_x + slot / self.width,
-            self.origin_z + slot % self.width,
+            self.origin_x + (slot / self.width) as i32,
+            self.origin_z + (slot % self.width) as i32,
         )
+    }
+
+    #[inline]
+    fn side(&self) -> i32 {
+        self.width.get() as i32
     }
 }
 
@@ -213,15 +222,15 @@ impl CarveTarget for Region<'_> {
         let (first_x, last_x) = chunks_touched(x, horizontal_radius);
         let (first_z, last_z) = chunks_touched(z, horizontal_radius);
         let first_x = first_x.max(self.origin_x);
-        let last_x = last_x.min(self.origin_x + self.width - 1);
+        let last_x = last_x.min(self.origin_x + self.side() - 1);
         let first_z = first_z.max(self.origin_z);
-        let last_z = last_z.min(self.origin_z + self.width - 1);
+        let last_z = last_z.min(self.origin_z + self.side() - 1);
 
         let mut carved = false;
         for chunk_x in first_x..=last_x {
             for chunk_z in first_z..=last_z {
                 let slot =
-                    ((chunk_x - self.origin_x) * self.width + (chunk_z - self.origin_z)) as usize;
+                    ((chunk_x - self.origin_x) * self.side() + (chunk_z - self.origin_z)) as usize;
                 if live.contains(slot)
                     && let Some(mask) = self.masks.get_mut(slot)
                 {
@@ -280,6 +289,32 @@ mod tests {
         (0..width * width).map(|_| empty_mask()).collect()
     }
 
+    fn region_at(
+        origin_x: i32,
+        origin_z: i32,
+        width: i32,
+        slots: &mut [CarvingMask],
+    ) -> Region<'_> {
+        let width = usize::try_from(width)
+            .ok()
+            .and_then(NonZeroUsize::new)
+            .unwrap();
+        Region::new(origin_x, origin_z, width, slots).unwrap()
+    }
+
+    #[test]
+    fn a_region_refuses_a_width_past_its_bitset_or_a_slot_count_off_its_square() {
+        for (width, slots) in [(9, 81), (64, 4096), (2, 3), (2, 5), (1, 0)] {
+            let mut slots: Vec<CarvingMask> = (0..slots).map(|_| empty_mask()).collect();
+            let width = NonZeroUsize::new(width).unwrap();
+            assert!(
+                Region::new(0, 0, width, &mut slots).is_none(),
+                "width {width} with {} slots",
+                slots.len()
+            );
+        }
+    }
+
     fn shipped(name: &str) -> CarverConfig {
         read("carver", &ResourceLocationBuf::minecraft(name).unwrap())
     }
@@ -292,7 +327,7 @@ mod tests {
         origin: (i32, i32),
     ) -> usize {
         let mut slots = masks(width);
-        let mut region = Region::new(origin.0, origin.1, width, &mut slots);
+        let mut region = region_at(origin.0, origin.1, width, &mut slots);
         for source_x in origin.0 - SOURCE_RADIUS..=origin.0 + width - 1 + SOURCE_RADIUS {
             for source_z in origin.1 - SOURCE_RADIUS..=origin.1 + width - 1 + SOURCE_RADIUS {
                 carve_source_into(
@@ -359,7 +394,7 @@ mod tests {
     #[test]
     fn a_source_past_a_columns_radius_does_not_carve_it() {
         let mut slots = masks(2);
-        let region = Region::new(0, 0, 2, &mut slots);
+        let region = region_at(0, 0, 2, &mut slots);
         assert_eq!(region.live(8, 0).0, 0b1111);
         assert_eq!(region.live(9, 0).0, 0b1100);
         assert_eq!(region.live(-8, 0).0, 0b0011);
@@ -368,7 +403,7 @@ mod tests {
 
         let walk = |seed: u64, live: Columns| {
             let mut slots = masks(2);
-            let mut region = Region::new(0, 0, 2, &mut slots);
+            let mut region = region_at(0, 0, 2, &mut slots);
             let mut tunnel_rng = LegacyRandom::new(seed);
             let mut parent = LegacyRandom::new(8);
             walk_tunnel_into(
@@ -454,7 +489,7 @@ mod tests {
             );
 
             let mut slots = masks(1);
-            let mut region = Region::new(-1, 0, 1, &mut slots);
+            let mut region = region_at(-1, 0, 1, &mut slots);
             let live = region.live(-1, 0);
             walk_tunnel_into(
                 &mut region,
@@ -487,7 +522,7 @@ mod tests {
         let total_steps = 100;
         for seed in 0..16u64 {
             let mut slots = masks(2);
-            let mut region = Region::new(0, 0, 2, &mut slots);
+            let mut region = region_at(0, 0, 2, &mut slots);
             let live = region.live(0, 0);
             let mut tunnel_rng = LegacyRandom::new(seed);
             let mut parent = LegacyRandom::new(99);

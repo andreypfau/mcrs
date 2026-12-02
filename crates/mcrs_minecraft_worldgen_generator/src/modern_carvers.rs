@@ -23,6 +23,7 @@ use mcrs_minecraft_worldgen_density::router::{
 };
 use std::collections::HashMap;
 use std::hash::Hash;
+use std::num::NonZeroUsize;
 use std::ops::Deref;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -538,7 +539,13 @@ fn carve_region(
 ) -> Arc<[CarvingMask]> {
     let mut masks: Arc<[CarvingMask]> = (0..width * width).map(|_| carving_mask(height)).collect();
     let slots = Arc::get_mut(&mut masks).expect("a region nobody else holds yet");
-    let mut region = Region::new(origin.0, origin.1, width, slots);
+    let Some(mut region) = usize::try_from(width)
+        .ok()
+        .and_then(NonZeroUsize::new)
+        .and_then(|side| Region::new(origin.0, origin.1, side, slots))
+    else {
+        return masks;
+    };
     let mut held = Vec::with_capacity(4);
 
     for source_x in (origin.0 - SOURCE_RADIUS)..=(origin.0 + width - 1 + SOURCE_RADIUS) {
