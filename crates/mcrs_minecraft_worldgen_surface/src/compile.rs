@@ -2,6 +2,7 @@ use crate::noise_band::NoiseBands;
 use crate::proto::{
     CaveSurface, MaterialCondition, MaterialConditionHolder, MaterialRule, MaterialRuleHolder,
 };
+use crate::vein_grid::VeinGrid;
 use glam::IVec3;
 use mcrs_minecraft_block_predicate::block_state::BlockState;
 use mcrs_minecraft_chunk::VoxelId;
@@ -172,6 +173,7 @@ pub struct MaterialProgram {
     clay_bands: [VoxelId; CLAY_BAND_COUNT],
     surface_noises: [(NoiseId, Arc<NoiseStack<Octave>>); 9],
     vein_bounds: Box<[CellBounds]>,
+    vein_grids: Box<[Option<VeinGrid>]>,
     noise_bands: NoiseBands,
     #[cfg(test)]
     noise_ids: HashMap<(ResourceLocationBuf, bool), NoiseId>,
@@ -216,6 +218,11 @@ impl MaterialProgram {
     #[inline]
     pub fn vein_cell_bounds(&self, vein: usize) -> Option<&CellBounds> {
         self.vein_bounds.get(vein)
+    }
+
+    #[inline]
+    pub(crate) fn vein_grid(&self, vein: usize) -> Option<VeinGrid> {
+        self.vein_grids.get(vein).copied().flatten()
     }
 
     pub fn noise(&self, noise: NoiseId) -> Option<&NoiseStack<Octave>> {
@@ -338,6 +345,15 @@ where
         .iter()
         .map(|vein| CellBounds::new(router.program(), router.program().root_node(vein.density)))
         .collect();
+    material.vein_grids = material
+        .vein_bounds
+        .iter()
+        .map(|bounds| {
+            bounds
+                .cell_size()
+                .and_then(|cell| VeinGrid::cells(cell, router.noise.height))
+        })
+        .collect();
     Ok((router, material))
 }
 
@@ -416,6 +432,7 @@ where
         clay_bands,
         surface_noises,
         vein_bounds: Box::default(),
+        vein_grids: Box::default(),
         noise_bands,
         #[cfg(test)]
         noise_ids: builder.noise_ids,

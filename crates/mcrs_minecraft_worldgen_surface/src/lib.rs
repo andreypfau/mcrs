@@ -16,6 +16,7 @@ mod oracle;
 pub mod proto;
 mod residual;
 mod settled_state;
+mod vein_grid;
 
 pub use compile::{MaterialInputs, SurfaceNoise};
 pub use eval::{MaterialEval, MaterialScratch, NO_WATER};

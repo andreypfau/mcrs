@@ -5,6 +5,7 @@ use crate::compile::{
 use crate::noise_band::NoiseBand;
 use crate::residual::{Fill, GradientFill, Residual, Segment};
 use crate::settled_state::SettledState;
+use crate::vein_grid::VeinGrid;
 use glam::IVec3;
 use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_noise::interval::Interval;
@@ -173,8 +174,7 @@ struct RunSplit {
 
 #[derive(Clone, Copy)]
 struct VeinCells {
-    cell: IVec3,
-    size: IVec3,
+    grid: VeinGrid,
     at: usize,
     rows_at: usize,
     open_rows: OpenRows,
@@ -405,9 +405,9 @@ where
             .iter_mut()
             .zip(&self.scratch.vein_layout)
         {
-            let cell = local / layout.cell;
-            *strip =
-                layout.at + (cell.x + cell.z * layout.size.x) as usize * layout.size.y as usize;
+            let cell = local / layout.grid.cell();
+            *strip = layout.at
+                + (cell.x + cell.z * layout.grid.size().x) as usize * layout.grid.size().y as usize;
         }
     }
 
@@ -489,19 +489,19 @@ where
             };
             let cell_of = |y: i32| {
                 (y - min_y)
-                    .div_euclid(layout.cell.y)
-                    .clamp(0, layout.size.y - 1)
+                    .div_euclid(layout.grid.cell().y)
+                    .clamp(0, layout.grid.size().y - 1)
             };
-            cells_known &= (top - min_y) / layout.cell.y < layout.size.y;
+            cells_known &= (top - min_y) / layout.grid.cell().y < layout.grid.size().y;
             let first = cell_of(bottom).max(layout.open_rows.first);
             let last = cell_of(top).min(layout.open_rows.last);
             for cy in first..=last {
                 if self.vein_cell_open(vein, cy) {
-                    let cell_bottom = min_y + cy * layout.cell.y;
-                    breaks.extend([cell_bottom, cell_bottom + layout.cell.y]);
+                    let cell_bottom = min_y + cy * layout.grid.cell().y;
+                    breaks.extend([cell_bottom, cell_bottom + layout.grid.cell().y]);
                     open_cells.push(OpenCell {
                         bottom: cell_bottom,
-                        top: cell_bottom + layout.cell.y - 1,
+                        top: cell_bottom + layout.grid.cell().y - 1,
                         vein: vein as u32,
                     });
                 }
@@ -1087,9 +1087,9 @@ where
             return true;
         };
         let min_y = self.veins.min_block().y;
-        let first = (lo - min_y) / layout.cell.y;
-        let last = (hi - min_y) / layout.cell.y;
-        if last >= layout.size.y {
+        let first = (lo - min_y) / layout.grid.cell().y;
+        let last = (hi - min_y) / layout.grid.cell().y;
+        if last >= layout.grid.size().y {
             return true;
         }
         let first = first.max(layout.open_rows.first);
@@ -1286,8 +1286,8 @@ where
         let Some(&layout) = self.scratch.vein_layout.get(vein) else {
             return true;
         };
-        let cy = (self.block_y - self.veins.min_block().y) / layout.cell.y;
-        cy >= layout.size.y || self.vein_cell_open(vein, cy)
+        let cy = (self.block_y - self.veins.min_block().y) / layout.grid.cell().y;
+        cy >= layout.grid.size().y || self.vein_cell_open(vein, cy)
     }
 
     fn vein_cell_open(&mut self, vein: usize, cy: i32) -> bool {
@@ -1296,7 +1296,7 @@ where
         };
         let slot = strip + cy as usize;
         if let Some(layout) = self.scratch.vein_layout.get(vein)
-            && cy < layout.size.y
+            && cy < layout.grid.size().y
             && !(layout.open_rows.first..=layout.open_rows.last).contains(&cy)
         {
             return false;
@@ -1317,11 +1317,14 @@ where
 
         let min = self.veins.min_block();
         let local = IVec3::new(self.block_x, 0, self.block_z) - min;
-        let (cx, cz) = (local.x / layout.cell.x, local.z / layout.cell.z);
-        let cell_min = min + IVec3::new(cx, cy, cz) * layout.cell;
-        let cell_max = cell_min + layout.cell - 1;
+        let (cx, cz) = (
+            local.x / layout.grid.cell().x,
+            local.z / layout.grid.cell().z,
+        );
+        let cell_min = min + IVec3::new(cx, cy, cz) * layout.grid.cell();
+        let cell_max = cell_min + layout.grid.cell() - 1;
 
-        let lattice = SampleGrid::new(layout.size + IVec3::ONE, min, layout.cell);
+        let lattice = SampleGrid::new(layout.grid.size() + IVec3::ONE, min, layout.grid.cell());
         self.pin_vein_lattice(vein, bounds, lattice);
         if self.vein_row_closed(layout, bounds, &lattice, cy) {
             if let Some(cell) = self.scratch.vein_cells.get_mut(slot) {
@@ -1352,7 +1355,7 @@ where
                     &self.scratch.lattice,
                     &lattice,
                     IVec3::new(cx, cy, cz),
-                    layout.cell,
+                    layout.grid.cell(),
                     &mut self.scratch.corners,
                 );
                 bounds
@@ -1372,7 +1375,7 @@ where
             return false;
         }
 
-        let rows = (self.veins.max_block().y - cell_min.y + 1).min(layout.cell.y);
+        let rows = (self.veins.max_block().y - cell_min.y + 1).min(layout.grid.cell().y);
         if rows > 0 {
             self.fill_vein_cell(vein, layout, ore_vein.density, cell_min, rows, cx, cz);
         }
@@ -1392,13 +1395,15 @@ where
             Some(&CELL_UNKNOWN) => {}
             _ => return false,
         }
-        let row_min = lattice.min_block() + IVec3::new(0, cy * layout.cell.y, 0);
-        let row_max = row_min + IVec3::new(layout.size.x, 1, layout.size.z) * layout.cell - 1;
+        let row_min = lattice.min_block() + IVec3::new(0, cy * layout.grid.cell().y, 0);
+        let row_max = row_min
+            + IVec3::new(layout.grid.size().x, 1, layout.grid.size().z) * layout.grid.cell()
+            - 1;
         region_bounds(
             &self.scratch.lattice,
             lattice,
             IVec3::new(0, cy, 0),
-            IVec3::new(layout.size.x, cy + 1, layout.size.z),
+            IVec3::new(layout.grid.size().x, cy + 1, layout.grid.size().z),
             &mut self.scratch.corners,
         );
         let closed = row_min.y <= self.veins.max_block().y
@@ -1467,7 +1472,10 @@ where
         cx: i32,
         cz: i32,
     ) {
-        let dense = SampleGrid::dense(IVec3::new(layout.cell.x, rows, layout.cell.z), cell_min);
+        let dense = SampleGrid::dense(
+            IVec3::new(layout.grid.cell().x, rows, layout.grid.cell().z),
+            cell_min,
+        );
         self.scratch.cell_density.clear();
         self.scratch.cell_density.resize(dense.len(), 0.0);
         self.router.program().fill(
@@ -1480,14 +1488,14 @@ where
         let points = self.veins.len();
         let min_y = self.veins.min_block().y;
         let row_base = vein * points;
-        for dz in 0..layout.cell.z {
-            for dx in 0..layout.cell.x {
+        for dz in 0..layout.grid.cell().z {
+            for dx in 0..layout.grid.cell().x {
                 let from = dense.index_unchecked(dx, 0, dz);
                 let to = row_base
                     + self.veins.index_unchecked(
-                        cx * layout.cell.x + dx,
+                        cx * layout.grid.cell().x + dx,
                         cell_min.y - min_y,
-                        cz * layout.cell.z + dz,
+                        cz * layout.grid.cell().z + dz,
                     );
                 if let (Some(to), Some(from)) = (
                     self.scratch.vein_values.get_mut(to..to + rows as usize),
@@ -1705,7 +1713,6 @@ fn plan_veins(
     veins: &SampleGrid,
 ) {
     let points = veins.len();
-    let height = router.noise.height as i32;
     scratch.vein_values.clear();
     scratch
         .vein_values
@@ -1717,16 +1724,11 @@ fn plan_veins(
     scratch.vein_lattice_for = None;
 
     for (index, vein) in program.veins().iter().enumerate() {
-        let cell = program
-            .vein_cell_bounds(index)
-            .and_then(CellBounds::cell_size)
-            .filter(|c| 16 % c.x == 0 && 16 % c.z == 0 && height % c.y == 0);
         let at = scratch.vein_cells.len();
         scratch.vein_strip.push(at);
-        let Some(cell) = cell else {
+        let Some(grid) = program.vein_grid(index) else {
             scratch.vein_layout.push(VeinCells {
-                cell: IVec3::new(16, height, 16),
-                size: IVec3::ONE,
+                grid: VeinGrid::column(router.noise.height),
                 at,
                 rows_at: scratch.vein_rows.len(),
                 open_rows: OpenRows { first: 0, last: 0 },
@@ -1744,17 +1746,16 @@ fn plan_veins(
             continue;
         };
 
-        let size = IVec3::new(16 / cell.x, height / cell.y, 16 / cell.z);
+        let size = grid.size();
         let open_rows = match program.vein_cell_bounds(index) {
-            Some(bounds) => open_vein_rows(router, bounds, scratch, veins, cell, size.y),
+            Some(bounds) => open_vein_rows(router, bounds, scratch, veins, grid.cell(), size.y),
             None => OpenRows {
                 first: 0,
                 last: size.y - 1,
             },
         };
         scratch.vein_layout.push(VeinCells {
-            cell,
-            size,
+            grid,
             at,
             rows_at: scratch.vein_rows.len(),
             open_rows,
@@ -1948,7 +1949,7 @@ mod tests {
                         continue;
                     }
                     *seen += 1;
-                    let row = dy / layout.cell.y;
+                    let row = dy / layout.grid.cell().y;
                     assert!(
                         (layout.open_rows.first..=layout.open_rows.last).contains(&row),
                         "vein density is positive at y {} in closed row {row}",
