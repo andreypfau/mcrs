@@ -20,23 +20,23 @@ use mcrs_minecraft_volume::{
     HeightVolume, Unavailable, Volume, VoxelStore, VoxelStoreMut,
 };
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
-use mcrs_minecraft_worldgen_density::aquifer_memory::AquiferMemory;
-use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_density::router::NoiseRouter;
 use mcrs_minecraft_worldgen_feature::placer::{
     GenerationKinds, StateMask, WorldGenVolume, WorldStates, decorate, scan_height_at_least,
     set_held,
 };
 use mcrs_minecraft_worldgen_feature_place::entity::GeneratedEntity;
+use mcrs_minecraft_worldgen_structure::piece::Start;
 use mcrs_minecraft_worldgen_surface::compile::MaterialProgram;
 use mcrs_voxel::ColumnPos;
 use tracing::{error, info_span};
 
 use crate::feature_program::FeatureProgram;
 use crate::flat::FlatLayers;
+use crate::generation_planner::{ColumnCarving, ColumnPlan, PlanCarving, PlanInputs};
 use crate::ids::FillIds;
 use crate::modern_carvers::{
-    CarverBiomeTable, ModernCarverBlockIds, TerrainCarving, carve_unsurfaced, modern_carving_mask,
+    CarverBiomeTable, ModernCarverBlockIds, TerrainCarving, carve_unsurfaced,
 };
 use crate::multi_noise_biomes::PresetBiomeTables;
 use crate::ring_cubes::RingCubes;
@@ -250,6 +250,34 @@ impl FillContext {
         }
     }
 
+    #[must_use]
+    pub fn plan_inputs(&self) -> Option<PlanInputs<'_>> {
+        let router = self.router.as_deref()?;
+        let carving = match (&self.program.generator, self.program.carvers.as_deref()) {
+            (ColumnGenerator::Modern { .. }, Some(table)) => PlanCarving::Regions(table),
+            (ColumnGenerator::Beta(_), Some(table)) => PlanCarving::Windows(table),
+            _ => PlanCarving::None,
+        };
+        Some(PlanInputs {
+            router,
+            world_seed: router.world_seed as i64,
+            height: extent(router),
+            carving,
+            structures: self.structures.as_deref(),
+        })
+    }
+
+    #[must_use]
+    pub fn rung_places_structures(&self, rung: usize) -> bool {
+        let steps = self
+            .features()
+            .and_then(|program| program.rungs().get(rung).cloned());
+        match (&self.structures, steps) {
+            (Some(index), Some(steps)) => index.places_in(&steps),
+            _ => false,
+        }
+    }
+
     fn biome_source(&self) -> Option<&BiomeSource> {
         self.biome.as_deref()
     }
@@ -294,7 +322,7 @@ fn beta_surface_and_caves(
     col: ColumnPos,
     column: &mut ColumnBlocks,
     router: &NoiseRouter,
-    ws: &mut Workspace,
+    carving: &ColumnCarving,
     height: HeightContext,
     ids: &BetaCaveBlockIds,
 ) {
@@ -311,10 +339,10 @@ fn beta_surface_and_caves(
         &ctx.blocks,
         &mut rng,
     );
-    if let Some(carvers) = &ctx.program.carvers {
+    if let (Some(carvers), ColumnCarving::Window(window)) = (&ctx.program.carvers, carving) {
         let world_seed = router.world_seed as i64;
         apply_beta_carvers(
-            column, col.x, col.z, world_seed, router, ws, carvers, height, ids,
+            column, col.x, col.z, world_seed, carvers, window, height, ids,
         );
     }
 }
@@ -322,6 +350,7 @@ fn beta_surface_and_caves(
 pub fn fill_pooled(
     ctx: &FillContext,
     col: ColumnPos,
+    plan: ColumnPlan,
     climate: Option<&ClimateBox>,
     cells: &mut AquiferCells,
     scratch: &mut GenerationScratch,
@@ -349,7 +378,7 @@ pub fn fill_pooled(
 
     let beard = ctx.structures.as_deref().and_then(|index| {
         let _beard = info_span!("world::column_beard").entered();
-        index.beard(col, &mut caches.aquifer)
+        index.beard_from(col, plan.starts.iter().map(|(_, start)| start))
     });
     let mut filled = {
         let _gen = info_span!("world::column_gen").entered();
@@ -368,25 +397,21 @@ pub fn fill_pooled(
     };
 
     let height = extent(router);
-    let world_seed = router.world_seed as i64;
-    let mut ws = Workspace::new();
-    let modern_mask = match (&ctx.program.generator, &ctx.program.carvers) {
-        (ColumnGenerator::Modern { .. }, Some(carvers)) => Some(modern_carving_mask(
-            col.x, col.z, world_seed, router, &mut ws, carvers, height,
-        )),
+    let modern_mask = match (&ctx.program.generator, &plan.carving) {
+        (ColumnGenerator::Modern { .. }, ColumnCarving::Mask(mask)) => Some(mask),
         _ => None,
     };
 
     match &ctx.program.generator {
         ColumnGenerator::Beta(ids) => {
-            beta_surface_and_caves(ctx, col, column, router, &mut ws, height, ids);
+            beta_surface_and_caves(ctx, col, column, router, &plan.carving, height, ids);
         }
         ColumnGenerator::Modern {
             surface,
             carver_blocks,
             ..
         } => {
-            let mut carving = modern_mask.as_ref().map(|mask| {
+            let mut carving = modern_mask.map(|mask| {
                 TerrainCarving::new(mask, carver_blocks, &mut filled.fluid, router, col.x, col.z)
             });
             let surfaced = match (surface, ctx.material.as_deref()) {
@@ -891,8 +916,8 @@ pub fn run_column(
     ctx: &FillContext,
     region: &mut ColumnRegion,
     rung: usize,
+    starts: &[(ColumnPos, Start)],
     decoration: &mut DecorationScratch,
-    aquifer: &mut AquiferMemory,
 ) {
     let col = region.center();
     let Some(program) = ctx.features() else {
@@ -916,8 +941,8 @@ pub fn run_column(
     }
     let present = program.present(&slots);
     let starts = match &ctx.structures {
-        Some(index) if index.places_in(&steps) => index.reaching_starts(col, aquifer),
-        _ => Vec::new(),
+        Some(index) if index.places_in(&steps) => starts,
+        _ => &[],
     };
     if starts.is_empty() && present[steps.clone()].iter().all(FixedBitSet::is_clear) {
         return;
@@ -934,7 +959,7 @@ pub fn run_column(
     for step in steps {
         if let Some(index) = &ctx.structures {
             let frozen = &index.tables().frozen;
-            place_structures(frozen, program, &mut run, region, &starts, step, clip, seed);
+            place_structures(frozen, program, &mut run, region, starts, step, clip, seed);
         }
         decorate(
             &present,
@@ -1075,13 +1100,13 @@ pub fn run_region(
     ctx: &FillContext,
     snapshots: &RegionSnapshots,
     rung: usize,
+    starts: &[(ColumnPos, Start)],
     scratch: &mut GenerationScratch,
 ) -> Vec<(ColumnPos, ColumnDelta)> {
     let centre = &snapshots[4];
     let _span = info_span!("world::column_run").entered();
     let GenerationScratch {
         column,
-        caches,
         decoration,
         cubes,
         ..
@@ -1089,8 +1114,31 @@ pub fn run_region(
     column.reset(&centre.y_sections);
     column.unpack(&centre.sections);
     let mut region = ColumnRegion::new(snapshots, column, ctx, cubes);
-    run_column(ctx, &mut region, rung, decoration, &mut caches.aquifer);
+    run_column(ctx, &mut region, rung, starts, decoration);
     region.finish()
+}
+
+#[cfg(any(test, feature = "test-support"))]
+#[must_use]
+pub fn plan_alone(ctx: &FillContext, col: ColumnPos) -> ColumnPlan {
+    let mut planner = crate::generation_planner::GenerationPlanner::default();
+    let mut ws = mcrs_minecraft_worldgen_density::program::Workspace::new();
+    ctx.plan_inputs()
+        .and_then(|inputs| planner.plan_now(&inputs, col, &mut ws))
+        .unwrap_or_default()
+}
+
+#[cfg(any(test, feature = "test-support"))]
+#[must_use]
+pub fn starts_alone(ctx: &FillContext, col: ColumnPos, rung: usize) -> Vec<(ColumnPos, Start)> {
+    let mut planner = crate::generation_planner::GenerationPlanner::default();
+    let mut ws = mcrs_minecraft_worldgen_density::program::Workspace::new();
+    match ctx.plan_inputs() {
+        Some(inputs) if ctx.rung_places_structures(rung) => planner
+            .starts_now(&inputs, col, &mut ws)
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    }
 }
 
 pub fn flat_y_sections(min_y: i32, section_count: u32) -> Arc<[i32]> {
@@ -1400,8 +1448,24 @@ mod tests {
             let mut opened = 0;
             let columns = (-5..=5).flat_map(|x| (-5..=5).map(move |z| ColumnPos::new(x, z)));
             for col in columns {
-                let after = fill_pooled(&carved, col, None, &mut cells, &mut scratch).unwrap();
-                let before = fill_pooled(&uncarved, col, None, &mut cells, &mut scratch).unwrap();
+                let after = fill_pooled(
+                    &carved,
+                    col,
+                    plan_alone(&carved, col),
+                    None,
+                    &mut cells,
+                    &mut scratch,
+                )
+                .unwrap();
+                let before = fill_pooled(
+                    &uncarved,
+                    col,
+                    plan_alone(&uncarved, col),
+                    None,
+                    &mut cells,
+                    &mut scratch,
+                )
+                .unwrap();
                 let (terrain, maps) = (after.terrain.unwrap(), after.maps.unwrap());
                 let before = before.terrain.unwrap();
                 for index in 0..256 {

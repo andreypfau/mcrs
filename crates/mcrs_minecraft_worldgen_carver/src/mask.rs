@@ -4,7 +4,7 @@ use fixedbitset::FixedBitSet;
 
 const BITS: usize = usize::BITS as usize;
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct CarvingMask {
     min_y: i32,
     height: i32,

@@ -4,11 +4,9 @@ use mcrs_minecraft_resource::Id;
 use mcrs_minecraft_value_provider::HeightContext;
 use mcrs_minecraft_worldgen_carver::mask::CarvingMask;
 use mcrs_minecraft_worldgen_carver::water::WaterMask;
-use mcrs_minecraft_worldgen_density::program::Workspace;
-use mcrs_minecraft_worldgen_density::router::NoiseRouter;
 
 use crate::ColumnBlocks;
-use crate::modern_carvers::{CarverBiomeTable, carve_sources};
+use crate::modern_carvers::{CarverBiomeTable, SourceWindow, carve_sources};
 
 pub struct BetaCaveBlockIds {
     pub air: VoxelId,
@@ -93,9 +91,8 @@ pub fn apply_beta_carvers(
     chunk_x: i32,
     chunk_z: i32,
     world_seed: i64,
-    router: &NoiseRouter,
-    ws: &mut Workspace,
     biomes: &CarverBiomeTable,
+    window: &SourceWindow,
     height: HeightContext,
     ids: &BetaCaveBlockIds,
 ) {
@@ -104,9 +101,8 @@ pub fn apply_beta_carvers(
         chunk_x,
         chunk_z,
         world_seed,
-        router,
-        ws,
         biomes,
+        window,
         height,
     );
     apply_cave_substance(column, &mask, ids);

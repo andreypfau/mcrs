@@ -3,9 +3,11 @@ use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
+use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_voxel::ColumnPos;
 
 use crate::GenerationScratch;
+use crate::generation_planner::GenerationPlanner;
 use crate::stages::{FillContext, fill_pooled, merge_column, run_region};
 use crate::staging::{FilledSnapshot, StagingStore};
 
@@ -22,8 +24,18 @@ pub fn generate_area(
     let rungs = ctx.rungs();
     let mut scratch = GenerationScratch::default();
     let mut cells = AquiferCells::default();
+    let mut planner = GenerationPlanner::default();
+    let mut ws = Workspace::new();
+    let inputs = ctx.plan_inputs();
     for col in Bounds::around(min, max, halo(rungs)).columns() {
-        if let Some(snapshot) = fill_pooled(ctx, col, None, &mut cells, &mut scratch) {
+        let plan = match &inputs {
+            Some(inputs) => planner.plan_now(inputs, col, &mut ws),
+            None => Some(Default::default()),
+        };
+        let Some(plan) = plan else {
+            continue;
+        };
+        if let Some(snapshot) = fill_pooled(ctx, col, plan, None, &mut cells, &mut scratch) {
             store.insert_filled(snapshot);
         }
     }
@@ -34,7 +46,13 @@ pub fn generate_area(
             let Some(region) = store.region(col, rung) else {
                 continue;
             };
-            for (target, delta) in run_region(ctx, &region, rung, &mut scratch) {
+            let starts = match &inputs {
+                Some(inputs) if ctx.rung_places_structures(rung) => {
+                    planner.starts_now(inputs, col, &mut ws).unwrap_or_default()
+                }
+                _ => Vec::new(),
+            };
+            for (target, delta) in run_region(ctx, &region, rung, &starts, &mut scratch) {
                 store.push_delta(col, rung, target, delta);
             }
         }

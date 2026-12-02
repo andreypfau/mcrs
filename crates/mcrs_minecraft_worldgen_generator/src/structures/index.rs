@@ -3,7 +3,7 @@ use mcrs_minecraft_resource::{Id, ResourceKey};
 use mcrs_voxel::{BlockPos, ColumnPos};
 use std::collections::HashMap;
 use std::ops::Range;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::Arc;
 
 use glam::IVec3;
 use mcrs_minecraft_biome::climate::TargetPoint;
@@ -184,6 +184,7 @@ fn footprint(column: ColumnPos) -> BoundingBox {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 struct GatedChunk {
     chunk: ColumnPos,
     order: usize,
@@ -201,22 +202,6 @@ fn junction_point(junction: &Junction) -> JunctionPoint {
 }
 
 type RingSets = Vec<(SetId, Vec<ColumnPos>)>;
-type StartCell = Arc<OnceLock<Option<Start>>>;
-
-pub struct ReachingStart {
-    chunk: ColumnPos,
-    cell: StartCell,
-}
-
-impl ReachingStart {
-    pub fn chunk(&self) -> ColumnPos {
-        self.chunk
-    }
-
-    pub fn start(&self) -> Option<&Start> {
-        self.cell.get().and_then(Option::as_ref)
-    }
-}
 
 pub struct StructureIndex {
     tables: Arc<DimensionStructureTables>,
@@ -229,7 +214,6 @@ pub struct StructureIndex {
     accessor_min_y: i32,
     accessor_height: i32,
     rings: RingSets,
-    starts: Mutex<HashMap<(SetId, ColumnPos), StartCell>>,
 }
 
 impl StructureIndex {
@@ -275,7 +259,6 @@ impl StructureIndex {
             accessor_min_y,
             accessor_height,
             rings,
-            starts: Mutex::default(),
         }
     }
 
@@ -368,6 +351,7 @@ impl StructureIndex {
         Start::new(&self.tables.frozen, structure, pieces)
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     fn gated_chunks(&self, min: ColumnPos, max: ColumnPos) -> Vec<GatedChunk> {
         let frozen = &self.tables.frozen;
         let mut gated = Vec::new();
@@ -428,18 +412,6 @@ impl StructureIndex {
         gated
     }
 
-    fn memoized_cell(&self, view: &mut View<'_>, set: SetId, chunk: ColumnPos) -> StartCell {
-        let cell = Arc::clone(
-            self.starts
-                .lock()
-                .expect("the start memo is never poisoned")
-                .entry((set, chunk))
-                .or_default(),
-        );
-        cell.get_or_init(|| self.start_in(view, set, chunk));
-        cell
-    }
-
     fn start_in(&self, view: &mut View<'_>, set: SetId, chunk: ColumnPos) -> Option<Start> {
         let frozen = &self.tables.frozen;
         let (structure, site) = self.selected_site(view, set, chunk)?;
@@ -493,50 +465,26 @@ impl StructureIndex {
         starts
     }
 
-    pub fn reaching_starts(
-        &self,
-        column: ColumnPos,
-        aquifer: &mut AquiferMemory,
-    ) -> Vec<ReachingStart> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn starts_reaching(&self, column: ColumnPos) -> Vec<(ColumnPos, Start)> {
         if self.tables.live.is_empty() {
             return Vec::new();
         }
         let footprint = footprint(column);
-        let mut view = self.view(std::mem::take(aquifer));
-        let mut starts: Vec<ReachingStart> = Vec::new();
+        let mut view = self.view(AquiferMemory::default());
         let radius = MAX_STRUCTURE_DISTANCE;
         let min = ColumnPos::new(column.x - radius, column.z - radius);
         let max = ColumnPos::new(column.x + radius, column.z + radius);
+        let mut starts = Vec::new();
         for gated in self.gated_chunks(min, max) {
-            let reaching = ReachingStart {
-                chunk: gated.chunk,
-                cell: self.memoized_cell(&mut view, gated.set, gated.chunk),
-            };
-            if reaching
-                .start()
-                .is_some_and(|start| start.bounds.intersects(footprint))
+            if let Some(start) = self.start_in(&mut view, gated.set, gated.chunk)
+                && start.bounds.intersects(footprint)
             {
-                starts.push(reaching);
+                starts.push((gated.chunk, start));
             }
         }
-        *aquifer = view.probe.aquifer;
-        starts.sort_by_key(|reaching| {
-            reaching
-                .start()
-                .map(|start| self.step_key(reaching.chunk, start))
-        });
+        self.in_step_order(&mut starts);
         starts
-    }
-
-    pub fn starts_reaching(&self, column: ColumnPos) -> Vec<(ColumnPos, Start)> {
-        self.reaching_starts(column, &mut AquiferMemory::default())
-            .iter()
-            .filter_map(|reaching| {
-                reaching
-                    .start()
-                    .map(|start| (reaching.chunk, start.clone()))
-            })
-            .collect()
     }
 
     fn step_key(&self, chunk: ColumnPos, start: &Start) -> (DecorationStep, u32, i32, i32) {
@@ -546,11 +494,6 @@ impl StructureIndex {
 
     fn in_step_order(&self, starts: &mut [(ColumnPos, Start)]) {
         starts.sort_by_key(|(chunk, start)| self.step_key(*chunk, start));
-    }
-
-    pub fn beard(&self, column: ColumnPos, aquifer: &mut AquiferMemory) -> Option<Beard> {
-        let reaching = self.reaching_starts(column, aquifer);
-        self.beard_from(column, reaching.iter().filter_map(ReachingStart::start))
     }
 
     pub fn beard_from<'a>(

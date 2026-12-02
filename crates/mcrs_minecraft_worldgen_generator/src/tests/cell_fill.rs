@@ -129,7 +129,10 @@ fn bearded_columns_match_the_block_by_block_fill_of_the_summed_density(radius: i
     for (dx, dz) in (-radius..=radius).flat_map(|dx| (-radius..=radius).map(move |dz| (dx, dz))) {
         let col = ColumnPos::new(dim.centre.x + dx, dim.centre.z + dz);
         let beard = index
-            .beard(col, &mut AquiferMemory::default())
+            .beard_from(
+                col,
+                index.starts_reaching(col).iter().map(|(_, start)| start),
+            )
             .unwrap_or_else(|| panic!("{col:?} beside the village carries no beard"));
         let fill = |beard: Option<&Beard>| {
             let mut column = ColumnBlocks::new(y_sections);

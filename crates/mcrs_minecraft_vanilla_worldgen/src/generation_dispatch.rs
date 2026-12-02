@@ -5,7 +5,9 @@ use bevy_platform::cell::SyncCell;
 use mcrs_engine_link::Step;
 use mcrs_engine_link::TaskEnd;
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
+use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_generator::cover_fill_group;
+use mcrs_minecraft_worldgen_generator::generation_planner::{ColumnPlan, PlanJob};
 use mcrs_minecraft_worldgen_generator::stages::{
     FillContext, fill_group_climate, fill_pooled, merge_column, run_region,
 };
@@ -58,6 +60,7 @@ fn fill_group(col: ColumnPos) -> (i32, i32) {
 
 struct GroupFill {
     col: ColumnPos,
+    plan: ColumnPlan,
     end: TaskEnd<StageOutput>,
 }
 
@@ -82,11 +85,15 @@ impl GenerationStage {
             ctx: &ctx,
             step,
             fills: Vec::new(),
+            jobs: Vec::new(),
         };
         if dispatcher.continue_ladders(self, &mut remaining) == Pass::Going {
             dispatcher.walk_fresh(self, &mut remaining);
         }
         dispatcher.spawn_fills(self);
+        for job in std::mem::take(&mut dispatcher.jobs) {
+            self.spawn_plan(dispatcher.step, &ctx, job);
+        }
         if remaining < budget {
             trace!(
                 dispatched = budget - remaining,
@@ -95,6 +102,10 @@ impl GenerationStage {
                 "dispatched column stages"
             );
         }
+    }
+
+    pub(crate) fn fill_reach(&self) -> i32 {
+        Owed::Fill.reach(self.rungs())
     }
 
     pub(crate) fn feeds_a_wanted_column(&self, col: ColumnPos) -> bool {
@@ -118,22 +129,59 @@ impl GenerationStage {
             end.finish(work.await);
         });
         self.store.set_stage(col, stage);
-        self.in_flight.push(id, InFlightStage { col }, Some(task));
+        self.in_flight
+            .push(id, InFlightStage::Column(col), Some(task));
+    }
+
+    fn spawn_plan(&mut self, step: &mut Step<'_, Self>, ctx: &FillContext, job: PlanJob) {
+        let end = step.begin_task();
+        let id = end.id();
+        let key = job.key();
+        let ctx = ctx.clone();
+        let task = self.pool.spawn(async move {
+            if let Some(inputs) = ctx.plan_inputs() {
+                let planned = job.run(&inputs, &mut Workspace::new());
+                end.finish(StageOutput {
+                    result: StageResult::Planned(planned),
+                    scratch: None,
+                });
+            }
+        });
+        self.in_flight
+            .push(id, InFlightStage::Plan(key), Some(task));
+    }
+
+    fn park(&mut self, col: ColumnPos) {
+        if !self.parked.contains(&col) {
+            self.parked.push(col);
+        }
+    }
+
+    fn plan_fill(
+        &mut self,
+        ctx: &FillContext,
+        col: ColumnPos,
+        jobs: &mut Vec<PlanJob>,
+    ) -> Option<ColumnPlan> {
+        match ctx.plan_inputs() {
+            Some(inputs) => self.planner.fill(&inputs, col, jobs),
+            None => Some(ColumnPlan::default()),
+        }
     }
 
     fn spawn_fill_group(
         &mut self,
         step: &mut Step<'_, Self>,
         ctx: &FillContext,
-        mut group: Vec<ColumnPos>,
+        mut group: Vec<(ColumnPos, ColumnPlan)>,
     ) {
-        group.sort_unstable_by_key(|col| (col.x, col.z));
+        group.sort_unstable_by_key(|(col, _)| (col.x, col.z));
         let mut fills = Vec::with_capacity(group.len());
         let mut stages = Vec::with_capacity(group.len());
-        for col in group {
+        for (col, plan) in group {
             let end = step.begin_task();
-            stages.push((end.id(), InFlightStage { col }));
-            fills.push(GroupFill { col, end });
+            stages.push((end.id(), InFlightStage::Column(col)));
+            fills.push(GroupFill { col, plan, end });
         }
         let ctx = ctx.clone();
         let mut scratch = Some(
@@ -153,9 +201,14 @@ impl GenerationStage {
                 let Some(pooled) = scratch.as_deref_mut() else {
                     break;
                 };
-                if let Some(snapshot) =
-                    fill_pooled(&ctx, fill.col, climate.as_ref(), &mut cells, pooled)
-                {
+                if let Some(snapshot) = fill_pooled(
+                    &ctx,
+                    fill.col,
+                    fill.plan,
+                    climate.as_ref(),
+                    &mut cells,
+                    pooled,
+                ) {
                     let last = fills.len() == 0;
                     fill.end.finish(StageOutput {
                         result: StageResult::Filled(Box::new(snapshot)),
@@ -175,7 +228,8 @@ impl GenerationStage {
 struct Dispatcher<'a, 'step> {
     ctx: &'a FillContext,
     step: &'a mut Step<'step, GenerationStage>,
-    fills: Vec<ColumnPos>,
+    fills: Vec<(ColumnPos, ColumnPlan)>,
+    jobs: Vec<PlanJob>,
 }
 
 impl Dispatcher<'_, '_> {
@@ -262,15 +316,15 @@ impl Dispatcher<'_, '_> {
         let side = 1 << FILL_GROUP_SHIFT;
         let mut fills = std::mem::take(&mut self.fills);
         if generation.in_flight.len() + fills.len() <= generation.config.num_threads {
-            for col in fills {
-                generation.spawn_fill_group(self.step, self.ctx, vec![col]);
+            for fill in fills {
+                generation.spawn_fill_group(self.step, self.ctx, vec![fill]);
             }
             return;
         }
-        while let Some(&nearest) = fills.first() {
+        while let Some(&(nearest, _)) = fills.first() {
             let (group_x, group_z) = fill_group(nearest);
-            let mut group: Vec<ColumnPos> = fills
-                .extract_if(.., |col| fill_group(*col) == (group_x, group_z))
+            let mut group: Vec<(ColumnPos, ColumnPlan)> = fills
+                .extract_if(.., |(col, _)| fill_group(*col) == (group_x, group_z))
                 .collect();
             for x in 0..side {
                 for z in 0..side {
@@ -280,9 +334,10 @@ impl Dispatcher<'_, '_> {
                     );
                     if owed(&generation.store, col, rungs) == Some(Owed::Fill)
                         && generation.wanted_within(col, Owed::Fill.reach(rungs), done)
+                        && let Some(plan) = generation.plan_fill(self.ctx, col, &mut self.jobs)
                     {
                         generation.store.set_stage(col, Stage::Filling);
-                        group.push(col);
+                        group.push((col, plan));
                     }
                 }
             }
@@ -299,13 +354,31 @@ impl Dispatcher<'_, '_> {
     ) {
         let ctx = self.ctx;
         match owed {
-            Owed::Fill => {
-                generation.store.set_stage(v, Stage::Filling);
-                self.fills.push(v);
-            }
+            Owed::Fill => match generation.plan_fill(ctx, v, &mut self.jobs) {
+                Some(plan) => {
+                    generation.store.set_stage(v, Stage::Filling);
+                    self.fills.push((v, plan));
+                }
+                None => {
+                    generation.store.set_stage(v, Stage::Planning);
+                    generation.park(v);
+                }
+            },
             Owed::Run(rung) => {
                 let Some(region) = generation.store.region(v, rung) else {
                     return;
+                };
+                let starts = match ctx.plan_inputs() {
+                    Some(inputs) if ctx.rung_places_structures(rung) => {
+                        match generation.planner.starts(&inputs, v, &mut self.jobs) {
+                            Some(starts) => starts,
+                            None => {
+                                generation.park(v);
+                                return;
+                            }
+                        }
+                    }
+                    _ => Vec::new(),
                 };
                 let ctx = ctx.clone();
                 let mut scratch = generation
@@ -314,7 +387,7 @@ impl Dispatcher<'_, '_> {
                     .map(SyncCell::to_inner)
                     .unwrap_or_default();
                 generation.spawn(self.step, v, Stage::Running(rung as u8), async move {
-                    let deltas = run_region(&ctx, &region, rung, &mut scratch);
+                    let deltas = run_region(&ctx, &region, rung, &starts, &mut scratch);
                     StageOutput {
                         result: StageResult::Ran(rung, deltas),
                         scratch: Some(scratch),

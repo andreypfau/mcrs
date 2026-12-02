@@ -1,6 +1,5 @@
 use mcrs_minecraft_core::BoundingBox;
 use mcrs_minecraft_resource::ResourceLocationBuf;
-use mcrs_minecraft_worldgen_density::aquifer_memory::AquiferMemory;
 use mcrs_voxel::{BlockPos, ColumnPos};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -219,7 +218,10 @@ fn assert_tiles_agree(index: &StructureIndex, centre: ColumnPos) -> (usize, usiz
         assert_eq!(new, index.starts_reaching(column), "{column:?}");
         assert_eq!(
             index.beard_from(column, new.iter().map(|(_, start)| start)),
-            index.beard(column, &mut AquiferMemory::default()),
+            index.beard_from(
+                column,
+                index.starts_reaching(column).iter().map(|(_, start)| start)
+            ),
             "{column:?}"
         );
         crowded += usize::from(new.len() >= 2);

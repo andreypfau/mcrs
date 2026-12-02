@@ -660,7 +660,7 @@ fn a_fixed_biome_source_drives_that_biome_s_material_rules() {
     use mcrs_minecraft_biome::source::BiomeSource;
     use mcrs_voxel::ColumnPos;
 
-    use crate::stages::fill_pooled;
+    use crate::stages::{fill_pooled, plan_alone};
 
     let generate = |biome: &str| -> (Vec<VoxelId>, Vec<u8>) {
         let (registry, ids) = overworld_biome_registry();
@@ -675,8 +675,15 @@ fn a_fixed_biome_source_drives_that_biome_s_material_rules() {
 
         let mut scratch = GenerationScratch::default();
         let mut cells = AquiferCells::default();
-        let snapshot = fill_pooled(&ctx, ColumnPos::new(3, -7), None, &mut cells, &mut scratch)
-            .expect("the dimension has a noise router");
+        let snapshot = fill_pooled(
+            &ctx,
+            ColumnPos::new(3, -7),
+            plan_alone(&ctx, ColumnPos::new(3, -7)),
+            None,
+            &mut cells,
+            &mut scratch,
+        )
+        .expect("the dimension has a noise router");
 
         let mut states = Vec::new();
         let mut biomes = Vec::new();

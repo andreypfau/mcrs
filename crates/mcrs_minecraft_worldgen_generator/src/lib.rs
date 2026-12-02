@@ -1344,6 +1344,7 @@ pub use climate_box::ClimateBox;
 pub mod feature_program;
 pub mod features;
 pub mod flat;
+pub mod generation_planner;
 mod height_probe;
 pub mod ids;
 pub mod modern_carvers;

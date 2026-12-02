@@ -12,7 +12,6 @@ use mcrs_voxel::{BlockPos, ColumnPos, SectionPos};
 
 use crate::feature_program::{CompiledElement, CompiledStructure, FeatureProgram, Run};
 use crate::stages::decoration_seed;
-use crate::structures::index::ReachingStart;
 use mcrs_minecraft_worldgen_structure::frozen::{
     ElementId, FrozenStructure, FrozenStructures, StructureKind,
 };
@@ -58,13 +57,13 @@ pub fn place_structures<W: WorldGenVolume>(
     program: &FeatureProgram,
     run: &mut Run,
     region: &mut W,
-    starts: &[ReachingStart],
+    starts: &[(ColumnPos, Start)],
     step: usize,
     clip: BoundingBox,
     decoration_seed: i64,
 ) {
     for group in starts.chunk_by(same_structure) {
-        let Some(first) = group.first().and_then(ReachingStart::start) else {
+        let Some((_, first)) = group.first() else {
             continue;
         };
         let structure = &frozen.structures[usize::from(first.structure.0)];
@@ -79,14 +78,14 @@ pub fn place_structures<W: WorldGenVolume>(
             .wrapping_add(structure.step_index as i64)
             .wrapping_add(10_000 * step as i64);
         let mut rng = WorldgenRandom::new(seed as u64);
-        for start in group.iter().filter_map(ReachingStart::start) {
+        for (_, start) in group {
             place_start(frozen, program, run, region, start, clip, &mut rng, liquid);
         }
     }
 }
 
-fn same_structure(a: &ReachingStart, b: &ReachingStart) -> bool {
-    a.start().map(|start| start.structure) == b.start().map(|start| start.structure)
+fn same_structure((_, a): &(ColumnPos, Start), (_, b): &(ColumnPos, Start)) -> bool {
+    a.structure == b.structure
 }
 
 fn desert_pyramid_sink(

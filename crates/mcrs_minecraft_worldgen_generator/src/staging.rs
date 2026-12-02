@@ -62,6 +62,7 @@ impl TerrainHeightmaps {
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Stage {
+    Planning,
     Filling,
     Filled,
     Running(u8),
@@ -73,14 +74,18 @@ pub enum Stage {
 
 impl Stage {
     pub fn in_flight(self) -> bool {
-        matches!(self, Stage::Filling | Stage::Running(_) | Stage::Merging(_))
+        matches!(
+            self,
+            Stage::Planning | Stage::Filling | Stage::Running(_) | Stage::Merging(_)
+        )
     }
 
     fn ordinal(self) -> u32 {
-        let rung = |rung: u8, phase: u32| 2 + u32::from(rung) * 4 + phase;
+        let rung = |rung: u8, phase: u32| 3 + u32::from(rung) * 4 + phase;
         match self {
-            Stage::Filling => 0,
-            Stage::Filled => 1,
+            Stage::Planning => 0,
+            Stage::Filling => 1,
+            Stage::Filled => 2,
             Stage::Running(at) => rung(at, 0),
             Stage::Ran(at) => rung(at, 1),
             Stage::Merging(at) => rung(at, 2),

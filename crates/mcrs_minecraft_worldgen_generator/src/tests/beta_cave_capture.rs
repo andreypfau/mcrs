@@ -1,5 +1,7 @@
 use crate::ColumnBiomes;
 use crate::ColumnCaches;
+use crate::generation_planner::{ColumnCarving, GenerationPlanner, PlanCarving, PlanInputs};
+use crate::modern_carvers::SourceWindow;
 use mcrs_voxel::LocalPos;
 use std::collections::BTreeMap;
 
@@ -99,6 +101,33 @@ fn beta_id_for_modern(modern: BlockStateId) -> u8 {
     0
 }
 
+fn window_of(
+    router: &NoiseRouter,
+    world_seed: i64,
+    table: &CarverBiomeTable,
+    chunk_x: i32,
+    chunk_z: i32,
+) -> SourceWindow {
+    let inputs = PlanInputs {
+        router,
+        world_seed,
+        height: extent(router),
+        carving: PlanCarving::Windows(table),
+        structures: None,
+    };
+    match GenerationPlanner::default()
+        .plan_now(
+            &inputs,
+            ColumnPos::new(chunk_x, chunk_z),
+            &mut Workspace::new(),
+        )
+        .map(|plan| plan.carving)
+    {
+        Some(ColumnCarving::Window(window)) => window,
+        _ => SourceWindow::default(),
+    }
+}
+
 fn carve(
     column: &mut ColumnBlocks,
     chunk_x: i32,
@@ -112,9 +141,8 @@ fn carve(
         chunk_x,
         chunk_z,
         world_seed,
-        router,
-        &mut Workspace::new(),
         table,
+        &window_of(router, world_seed, table, chunk_x, chunk_z),
         extent(router),
         &BetaCaveBlockIds::resolve(super::corpus()),
     );

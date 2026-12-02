@@ -21,11 +21,11 @@ use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_density::router::{
     CLIMATE_ROOTS, NoiseRouter, TEMPERATURE, VEGETATION,
 };
+use mcrs_voxel::ColumnPos;
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::num::NonZeroUsize;
-use std::ops::Deref;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::Arc;
 
 pub fn climate_target_at(
     router: &NoiseRouter,
@@ -48,9 +48,7 @@ pub fn climate_target_at(
 
 pub struct CarverBiomeTable {
     biomes: SourceBiomes,
-    tiles: Mutex<SourceTiles>,
     width: i32,
-    regions: Option<RegionCache>,
 }
 
 enum SourceBiomes {
@@ -80,132 +78,104 @@ impl SourceBiomes {
 
 const TILE: i32 = 16;
 
-type Tile = Arc<[u16; (TILE * TILE) as usize]>;
+const TILE_SLOTS: usize = (TILE * TILE) as usize;
 
-type TileKey = (u64, i32, i32);
-
-type SourceTiles = Lru<TileKey, Tile>;
-
-const KEPT: usize = 256;
-
-struct Lru<K, V> {
-    entries: Vec<(K, u64, V)>,
-    clock: u64,
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SourceTileKey {
+    pub x: i32,
+    pub z: i32,
 }
 
-impl<K, V> Default for Lru<K, V> {
-    fn default() -> Self {
-        Lru {
-            entries: Vec::new(),
-            clock: 0,
+impl SourceTileKey {
+    fn containing(source_x: i32, source_z: i32) -> Self {
+        SourceTileKey {
+            x: source_x.div_euclid(TILE),
+            z: source_z.div_euclid(TILE),
         }
+    }
+
+    pub fn covering(span: ColumnSpan) -> impl Iterator<Item = SourceTileKey> {
+        let low = Self::containing(span.min_x, span.min_z);
+        let high = Self::containing(span.max_x, span.max_z);
+        (low.x..=high.x).flat_map(move |x| (low.z..=high.z).map(move |z| SourceTileKey { x, z }))
     }
 }
 
-impl<K: PartialEq, V: Clone> Lru<K, V> {
-    fn get(&mut self, key: &K) -> Option<V> {
-        self.clock += 1;
-        let (_, used, value) = self.entries.iter_mut().find(|(at, ..)| at == key)?;
-        *used = self.clock;
-        Some(value.clone())
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ColumnSpan {
+    pub min_x: i32,
+    pub min_z: i32,
+    pub max_x: i32,
+    pub max_z: i32,
+}
+
+impl ColumnSpan {
+    #[must_use]
+    pub fn around(column: ColumnPos, reach: i32) -> Self {
+        ColumnSpan {
+            min_x: column.x.saturating_sub(reach),
+            min_z: column.z.saturating_sub(reach),
+            max_x: column.x.saturating_add(reach),
+            max_z: column.z.saturating_add(reach),
+        }
     }
 
-    fn get_or_insert_with(&mut self, key: K, capacity: usize, value: impl FnOnce() -> V) -> V {
-        if let Some(held) = self.get(&key) {
-            return held;
+    #[must_use]
+    pub fn widened(self, reach: i32) -> Self {
+        ColumnSpan {
+            min_x: self.min_x.saturating_sub(reach),
+            min_z: self.min_z.saturating_sub(reach),
+            max_x: self.max_x.saturating_add(reach),
+            max_z: self.max_z.saturating_add(reach),
         }
-        let value = value();
-        let entry = (key, self.clock, value.clone());
-        if self.entries.len() < capacity {
-            self.entries.push(entry);
-        } else {
-            let stale = self
-                .entries
-                .iter()
-                .enumerate()
-                .min_by_key(|(_, (_, used, _))| *used)
-                .map(|(index, _)| index)
-                .expect("a full cache has entries");
-            self.entries[stale] = entry;
-        }
-        value
     }
+
+    #[must_use]
+    pub fn sources(self) -> Self {
+        self.widened(SOURCE_RADIUS)
+    }
+}
+
+#[derive(Clone)]
+pub struct SourceTile([u16; TILE_SLOTS]);
+
+impl SourceTile {
+    pub(crate) fn empty() -> Self {
+        SourceTile([0; TILE_SLOTS])
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct SourceWindow {
+    tiles: Vec<(SourceTileKey, SourceTile)>,
+}
+
+impl SourceWindow {
+    pub fn push(&mut self, key: SourceTileKey, tile: SourceTile) {
+        self.tiles.push((key, tile));
+    }
+
+    fn slot(&self, source_x: i32, source_z: i32) -> Option<u16> {
+        let key = SourceTileKey::containing(source_x, source_z);
+        let (_, tile) = self.tiles.iter().find(|(at, _)| *at == key)?;
+        let at = source_x.rem_euclid(TILE) * TILE + source_z.rem_euclid(TILE);
+        tile.0.get(usize::try_from(at).ok()?).copied()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct RegionPos {
+    pub x: i32,
+    pub z: i32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RegionSlot {
+    pub region: RegionPos,
+    pub slot: usize,
 }
 
 pub const REGION_WIDTH: i32 = 2;
-
-pub const REGION_CAPACITY: usize = 256;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct RegionKey {
-    world_seed: i64,
-    router_seed: u64,
-    min_y: i32,
-    depth: i32,
-    sea_level: i32,
-    x: i32,
-    z: i32,
-}
-
-type RegionCell = OnceLock<Arc<[CarvingMask]>>;
-
-struct RegionCache {
-    capacity: usize,
-    list: Mutex<Lru<RegionKey, Arc<RegionCell>>>,
-    #[cfg(test)]
-    builds: std::sync::atomic::AtomicUsize,
-}
-
-impl RegionCache {
-    fn new(capacity: usize) -> Self {
-        RegionCache {
-            capacity,
-            list: Mutex::default(),
-            #[cfg(test)]
-            builds: Default::default(),
-        }
-    }
-
-    fn get_or_build(
-        &self,
-        key: RegionKey,
-        build: impl FnOnce() -> Arc<[CarvingMask]>,
-    ) -> Arc<[CarvingMask]> {
-        let cell = self
-            .list
-            .lock()
-            .expect("carver regions")
-            .get_or_insert_with(key, self.capacity, Arc::default);
-        cell.get_or_init(|| {
-            #[cfg(test)]
-            self.builds
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            build()
-        })
-        .clone()
-    }
-}
-
-pub struct RegionSlot {
-    region: Arc<[CarvingMask]>,
-    slot: usize,
-}
-
-impl Deref for RegionSlot {
-    type Target = CarvingMask;
-
-    #[inline]
-    fn deref(&self) -> &CarvingMask {
-        &self.region[self.slot]
-    }
-}
-
-#[cfg(test)]
-impl RegionSlot {
-    pub fn same_region_as(&self, other: &RegionSlot) -> bool {
-        Arc::ptr_eq(&self.region, &other.region)
-    }
-}
 
 impl CarverBiomeTable {
     pub fn entry_count(&self) -> usize {
@@ -229,8 +199,10 @@ impl CarverBiomeTable {
                 .or_insert_with(|| lookup(biome))
                 .clone()
         });
-        Self::with_biomes(SourceBiomes::Climate(Box::new(values)))
-            .with_region(REGION_WIDTH, REGION_CAPACITY)
+        CarverBiomeTable {
+            biomes: SourceBiomes::Climate(Box::new(values)),
+            width: REGION_WIDTH,
+        }
     }
 
     pub fn from_entries<B: Clone + Eq + Hash>(
@@ -251,10 +223,10 @@ impl CarverBiomeTable {
                 (point, carvers)
             })
             .collect();
-        Some(
-            Self::with_biomes(SourceBiomes::Climate(Box::new(ParameterList::new(values))))
-                .with_region(REGION_WIDTH, REGION_CAPACITY),
-        )
+        Some(CarverBiomeTable {
+            biomes: SourceBiomes::Climate(Box::new(ParameterList::new(values))),
+            width: REGION_WIDTH,
+        })
     }
 
     pub fn beta(
@@ -268,78 +240,78 @@ impl CarverBiomeTable {
         else {
             return None;
         };
-        Some(Self::with_biomes(SourceBiomes::Beta {
-            lookup: grid.clone(),
-            land: land_biomes.iter().map(|id| lookup(*id)).collect(),
-        }))
+        Some(CarverBiomeTable {
+            biomes: SourceBiomes::Beta {
+                lookup: grid.clone(),
+                land: land_biomes.iter().map(|id| lookup(*id)).collect(),
+            },
+            width: 1,
+        })
     }
 
-    fn with_biomes(biomes: SourceBiomes) -> CarverBiomeTable {
-        CarverBiomeTable {
-            biomes,
-            tiles: Mutex::default(),
-            width: 1,
-            regions: None,
+    #[must_use]
+    pub fn with_region(mut self, width: i32) -> Option<Self> {
+        let climate = matches!(self.biomes, SourceBiomes::Climate(_));
+        if !climate || !(1..=Region::MAX_WIDTH).contains(&width) {
+            return None;
+        }
+        self.width = width;
+        Some(self)
+    }
+
+    #[must_use]
+    pub fn width(&self) -> i32 {
+        self.width
+    }
+
+    #[must_use]
+    pub fn region_of(&self, column: ColumnPos) -> RegionSlot {
+        let width = self.width;
+        RegionSlot {
+            region: RegionPos {
+                x: column.x.div_euclid(width),
+                z: column.z.div_euclid(width),
+            },
+            slot: usize::try_from(column.x.rem_euclid(width) * width + column.z.rem_euclid(width))
+                .unwrap_or_default(),
         }
     }
 
-    pub fn with_region(mut self, width: i32, capacity: usize) -> Self {
-        assert!(
-            matches!(self.biomes, SourceBiomes::Climate(_)),
-            "a Beta table carves one column at a time"
-        );
-        assert!(
-            (1..=Region::MAX_WIDTH).contains(&width),
-            "a region is at most {} columns wide, not {width}",
-            Region::MAX_WIDTH
-        );
-        assert!(
-            width == 1 || capacity > 0,
-            "a region of several columns needs room to be kept"
-        );
-        self.width = width;
-        self.regions = (width > 1).then(|| RegionCache::new(capacity));
-        self
-    }
-
-    pub fn region_bytes_bound(&self, height: HeightContext) -> usize {
-        self.regions.as_ref().map_or(0, |regions| {
-            regions.capacity * (self.width * self.width) as usize * column_mask_bytes(height)
-        })
+    #[must_use]
+    pub fn region_columns(&self, region: RegionPos) -> ColumnSpan {
+        let width = self.width;
+        ColumnSpan {
+            min_x: region.x * width,
+            min_z: region.z * width,
+            max_x: region.x * width + width - 1,
+            max_z: region.z * width + width - 1,
+        }
     }
 
     fn carvers_of_source<'a>(
         &'a self,
-        router: &NoiseRouter,
-        ws: &mut Workspace,
+        window: &SourceWindow,
         source_x: i32,
         source_z: i32,
-        held: &mut Vec<((i32, i32), Tile)>,
     ) -> &'a [CarverConfig] {
-        let key = (source_x.div_euclid(TILE), source_z.div_euclid(TILE));
-        let tile = match held.iter().position(|(at, _)| *at == key) {
-            Some(index) => &held[index].1,
-            None => {
-                held.push((key, self.tile(router, ws, key)));
-                &held.last().expect("just pushed").1
-            }
-        };
-        let slot = tile[(source_x.rem_euclid(TILE) * TILE + source_z.rem_euclid(TILE)) as usize];
-        self.biomes.carvers(slot)
+        window
+            .slot(source_x, source_z)
+            .map_or(&[], |slot| self.biomes.carvers(slot))
     }
 
-    fn tile(&self, router: &NoiseRouter, ws: &mut Workspace, (tile_x, tile_z): (i32, i32)) -> Tile {
-        let key = (router.world_seed, tile_x, tile_z);
-        if let Some(tile) = self.tiles.lock().expect("carver tiles").get(&key) {
-            return tile;
-        }
+    pub fn source_tile(
+        &self,
+        router: &NoiseRouter,
+        ws: &mut Workspace,
+        key: SourceTileKey,
+    ) -> SourceTile {
         let volume = SampleGrid::new(
             IVec3::new(TILE, 1, TILE),
-            IVec3::new(tile_x * TILE * 16, 0, tile_z * TILE * 16),
+            IVec3::new(key.x * TILE * 16, 0, key.z * TILE * 16),
             IVec3::new(16, 1, 16),
         );
         let points = volume.len();
-        let mut slots = [0u16; (TILE * TILE) as usize];
+        let mut slots = [0u16; TILE_SLOTS];
         match &self.biomes {
             SourceBiomes::Climate(table) => {
                 let mut values = vec![0.0f32; CLIMATE_ROOTS.len() * points];
@@ -356,9 +328,10 @@ impl CarverBiomeTable {
                             values[4 * points + at],
                             values[5 * points + at],
                         );
-                        if let Some(slot) = cursor.find_slot(target) {
-                            slots[(dx * TILE + dz) as usize] =
-                                u16::try_from(slot).expect("a climate table fits in u16 slots");
+                        if let Some(slot) = cursor.find_slot(target)
+                            && let Ok(slot) = u16::try_from(slot)
+                        {
+                            slots[(dx * TILE + dz) as usize] = slot;
                         }
                     }
                 }
@@ -377,24 +350,7 @@ impl CarverBiomeTable {
                 }
             }
         }
-        self.tiles
-            .lock()
-            .expect("carver tiles")
-            .get_or_insert_with(key, KEPT, || Arc::new(slots))
-    }
-
-    #[cfg(test)]
-    pub fn region_entries_for_test(&self) -> Option<usize> {
-        self.regions
-            .as_ref()
-            .map(|regions| regions.list.lock().expect("carver regions").entries.len())
-    }
-
-    #[cfg(test)]
-    pub fn region_builds_for_test(&self) -> usize {
-        self.regions.as_ref().map_or(0, |regions| {
-            regions.builds.load(std::sync::atomic::Ordering::Relaxed)
-        })
+        SourceTile(slots)
     }
 
     #[cfg(test)]
@@ -415,7 +371,10 @@ impl CarverBiomeTable {
         source_x: i32,
         source_z: i32,
     ) -> &[CarverConfig] {
-        self.carvers_of_source(router, ws, source_x, source_z, &mut Vec::new())
+        let key = SourceTileKey::containing(source_x, source_z);
+        let mut window = SourceWindow::default();
+        window.push(key, self.source_tile(router, ws, key));
+        self.carvers_of_source(&window, source_x, source_z)
     }
 }
 
@@ -467,37 +426,22 @@ fn mask_range(height: HeightContext) -> (i32, i32) {
     )
 }
 
-fn column_mask_bytes(height: HeightContext) -> usize {
-    let (bottom, top) = mask_range(height);
-    (16 * 16 * (top - bottom + 1).max(0) as usize).div_ceil(8)
-}
-
-#[cfg_attr(
-    mcrs_lint,
-    expect(
-        mcrs::too_many_arguments,
-        reason = "independent inputs of one chunk's carving"
-    )
-)]
 pub(crate) fn carve_sources(
     water: impl Fn() -> WaterMask,
     chunk_x: i32,
     chunk_z: i32,
     world_seed: i64,
-    router: &NoiseRouter,
-    ws: &mut Workspace,
     biomes: &CarverBiomeTable,
+    window: &SourceWindow,
     height: HeightContext,
 ) -> CarvingMask {
     let mut mask = carving_mask(height);
     let no_water = WaterMask::default();
     let mut beta_water = None;
 
-    let mut held = Vec::with_capacity(4);
-
     for source_x in (chunk_x - SOURCE_RADIUS)..=(chunk_x + SOURCE_RADIUS) {
         for source_z in (chunk_z - SOURCE_RADIUS)..=(chunk_z + SOURCE_RADIUS) {
-            let carvers = biomes.carvers_of_source(router, ws, source_x, source_z, &mut held);
+            let carvers = biomes.carvers_of_source(window, source_x, source_z);
             for (index, config) in carvers.iter().enumerate() {
                 if matches!(config, CarverConfig::BetaCave) {
                     let seed = beta_chunk_seed(world_seed, source_x, source_z);
@@ -527,36 +471,34 @@ pub(crate) fn carve_sources(
     mask
 }
 
-fn carve_region(
-    origin: (i32, i32),
-    width: i32,
+pub(crate) fn carve_region(
+    region: RegionPos,
     world_seed: i64,
-    router: &NoiseRouter,
-    ws: &mut Workspace,
     biomes: &CarverBiomeTable,
+    window: &SourceWindow,
     height: HeightContext,
-) -> Arc<[CarvingMask]> {
-    let mut masks: Arc<[CarvingMask]> = (0..width * width).map(|_| carving_mask(height)).collect();
-    let slots = Arc::get_mut(&mut masks).expect("a region nobody else holds yet");
-    let Some(mut region) = usize::try_from(width)
+) -> Box<[CarvingMask]> {
+    let width = biomes.width;
+    let columns = biomes.region_columns(region);
+    let mut masks: Box<[CarvingMask]> = (0..width * width).map(|_| carving_mask(height)).collect();
+    let Some(mut target) = usize::try_from(width)
         .ok()
         .and_then(NonZeroUsize::new)
-        .and_then(|side| Region::new(origin.0, origin.1, side, slots))
+        .and_then(|side| Region::new(columns.min_x, columns.min_z, side, &mut masks))
     else {
         return masks;
     };
-    let mut held = Vec::with_capacity(4);
-
-    for source_x in (origin.0 - SOURCE_RADIUS)..=(origin.0 + width - 1 + SOURCE_RADIUS) {
-        for source_z in (origin.1 - SOURCE_RADIUS)..=(origin.1 + width - 1 + SOURCE_RADIUS) {
-            let carvers = biomes.carvers_of_source(router, ws, source_x, source_z, &mut held);
+    let sources = columns.sources();
+    for source_x in sources.min_x..=sources.max_x {
+        for source_z in sources.min_z..=sources.max_z {
+            let carvers = biomes.carvers_of_source(window, source_x, source_z);
             for (index, config) in carvers.iter().enumerate() {
                 carve_source_into(
                     config,
                     index,
                     world_seed,
                     height,
-                    &mut region,
+                    &mut target,
                     source_x,
                     source_z,
                 );
@@ -564,47 +506,6 @@ fn carve_region(
         }
     }
     masks
-}
-
-pub fn modern_carving_mask(
-    chunk_x: i32,
-    chunk_z: i32,
-    world_seed: i64,
-    router: &NoiseRouter,
-    ws: &mut Workspace,
-    biomes: &CarverBiomeTable,
-    height: HeightContext,
-) -> RegionSlot {
-    let width = biomes.width;
-    let (region_x, region_z) = (chunk_x.div_euclid(width), chunk_z.div_euclid(width));
-    let slot = (chunk_x.rem_euclid(width) * width + chunk_z.rem_euclid(width)) as usize;
-    let mut build = || {
-        carve_region(
-            (region_x * width, region_z * width),
-            width,
-            world_seed,
-            router,
-            ws,
-            biomes,
-            height,
-        )
-    };
-    let region = match &biomes.regions {
-        Some(regions) => regions.get_or_build(
-            RegionKey {
-                world_seed,
-                router_seed: router.world_seed,
-                min_y: height.min_y,
-                depth: height.depth,
-                sea_level: height.sea_level,
-                x: region_x,
-                z: region_z,
-            },
-            build,
-        ),
-        None => build(),
-    };
-    RegionSlot { region, slot }
 }
 
 pub struct TerrainCarving<'a, 'f> {
@@ -678,7 +579,19 @@ pub fn apply_modern_carvers(
     ids: &ModernCarverBlockIds,
     fluid: &mut FluidField<'_>,
 ) {
-    let mask = modern_carving_mask(chunk_x, chunk_z, world_seed, router, ws, biomes, height);
+    use crate::generation_planner::{ColumnCarving, GenerationPlanner, PlanCarving, PlanInputs};
+    let inputs = PlanInputs {
+        router,
+        world_seed,
+        height,
+        carving: PlanCarving::Regions(biomes),
+        structures: None,
+    };
+    let plan = GenerationPlanner::default().plan_now(&inputs, ColumnPos::new(chunk_x, chunk_z), ws);
+    let mask = match plan.map(|plan| plan.carving) {
+        Some(ColumnCarving::Mask(mask)) => mask,
+        _ => carving_mask(height),
+    };
     carve_unsurfaced(
         column,
         &mut TerrainCarving::new(&mask, ids, fluid, router, chunk_x, chunk_z),
@@ -719,43 +632,5 @@ pub fn whole_climate_space() -> ParameterPoint {
         depth: full,
         weirdness: full,
         offset: 0,
-    }
-}
-
-#[cfg(test)]
-mod source_tiles {
-    use super::*;
-
-    fn tile(fill: u16) -> Tile {
-        Arc::new([fill; (TILE * TILE) as usize])
-    }
-
-    #[test]
-    fn keeps_the_recently_used_tiles_and_drops_the_stalest() {
-        let mut tiles = SourceTiles::default();
-        for index in 0..KEPT {
-            tiles.get_or_insert_with((0, index as i32, 0), KEPT, || tile(index as u16));
-        }
-        assert_eq!(tiles.entries.len(), KEPT);
-
-        assert!(tiles.get(&(0, 0, 0)).is_some());
-        tiles.get_or_insert_with((0, -1, 0), KEPT, || tile(u16::MAX));
-
-        assert_eq!(tiles.entries.len(), KEPT);
-        assert!(tiles.get(&(0, 0, 0)).is_some(), "the touched tile stays");
-        assert!(
-            tiles.get(&(0, 1, 0)).is_none(),
-            "the stalest tile is evicted"
-        );
-        assert_eq!(tiles.get(&(0, -1, 0)).map(|t| t[0]), Some(u16::MAX));
-    }
-
-    #[test]
-    fn a_racing_insert_keeps_the_first_tile() {
-        let mut tiles = SourceTiles::default();
-        let first = tiles.get_or_insert_with((7, 1, 2), KEPT, || tile(1));
-        let second = tiles.get_or_insert_with((7, 1, 2), KEPT, || tile(2));
-        assert!(Arc::ptr_eq(&first, &second));
-        assert_eq!(tiles.entries.len(), 1);
     }
 }

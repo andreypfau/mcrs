@@ -8,8 +8,10 @@ use mcrs_minecraft_engine_world::entity::player::chunk_view::ChunkTrackingView;
 use mcrs_minecraft_engine_world::loading_rings::LOADING_RINGS;
 use mcrs_minecraft_engine_world::palette::{ChunkBlocks, section_states};
 use mcrs_minecraft_region_disk::stored_column::{StoredColumn, StoredSection};
-use mcrs_minecraft_worldgen_density::aquifer_memory::AquiferMemory;
 use mcrs_minecraft_worldgen_generator::GenerationScratch;
+use mcrs_minecraft_worldgen_generator::generation_planner::{
+    GenerationPlanner, PlanKey, PlanResult,
+};
 use mcrs_minecraft_worldgen_generator::stages::FillContext;
 use mcrs_minecraft_worldgen_generator::staging::{
     ColumnDelta, FilledSnapshot, Stage, StagingStore,
@@ -34,11 +36,13 @@ pub(crate) struct ColumnKey {
     pub(crate) col: ColumnPos,
 }
 
-pub(crate) struct InFlightStage {
-    pub(crate) col: ColumnPos,
+pub(crate) enum InFlightStage {
+    Column(ColumnPos),
+    Plan(PlanKey),
 }
 
 pub(crate) enum StageResult {
+    Planned(PlanResult),
     Filled(Box<FilledSnapshot>),
     Ran(usize, Vec<(ColumnPos, ColumnDelta)>),
     Merged(usize, Box<FilledSnapshot>),
@@ -88,7 +92,8 @@ pub(crate) struct GenerationStage {
     pub(crate) config: SchedulerConfig,
     pub(crate) fill_scratches: Vec<SyncCell<Box<GenerationScratch>>>,
     pub(crate) run_scratches: Vec<SyncCell<Box<GenerationScratch>>>,
-    aquifer: AquiferMemory,
+    pub(crate) planner: GenerationPlanner,
+    pub(crate) parked: Vec<ColumnPos>,
     pub(crate) pool: TaskPool,
 }
 
@@ -101,7 +106,11 @@ impl mcrs_engine_link::Stage for GenerationStage {
 
     fn receive(&mut self, input: GenerationInput) {
         match input {
-            GenerationInput::Context(ctx) => self.ctx = Some(*ctx),
+            GenerationInput::Context(ctx) => {
+                self.ctx = Some(*ctx);
+                self.planner.reset();
+                self.wake_parked();
+            }
             GenerationInput::Want(col) => self.want(col),
             GenerationInput::Views(views) => self.screen(views),
         }
@@ -120,6 +129,7 @@ impl mcrs_engine_link::Stage for GenerationStage {
         }
         self.dispatch(step);
         self.emit_generated(step);
+        self.retain_plans();
     }
 
     fn has_work(&self) -> bool {
@@ -157,7 +167,8 @@ impl GenerationStage {
             config,
             fill_scratches: Vec::new(),
             run_scratches: Vec::new(),
-            aquifer: AquiferMemory::default(),
+            planner: GenerationPlanner::default(),
+            parked: Vec::new(),
             pool,
         }
     }
@@ -282,15 +293,31 @@ impl GenerationStage {
             && let Some(scratch) = output.scratch.take()
         {
             let pool = match output.result {
-                StageResult::Filled(..) => &mut self.fill_scratches,
+                StageResult::Filled(..) | StageResult::Planned(..) => &mut self.fill_scratches,
                 StageResult::Ran(..) | StageResult::Merged(..) => &mut self.run_scratches,
             };
             if pool.len() < self.config.max_in_flight {
                 pool.push(SyncCell::new(scratch));
             }
         }
-        let Some(InFlightStage { col }) = self.in_flight.retire(outcome.id()) else {
-            return;
+        let col = match self.in_flight.retire(outcome.id()) {
+            Some(InFlightStage::Column(col)) => col,
+            Some(InFlightStage::Plan(key)) => {
+                match outcome {
+                    TaskOutcome::Finished {
+                        output:
+                            StageOutput {
+                                result: StageResult::Planned(planned),
+                                ..
+                            },
+                        ..
+                    } => self.planner.accept(planned),
+                    _ => self.planner.abandon(key),
+                }
+                self.wake_parked();
+                return;
+            }
+            None => return,
         };
         let TaskOutcome::Finished {
             output: StageOutput { result, .. },
@@ -307,6 +334,7 @@ impl GenerationStage {
             return;
         }
         let ticket = match &result {
+            StageResult::Planned(..) => return,
             StageResult::Filled(..) => Stage::Filling,
             StageResult::Ran(rung, _) => Stage::Running(*rung as u8),
             StageResult::Merged(rung, _) => Stage::Merging(*rung as u8),
@@ -317,6 +345,7 @@ impl GenerationStage {
         self.touched.extend(col.square(1));
         self.climbed.push(col);
         match result {
+            StageResult::Planned(..) => {}
             StageResult::Filled(snapshot) => {
                 let source = snapshot.source;
                 self.store.insert_filled(*snapshot);
@@ -341,6 +370,41 @@ impl GenerationStage {
                 self.store.set_stage(col, Stage::Merged(rung as u8));
             }
         }
+    }
+
+    pub(crate) fn wake_parked(&mut self) {
+        let inputs = self.ctx.as_ref().and_then(FillContext::plan_inputs);
+        let mut at = 0;
+        while let Some(&col) = self.parked.get(at) {
+            let stage = self.store.stage(col);
+            let waits = inputs.as_ref().is_some_and(|inputs| match stage {
+                Some(Stage::Planning) => self.planner.fill_waits(inputs, col),
+                _ => self.planner.starts_wait(inputs, col),
+            });
+            if waits {
+                at += 1;
+                continue;
+            }
+            self.parked.swap_remove(at);
+            if stage == Some(Stage::Planning) {
+                self.store.forget(col);
+                self.forgotten.push(col);
+            } else {
+                self.touched.push(col);
+            }
+        }
+    }
+
+    fn retain_plans(&mut self) {
+        if !self.planner.wants_retain() {
+            return;
+        }
+        let reach = self.fill_reach();
+        if let Some(inputs) = self.ctx.as_ref().and_then(FillContext::plan_inputs) {
+            self.planner
+                .retain(&inputs, self.priority_index.keys().copied(), reach);
+        }
+        self.wake_parked();
     }
 
     fn emit_generated(&mut self, step: &mut Step<'_, Self>) {
@@ -397,7 +461,7 @@ impl GenerationStage {
             .collect();
         let heightmaps = merged.maps.clone();
         let ticks = generated_ticks::column_ticks(&merged.ticks, &ctx.blocks);
-        let structures = structures_for(ctx, col, &mut self.aquifer);
+        let structures = structures_for(ctx, &self.planner, col);
 
         self.priority_index.remove(&col);
         self.fresh.remove(&key);
@@ -440,19 +504,22 @@ impl GenerationStage {
 
 fn structures_for(
     ctx: &FillContext,
+    planner: &GenerationPlanner,
     column: ColumnPos,
-    aquifer: &mut AquiferMemory,
 ) -> ChunkStructures {
-    let Some(index) = ctx.structures.as_deref() else {
+    let (Some(index), Some(inputs)) = (ctx.structures.as_deref(), ctx.plan_inputs()) else {
+        return ChunkStructures::default();
+    };
+    let Some(starts) = planner.reaching(&inputs, column) else {
+        error!(
+            ?column,
+            "the structure starts of a delivered column were not planned"
+        );
         return ChunkStructures::default();
     };
     let frozen = &index.tables().frozen;
     let mut structures = ChunkStructures::default();
-    for reaching in index.reaching_starts(column, aquifer) {
-        let Some(start) = reaching.start() else {
-            continue;
-        };
-        let start_column = reaching.chunk();
+    for (start_column, start) in starts {
         let Some(structure) = frozen.structure(start.structure) else {
             continue;
         };

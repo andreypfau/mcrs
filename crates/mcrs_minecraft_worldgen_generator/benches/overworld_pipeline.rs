@@ -22,8 +22,11 @@ use mcrs_minecraft_chunk::palette::{BiomePalette, BlockPalette};
 use mcrs_minecraft_value_provider::HeightContext;
 use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_density::router::NoiseRouter;
+use mcrs_minecraft_worldgen_generator::generation_planner::{
+    ColumnCarving, GenerationPlanner, PlanCarving, PlanInputs,
+};
 use mcrs_minecraft_worldgen_generator::modern_carvers::{
-    CarverBiomeTable, ModernCarverBlockIds, TerrainCarving, modern_carving_mask,
+    CarverBiomeTable, ModernCarverBlockIds, TerrainCarving,
 };
 use mcrs_minecraft_worldgen_generator::multi_noise_biomes::{BiomeGrid, MultiNoiseBiomeTable};
 use mcrs_minecraft_worldgen_generator::{
@@ -137,6 +140,7 @@ struct Buffers {
     scratch: MaterialScratch,
     ws: Workspace,
     cells: AquiferCells,
+    planner: GenerationPlanner,
 }
 
 struct ColumnRun {
@@ -189,6 +193,7 @@ fn run(
         scratch,
         ws,
         cells,
+        planner,
     } = buffers;
     let mut s = Stages::default();
     let t = thread_time();
@@ -229,15 +234,19 @@ fn run(
     let dominant = dominant_biome(&filled.tops, &grid);
 
     let t = thread_time();
-    let mask = modern_carving_mask(
-        x,
-        z,
-        pipeline.seed as i64,
-        pipeline.router,
-        ws,
-        pipeline.carvers,
-        pipeline.height,
-    );
+    let inputs = PlanInputs {
+        router: pipeline.router,
+        world_seed: pipeline.seed as i64,
+        height: pipeline.height,
+        carving: PlanCarving::Regions(pipeline.carvers),
+        structures: None,
+    };
+    let Some(ColumnCarving::Mask(mask)) = planner
+        .plan_now(&inputs, ColumnPos::new(x, z), ws)
+        .map(|plan| plan.carving)
+    else {
+        panic!("a modern carver table plans a mask");
+    };
     s.carve = thread_time() - t;
 
     let t = thread_time();
@@ -523,6 +532,7 @@ fn main() {
         scratch: MaterialScratch::default(),
         ws: Workspace::new(),
         cells: AquiferCells::default(),
+        planner: GenerationPlanner::default(),
     };
     warm_up(&pipeline, &mut buffers, offset);
     let best = measure(&pipeline, &mut buffers, side, offset, repeats);

@@ -1,5 +1,4 @@
 use crate::DecorationScratch;
-use mcrs_minecraft_worldgen_density::aquifer_memory::AquiferMemory;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -167,15 +166,8 @@ fn the_populate_feature_is_the_populate_step() {
             .collect::<Vec<_>>()
     };
     let ids = BetaOreBlockIds::resolve(super::corpus());
-    let through_program = writes(&|region| {
-        run_column(
-            &ctx,
-            region,
-            0,
-            &mut DecorationScratch::default(),
-            &mut AquiferMemory::default(),
-        )
-    });
+    let through_program =
+        writes(&|region| run_column(&ctx, region, 0, &[], &mut DecorationScratch::default()));
     let direct = writes(&|region| apply_beta_ores_in(region, center.x, center.z, seed, &ids));
 
     assert!(

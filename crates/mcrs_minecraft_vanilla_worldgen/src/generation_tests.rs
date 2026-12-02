@@ -1,5 +1,5 @@
 use crate::generation_input::GenerationInput;
-use crate::generation_stage::{GenerationStage, SchedulerConfig};
+use crate::generation_stage::{GenerationStage, InFlightStage, SchedulerConfig};
 use bevy_tasks::block_on;
 use mcrs_engine_link::{InlineEnd, Link, Placement, Stage as _};
 use mcrs_minecraft_anvil::{ChunkStructures, SavedPiece};
@@ -14,7 +14,9 @@ use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
 use mcrs_minecraft_worldgen_generator::ColumnBlocks;
 use mcrs_minecraft_worldgen_generator::GenerationScratch;
 use mcrs_minecraft_worldgen_generator::generate_area;
-use mcrs_minecraft_worldgen_generator::stages::{fill_pooled, run_region};
+use mcrs_minecraft_worldgen_generator::stages::{
+    fill_pooled, plan_alone, run_region, starts_alone,
+};
 use mcrs_minecraft_worldgen_generator::staging::{
     FilledSnapshot, RegionSnapshots, Stage, region_column,
 };
@@ -396,8 +398,15 @@ fn run_writes(dim: &Dimension, wanted: &[ColumnPos]) -> (usize, usize) {
     let mut scratch = GenerationScratch::default();
     let fill = |col: ColumnPos, scratch: &mut GenerationScratch| {
         Arc::new(
-            fill_pooled(ctx, col, None, &mut AquiferCells::default(), scratch)
-                .expect("the dimension has a noise router"),
+            fill_pooled(
+                ctx,
+                col,
+                plan_alone(ctx, col),
+                None,
+                &mut AquiferCells::default(),
+                scratch,
+            )
+            .expect("the dimension has a noise router"),
         )
     };
     let (mut carried, mut crossed) = (0usize, 0usize);
@@ -410,7 +419,13 @@ fn run_writes(dim: &Dimension, wanted: &[ColumnPos]) -> (usize, usize) {
                 .clone()
         });
         for rung in 0..ctx.rungs() {
-            for (target, delta) in run_region(ctx, &snapshots, rung, &mut scratch) {
+            for (target, delta) in run_region(
+                ctx,
+                &snapshots,
+                rung,
+                &starts_alone(ctx, col, rung),
+                &mut scratch,
+            ) {
                 if delta.writes.is_empty() {
                     continue;
                 }
@@ -604,7 +619,7 @@ fn the_ladder_generates_the_column_the_fill_produced() {
 }
 
 fn the_ladder_generates_the_filled_column(placement: Placement) {
-    use mcrs_minecraft_worldgen_generator::stages::fill_pooled;
+    use mcrs_minecraft_worldgen_generator::stages::{fill_pooled, plan_alone};
     use mcrs_minecraft_worldgen_generator::tests::{bare_fill_context, build_beta_router};
 
     let col = ColumnPos::new(1, -2);
@@ -634,8 +649,15 @@ fn the_ladder_generates_the_filled_column(placement: Placement) {
 
     let mut scratch = GenerationScratch::default();
     let mut cells = AquiferCells::default();
-    let alone = fill_pooled(&ctx, col, None, &mut cells, &mut scratch)
-        .expect("the dimension has a noise router");
+    let alone = fill_pooled(
+        &ctx,
+        col,
+        plan_alone(&ctx, col),
+        None,
+        &mut cells,
+        &mut scratch,
+    )
+    .expect("the dimension has a noise router");
     let bottom = y_sections[0];
     for (y, got) in &generated {
         let want = alone.sections[(y - bottom) as usize]
@@ -681,7 +703,10 @@ fn a_fill_on_a_busy_pool_takes_the_owed_columns_of_its_square() {
             .stage()
             .in_flight
             .iter()
-            .map(|stage| (stage.col.x, stage.col.z))
+            .filter_map(|stage| match stage {
+                InFlightStage::Column(col) => Some((col.x, col.z)),
+                InFlightStage::Plan(_) => None,
+            })
             .collect();
         started.sort_unstable();
         started.dedup();
@@ -798,7 +823,7 @@ fn a_fill_that_finishes_outside_every_view_is_not_staged() {
 fn a_filled_column_lays_its_bedrock_floor() {
     use mcrs_minecraft_biome::source::BiomeSource;
 
-    use mcrs_minecraft_worldgen_generator::stages::fill_pooled;
+    use mcrs_minecraft_worldgen_generator::stages::{fill_pooled, plan_alone};
 
     let (registry, ids) = overworld_biome_registry();
     let (router, material) = overworld_material_router(2, &ids);
@@ -815,8 +840,15 @@ fn a_filled_column_lays_its_bedrock_floor() {
 
     let mut scratch = GenerationScratch::default();
     let mut cells = AquiferCells::default();
-    let snapshot = fill_pooled(&ctx, col, None, &mut cells, &mut scratch)
-        .expect("the dimension has a noise router");
+    let snapshot = fill_pooled(
+        &ctx,
+        col,
+        plan_alone(&ctx, col),
+        None,
+        &mut cells,
+        &mut scratch,
+    )
+    .expect("the dimension has a noise router");
 
     let bedrock = VoxelId::from(
         corpus()
@@ -841,7 +873,7 @@ fn a_fixed_source_stores_the_ids_the_loader_numbered_its_biomes_with() {
     use mcrs_minecraft_registries::{Named, Resolve, Resolver};
 
     use mcrs_minecraft_game_registries::registry_load::test_registries;
-    use mcrs_minecraft_worldgen_generator::stages::fill_pooled;
+    use mcrs_minecraft_worldgen_generator::stages::{fill_pooled, plan_alone};
 
     let registries = test_registries().clone();
     let biomes = registries
@@ -873,8 +905,15 @@ fn a_fixed_source_stores_the_ids_the_loader_numbered_its_biomes_with() {
 
     let mut scratch = GenerationScratch::default();
     let mut cells = AquiferCells::default();
-    let snapshot = fill_pooled(&ctx, ColumnPos::new(3, -7), None, &mut cells, &mut scratch)
-        .expect("the dimension has a noise router");
+    let snapshot = fill_pooled(
+        &ctx,
+        ColumnPos::new(3, -7),
+        plan_alone(&ctx, ColumnPos::new(3, -7)),
+        None,
+        &mut cells,
+        &mut scratch,
+    )
+    .expect("the dimension has a noise router");
 
     let mut cells = 0;
     for (_, biomes) in snapshot.sections.iter().flatten() {
