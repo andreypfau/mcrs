@@ -230,8 +230,10 @@ impl CellLattice {
 
         let borrowed = borrowed_columns(&volume).collect::<Vec<_>>();
         planes.retarget(noise_router);
-        let shared = planes.lend(&volume, &borrowed, width, values);
-        let filled = shared.and_then(|held| {
+        let (x_edge, z_edge) = borrowed.split_at((nz as usize).min(borrowed.len()));
+        let held_x = planes.lend(&volume, x_edge, width, values);
+        let held_z = planes.lend(&volume, z_edge, width, values);
+        let filled = (held_x.is_some() || held_z.is_some()).then(|| {
             let size_y = volume.size().y;
             let lattice = LatticeBlocks {
                 noise_router,
@@ -246,27 +248,29 @@ impl CellLattice {
                 IVec3::new(nx - 1, size_y, nz - 1),
                 values,
             )?;
-            let held = held as i32;
+            let held = held_x.map_or(0, |held| held as i32);
             if held < size_y {
-                let missing = size_y - held;
                 lattice.fill(
                     ws,
                     block_values,
                     IVec3::new(0, held, 0),
-                    IVec3::new(1, missing, nz),
+                    IVec3::new(1, size_y - held, nz),
                     values,
                 )?;
+            }
+            let held = held_z.map_or(0, |held| held as i32);
+            if held < size_y {
                 lattice.fill(
                     ws,
                     block_values,
                     IVec3::new(1, held, 0),
-                    IVec3::new(nx - 1, missing, 1),
+                    IVec3::new(nx - 1, size_y - held, 1),
                     values,
                 )?;
             }
             Some(())
         });
-        if filled.is_none()
+        if filled.flatten().is_none()
             && noise_router
                 .fill_cell_inputs(ws, &volume, columns, values)
                 .is_err()
