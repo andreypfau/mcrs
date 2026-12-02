@@ -141,6 +141,11 @@ fn a_region_is_keyed_by_floor_and_reach_built_once_and_evicted_out_of_reach() {
     a_source_past_a_columns_reach_does_not_carve_it_through_a_shared_region(&router);
     a_region_asked_for_by_each_of_its_columns_is_built_once(&router);
     retain_drops_the_regions_no_wanted_column_reaches(&router);
+    a_reset_planner_carves_another_seed_like_a_fresh_one(
+        &router,
+        &build_settings_router("overworld", 845),
+    );
+    a_reset_planner_carves_another_height_like_a_fresh_one(&router);
     a_region_of_one_column_equals_the_column_carved_alone(&router);
 }
 
@@ -287,6 +292,53 @@ fn retain_drops_the_regions_no_wanted_column_reaches(router: &NoiseRouter) {
         [PlanKey::Region(kept.region_of(ColumnPos::new(6, 0)).region)],
         "an evicted region is built again from the source tiles still held"
     );
+}
+
+fn a_reset_planner_carves_another_seed_like_a_fresh_one(first: &NoiseRouter, second: &NoiseRouter) {
+    let shared = table(Preset::Overworld, 2);
+    let alone = table(Preset::Overworld, 1);
+    let mut planner = GenerationPlanner::default();
+    for router in [first, second, first] {
+        planner.reset();
+        let seed = router.world_seed;
+        let height = extent(router);
+        for (x, z) in square(0, 0, 2) {
+            let slot = planned_mask(&mut planner, router, &shared, height, (x, z));
+            let expected = per_column(router, &alone, height, (x, z));
+            assert!(slot == expected, "seed {seed} column ({x}, {z})");
+        }
+    }
+    let differing = square(0, 0, 2)
+        .into_iter()
+        .filter(|&column| {
+            let [a, b] =
+                [first, second].map(|router| per_column(router, &alone, extent(router), column));
+            a != b
+        })
+        .count();
+    assert!(differing > 0, "the two seeds carve the same columns alike");
+}
+
+fn a_reset_planner_carves_another_height_like_a_fresh_one(router: &NoiseRouter) {
+    let tall = extent(router);
+    let short = HeightContext {
+        min_y: 0,
+        depth: 256,
+        sea_level: 63,
+    };
+    let shared = table(Preset::Overworld, 2);
+    let alone = table(Preset::Overworld, 1);
+    let mut planner = GenerationPlanner::default();
+    for height in [tall, short, tall] {
+        planner.reset();
+        for (x, z) in square(0, 0, 2) {
+            let slot = planned_mask(&mut planner, router, &shared, height, (x, z));
+            let expected = per_column(router, &alone, height, (x, z));
+            assert_eq!(slot.min_y(), expected.min_y());
+            assert_eq!(slot.max_y(), expected.max_y());
+            assert!(slot == expected, "{height:?} column ({x}, {z})");
+        }
+    }
 }
 
 fn a_region_of_one_column_equals_the_column_carved_alone(router: &NoiseRouter) {
