@@ -26,6 +26,7 @@ pub struct MaterialScratch {
     workspace: Workspace,
     conditions: Vec<(u32, bool)>,
     folded: Vec<Option<bool>>,
+    folded_jumps: Vec<u32>,
     noises: Vec<(u32, f64)>,
     preliminary: Vec<f32>,
     vein_values: Vec<f32>,
@@ -293,6 +294,7 @@ where
             };
             scratch.folded.push(folded);
         }
+        plan_folded_jumps(program, scratch);
 
         let preliminary = SampleGrid::dense(IVec3::new(16, 1, 16), IVec3::new(block_x, 0, block_z));
         scratch.preliminary.clear();
@@ -892,7 +894,11 @@ where
 
     fn settle_from(&mut self, mut pc: usize, piece: Piece) -> Settled {
         let program = self.program;
-        while let Some(op) = program.tape().get(pc) {
+        loop {
+            pc = self.past_folded(pc);
+            let Some(op) = program.tape().get(pc) else {
+                break;
+            };
             match *op {
                 Op::Guard { condition, skip_to } => match self.over(condition, piece) {
                     Some(true) => pc += 1,
@@ -1106,7 +1112,13 @@ where
     pub fn apply_from(&mut self, start: usize) -> Option<VoxelId> {
         let mut pc = start;
         let program = self.program;
-        while let Some(op) = program.tape().get(pc) {
+        loop {
+            if self.memoise {
+                pc = self.past_folded(pc);
+            }
+            let Some(op) = program.tape().get(pc) else {
+                break;
+            };
             match *op {
                 Op::Guard { condition, skip_to } => {
                     if self.memoise
@@ -1131,6 +1143,13 @@ where
             }
         }
         None
+    }
+
+    fn past_folded(&self, pc: usize) -> usize {
+        self.scratch
+            .folded_jumps
+            .get(pc)
+            .map_or(pc, |&to| to as usize)
     }
 
     pub fn min_surface_level(&mut self) -> i32 {
@@ -1640,6 +1659,27 @@ where
             })
         } else {
             Some(ore_vein.filler)
+        }
+    }
+}
+
+fn plan_folded_jumps(program: &MaterialProgram, scratch: &mut MaterialScratch) {
+    let tape = program.tape();
+    let jumps = &mut scratch.folded_jumps;
+    jumps.clear();
+    jumps.extend((0..tape.len()).map(|pc| pc as u32));
+    for pc in (0..tape.len()).rev() {
+        let Some(&Op::Guard { condition, skip_to }) = tape.get(pc) else {
+            continue;
+        };
+        let next = match scratch.folded.get(condition as usize) {
+            Some(&Some(true)) => pc + 1,
+            Some(&Some(false)) if skip_to as usize > pc => skip_to as usize,
+            _ => continue,
+        };
+        let to = jumps.get(next).copied().unwrap_or(next as u32);
+        if let Some(slot) = jumps.get_mut(pc) {
+            *slot = to;
         }
     }
 }
