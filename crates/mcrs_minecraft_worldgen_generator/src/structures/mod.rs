@@ -87,12 +87,12 @@ pub fn resolve_palette_state(
     })
 }
 
-pub struct StructureInputs<'a> {
+pub struct StructureInputs<'a, T, R> {
     pub sets: &'a BTreeMap<ResourceLocationBuf, StructureSet>,
     pub structures: &'a BTreeMap<ResourceLocationBuf, Structure>,
     pub pools: &'a BTreeMap<ResourceLocationBuf, TemplatePool>,
-    pub template: &'a dyn Fn(&ResourceLocationBuf) -> Option<Cow<'a, Template>>,
-    pub resolve: &'a dyn Fn(&PaletteState) -> Option<ResolvedState>,
+    pub template: &'a T,
+    pub resolve: &'a R,
     pub registries: &'a Registries,
     pub variants: &'a VariantInputs<'a>,
 }
@@ -113,7 +113,11 @@ fn position(index: usize, registry: &str) -> Result<u16, String> {
         .map_err(|_| format!("the {registry} registry holds more than 65536 entries"))
 }
 
-pub fn freeze(inputs: &StructureInputs<'_>) -> Result<FrozenStructures, String> {
+pub fn freeze<'a, T, R>(inputs: &StructureInputs<'a, T, R>) -> Result<FrozenStructures, String>
+where
+    T: Fn(&ResourceLocationBuf) -> Option<Cow<'a, Template>>,
+    R: Fn(&PaletteState) -> Option<ResolvedState>,
+{
     let mut frozen = FrozenStructures::default();
     freeze_pools(inputs, &mut frozen)?;
     freeze_structures(inputs, &mut frozen)?;
@@ -122,8 +126,8 @@ pub fn freeze(inputs: &StructureInputs<'_>) -> Result<FrozenStructures, String> 
     Ok(frozen)
 }
 
-fn structure_id_set(
-    inputs: &StructureInputs<'_>,
+fn structure_id_set<T, R>(
+    inputs: &StructureInputs<'_, T, R>,
     frozen: &FrozenStructures,
     keys: &KeySet<mcrs_minecraft_entity::spawn_condition::Structure>,
 ) -> Result<IdSet, String> {
@@ -145,8 +149,8 @@ fn structure_id_set(
     Ok(Arc::new(mask))
 }
 
-fn freeze_variants(
-    inputs: &StructureInputs<'_>,
+fn freeze_variants<T, R>(
+    inputs: &StructureInputs<'_, T, R>,
     frozen: &mut FrozenStructures,
 ) -> Result<(), String> {
     let table = |registry: ResourceLocation<'static>,
@@ -195,15 +199,18 @@ fn resolved<R: Registered>(
     Ok((set, tags))
 }
 
-fn biome_mask(inputs: &StructureInputs<'_>, keys: &KeySet<Biome>) -> Result<BiomeMask, String> {
+fn biome_mask<T, R>(
+    inputs: &StructureInputs<'_, T, R>,
+    keys: &KeySet<Biome>,
+) -> Result<BiomeMask, String> {
     let (set, tags) = resolved(inputs.registries, keys)?;
     let mut mask = FixedBitSet::new();
     mask.extend(set.ids(&tags).map(Id::index));
     Ok(Arc::new(mask))
 }
 
-fn biome_tag_mask(
-    inputs: &StructureInputs<'_>,
+fn biome_tag_mask<T, R>(
+    inputs: &StructureInputs<'_, T, R>,
     owner: &impl std::fmt::Display,
     key: TagKey<'static, Biome>,
 ) -> Result<BiomeMask, String> {
@@ -211,7 +218,14 @@ fn biome_tag_mask(
         .map_err(|_| format!("{owner}: names the biome tag #{}, which is not loaded", key))
 }
 
-fn freeze_pools(inputs: &StructureInputs<'_>, frozen: &mut FrozenStructures) -> Result<(), String> {
+fn freeze_pools<'a, T, R>(
+    inputs: &StructureInputs<'a, T, R>,
+    frozen: &mut FrozenStructures,
+) -> Result<(), String>
+where
+    T: Fn(&ResourceLocationBuf) -> Option<Cow<'a, Template>>,
+    R: Fn(&PaletteState) -> Option<ResolvedState>,
+{
     frozen.pool_ids = inputs
         .pools
         .keys()
@@ -244,13 +258,17 @@ fn freeze_pools(inputs: &StructureInputs<'_>, frozen: &mut FrozenStructures) -> 
     Ok(())
 }
 
-fn freeze_element(
-    inputs: &StructureInputs<'_>,
+fn freeze_element<'a, T, R>(
+    inputs: &StructureInputs<'a, T, R>,
     frozen: &mut FrozenStructures,
     pool: &ResourceLocationBuf,
     element: &PoolElement,
     imposed: Option<Projection>,
-) -> Result<(ElementId, Option<(i32, i32)>), String> {
+) -> Result<(ElementId, Option<(i32, i32)>), String>
+where
+    T: Fn(&ResourceLocationBuf) -> Option<Cow<'a, Template>>,
+    R: Fn(&PaletteState) -> Option<ResolvedState>,
+{
     let (element, span) = match element {
         PoolElement::Single(single) | PoolElement::LegacySingle(single) => {
             let template = freeze_template(inputs, frozen, pool, &single.location)?;
@@ -314,12 +332,16 @@ fn freeze_element(
     Ok((ElementId(frozen.elements.len() as u32 - 1), span))
 }
 
-fn freeze_template(
-    inputs: &StructureInputs<'_>,
+fn freeze_template<'a, T, R>(
+    inputs: &StructureInputs<'a, T, R>,
     frozen: &mut FrozenStructures,
     pool: &ResourceLocationBuf,
     location: &ResourceLocationBuf,
-) -> Result<TemplateId, String> {
+) -> Result<TemplateId, String>
+where
+    T: Fn(&ResourceLocationBuf) -> Option<Cow<'a, Template>>,
+    R: Fn(&PaletteState) -> Option<ResolvedState>,
+{
     if let Some(id) = frozen.template_ids.get(location) {
         return Ok(*id);
     }
@@ -337,12 +359,16 @@ fn freeze_template(
     }
 }
 
-fn freeze_structure_templates(
-    inputs: &StructureInputs<'_>,
+fn freeze_structure_templates<'a, T, R>(
+    inputs: &StructureInputs<'a, T, R>,
     frozen: &mut FrozenStructures,
     structure: &ResourceLocationBuf,
     names: &[ResourceLocation<'static>],
-) -> Result<(), String> {
+) -> Result<(), String>
+where
+    T: Fn(&ResourceLocationBuf) -> Option<Cow<'a, Template>>,
+    R: Fn(&PaletteState) -> Option<ResolvedState>,
+{
     for name in names {
         let location = name.to_buf();
         if frozen.template_ids.contains_key(&location) {
@@ -356,14 +382,18 @@ fn freeze_structure_templates(
     Ok(())
 }
 
-fn freeze_loaded_template(
-    inputs: &StructureInputs<'_>,
+fn freeze_loaded_template<'a, T, R>(
+    inputs: &StructureInputs<'a, T, R>,
     frozen: &mut FrozenStructures,
     location: &ResourceLocationBuf,
     template: &Template,
-) -> Result<TemplateId, String> {
+) -> Result<TemplateId, String>
+where
+    T: Fn(&ResourceLocationBuf) -> Option<Cow<'a, Template>>,
+    R: Fn(&PaletteState) -> Option<ResolvedState>,
+{
     let (template, manifest) = template
-        .freeze(location, inputs.resolve)
+        .freeze(location, &inputs.resolve)
         .map_err(|error| error.to_string())?;
     check_block_entity_ids(location, &template)?;
     Ok(push_template(frozen, location, template, manifest))
@@ -443,10 +473,14 @@ fn freeze_jigsaw(
     })
 }
 
-fn freeze_structures(
-    inputs: &StructureInputs<'_>,
+fn freeze_structures<'a, T, R>(
+    inputs: &StructureInputs<'a, T, R>,
     frozen: &mut FrozenStructures,
-) -> Result<(), String> {
+) -> Result<(), String>
+where
+    T: Fn(&ResourceLocationBuf) -> Option<Cow<'a, Template>>,
+    R: Fn(&PaletteState) -> Option<ResolvedState>,
+{
     let mut ordered: Vec<(&ResourceLocationBuf, &Structure)> = inputs.structures.iter().collect();
     ordered.sort_by(|a, b| path_then_namespace(a.0, b.0));
     let mut per_step: BTreeMap<DecorationStep, u32> = BTreeMap::new();
@@ -651,7 +685,10 @@ fn check_jigsaw_targets(
     Ok(())
 }
 
-fn freeze_sets(inputs: &StructureInputs<'_>, frozen: &mut FrozenStructures) -> Result<(), String> {
+fn freeze_sets<T, R>(
+    inputs: &StructureInputs<'_, T, R>,
+    frozen: &mut FrozenStructures,
+) -> Result<(), String> {
     frozen.set_ids = inputs
         .sets
         .keys()

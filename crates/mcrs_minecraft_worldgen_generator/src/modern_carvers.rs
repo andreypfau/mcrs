@@ -69,13 +69,12 @@ impl SourceBiomes {
         }
     }
 
-    fn lists(&self) -> Box<dyn Iterator<Item = &Arc<[CarverConfig]>> + '_> {
-        match self {
-            SourceBiomes::Climate(table) => {
-                Box::new(table.values().iter().map(|(_, carvers)| carvers))
-            }
-            SourceBiomes::Beta { land, .. } => Box::new(land.iter()),
-        }
+    fn lists(&self) -> impl Iterator<Item = &Arc<[CarverConfig]>> {
+        let (climate, beta) = match self {
+            SourceBiomes::Climate(table) => (table.values(), &[][..]),
+            SourceBiomes::Beta { land, .. } => (&[][..], &land[..]),
+        };
+        climate.iter().map(|(_, carvers)| carvers).chain(beta)
     }
 }
 
