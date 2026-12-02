@@ -1,5 +1,6 @@
 use mcrs_minecraft_engine_world::palette::non_air_block_count;
 use mcrs_minecraft_resource::ResourceLocationBuf;
+use mcrs_minecraft_worldgen_density::router_key::RouterBuild;
 use mcrs_minecraft_worldgen_generator::ColumnBiomes;
 use mcrs_minecraft_worldgen_generator::ColumnCaches;
 
@@ -37,6 +38,7 @@ fn beta_sections_outside_noise_range_are_air() {
         &functions,
         &noises,
         42,
+        RouterBuild::default(),
         mcrs_minecraft_worldgen_density::router::RouterBlocks {
             default_block: mcrs_minecraft_chunk::VoxelId(1),
             default_fluid: mcrs_minecraft_chunk::VoxelId(86),

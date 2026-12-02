@@ -5,6 +5,7 @@ use mcrs_minecraft_resource::rl;
 use mcrs_minecraft_worldgen_density::column_bound::ColumnBoundScratch;
 use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_density::router::{FINAL_DENSITY, NoiseRouter};
+use mcrs_minecraft_worldgen_density::router_key::RouterBuild;
 
 fn routers(dimension: &str, seed: u64) -> (NoiseRouter, NoiseRouter, [bool; 2]) {
     let settings = match dimension {
@@ -12,8 +13,8 @@ fn routers(dimension: &str, seed: u64) -> (NoiseRouter, NoiseRouter, [bool; 2]) 
         "end" => rl!("minecraft:end").to_buf(),
         _ => rl!("minecraft:overworld").to_buf(),
     };
-    let plain = dimension_router(&settings, seed);
-    let mut jitted = dimension_router(&settings, seed);
+    let plain = dimension_router(&settings, seed, RouterBuild::new(0));
+    let mut jitted = dimension_router(&settings, seed, RouterBuild::new(1));
     let kernels = jitted.compile_jit();
     (plain, jitted, [kernels.cell_inputs, kernels.final_density])
 }
@@ -67,13 +68,15 @@ fn jit_cell_inputs_match_the_interpreter_bit_for_bit() {
             for (part, offset) in parts {
                 let volume = SampleGrid::new(part, full.min_block() + offset * cell, cell);
                 let mut want = vec![0.0f32; inputs.len() * volume.len()];
-                plain.fill_nodes(&mut ws, &volume, inputs, &mut want)
-            .expect("one row per node");
+                plain
+                    .fill_nodes(&mut ws, &volume, inputs, &mut want)
+                    .expect("one row per node");
                 let interpreted = ws.take_count().evaluated;
                 for scratch in [&ColumnBoundScratch::default(), &jit_seeded] {
                     let mut got = vec![f32::NAN; want.len()];
-                    jitted.fill_cell_inputs(&mut ws, &volume, scratch, &mut got)
-            .expect("one row per node");
+                    jitted
+                        .fill_cell_inputs(&mut ws, &volume, scratch, &mut got)
+                        .expect("one row per node");
                     let evaluated = ws.take_count().evaluated;
                     assert!(
                         part != size || evaluated < interpreted,
@@ -108,8 +111,9 @@ fn jit_final_density_matches_the_interpreter_bit_for_bit() {
             let mut values = vec![0.0f32; width * lattice.len()];
             let mut pinned = Workspace::new();
             let scratch = ColumnBoundScratch::default();
-            plain.fill_cell_inputs(&mut pinned, &lattice, &scratch, &mut values)
-            .expect("one row per node");
+            plain
+                .fill_cell_inputs(&mut pinned, &lattice, &scratch, &mut values)
+                .expect("one row per node");
             plain.pin_cell_lattice(&mut pinned, &lattice, &values);
             pinned.take_count();
             let mut fresh = Workspace::new();

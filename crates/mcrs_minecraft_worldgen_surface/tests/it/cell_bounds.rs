@@ -1,6 +1,7 @@
 use glam::IVec3;
 use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_resource::rl;
+use mcrs_minecraft_worldgen_density::router_key::RouterBuild;
 use std::collections::BTreeMap;
 
 use mcrs_minecraft_noise::interval::Interval;
@@ -36,6 +37,7 @@ fn router(seed: u64) -> Result<NoiseRouter, CompileError> {
         &corpus::registry("density_function"),
         &corpus::registry("noise"),
         seed,
+        RouterBuild::default(),
         BLOCKS,
     )
 }
@@ -54,6 +56,7 @@ fn material_router(seed: u64) -> Result<(NoiseRouter, MaterialProgram), CompileE
         &corpus::registry("density_function"),
         &corpus::registry("noise"),
         seed,
+        RouterBuild::default(),
         BLOCKS,
         &inputs,
     )

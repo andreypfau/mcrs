@@ -1821,6 +1821,7 @@ mod tests {
     use mcrs_minecraft_block_predicate::block_state::BlockState;
     use mcrs_minecraft_resource::ResourceLocationBuf;
     use mcrs_minecraft_value_provider::VerticalAnchor;
+    use mcrs_minecraft_worldgen_density::router_key::RouterBuild;
     use mcrs_minecraft_worldgen_testing::registry;
 
     fn block(name: &str) -> MaterialRuleHolder {
@@ -1865,6 +1866,7 @@ mod tests {
             &registry("density_function"),
             &registry("noise"),
             42,
+            RouterBuild::default(),
             TEST_BLOCKS,
             &inputs,
         )

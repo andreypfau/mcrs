@@ -16,6 +16,7 @@ use crate::proto::{
     ProtoSpline, UpscaleArguments, UpscaleAxis, UpscaleMode,
 };
 use crate::router::{Aquifers, NoiseGeneratorSettings, NoiseRouter, RouterBlocks};
+use crate::router_key::RouterBuild;
 use mcrs_minecraft_noise::blended::BlendedNoise;
 use mcrs_minecraft_noise::interval::Interval;
 use mcrs_minecraft_noise::jmath;
@@ -60,10 +61,13 @@ pub fn build_router(
     registry: &BTreeMap<ResourceLocationBuf, DensityFunctionHolder>,
     noises: &BTreeMap<ResourceLocationBuf, NoiseParam>,
     seed: u64,
+    build: RouterBuild,
     blocks: RouterBlocks,
 ) -> Result<NoiseRouter, CompileError> {
-    build_router_with(settings, registry, noises, seed, blocks, |_, _| Ok(()))
-        .map(|(router, ())| router)
+    build_router_with(settings, registry, noises, seed, build, blocks, |_, _| {
+        Ok(())
+    })
+    .map(|(router, ())| router)
 }
 
 pub fn build_router_with<T>(
@@ -71,6 +75,7 @@ pub fn build_router_with<T>(
     registry: &BTreeMap<ResourceLocationBuf, DensityFunctionHolder>,
     noises: &BTreeMap<ResourceLocationBuf, NoiseParam>,
     seed: u64,
+    build: RouterBuild,
     blocks: RouterBlocks,
     extra: impl FnOnce(&mut Compiler<'_>, &mut Vec<NodeId>) -> Result<T, CompileError>,
 ) -> Result<(NoiseRouter, T), CompileError> {
@@ -90,7 +95,7 @@ pub fn build_router_with<T>(
 
     let program = compiler.into_program(nodes)?;
     Ok((
-        NoiseRouter::new(program, settings, seed, blocks, aquifer),
+        NoiseRouter::new(program, settings, seed, build, blocks, aquifer),
         extra,
     ))
 }
@@ -1302,7 +1307,9 @@ pub(crate) mod tests {
         let noises = no_noises();
         let mut compiler = Compiler::new(&functions, &noises, 0, false);
         let root = compiler.compile(function).expect("compiles");
-        let program = compiler.into_program(vec![root]).expect("pruning keeps one axis set and one range per node");
+        let program = compiler
+            .into_program(vec![root])
+            .expect("pruning keeps one axis set and one range per node");
         let volume = SampleGrid::point(at);
         let mut out = vec![0.0; volume.len()];
         program.fill(&mut Workspace::new(), &volume, 0, &mut out);
@@ -1609,7 +1616,15 @@ pub(crate) mod tests {
             "noise_settings",
             &rl!("minecraft:overworld").to_buf(),
         );
-        let router = build_router(&settings, &functions, &noises, 42, TEST_BLOCKS).unwrap();
+        let router = build_router(
+            &settings,
+            &functions,
+            &noises,
+            42,
+            RouterBuild::default(),
+            TEST_BLOCKS,
+        )
+        .unwrap();
 
         let mut memo = HashMap::new();
         let naive: usize = settings
@@ -1634,7 +1649,15 @@ pub(crate) mod tests {
         let (functions, noises) = corpus();
         let settings: NoiseGeneratorSettings =
             mcrs_minecraft_worldgen_testing::read("noise_settings", &rl!("minecraft:end").to_buf());
-        let router = build_router(&settings, &functions, &noises, 42, TEST_BLOCKS).unwrap();
+        let router = build_router(
+            &settings,
+            &functions,
+            &noises,
+            42,
+            RouterBuild::default(),
+            TEST_BLOCKS,
+        )
+        .unwrap();
 
         let volume = SampleGrid::dense(IVec3::new(1, 32, 1), IVec3::new(-25, 0, -25));
         let mut out = vec![0.0; volume.len()];

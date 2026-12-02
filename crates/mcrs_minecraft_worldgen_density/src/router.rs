@@ -9,7 +9,7 @@ use crate::column_bound::{ColumnBound, ColumnBoundScratch};
 use crate::density_jit::{DensityJit, JitKernels};
 use crate::program::{Node, NodeId, Program, Workspace};
 use crate::proto::{DensityFunctionHolder, ValueRange};
-use crate::router_key::{self, RouterKey};
+use crate::router_key::{RouterBuild, RouterKey};
 use crate::row_count_error::RowCountError;
 #[cfg(feature = "jit")]
 use core::num::NonZeroUsize;
@@ -201,7 +201,7 @@ pub struct NoiseRouter {
     beta: Option<Box<BetaTerrainNoises>>,
     cell_bounds: CellBounds,
     column_bound: Option<ColumnBound>,
-    build: u64,
+    build: RouterBuild,
     climate: Option<ClimatePlan>,
     #[cfg(feature = "jit")]
     jit: DensityJit,
@@ -212,6 +212,7 @@ impl NoiseRouter {
         mut program: Program,
         settings: &NoiseGeneratorSettings,
         world_seed: u64,
+        build: RouterBuild,
         blocks: RouterBlocks,
         aquifer: Option<AquiferConfig>,
     ) -> Self {
@@ -237,7 +238,7 @@ impl NoiseRouter {
                 .then(|| Box::new(BetaTerrainNoises::new(world_seed))),
             cell_bounds,
             column_bound,
-            build: router_key::next_build(),
+            build,
             climate,
             #[cfg(feature = "jit")]
             jit: DensityJit::default(),

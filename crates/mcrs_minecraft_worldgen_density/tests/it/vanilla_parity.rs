@@ -10,6 +10,7 @@ use mcrs_minecraft_worldgen_density::proto::DensityFunctionHolder;
 use mcrs_minecraft_worldgen_density::router::{
     FINAL_DENSITY, NoiseGeneratorSettings, NoiseRouter, ROOT_NAMES, RouterBlocks,
 };
+use mcrs_minecraft_worldgen_density::router_key::RouterBuild;
 use mcrs_minecraft_worldgen_testing as corpus;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -104,10 +105,18 @@ fn dense_dump() -> Dump {
 }
 
 pub(crate) fn overworld_router(seed: u64) -> NoiseRouter {
-    dimension_router(&rl!("minecraft:overworld").to_buf(), seed)
+    dimension_router(
+        &rl!("minecraft:overworld").to_buf(),
+        seed,
+        RouterBuild::default(),
+    )
 }
 
-pub(crate) fn dimension_router(settings: &ResourceLocationBuf, seed: u64) -> NoiseRouter {
+pub(crate) fn dimension_router(
+    settings: &ResourceLocationBuf,
+    seed: u64,
+    build: RouterBuild,
+) -> NoiseRouter {
     let settings: NoiseGeneratorSettings = corpus::read("noise_settings", settings);
     let registry: BTreeMap<ResourceLocationBuf, DensityFunctionHolder> =
         corpus::registry("density_function");
@@ -117,6 +126,7 @@ pub(crate) fn dimension_router(settings: &ResourceLocationBuf, seed: u64) -> Noi
         &registry,
         &noises,
         seed,
+        build,
         RouterBlocks {
             default_block: VoxelId(1),
             default_fluid: VoxelId(2),

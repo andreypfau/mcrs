@@ -10,6 +10,7 @@ use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_density::router::{
     FINAL_DENSITY, NoiseGeneratorSettings, NoiseRouter, RouterBlocks,
 };
+use mcrs_minecraft_worldgen_density::router_key::RouterBuild;
 use mcrs_minecraft_worldgen_testing as corpus;
 
 const BLOCKS: RouterBlocks = RouterBlocks {
@@ -19,7 +20,11 @@ const BLOCKS: RouterBlocks = RouterBlocks {
     lava: VoxelId(3),
 };
 
-fn overworld(seed: u64, edit: impl FnOnce(&mut serde_json::Value)) -> NoiseRouter {
+fn overworld(
+    seed: u64,
+    build: RouterBuild,
+    edit: impl FnOnce(&mut serde_json::Value),
+) -> NoiseRouter {
     let mut raw: serde_json::Value =
         corpus::read("noise_settings", &rl!("minecraft:overworld").to_buf());
     edit(&mut raw);
@@ -29,6 +34,7 @@ fn overworld(seed: u64, edit: impl FnOnce(&mut serde_json::Value)) -> NoiseRoute
         &corpus::registry("density_function"),
         &corpus::registry("noise"),
         seed,
+        build,
         BLOCKS,
     )
     .unwrap()
@@ -45,7 +51,7 @@ fn column_volume(router: &NoiseRouter, chunk_x: i32, chunk_z: i32) -> SampleGrid
 
 #[test]
 fn lemmas_agree_with_the_search_block_for_block() {
-    check_parity(&overworld(42, |_| {}));
+    check_parity(&overworld(42, RouterBuild::default(), |_| {}));
 }
 
 mod exhaustive {
@@ -54,7 +60,7 @@ mod exhaustive {
     #[test]
     fn lemmas_agree_with_the_search_block_for_block() {
         for seed in [42u64, 2] {
-            let router = overworld(seed, |_| {});
+            let router = overworld(seed, RouterBuild::default(), |_| {});
             check_parity(&router);
         }
     }
@@ -62,7 +68,7 @@ mod exhaustive {
 
 #[test]
 fn a_surface_level_does_not_depend_on_the_volume_around_it() {
-    let router = overworld(42, |_| {});
+    let router = overworld(42, RouterBuild::default(), |_| {});
     let root = router.aquifer().unwrap().surface_level;
     let mut ws = Workspace::new();
     let mut compared = 0usize;
@@ -95,8 +101,8 @@ fn a_surface_level_does_not_depend_on_the_volume_around_it() {
 
 #[test]
 fn kept_aquifer_memory_does_not_change_a_field() {
-    let first = overworld(42, |_| {});
-    let second = overworld(2, |_| {});
+    let first = overworld(42, RouterBuild::default(), |_| {});
+    let second = overworld(2, RouterBuild::new(1), |_| {});
     let mut kept = AquiferMemory::default();
     let mut warm_cells = AquiferCells::default();
     warm_cells.cover(
@@ -146,7 +152,7 @@ fn kept_aquifer_memory_does_not_change_a_field() {
 
 #[test]
 fn caches_filled_by_a_replaced_router_are_not_reused() {
-    let mut router = overworld(42, |_| {});
+    let mut router = overworld(42, RouterBuild::default(), |_| {});
     let volume = column_volume(&router, 0, 0);
     let (min, max) = (volume.min_block(), volume.max_block());
     let mut kept = AquiferMemory::default();
@@ -157,7 +163,7 @@ fn caches_filled_by_a_replaced_router_are_not_reused() {
         warm.substance(0, y, 0, 0.0, &mut point_barrier(&router, &mut ws));
     }
     warm.keep_memory(&mut kept);
-    router = overworld(42, |raw| {
+    router = overworld(42, RouterBuild::new(1), |raw| {
         let surface = raw["aquifers"]["surface_level"].take();
         raw["aquifers"]["surface_level"] = serde_json::json!({
             "type": "minecraft:mul",
@@ -185,8 +191,8 @@ fn caches_filled_by_a_replaced_router_are_not_reused() {
 
 #[test]
 fn a_louder_barrier_widens_the_shell_and_stays_exact() {
-    let quiet = overworld(42, |_| {});
-    let loud = overworld(42, |raw| {
+    let quiet = overworld(42, RouterBuild::default(), |_| {});
+    let loud = overworld(42, RouterBuild::new(1), |raw| {
         let barrier = raw["aquifers"]["barrier"].take();
         raw["aquifers"]["barrier"] = serde_json::json!({
             "type": "minecraft:mul",

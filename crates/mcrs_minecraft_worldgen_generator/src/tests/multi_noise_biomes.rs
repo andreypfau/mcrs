@@ -1,4 +1,5 @@
 use mcrs_minecraft_biome::zoom::FiddleCache;
+use mcrs_minecraft_worldgen_density::router_key::RouterBuild;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
@@ -541,6 +542,7 @@ fn a_climate_tie_resolves_in_a_fill_group_as_in_the_column_alone() {
         &mcrs_minecraft_worldgen_testing::registry("density_function"),
         &mcrs_minecraft_worldgen_testing::registry("noise"),
         0,
+        RouterBuild::default(),
         super::router_blocks(super::corpus()),
     )
     .unwrap();
