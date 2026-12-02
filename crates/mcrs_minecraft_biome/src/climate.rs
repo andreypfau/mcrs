@@ -1,3 +1,4 @@
+use std::num::NonZeroUsize;
 use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
@@ -751,10 +752,10 @@ fn sort_nodes<T>(nodes: &mut [Node<T>], dimension: usize, absolute: bool) {
     nodes.sort_by_cached_key(key);
 }
 
-fn bucket_size(count: usize, children_per_node: usize) -> usize {
-    children_per_node
-        .pow(((count as f64 - 0.01).ln() / (children_per_node as f64).ln()).floor() as u32)
-        .max(1)
+fn bucket_size(count: usize, children_per_node: usize) -> NonZeroUsize {
+    let size = children_per_node
+        .pow(((count as f64 - 0.01).ln() / (children_per_node as f64).ln()).floor() as u32);
+    NonZeroUsize::new(size).unwrap_or(NonZeroUsize::MIN)
 }
 
 fn space_cost(space: &[Parameter; 7]) -> i64 {
@@ -764,9 +765,9 @@ fn space_cost(space: &[Parameter; 7]) -> i64 {
         .sum()
 }
 
-fn bucketed_cost<T>(children: &[Node<T>], per_bucket: usize) -> i64 {
+fn bucketed_cost<T>(children: &[Node<T>], per_bucket: NonZeroUsize) -> i64 {
     children
-        .chunks(per_bucket)
+        .chunks(per_bucket.get())
         .filter_map(union_space)
         .map(|space| space_cost(&space))
         .sum()
@@ -800,7 +801,7 @@ fn build_node<T>(mut children: Vec<Node<T>>, children_per_node: usize) -> Option
     let mut buckets: Vec<Node<T>> = Vec::new();
     let mut rest = children;
     while !rest.is_empty() {
-        let take = per_bucket.min(rest.len());
+        let take = per_bucket.get().min(rest.len());
         let bucket: Vec<Node<T>> = rest.drain(..take).collect();
         buckets.push(Node::SubTree {
             space: union_space(&bucket)?,
