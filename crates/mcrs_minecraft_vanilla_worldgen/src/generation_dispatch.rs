@@ -9,6 +9,7 @@ use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_generator::GenerationScratch;
 use mcrs_minecraft_worldgen_generator::cover_fill_group;
 use mcrs_minecraft_worldgen_generator::generation_planner::{ColumnPlan, PlanJob};
+use mcrs_minecraft_worldgen_generator::modern_carvers::ColumnSpan;
 use mcrs_minecraft_worldgen_generator::stages::{
     FillContext, fill_group_climate, fill_pooled, merge_column, run_region,
 };
@@ -57,6 +58,17 @@ const FILL_GROUP_SHIFT: u32 = 2;
 
 fn fill_group(col: ColumnPos) -> (i32, i32) {
     (col.x >> FILL_GROUP_SHIFT, col.z >> FILL_GROUP_SHIFT)
+}
+
+pub(crate) fn fill_group_span(col: ColumnPos) -> ColumnSpan {
+    let (x, z) = fill_group(col);
+    let side = 1 << FILL_GROUP_SHIFT;
+    ColumnSpan {
+        min_x: x << FILL_GROUP_SHIFT,
+        min_z: z << FILL_GROUP_SHIFT,
+        max_x: (x << FILL_GROUP_SHIFT) + side - 1,
+        max_z: (z << FILL_GROUP_SHIFT) + side - 1,
+    }
 }
 
 struct GroupFill {
@@ -166,7 +178,7 @@ impl GenerationStage {
         jobs: &mut Vec<PlanJob>,
     ) -> Option<ColumnPlan> {
         match ctx.plan_inputs() {
-            Some(inputs) => self.planner.fill(&inputs, col, jobs),
+            Some(inputs) => self.planner.fill(&inputs, col, fill_group_span(col), jobs),
             None => Some(ColumnPlan::default()),
         }
     }

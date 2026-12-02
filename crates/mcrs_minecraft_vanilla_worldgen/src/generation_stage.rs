@@ -27,6 +27,7 @@ use std::sync::Arc;
 use tracing::{error, trace, warn};
 
 use crate::generated_ticks;
+use crate::generation_dispatch::fill_group_span;
 use crate::generation_input::GenerationInput;
 
 #[derive(Ord, PartialOrd, Eq, PartialEq, Clone, Copy, Debug)]
@@ -377,7 +378,7 @@ impl GenerationStage {
         while let Some(&col) = self.parked.get(at) {
             let stage = self.store.stage(col);
             let waits = inputs.as_ref().is_some_and(|inputs| match stage {
-                Some(Stage::Planning) => self.planner.fill_waits(inputs, col),
+                Some(Stage::Planning) => self.planner.fill_waits(inputs, fill_group_span(col)),
                 _ => self.planner.starts_wait(inputs, col),
             });
             if waits {

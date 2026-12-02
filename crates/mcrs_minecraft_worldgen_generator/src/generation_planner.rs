@@ -234,10 +234,11 @@ impl GenerationPlanner {
         &mut self,
         inputs: &PlanInputs<'_>,
         column: ColumnPos,
+        group: ColumnSpan,
         jobs: &mut Vec<PlanJob>,
     ) -> Option<ColumnPlan> {
-        let carving = self.request_carving(inputs, column, jobs);
-        let starts = self.request_starts(inputs, column, jobs);
+        let carving = self.request_carving(inputs, group, jobs);
+        let starts = self.request_starts(inputs, group, jobs);
         match carving.and(starts) {
             Readiness::Ready => Some(ColumnPlan {
                 carving: self.carving_of(inputs, column)?,
@@ -253,7 +254,7 @@ impl GenerationPlanner {
         column: ColumnPos,
         jobs: &mut Vec<PlanJob>,
     ) -> Option<Vec<(ColumnPos, Start)>> {
-        match self.request_starts(inputs, column, jobs) {
+        match self.request_starts(inputs, ColumnSpan::around(column, 0), jobs) {
             Readiness::Ready => self.reaching(inputs, column),
             Readiness::Waiting => None,
         }
@@ -280,32 +281,32 @@ impl GenerationPlanner {
     }
 
     #[must_use]
-    pub fn fill_waits(&self, inputs: &PlanInputs<'_>, column: ColumnPos) -> bool {
-        self.starts_wait(inputs, column)
+    pub fn fill_waits(&self, inputs: &PlanInputs<'_>, group: ColumnSpan) -> bool {
+        self.starts_wait_over(inputs, group)
             || match inputs.carving {
                 PlanCarving::None => false,
-                PlanCarving::Windows(_) => {
-                    Self::pending_tiles(&self.source_tiles, ColumnSpan::around(column, 0))
-                }
+                PlanCarving::Windows(_) => Self::pending_tiles(&self.source_tiles, group),
                 PlanCarving::Regions(table) => {
-                    let region = table.region_of(column).region;
-                    match self.regions.get(&region) {
+                    regions_covering(table, group).any(|region| match self.regions.get(&region) {
                         Some(Entry::Pending) => true,
                         Some(Entry::Ready(_)) => false,
                         None => {
                             Self::pending_tiles(&self.source_tiles, table.region_columns(region))
                         }
-                    }
+                    })
                 }
             }
     }
 
     #[must_use]
     pub fn starts_wait(&self, inputs: &PlanInputs<'_>, column: ColumnPos) -> bool {
+        self.starts_wait_over(inputs, ColumnSpan::around(column, 0))
+    }
+
+    fn starts_wait_over(&self, inputs: &PlanInputs<'_>, columns: ColumnSpan) -> bool {
         inputs.structures().is_some()
-            && StartTile::reaching(column)
-                .iter()
-                .any(|tile| matches!(self.start_tiles.get(tile), Some(Entry::Pending)))
+            && start_tiles_reaching(columns)
+                .any(|tile| matches!(self.start_tiles.get(&tile), Some(Entry::Pending)))
     }
 
     fn pending_tiles(
@@ -354,32 +355,22 @@ impl GenerationPlanner {
         self.keep_start_tiles.clear();
         for column in wanted {
             let columns = ColumnSpan::around(column, reach);
-            let low = StartTile::containing(ColumnPos::new(
-                columns.min_x - MAX_STRUCTURE_DISTANCE,
-                columns.min_z - MAX_STRUCTURE_DISTANCE,
-            ));
-            let high = StartTile::containing(ColumnPos::new(
-                columns.max_x - MAX_STRUCTURE_DISTANCE,
-                columns.max_z - MAX_STRUCTURE_DISTANCE,
-            ));
-            for x in low.x..=high.x + 1 {
-                for z in low.z..=high.z + 1 {
-                    self.keep_start_tiles.insert(StartTile { x, z });
-                }
-            }
+            self.keep_start_tiles.extend(start_tiles_reaching(columns));
             let sources = match inputs.carving {
                 PlanCarving::None => continue,
                 PlanCarving::Windows(_) => columns,
                 PlanCarving::Regions(table) => {
-                    let low = table.region_of(ColumnPos::new(columns.min_x, columns.min_z));
-                    let high = table.region_of(ColumnPos::new(columns.max_x, columns.max_z));
-                    for x in low.region.x..=high.region.x {
-                        for z in low.region.z..=high.region.z {
-                            self.keep_regions.insert(RegionPos { x, z });
-                        }
-                    }
-                    let low = table.region_columns(low.region);
-                    let high = table.region_columns(high.region);
+                    self.keep_regions.extend(regions_covering(table, columns));
+                    let low = table.region_columns(
+                        table
+                            .region_of(ColumnPos::new(columns.min_x, columns.min_z))
+                            .region,
+                    );
+                    let high = table.region_columns(
+                        table
+                            .region_of(ColumnPos::new(columns.max_x, columns.max_z))
+                            .region,
+                    );
                     ColumnSpan {
                         min_x: low.min_x,
                         min_z: low.min_z,
@@ -412,13 +403,14 @@ impl GenerationPlanner {
         ws: &mut Workspace,
     ) -> Option<ColumnPlan> {
         let mut jobs = Vec::new();
+        let group = ColumnSpan::around(column, 0);
         for _ in 0..3 {
-            if let Some(plan) = self.fill(inputs, column, &mut jobs) {
+            if let Some(plan) = self.fill(inputs, column, group, &mut jobs) {
                 return Some(plan);
             }
             self.run_now(inputs, &mut jobs, ws);
         }
-        self.fill(inputs, column, &mut jobs)
+        self.fill(inputs, column, group, &mut jobs)
     }
 
     pub fn starts_now(
@@ -445,14 +437,14 @@ impl GenerationPlanner {
     fn request_starts(
         &mut self,
         inputs: &PlanInputs<'_>,
-        column: ColumnPos,
+        columns: ColumnSpan,
         jobs: &mut Vec<PlanJob>,
     ) -> Readiness {
         if inputs.structures().is_none() {
             return Readiness::Ready;
         }
         let mut readiness = Readiness::Ready;
-        for tile in StartTile::reaching(column) {
+        for tile in start_tiles_reaching(columns) {
             let tile_readiness = request(
                 &mut self.start_tiles,
                 tile,
@@ -491,36 +483,46 @@ impl GenerationPlanner {
     fn request_carving(
         &mut self,
         inputs: &PlanInputs<'_>,
-        column: ColumnPos,
+        columns: ColumnSpan,
         jobs: &mut Vec<PlanJob>,
     ) -> Readiness {
         match inputs.carving {
             PlanCarving::None => Readiness::Ready,
-            PlanCarving::Windows(_) => {
-                self.request_source_tiles(ColumnSpan::around(column, 0), jobs)
-            }
+            PlanCarving::Windows(_) => self.request_source_tiles(columns, jobs),
             PlanCarving::Regions(table) => {
-                let region = table.region_of(column).region;
-                match self.regions.get(&region) {
-                    Some(Entry::Ready(_)) => return Readiness::Ready,
-                    Some(Entry::Pending) => return Readiness::Waiting,
-                    None => {}
+                let mut readiness = Readiness::Ready;
+                for region in regions_covering(table, columns) {
+                    readiness = readiness.and(self.request_region(table, region, jobs));
                 }
-                let columns = table.region_columns(region);
-                if let Readiness::Waiting = self.request_source_tiles(columns, jobs) {
-                    return Readiness::Waiting;
-                }
-                let Some(window) = self.window(columns) else {
-                    return Readiness::Waiting;
-                };
-                self.regions.insert(region, Entry::Pending);
-                jobs.push(PlanJob {
-                    epoch: self.epoch,
-                    work: PlanWork::Region(region, window),
-                });
-                Readiness::Waiting
+                readiness
             }
         }
+    }
+
+    fn request_region(
+        &mut self,
+        table: &CarverBiomeTable,
+        region: RegionPos,
+        jobs: &mut Vec<PlanJob>,
+    ) -> Readiness {
+        match self.regions.get(&region) {
+            Some(Entry::Ready(_)) => return Readiness::Ready,
+            Some(Entry::Pending) => return Readiness::Waiting,
+            None => {}
+        }
+        let columns = table.region_columns(region);
+        if let Readiness::Waiting = self.request_source_tiles(columns, jobs) {
+            return Readiness::Waiting;
+        }
+        let Some(window) = self.window(columns) else {
+            return Readiness::Waiting;
+        };
+        self.regions.insert(region, Entry::Pending);
+        jobs.push(PlanJob {
+            epoch: self.epoch,
+            work: PlanWork::Region(region, window),
+        });
+        Readiness::Waiting
     }
 
     fn carving_of(&self, inputs: &PlanInputs<'_>, column: ColumnPos) -> Option<ColumnCarving> {
@@ -536,4 +538,29 @@ impl GenerationPlanner {
             }
         }
     }
+}
+
+fn start_tiles_reaching(columns: ColumnSpan) -> impl Iterator<Item = StartTile> {
+    let low = StartTile::containing(ColumnPos::new(
+        columns.min_x - MAX_STRUCTURE_DISTANCE,
+        columns.min_z - MAX_STRUCTURE_DISTANCE,
+    ));
+    let high = StartTile::containing(ColumnPos::new(
+        columns.max_x - MAX_STRUCTURE_DISTANCE,
+        columns.max_z - MAX_STRUCTURE_DISTANCE,
+    ));
+    (low.x..=high.x + 1).flat_map(move |x| (low.z..=high.z + 1).map(move |z| StartTile { x, z }))
+}
+
+fn regions_covering(
+    table: &CarverBiomeTable,
+    columns: ColumnSpan,
+) -> impl Iterator<Item = RegionPos> {
+    let low = table
+        .region_of(ColumnPos::new(columns.min_x, columns.min_z))
+        .region;
+    let high = table
+        .region_of(ColumnPos::new(columns.max_x, columns.max_z))
+        .region;
+    (low.x..=high.x).flat_map(move |x| (low.z..=high.z).map(move |z| RegionPos { x, z }))
 }

@@ -24,7 +24,7 @@ use crate::generation_planner::{
     ColumnCarving, ColumnPlan, GenerationPlanner, PlanCarving, PlanInputs, PlanJob, PlanKey,
 };
 use crate::modern_carvers::{
-    CarverBiomeTable, ModernCarverBlockIds, carve_sources, whole_climate_space,
+    CarverBiomeTable, ColumnSpan, ModernCarverBlockIds, carve_sources, whole_climate_space,
 };
 use crate::stages::{ColumnGenerator, FillContext, extent, fill_pooled, plan_alone};
 
@@ -228,7 +228,12 @@ fn a_region_asked_for_by_each_of_its_columns_is_built_once(router: &NoiseRouter)
     while plans.len() < columns.len() {
         let mut jobs = Vec::new();
         for &(x, z) in &columns {
-            if let Some(plan) = planner.fill(&inputs, ColumnPos::new(x, z), &mut jobs) {
+            if let Some(plan) = planner.fill(
+                &inputs,
+                ColumnPos::new(x, z),
+                ColumnSpan::around(ColumnPos::new(x, z), 0),
+                &mut jobs,
+            ) {
                 plans.insert((x, z), plan);
             }
         }
@@ -276,7 +281,12 @@ fn retain_drops_the_regions_no_wanted_column_reaches(router: &NoiseRouter) {
     let mut jobs = Vec::new();
     assert!(
         planner
-            .fill(&inputs, ColumnPos::new(1, 1), &mut jobs)
+            .fill(
+                &inputs,
+                ColumnPos::new(1, 1),
+                ColumnSpan::around(ColumnPos::new(1, 1), 0),
+                &mut jobs
+            )
             .is_some(),
         "a region a wanted column reaches is held"
     );
@@ -284,7 +294,12 @@ fn retain_drops_the_regions_no_wanted_column_reaches(router: &NoiseRouter) {
 
     assert!(
         planner
-            .fill(&inputs, ColumnPos::new(6, 0), &mut jobs)
+            .fill(
+                &inputs,
+                ColumnPos::new(6, 0),
+                ColumnSpan::around(ColumnPos::new(6, 0), 0),
+                &mut jobs
+            )
             .is_none()
     );
     let keys: Vec<_> = jobs.iter().map(|job| job.key()).collect();
@@ -348,10 +363,18 @@ fn a_job_of_an_old_context_keeps_the_new_pending_request(router: &NoiseRouter) {
     let column = ColumnPos::new(0, 0);
     let mut planner = GenerationPlanner::default();
     let mut old = Vec::new();
-    assert!(planner.fill(&inputs, column, &mut old).is_none());
+    assert!(
+        planner
+            .fill(&inputs, column, ColumnSpan::around(column, 0), &mut old)
+            .is_none()
+    );
     planner.reset();
     let mut new = Vec::new();
-    assert!(planner.fill(&inputs, column, &mut new).is_none());
+    assert!(
+        planner
+            .fill(&inputs, column, ColumnSpan::around(column, 0), &mut new)
+            .is_none()
+    );
     let keys = |jobs: &[PlanJob]| jobs.iter().map(PlanJob::key).collect::<Vec<_>>();
     assert!(
         !old.is_empty() && keys(&old) == keys(&new),
@@ -361,7 +384,11 @@ fn a_job_of_an_old_context_keeps_the_new_pending_request(router: &NoiseRouter) {
         planner.abandon(job.ticket());
     }
     let mut again = Vec::new();
-    assert!(planner.fill(&inputs, column, &mut again).is_none());
+    assert!(
+        planner
+            .fill(&inputs, column, ColumnSpan::around(column, 0), &mut again)
+            .is_none()
+    );
     assert!(
         again.is_empty(),
         "a job abandoned in the old context dropped a request of the new one"
