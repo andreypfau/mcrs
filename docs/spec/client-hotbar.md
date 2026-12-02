@@ -312,7 +312,7 @@ Provenance: `source_suggested`. Kind: unspecified. Confidence: medium.
   4. the stack of each hotbar slot and of the off-hand slot;
   5. the selected item name, and the hotbar attack indicator, when their own rules show them.
 - **Postconditions:**
-  - The HUD reads the selected slot in each frame. A change shows in the next frame.
+  - The HUD reads the selected slot in each frame. A change shows in the next frame that draws the hotbar.
   - While the level loading screen shows, the HUD draws no part of the hotbar (CHB-HUD-003).
 
 Provenance: `source_suggested`; `source_suggested_black_box_confirmed` for the second
@@ -362,8 +362,9 @@ Provenance: `source_suggested`. Kind: semantic. Confidence: high.
     screen shows. The level loading screen does not pause the game. Thus the GUI tick of
     `client-chat.md` and the time left of the overlay message continue (CHAT-LOG-003,
     CHAT-RECV-005).
-  - A chat line that arrives during the level loading screen shows after the close only for the
-    rest of its 10 s. An example is a message that the server sends during a change of the
+  - In the closed chat, a chat line that arrives during the level loading screen shows after the
+    close only for the rest of its 200 GUI ticks, 10 s at the tick rate 20 (CHAT-LOG-003). The open
+    chat shows the line whatever its age. An example is a message that the server sends during a change of the
     dimension.
   - The joining player gets no line `multiplayer.player.joined`, "%s joined the game", for its
     own join. Thus no join line shows after the level loading screen of the join. Each other
