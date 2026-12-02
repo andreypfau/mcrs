@@ -1,7 +1,7 @@
 use crate::router::NoiseRouter;
 use crate::router_key::RouterKey;
 
-const SIDE_BITS: u32 = 7;
+const SIDE_BITS: u32 = 8;
 const SIDE: usize = 1 << SIDE_BITS;
 
 #[derive(Clone, Copy, Debug)]
