@@ -14,6 +14,7 @@ use mcrs_minecraft_gui_primitives::draw_outlined_box;
 use mcrs_minecraft_gui_primitives::draw_sprite;
 use mcrs_minecraft_gui_primitives::draw_str;
 use mcrs_minecraft_gui_primitives::{irect, point};
+use mcrs_minecraft_gui_scene::QuadSink;
 use mcrs_minecraft_gui_scene::{GuiQuad, WHITE};
 
 const ELLIPSIS: &str = "...";
@@ -24,7 +25,7 @@ pub(crate) fn draw_leaf(
     now_ms: u64,
     atlas: &GuiAtlasLayout,
     font: &Font,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) -> bool {
     match *widget.kind() {
         WidgetKind::TabBar(_) => draw_tab_bar(menu, widget, now_ms, atlas, font, out),
@@ -48,7 +49,7 @@ fn draw_sprites(
     widget: &Widget,
     atlas: &GuiAtlasLayout,
     font: &Font,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     let rect = widget.rect();
     match menu.widgets.sprite(widget) {
@@ -117,7 +118,7 @@ fn draw_sprites(
     }
 }
 
-fn draw_caption(widget: &Widget, now_ms: u64, font: &Font, out: &mut Vec<GuiQuad>) -> bool {
+fn draw_caption(widget: &Widget, now_ms: u64, font: &Font, out: &mut impl QuadSink) -> bool {
     let caption = widget.caption.as_str();
     let color = widget.caption_color();
     match *widget.kind() {
@@ -195,7 +196,7 @@ fn cut_end(font: &Font, text: &str, room: i32) -> usize {
     text.len()
 }
 
-pub(crate) fn draw_section_label_box(menu: &Menu, widget: &Widget, out: &mut Vec<GuiQuad>) {
+pub(crate) fn draw_section_label_box(menu: &Menu, widget: &Widget, out: &mut impl QuadSink) {
     if menu.widgets.focused() != Some(widget.id()) {
         return;
     }

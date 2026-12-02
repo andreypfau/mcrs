@@ -1,9 +1,9 @@
-use bevy::prelude::Message;
-use mcrs_minecraft_client_widget::WidgetEvent;
+use bevy::prelude::{Entity, Message};
+
+use crate::menu_event_kind::MenuEventKind;
 
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MenuEvent {
-    Widget(WidgetEvent),
-    CloseRequested,
-    Confirmed,
+pub struct MenuEvent {
+    pub screen: Entity,
+    pub kind: MenuEventKind,
 }

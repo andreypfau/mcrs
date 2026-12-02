@@ -1,6 +1,7 @@
 use bevy_app::FixedUpdate;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
+use mcrs_minecraft_damage::Vitals;
 use mcrs_minecraft_engine_registries::RegistryNames;
 use mcrs_minecraft_engine_world::birth_clock::BirthClock;
 use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
@@ -132,6 +133,25 @@ fn inv_cre_004_the_creative_packet_sets_an_entry_after_its_checks() {
         assert_eq!(stacks(world, player), case.inventory, "{}", case.name);
         assert_eq!(dropped(world), case.dropped, "{}", case.name);
         assert_eq!(sent(world), case.sent, "{}", case.name);
+    }
+}
+
+#[test]
+fn pld_dev_008_a_dead_player_sets_no_creative_slot_and_drops_nothing() {
+    for slot in [36, -1] {
+        let mut app = app();
+        let world = app.world_mut();
+        let player = joined(world);
+        world
+            .entity_mut(player)
+            .insert((PlayerGameMode(GameMode::Creative), Vitals::new(0.0)));
+
+        send(world, player, slot, STONE, 3);
+        world.run_schedule(FixedUpdate);
+
+        assert_eq!(stacks(world, player), [(0, STONE, 5)], "slot {slot}");
+        assert_eq!(dropped(world), [], "slot {slot}");
+        assert_eq!(sent(world), Vec::<String>::new(), "slot {slot}");
     }
 }
 

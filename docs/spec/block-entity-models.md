@@ -439,6 +439,37 @@ the same place in each block.
 Provenance: `black_box_confirmed` (the block model artefact; the model artefact and the pose
 artefact have no sign entries). Kind: semantic. Confidence: high. Experiment: none.
 
+### BEM-SHAPE-011: The other half of a double chest
+
+- **Inputs:** a block state of a block of BEM-SHAPE-001 with `type` `left` or `right`, at the
+  block position `p`; the block state at the neighbour position of item 2.
+- **Behavior:**
+  1. The table gives the direction to the other half for each `type` and each `facing`. For
+     `left`, it is the clockwise direction of `facing`. For `right`, it is the opposite of that
+     direction.
+  2. The neighbour position is `p` plus the step of that direction.
+  3. The block at the neighbour position is the other half when all these conditions are true:
+     - Its block is the same block as the block at `p`.
+     - Its `type` is the other value of `left` and `right`.
+     - Its `facing` is the same as the `facing` at `p`.
+  4. Else the chest has no other half. A rule that reads the other half then uses the chest as a
+     single chest.
+
+| `facing` | Direction to the other half, `type` `left` | Direction to the other half, `type` `right` |
+|----------|--------------------------------------------|---------------------------------------------|
+| `north` | `east` | `west` |
+| `south` | `west` | `east` |
+| `west` | `north` | `south` |
+| `east` | `south` | `north` |
+
+- **Postconditions:**
+  - Two halves that face `north` are a pair: the half `left` is west of the half `right`.
+  - A chest with `type` `single` has no other half.
+  - A `copper_chest` with `type` `left` next to an `exposed_copper_chest` with `type` `right` has
+    no other half, because the blocks are not the same block.
+
+Provenance: `source_suggested`. Kind: semantic. Confidence: high.
+
 ---
 
 ## 5. The terrain mesh
@@ -504,8 +535,8 @@ north side of the stone.
   1. Each vertex of each shape uses the block light and the sky light of the block position of
      the static block entity. The client does no smooth light for these faces.
   2. A later release: a chest with `type` `left` or `right` uses, for each light kind, the
-     maximum of the light of its own position and the light of the other half. The other half
-     is the neighbour in the direction that `type` and `facing` give. Until then, each half uses
+     maximum of the light of its own position and the light of the other half. BEM-SHAPE-011
+     states the other half. Until then, each half uses
      the light of its own position.
   3. Item 1 is the light of `block-smooth-light.md`, BSL-FLAT-001, item 3, for each face of a
      shape. A face of a shape on the boundary of the block also uses the own cell.

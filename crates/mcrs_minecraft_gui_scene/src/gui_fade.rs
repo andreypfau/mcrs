@@ -34,6 +34,7 @@ impl GuiFade {
             GuiQuad::Icon { .. }
             | GuiQuad::Figure { .. }
             | GuiQuad::Highlight { .. }
+            | GuiQuad::InvertedSprite { .. }
             | GuiQuad::Clip { .. }
             | GuiQuad::EndClip => {}
         }

@@ -17,6 +17,7 @@ pub enum GuiDrawKind {
     Flat,
     Item,
     InvertRedGreen,
+    Invert,
     FullBlue,
     Figure { rect: IRect },
 }

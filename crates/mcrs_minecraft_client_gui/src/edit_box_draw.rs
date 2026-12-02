@@ -10,6 +10,7 @@ use mcrs_minecraft_gui_primitives::draw_sprite;
 use mcrs_minecraft_gui_primitives::{draw_str, draw_text};
 use mcrs_minecraft_gui_primitives::{irect, point};
 use mcrs_minecraft_gui_scene::GuiQuad;
+use mcrs_minecraft_gui_scene::QuadSink;
 
 const UNDERSCORE: &str = "_";
 
@@ -20,7 +21,7 @@ pub(crate) fn draw_edit_box(
     now_ms: u64,
     atlas: &GuiAtlasLayout,
     font: &Font,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     let hint = menu
         .hints
@@ -45,7 +46,7 @@ pub(crate) fn draw_edit_box_in(
     edit: &EditBox,
     atlas: &GuiAtlasLayout,
     font: &Font,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     edit.draw(frame, &|text| font.str_width(text), &[], &mut |part| {
         draw_edit_box_part(atlas, font, part, out)
@@ -56,7 +57,7 @@ pub(crate) fn draw_edit_box_part(
     atlas: &GuiAtlasLayout,
     font: &Font,
     part: EditBoxPart<'_, &[Span]>,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     match part {
         EditBoxPart::Frame { rect, highlighted } => {
@@ -87,6 +88,6 @@ pub(crate) fn draw_edit_box_part(
     }
 }
 
-fn draw_run(font: &Font, at: GuiPoint, text: &str, color: u32, out: &mut Vec<GuiQuad>) {
+fn draw_run(font: &Font, at: GuiPoint, text: &str, color: u32, out: &mut impl QuadSink) {
     draw_str(font, point(at).as_vec2(), text, color, false, out);
 }

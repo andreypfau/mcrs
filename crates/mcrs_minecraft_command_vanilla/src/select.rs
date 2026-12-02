@@ -67,13 +67,29 @@ impl<'c> Selection<'c> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DeadPlayers {
+    Select,
+    Skip,
+}
+
+impl DeadPlayers {
+    fn admits(self, view: &EntityView<'_>) -> bool {
+        match (self, view) {
+            (Self::Skip, EntityView::Player(player)) => player.has_health,
+            _ => true,
+        }
+    }
+}
+
 pub(crate) fn select<'c>(
     context: &'c VanillaContext,
     call: &Invocation,
     arg: ArgumentHandle<EntityArgument>,
+    dead: DeadPlayers,
     out: &mut Selection<'c>,
 ) -> Result<(), CommandFailure> {
-    if select_if_present(context, call, arg, out)? {
+    if select_if_present(context, call, arg, dead, out)? {
         Ok(())
     } else {
         Err(CommandFailure::failed())
@@ -84,6 +100,7 @@ fn select_if_present<'c>(
     context: &'c VanillaContext,
     call: &Invocation,
     arg: ArgumentHandle<EntityArgument>,
+    dead: DeadPlayers,
     out: &mut Selection<'c>,
 ) -> Result<bool, CommandFailure> {
     let Some(selector) = context.opt(call, arg)? else {
@@ -101,7 +118,8 @@ fn select_if_present<'c>(
             .mob(mob)
             .map(|view| EntityView::Mob { view, dimension }),
         (None, None) => None,
-    };
+    }
+    .filter(|me| dead.admits(me));
     let mut random = |bound: usize| rand::random_range(0..bound.max(1));
     let mut candidates = mcrs_command::recycle(core::mem::take(&mut out.candidates));
     match selector.target {
@@ -130,6 +148,7 @@ fn select_if_present<'c>(
             }
         }
     }
+    candidates.retain(|candidate| dead.admits(candidate));
     let mut picked = mcrs_command::recycle(core::mem::take(&mut out.picked));
     let selected = selector.select(
         &source,
@@ -177,9 +196,10 @@ pub(crate) fn targets_or_self<'c>(
     arg: ArgumentHandle<EntityArgument>,
     none_found: &'static str,
     needs: SelfSource,
+    dead: DeadPlayers,
     out: &mut Selection<'c>,
 ) -> Result<(), CommandFailure> {
-    if !select_if_present(context, call, arg, out)? {
+    if !select_if_present(context, call, arg, dead, out)? {
         out.found.clear();
         let session = call.source.player;
         let player = session.and_then(|session| context.targets().player(session));
@@ -192,7 +212,12 @@ pub(crate) fn targets_or_self<'c>(
             out.found.push(EntityView::Mob { view, dimension });
             return Ok(());
         }
-        return needs.require(session, player);
+        needs.require(session, player)?;
+        if player.is_some_and(|player| !dead.admits(&EntityView::Player(player))) {
+            out.found.clear();
+            return Err(CommandFailure::translate(none_found, vec![]));
+        }
+        return Ok(());
     }
     if out.is_empty() {
         return Err(CommandFailure::translate(none_found, vec![]));
@@ -224,6 +249,7 @@ mod tests {
             },
             mode: GameMode::Survival,
             dimensions: Pose::Standing.player_dimensions(),
+            has_health: true,
         };
         let player = Some(&entry);
         let cases = [

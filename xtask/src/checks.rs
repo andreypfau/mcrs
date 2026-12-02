@@ -28,7 +28,7 @@ const WASM32_PACKAGES: [&str; 11] = [
     "mcrs_minecraft_biome_file",
 ];
 
-const NO_STD_PACKAGES: [&str; 22] = [
+const NO_STD_PACKAGES: [&str; 23] = [
     "mcrs_command",
     "mcrs_minecraft_bedrock_wire",
     "mcrs_minecraft_block_break",
@@ -37,6 +37,7 @@ const NO_STD_PACKAGES: [&str; 22] = [
     "mcrs_minecraft_client_widget",
     "mcrs_minecraft_container_click",
     "mcrs_minecraft_container_gesture",
+    "mcrs_minecraft_attack_cooldown",
     "mcrs_minecraft_damage",
     "mcrs_minecraft_entity_key",
     "mcrs_minecraft_fog",
@@ -53,7 +54,7 @@ const NO_STD_PACKAGES: [&str; 22] = [
     "mcrs_voxel",
 ];
 
-const NO_BEVY_PACKAGES: [&str; 147] = [
+const NO_BEVY_PACKAGES: [&str; 148] = [
     "mcrs_command",
     "mcrs_engine_cell",
     "mcrs_engine_link",
@@ -99,6 +100,7 @@ const NO_BEVY_PACKAGES: [&str; 147] = [
     "mcrs_minecraft_command_registry",
     "mcrs_minecraft_command_tree",
     "mcrs_minecraft_core",
+    "mcrs_minecraft_attack_cooldown",
     "mcrs_minecraft_damage",
     "mcrs_minecraft_decorated_pot_pattern",
     "mcrs_minecraft_dimension",

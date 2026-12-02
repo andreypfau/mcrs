@@ -1,9 +1,10 @@
 use std::time::Duration;
 
-use bevy::ecs::system::SystemParam;
+use bevy::ecs::system::{SystemParam, SystemParamItem};
 use bevy::prelude::*;
 use bevy::time::Real;
 use bevy::window::{CursorOptions, PrimaryWindow};
+use mcrs_minecraft_client_widget::{GuiExtent, Widget};
 use mcrs_minecraft_client_world::camera_section_ready::CameraSectionReady;
 use mcrs_minecraft_client_world::joined_game::JoinedGame;
 use mcrs_minecraft_client_world::screen::{Screen, ScreenMessage};
@@ -15,9 +16,13 @@ use mcrs_minecraft_client_world::world_list::{WorldStoreError, WorldStoreFailed}
 use mcrs_minecraft_network::client::{ConnectionEnd, ConnectionEnded};
 
 use crate::cursor_grab::grab;
-use crate::title_draw::TitleScreenState;
-use mcrs_minecraft_font::ClientLanguage;
-use mcrs_minecraft_gui_screen::ScreenStack;
+use crate::disconnected_screen::{DisconnectedScreen, disconnected_screen};
+use crate::level_loading_screen::LevelLoadingScreen;
+use crate::title_screen::TitleScreen;
+use crate::widget_screen::WidgetScreen;
+use mcrs_minecraft_font::{ClientLanguage, Font, Span};
+use mcrs_minecraft_gui_scene::WHITE;
+use mcrs_minecraft_gui_screen::{ScreenEntry, ScreenStack, TopScreen};
 
 const LOADING_TIMEOUT: Duration = Duration::from_secs(30);
 const CREATED_WORLD_DELAY: Duration = Duration::from_millis(500);
@@ -57,6 +62,15 @@ impl Reason {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SessionScreen {
+    Bridge(Screen),
+    LevelLoading,
+    Disconnected,
+}
+
+const NO_SCREEN: SessionScreen = SessionScreen::Bridge(Screen::None);
+
 #[derive(Default)]
 pub(crate) struct LoadingTimes {
     joined_at: Option<Duration>,
@@ -71,47 +85,80 @@ pub(crate) struct SessionState<'w, 's> {
     ended: MessageReader<'w, 's, ConnectionEnded>,
     stopped: MessageReader<'w, 's, LocalServerStopped>,
     stack: Res<'w, ScreenStack>,
+    titles: Query<'w, 's, (), With<TitleScreen>>,
+    level_loading: Query<'w, 's, (), With<LevelLoadingScreen>>,
+    disconnected: Query<'w, 's, (), With<DisconnectedScreen>>,
     time: Res<'w, Time<Real>>,
+}
+
+fn shown_screen(session: &SessionState, screen: Screen) -> SessionScreen {
+    if !session.level_loading.is_empty() {
+        SessionScreen::LevelLoading
+    } else if !session.disconnected.is_empty() {
+        SessionScreen::Disconnected
+    } else {
+        SessionScreen::Bridge(screen)
+    }
 }
 
 pub(crate) fn follow_session(
     mut screen: ResMut<Screen>,
     mut session: SessionState,
     mut reason: ResMut<DisconnectReason>,
-    mut title: ResMut<TitleScreenState>,
     cursor: Option<Single<&mut CursorOptions, With<PrimaryWindow>>>,
     mut loading: Local<LoadingTimes>,
+    mut commands: Commands,
 ) {
-    let shown = *screen;
+    let shown = shown_screen(&session, *screen);
     if !matches!(
         shown,
-        Screen::Disconnected | Screen::Message(ScreenMessage::SavingWorld)
+        SessionScreen::Disconnected
+            | SessionScreen::Bridge(Screen::Message(ScreenMessage::SavingWorld))
     ) {
         reason.0 = None;
     }
-    let next = ended_screen(&mut session, &mut reason)
-        .or_else(|| stopped_screen(&mut session, &mut reason))
-        .or_else(|| entry_screen(shown, &session, &mut loading));
-    let Some(next) = next else {
+    let left = ended_screen(&mut session, &mut reason)
+        .or_else(|| stopped_screen(&mut session, &mut reason));
+    let Some(next) = left.or_else(|| entry_screen(shown, &session, &mut loading)) else {
         return;
     };
-    if next != Screen::LevelLoading {
+    if next != SessionScreen::LevelLoading {
         *loading = LoadingTimes::default();
     }
-    if next == Screen::Title {
-        title.end_fade();
+    if next == NO_SCREEN {
+        for stacked in session.stack.iter() {
+            commands
+                .entity(stacked)
+                .try_remove::<(ScreenEntry, TopScreen)>();
+        }
     }
     if let Some(mut cursor) = cursor {
-        if next == Screen::None {
+        if left.is_none() && next == NO_SCREEN {
             grab(&mut cursor, true);
-        } else if shown == Screen::None && session.stack.is_empty() {
+        } else if shown == NO_SCREEN && session.stack.is_empty() {
             grab(&mut cursor, false);
         }
     }
-    screen.set_if_neq(next);
+    match next {
+        SessionScreen::Bridge(next) => {
+            screen.set_if_neq(next);
+        }
+        _ if next == shown => {}
+        SessionScreen::LevelLoading => {
+            screen.set_if_neq(Screen::None);
+            commands.spawn(LevelLoadingScreen);
+        }
+        SessionScreen::Disconnected => {
+            screen.set_if_neq(Screen::None);
+            commands.spawn(DisconnectedScreen);
+        }
+    }
 }
 
-fn ended_screen(session: &mut SessionState, reason: &mut DisconnectReason) -> Option<Screen> {
+fn ended_screen(
+    session: &mut SessionState,
+    reason: &mut DisconnectReason,
+) -> Option<SessionScreen> {
     let mut next = None;
     let starting = session
         .local
@@ -125,7 +172,7 @@ fn ended_screen(session: &mut SessionState, reason: &mut DisconnectReason) -> Op
             reason.0 = Some(Reason::Connection(ended.reason.clone()));
         }
         next = Some(if session.local.is_some() {
-            Screen::Message(ScreenMessage::SavingWorld)
+            SessionScreen::Bridge(Screen::Message(ScreenMessage::SavingWorld))
         } else {
             after_session(reason)
         });
@@ -133,7 +180,10 @@ fn ended_screen(session: &mut SessionState, reason: &mut DisconnectReason) -> Op
     next
 }
 
-fn stopped_screen(session: &mut SessionState, reason: &mut DisconnectReason) -> Option<Screen> {
+fn stopped_screen(
+    session: &mut SessionState,
+    reason: &mut DisconnectReason,
+) -> Option<SessionScreen> {
     let joined = !session.joined.is_empty();
     let mut next = None;
     for LocalServerStopped(result) in session.stopped.read() {
@@ -150,40 +200,49 @@ fn stopped_screen(session: &mut SessionState, reason: &mut DisconnectReason) -> 
     next
 }
 
-fn after_session(reason: &DisconnectReason) -> Screen {
+fn after_session(reason: &DisconnectReason) -> SessionScreen {
     if reason.0.is_some() {
-        Screen::Disconnected
+        SessionScreen::Disconnected
     } else {
-        Screen::Title
+        NO_SCREEN
     }
 }
 
 fn entry_screen(
-    shown: Screen,
+    shown: SessionScreen,
     session: &SessionState,
     loading: &mut LoadingTimes,
-) -> Option<Screen> {
+) -> Option<SessionScreen> {
     let local = session.local.as_deref();
     match shown {
-        Screen::Title | Screen::SelectWorld | Screen::CreateWorld(_) => match local {
-            Some(local) if local.phase != LocalServerPhase::Stopping => {
-                Some(Screen::Message(match local.origin {
-                    LocalWorldOrigin::Opened => ScreenMessage::ReadingWorldData,
-                    LocalWorldOrigin::Created => ScreenMessage::PreparingWorldCreation,
-                }))
-            }
-            None if !session.joined.is_empty() => {
-                loading.joined_at = Some(session.time.elapsed());
-                Some(Screen::LevelLoading)
-            }
-            _ => None,
-        },
-        Screen::Message(
+        SessionScreen::Bridge(Screen::SelectWorld | Screen::CreateWorld(_)) => {
+            entered_screen(session, loading)
+        }
+        SessionScreen::Bridge(Screen::None) if !session.titles.is_empty() => {
+            entered_screen(session, loading)
+        }
+        SessionScreen::Bridge(Screen::Message(
             ScreenMessage::ReadingWorldData | ScreenMessage::PreparingWorldCreation,
-        ) => local
+        )) => local
             .is_some_and(|local| local.phase == LocalServerPhase::Running)
-            .then_some(Screen::LevelLoading),
-        Screen::LevelLoading => level_loading_closes(session, loading).then_some(Screen::None),
+            .then_some(SessionScreen::LevelLoading),
+        SessionScreen::LevelLoading => level_loading_closes(session, loading).then_some(NO_SCREEN),
+        _ => None,
+    }
+}
+
+fn entered_screen(session: &SessionState, loading: &mut LoadingTimes) -> Option<SessionScreen> {
+    match session.local.as_deref() {
+        Some(local) if local.phase != LocalServerPhase::Stopping => {
+            Some(SessionScreen::Bridge(Screen::Message(match local.origin {
+                LocalWorldOrigin::Opened => ScreenMessage::ReadingWorldData,
+                LocalWorldOrigin::Created => ScreenMessage::PreparingWorldCreation,
+            })))
+        }
+        None if !session.joined.is_empty() => {
+            loading.joined_at = Some(session.time.elapsed());
+            Some(SessionScreen::LevelLoading)
+        }
         _ => None,
     }
 }
@@ -212,6 +271,7 @@ pub(crate) fn show_failed_start(
     mut failures: MessageReader<WorldStoreFailed>,
     mut screen: ResMut<Screen>,
     mut reason: ResMut<DisconnectReason>,
+    mut commands: Commands,
 ) {
     let failed = failures.read().find_map(|failure| match failure {
         WorldStoreFailed::Create(error) | WorldStoreFailed::Play { error, .. } => Some(*error),
@@ -219,7 +279,31 @@ pub(crate) fn show_failed_start(
     });
     if let Some(error) = failed {
         reason.0 = Some(Reason::WorldStore(error));
-        screen.set_if_neq(Screen::Disconnected);
+        screen.set_if_neq(Screen::None);
+        commands.spawn(DisconnectedScreen);
+    }
+}
+
+impl WidgetScreen for DisconnectedScreen {
+    type Source = Res<'static, DisconnectReason>;
+
+    fn build_widgets(
+        &self,
+        extent: GuiExtent,
+        language: &ClientLanguage,
+        font: &Font,
+        source: &SystemParamItem<'_, '_, Self::Source>,
+    ) -> Option<impl IntoIterator<Item = Widget>> {
+        let title_key = source
+            .0
+            .as_ref()
+            .map_or("disconnect.lost", Reason::title_key);
+        let spans: Vec<Span> = source
+            .0
+            .iter()
+            .map(|reason| Span::new(reason.text(language), WHITE))
+            .collect();
+        disconnected_screen(extent, language, font, title_key, &spans)
     }
 }
 
@@ -234,14 +318,18 @@ mod tests {
         use crate::corpus_language::corpus_language;
         use crate::disconnected_screen::{self, disconnected_screen};
         use crate::level_loading_screen::level_loading_screen;
-        use crate::menu_test_app::{advance, caption, click, game_app, grab_mode, screen};
+        use crate::menu_test_app::{
+            Stacked, advance, caption, click, game_app, grab_mode, screen, stacked, tap_escape,
+        };
         use crate::message_screen;
         use mcrs_minecraft_font::Span;
         use mcrs_minecraft_gui_primitives::gui_test_assets::GUI;
         use mcrs_minecraft_gui_primitives::gui_test_assets::corpus_font;
         use mcrs_minecraft_gui_scene::WHITE;
+        use mcrs_minecraft_gui_screen::WorldShown;
 
         fn join(app: &mut App) -> Entity {
+            app.world_mut().spawn(Player);
             app.world_mut()
                 .spawn((
                     JoinedGame {
@@ -255,6 +343,14 @@ mod tests {
 
         fn end(app: &mut App, session: Entity, reason: ConnectionEnd) {
             app.world_mut().despawn(session);
+            let players: Vec<Entity> = app
+                .world_mut()
+                .query_filtered::<Entity, With<Player>>()
+                .iter(app.world())
+                .collect();
+            for player in players {
+                app.world_mut().despawn(player);
+            }
             app.world_mut().write_message(ConnectionEnded { reason });
             app.update();
         }
@@ -268,9 +364,10 @@ mod tests {
                 .single(app.world())
                 .unwrap();
             app.world_mut().despawn(player);
-            app.insert_resource(Screen::Title)
-                .insert_resource(CameraSectionReady(false));
+            app.insert_resource(WorldShown::Hidden);
+            app.insert_resource(CameraSectionReady(false));
             advance(&mut app, 0);
+            assert_eq!(stacked(&app), [Stacked::Title]);
 
             app.insert_resource(LocalServer {
                 phase: LocalServerPhase::Starting,
@@ -284,17 +381,17 @@ mod tests {
                 .map_unchanged(|resource| &mut resource.phase)
                 .set_if_neq(LocalServerPhase::Running);
             app.update();
-            assert_eq!(screen(&app), Screen::LevelLoading);
+            assert_eq!(stacked(&app), [Stacked::LevelLoading]);
             assert_eq!(caption(&app, WidgetId(0)), "Loading terrain...");
             let session = join(&mut app);
             advance(&mut app, 10_000);
-            assert_eq!(screen(&app), Screen::LevelLoading);
+            assert_eq!(stacked(&app), [Stacked::LevelLoading]);
             app.insert_resource(CameraSectionReady(true));
             advance(&mut app, 0);
             advance(&mut app, 499);
-            assert_eq!(screen(&app), Screen::LevelLoading);
+            assert_eq!(stacked(&app), [Stacked::LevelLoading]);
             advance(&mut app, 1);
-            assert_eq!(screen(&app), Screen::None);
+            assert!(stacked(&app).is_empty());
             assert_eq!(grab_mode(&mut app), CursorGrabMode::Locked);
 
             end(&mut app, session, ConnectionEnd::Left);
@@ -303,16 +400,16 @@ mod tests {
             app.world_mut().remove_resource::<LocalServer>();
             app.world_mut().write_message(LocalServerStopped(Ok(())));
             app.update();
-            assert_eq!(screen(&app), Screen::Title);
+            assert_eq!(stacked(&app), [Stacked::Title]);
 
             app.insert_resource(CameraSectionReady(false));
             let session = join(&mut app);
             app.update();
-            assert_eq!(screen(&app), Screen::LevelLoading);
+            assert_eq!(stacked(&app), [Stacked::LevelLoading]);
             advance(&mut app, 29_999);
-            assert_eq!(screen(&app), Screen::LevelLoading);
+            assert_eq!(stacked(&app), [Stacked::LevelLoading]);
             advance(&mut app, 1);
-            assert_eq!(screen(&app), Screen::None);
+            assert!(stacked(&app).is_empty());
             end(
                 &mut app,
                 session,
@@ -320,17 +417,21 @@ mod tests {
             );
             let shown = |app: &App| {
                 (
-                    screen(app),
+                    stacked(app),
                     caption(app, disconnected_screen::TITLE),
                     caption(app, disconnected_screen::REASON),
                 )
             };
             let disconnected = |title: &str, reason: &str| {
-                (Screen::Disconnected, title.to_owned(), reason.to_owned())
+                (
+                    vec![Stacked::Disconnected],
+                    title.to_owned(),
+                    reason.to_owned(),
+                )
             };
             assert_eq!(shown(&app), disconnected("Connection Lost", "Timed out"));
             click(&mut app, 150, 145);
-            assert_eq!(screen(&app), Screen::Title);
+            assert_eq!(stacked(&app), [Stacked::Title]);
 
             app.world_mut()
                 .write_message(LocalServerStopped(Err(LocalServerError::Held)));
@@ -365,18 +466,31 @@ mod tests {
             app.world_mut()
                 .write_message(LocalServerStopped(Err(LocalServerError::Panicked)));
             app.update();
-            assert_eq!(screen(&app), Screen::None);
+            assert!(stacked(&app).is_empty());
             end(
                 &mut app,
                 session,
                 ConnectionEnd::Lost("Connection closed".to_owned()),
             );
-            assert_eq!(screen(&app), Screen::Disconnected);
+            assert_eq!(stacked(&app), [Stacked::Disconnected]);
             assert_eq!(caption(&app, disconnected_screen::TITLE), "Connection Lost");
             assert_eq!(
                 caption(&app, disconnected_screen::REASON),
                 "Connection closed"
             );
+        }
+
+        #[test]
+        fn leaving_a_remote_world_closes_its_screens_and_shows_the_title() {
+            let mut app = game_app();
+            app.insert_resource(Screen::None);
+            let session = join(&mut app);
+            app.update();
+            tap_escape(&mut app);
+            assert_eq!(stacked(&app), [Stacked::Pause]);
+            end(&mut app, session, ConnectionEnd::Left);
+            app.update();
+            assert_eq!(stacked(&app), [Stacked::Title]);
         }
 
         #[test]

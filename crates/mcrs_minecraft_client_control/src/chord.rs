@@ -49,7 +49,7 @@ mod tests {
 
     #[test]
     fn a_chord_reads_its_key_names_in_order() {
-        let cases: [(&str, Result<&[KeyCode], ChordError>); 6] = [
+        let cases: [(&str, Result<&[KeyCode], ChordError>); 8] = [
             ("F3+F4", Ok(&[KeyCode::F3, KeyCode::F4])),
             (
                 "e+KeyE+1+Digit1",
@@ -62,6 +62,11 @@ mod tests {
             ),
             ("ShiftLeft+Slash", Ok(&[KeyCode::ShiftLeft, KeyCode::Slash])),
             ("A+B+C+D+E", Err(ChordError::TooManyKeys)),
+            (
+                "escape+f3+shiftleft",
+                Ok(&[KeyCode::Escape, KeyCode::F3, KeyCode::ShiftLeft]),
+            ),
+            ("keye+DIGIT1", Ok(&[KeyCode::KeyE, KeyCode::Digit1])),
             ("KeyEE", Err(ChordError::UnknownKey)),
             ("F3+", Err(ChordError::UnknownKey)),
         ];

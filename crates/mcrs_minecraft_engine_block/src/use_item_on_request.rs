@@ -1,8 +1,11 @@
 use bevy_ecs::entity::Entity;
 use bevy_ecs::message::{Message, MessageWriter};
 use bevy_ecs::observer::On;
+use bevy_ecs::query::With;
+use bevy_ecs::system::Query;
 use bevy_math::Vec3;
 use mcrs_minecraft_core::Direction;
+use mcrs_minecraft_engine_player::UnloadedClient;
 use mcrs_minecraft_network::event::Received;
 use mcrs_minecraft_protocol::VarInt;
 use mcrs_minecraft_protocol_game::Hand;
@@ -21,11 +24,15 @@ pub struct UseItemOnRequest {
 
 pub(crate) fn handle_use_item_on(
     on: On<Received<ServerboundUseItemOn>>,
+    players: Query<(), With<UnloadedClient>>,
     mut writer: MessageWriter<UseItemOnRequest>,
 ) {
     let Some(p) = on.packet() else {
         return;
     };
+    if players.contains(on.entity) {
+        return;
+    }
     writer.write(UseItemOnRequest {
         entity: on.entity,
         hand: p.hand,

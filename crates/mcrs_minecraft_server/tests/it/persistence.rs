@@ -80,7 +80,11 @@ fn scratch_world_at(name: &str, seed: i64, dimensions: Dimensions) -> PathBuf {
     dir
 }
 
-fn block_at(world: &mut World, dimension: Entity, pos: BlockPos) -> Option<BlockStateId> {
+pub(crate) fn block_at(
+    world: &mut World,
+    dimension: Entity,
+    pos: BlockPos,
+) -> Option<BlockStateId> {
     let index = world.get::<SectionIndex>(dimension)?;
     let section = index.get(SectionPos::from(pos))?;
     if world.get::<SectionStage>(section) != Some(&SectionStage::Loaded) {

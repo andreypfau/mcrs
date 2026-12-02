@@ -1,4 +1,5 @@
-use crate::tick::TickSet;
+use crate::game_pause::game_tick_runs;
+use crate::tick::{GameTickSystems, TickSet};
 use crate::world::lifecycle::ticket::TicketPlugin;
 use crate::world::storage::column::ColumnPlugin;
 use bevy_app::{App, FixedUpdate, Plugin};
@@ -20,6 +21,7 @@ impl Plugin for DimensionPlugin {
             )
                 .chain(),
         );
+        app.configure_sets(FixedUpdate, GameTickSystems.run_if(game_tick_runs));
         app.add_plugins(TicketPlugin);
         app.add_plugins(ColumnPlugin);
     }

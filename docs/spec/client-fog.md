@@ -120,7 +120,8 @@ Out of scope, one line for each:
 
 ### CFOG-TYPE-001: Camera medium
 
-- **Observer:** a player: the kind of fog, and the field of view of CCAM-FOV-005, step 3.
+- **Observer:** a player: the kind of fog in the frame, and the field of view of the next frame
+  (CCAM-FOV-005, step 3).
 - **Inputs:** the camera position `P` of the frame; the forward, up and left unit vectors `F`,
   `U` and `L` of the camera; the FOV option `O` (CCAM-OPT-001); the width and the height of the
   image; the blocks and the fluids of the world.
@@ -141,11 +142,18 @@ Out of scope, one line for each:
   7. Else go to the next point. When no point gives a medium, the medium is air.
 - **Postconditions:**
   - The rules of this document apply when the medium is air.
-  - CCAM-FOV-005 step 3 applies when the medium is water or lava.
+  - The fog of a frame uses the medium that this test gives in the same frame. The client runs the
+    test after it places the camera (CCAM-TIME-002, step 2) and after it calculates the field of
+    view.
+  - CCAM-FOV-005 step 3 applies in the next frame, when the medium is water or lava. The field of
+    view of a frame uses the medium of the previous frame. The medium is air in the first frame
+    of a world.
   - The near plane of this test uses `O`, not the field of view of the frame.
 - **Edge cases:** a point in a cell of powder snow stops the test before a later point in water.
 
-Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
+Provenance: `source_suggested`. Kind: semantic. Confidence: medium. Experiment: record frames at 240
+Hz and dive through the surface of the water with the camera. The fog changes in the first frame
+under the surface. The field of view changes in the next frame.
 
 ---
 

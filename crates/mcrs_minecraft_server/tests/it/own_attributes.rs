@@ -97,6 +97,7 @@ fn atr_net_003_the_own_player_gets_each_change_of_its_sprint_modifier() {
     app.add_plugins((VanillaEntityAttributesPlugin, VanillaSprintAttributePlugin));
     let mut server = PlayServer::start(app, &[], 0);
     let (anchor, _) = server.join(Uuid::from_u128(1), "Sprinter");
+    server.load(anchor);
     let entity_id = player_network_id(server.session_of(anchor).unwrap());
     let sprint = |server: &mut PlayServer, action| {
         own_updates(&server.send(
@@ -206,6 +207,7 @@ fn atr_net_003_a_tracking_player_gets_the_sprint_modifier_of_the_player_it_track
     let sprinter = server.admit(server.dim, Uuid::from_u128(1), "Sprinter");
     let watcher = server.admit(server.dim, Uuid::from_u128(2), "Watcher");
     server.ticks_all(3);
+    server.load(sprinter);
     let sprinter_session = server.session_of(sprinter).unwrap();
     let watcher_session = server.session_of(watcher).unwrap();
     let entity_id = player_network_id(sprinter_session);

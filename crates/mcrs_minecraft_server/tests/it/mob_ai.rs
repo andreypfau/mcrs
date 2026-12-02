@@ -2,7 +2,8 @@ use bevy_ecs::prelude::*;
 use bevy_math::DVec3;
 use mcrs_minecraft_command_engine::CommandPlugin;
 use mcrs_minecraft_command_vanilla::{VanillaCommands, VanillaCommandsPlugin};
-use mcrs_minecraft_engine_brain::MobAi;
+use mcrs_minecraft_damage::Vitals;
+use mcrs_minecraft_engine_brain::{BrainState, MobAi};
 use mcrs_minecraft_entity::EntityTypeData;
 use mcrs_minecraft_goals::VanillaBrain;
 use mcrs_minecraft_protocol::Bounded;
@@ -248,6 +249,36 @@ fn summoned_cows_sheep_and_chickens_get_their_brains_and_stroll() {
             farthest > 1.5,
             "{:?}: an animal strolls away from where it landed",
             kind.entity_type
+        );
+    }
+}
+
+#[test]
+fn pld_dth_006_a_player_without_health_resets_no_idle_time_of_a_pig() {
+    for (health, resets) in [(20.0, true), (0.0, false)] {
+        let (mut server, operator) = start();
+        run(
+            &mut server,
+            operator,
+            "summon minecraft:pig 8 64 8 {PersistenceRequired:1b}",
+        );
+        let player = server.player(operator);
+        server
+            .world()
+            .entity_mut(player)
+            .insert(Vitals::new(health));
+        server.ticks(operator, 40);
+        let world = server.world();
+        let idle: Vec<u32> = world
+            .query::<&BrainState>()
+            .iter(world)
+            .map(|state| state.idle_time)
+            .collect();
+        assert_eq!(idle.len(), 1, "health {health}: the pig has a brain");
+        assert_eq!(
+            idle.iter().all(|idle| *idle == 0),
+            resets,
+            "health {health}: idle time {idle:?}"
         );
     }
 }

@@ -3,11 +3,13 @@ use crate::gui_batch::GuiBatch;
 use crate::gui_batch_build::build_gui_batch;
 use crate::gui_glint::{GuiGlint, write_gui_glint};
 use crate::panorama_spin::{panorama_shows, spin_panorama};
+use crate::project_backdrop::project_backdrop;
 use bevy::prelude::*;
 use bevy::render::RenderApp;
 use bevy::render::extract_resource::ExtractResource;
 use bevy::render::extract_resource::ExtractResourcePlugin;
 use mcrs_minecraft_font::GlyphCache;
+use mcrs_minecraft_gui_atlas::GuiAtlasLayout;
 use mcrs_minecraft_gui_atlas::GuiImages;
 use mcrs_minecraft_gui_primitives::Tooltip;
 use mcrs_minecraft_gui_primitives::build_icon_meshes;
@@ -16,9 +18,14 @@ use mcrs_minecraft_gui_scene::GuiConfig;
 use mcrs_minecraft_gui_scene::GuiFade;
 use mcrs_minecraft_gui_scene::GuiLayer;
 use mcrs_minecraft_gui_scene::GuiPhase;
+use mcrs_minecraft_gui_scene::GuiSize;
 use mcrs_minecraft_gui_scene::spawn_layer;
 use mcrs_minecraft_gui_scene::{gui_frame_changed, layer_stale};
+use mcrs_minecraft_gui_screen::Backdrop;
+use mcrs_minecraft_gui_screen::BackdropInset;
 use mcrs_minecraft_gui_screen::ScreenStack;
+use mcrs_minecraft_gui_screen::TopScreen;
+use mcrs_minecraft_gui_screen::WorldShown;
 use mcrs_minecraft_item_icon::IconMeshes;
 use mcrs_minecraft_model::item_model_bake::ItemModels;
 use mcrs_minecraft_render::PanoramaView;
@@ -66,6 +73,22 @@ impl Plugin for GuiRenderPlugin {
                     spin_panorama
                         .in_set(GuiPhase::Batch)
                         .run_if(resource_exists::<PanoramaView>.and_then(panorama_shows)),
+                    project_backdrop.in_set(GuiPhase::Draw).run_if(
+                        resource_exists::<PanoramaView>.and_then(
+                            any_match_filter::<Added<TopScreen>>
+                                .or_else(any_component_removed::<TopScreen>)
+                                .or_else(
+                                    any_match_filter::<(
+                                        With<TopScreen>,
+                                        Or<(Changed<Backdrop>, Changed<BackdropInset>)>,
+                                    )>,
+                                )
+                                .or_else(any_component_removed::<BackdropInset>)
+                                .or_else(resource_changed::<WorldShown>)
+                                .or_else(resource_changed::<GuiSize>)
+                                .or_else(resource_exists_and_changed::<GuiAtlasLayout>),
+                        ),
+                    ),
                 ),
             );
     }

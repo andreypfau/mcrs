@@ -6,6 +6,7 @@ extern crate std;
 
 mod argb_color;
 mod attack_animation;
+mod attack_range;
 mod attribute_id;
 mod attribute_modifier;
 mod attribute_modifiers;
@@ -112,6 +113,7 @@ mod undecoded_wire_value;
 
 pub use argb_color::ArgbColor;
 pub use attack_animation::AttackAnimation;
+pub use attack_range::AttackRange;
 pub use attribute_id::AttributeId;
 pub use attribute_modifier::AttributeModifier;
 pub use attribute_modifiers::AttributeModifiers;

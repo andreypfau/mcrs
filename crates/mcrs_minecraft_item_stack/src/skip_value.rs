@@ -113,7 +113,7 @@ pub(crate) fn skip_value(
             skip.var_int(input)?;
             skip.bytes(input, F32)
         }
-        AttackRange => skip.bytes(input, 6 * F32),
+        AttackRange => value(BuiltinKey::AttackRange, input),
         Equippable => value(BuiltinKey::Equippable, input),
         DeathProtection => skip.list(input, consume_effect),
         BlocksAttacks => {

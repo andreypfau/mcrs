@@ -237,8 +237,11 @@ Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
   `minecraft`.
 - **Blocked chest:** a chest is blocked when one of these conditions is true:
   1. The block above it is a redstone conductor.
-  2. A cat that sits is in the box of one block above it.
-  3. The chest is one half of a double chest, and the other half meets condition 1 or 2.
+  2. A cat (`minecraft:cat`) that sits is in the box of one block above it. A cat sits when its
+     entity data has the sitting pose: bit 0 of the entry 18 (`entity-tracking.md`, TRK-DATA-007).
+  3. The chest has another half, and the other half meets condition 1 or 2.
+     `block-entity-models.md`, BEM-SHAPE-011, states the other half. When the chest has no other
+     half, condition 3 is false.
 - **Postconditions:**
   - A miss is never a spectator target.
   - A mob, a player, an item frame and an armor stand are never spectator targets.
@@ -338,7 +341,8 @@ Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
   5. The active item is not an attack range item, or the hit point is in the reach of that item.
      The hit point is in the reach when its distance from the eye of the local player is from
      `min − m` to `max + m`, both included. `min`, `max` and `m` are the values of `reach.md`,
-     RCH-RNG-003.
+     RCH-RNG-003. The client reads them from the component `minecraft:attack_range` of the item.
+     `item-stack.md`, STK-SHP-064, states its wire form.
 - **Postconditions:**
   - With no modifier of the attribute `attack_speed`, `D = 5`. Then the full sprite never shows,
     for example with an empty hand.

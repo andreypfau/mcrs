@@ -8,6 +8,7 @@ use mcrs_minecraft_font::{ClientLanguage, Font, Span};
 use mcrs_minecraft_gui_primitives::{draw_str, draw_text};
 use mcrs_minecraft_gui_scene::GuiQuad;
 use mcrs_minecraft_gui_scene::GuiSize;
+use mcrs_minecraft_gui_scene::QuadSink;
 use mcrs_minecraft_gui_scene::WHITE;
 
 const ROW: i32 = 12;
@@ -62,7 +63,7 @@ pub(super) fn suggestion_list(
     font: &Font,
     screen: &ChatScreen,
     rows: &ListRows,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     let count = screen.suggestion_len();
     let rect = rows.rect;
@@ -110,7 +111,7 @@ pub(super) fn hint_lines(
     font: &Font,
     language: &ClientLanguage,
     screen: &ChatScreen,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) {
     let hints = screen.hints();
     let width = |hint: &Hint| match hint {

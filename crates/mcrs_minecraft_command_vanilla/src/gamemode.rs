@@ -1,4 +1,4 @@
-use crate::select::{SelectionBuffers, SelfSource, targets_or_self};
+use crate::select::{DeadPlayers, SelectionBuffers, SelfSource, targets_or_self};
 use crate::set::{VanillaCommands, VanillaContext};
 use bevy_ecs::prelude::*;
 use mcrs_command::{ArgumentHandle, BuildError, NodeId};
@@ -64,6 +64,7 @@ pub(crate) fn run(
             command.target,
             "argument.entity.notfound.player",
             SelfSource::Player,
+            DeadPlayers::Skip,
             targets,
         )?;
         let mut changed: i32 = 0;

@@ -1,11 +1,21 @@
+use bevy::prelude::*;
 use mcrs_minecraft_client_options::{ClientOptions, FOV_RANGE};
 use mcrs_minecraft_client_widget::{
     Alignment, BUTTON_GAP, BUTTON_HEIGHT, BUTTON_WIDTH, Child, DONE_BUTTON_WIDTH, Grid, GuiExtent,
-    HeaderContentFooter, LayoutCell, Overflow, Padding, RowFill, Slider, Stack, Widget, WidgetId,
-    WidgetKind, WidgetValue, text_line_extent,
+    GuiInput, HeaderContentFooter, LayoutCell, Overflow, Padding, RowFill, Slider, Stack, Widget,
+    WidgetId, WidgetKind, WidgetValue, text_line_extent,
 };
+use mcrs_minecraft_gui_screen::ScreenEntry;
+use mcrs_minecraft_gui_screen::WorldPause;
 
+use crate::accessibility_settings_screen::AccessibilitySettingsScreen;
+use crate::controls_screen::ControlsScreen;
+use crate::menu::Menu;
+use crate::menu_draw::MenuLayer;
 use crate::option_caption::option_caption;
+use crate::option_screen::{OptionInput, OptionLayout, OptionScreen};
+use crate::video_settings_screen::VideoSettingsScreen;
+use crate::widgets_of::widgets_of;
 use mcrs_minecraft_font::{ClientLanguage, Font};
 
 pub(crate) const TITLE: WidgetId = WidgetId(0);
@@ -17,6 +27,10 @@ pub(crate) const CONTROLS: WidgetId = WidgetId(5);
 
 const HEADER_HEIGHT: i32 = 61;
 const NORMAL_FOV: u8 = 70;
+
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[require(ScreenEntry, MenuLayer, WorldPause = WorldPause::Pause)]
+pub(crate) struct OptionsScreen;
 
 pub(crate) fn options_screen(
     screen: GuiExtent,
@@ -126,5 +140,28 @@ pub(crate) fn write_option(options: &mut ClientOptions, widget: &Widget) {
         && let Some(fov) = u8::try_from(fov).ok()
     {
         options.fov = fov;
+    }
+}
+
+impl OptionScreen for OptionsScreen {
+    const DONE: WidgetId = DONE;
+
+    fn menu(layout: OptionLayout, extent: GuiExtent, input: GuiInput) -> Option<Menu> {
+        let widgets = options_screen(extent, layout.language, layout.font, layout.options.fov)?;
+        Some(Menu::new(widgets_of(extent, input, widgets)?))
+    }
+
+    fn write_option(options: &mut ClientOptions, widget: &Widget, _input: OptionInput) {
+        write_option(options, widget);
+    }
+
+    fn open(widget: WidgetId, mut commands: Commands) -> bool {
+        match widget {
+            VIDEO => commands.spawn(VideoSettingsScreen),
+            ACCESSIBILITY => commands.spawn(AccessibilitySettingsScreen),
+            CONTROLS => commands.spawn(ControlsScreen),
+            _ => return false,
+        };
+        true
     }
 }

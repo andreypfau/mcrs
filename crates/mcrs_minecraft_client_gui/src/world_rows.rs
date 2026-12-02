@@ -10,6 +10,7 @@ use crate::select_world_screen::{DELETE, LIST, PLAY, search_query, shown_worlds}
 use crate::world_entry::{DOTS_FRAME_MS, LocalOffset, loading_entry, world_entry};
 use mcrs_minecraft_font::{ClientLanguage, Font};
 use mcrs_minecraft_gui_scene::gui_clock;
+use mcrs_minecraft_gui_screen::TopScreen;
 
 const ROW_INSET: i32 = 2;
 
@@ -32,7 +33,7 @@ pub(crate) struct ShownRows {
 )]
 #[cfg_attr(mcrs_lint, mcrs::alloc_sites(26))]
 pub(crate) fn project_world_rows(
-    mut menu: ResMut<Menu>,
+    mut menu: Single<&mut Menu, With<TopScreen>>,
     worlds: Res<WorldList>,
     language: Res<ClientLanguage>,
     font: Res<Font>,
@@ -61,7 +62,7 @@ pub(crate) fn project_world_rows(
         shown
             .worlds
             .extend(shown_worlds(&worlds, &shown.query).map(|(index, _)| index));
-        let menu = &mut *menu;
+        let menu = &mut **menu;
         menu.rows.clear();
         if reading {
             menu.widgets.set_rows(LIST, 1);
@@ -96,7 +97,7 @@ pub(crate) fn project_world_rows(
         if shown.dots_frame != dots_frame {
             shown.dots_frame = dots_frame;
             let entry = loading(&menu.widgets, &language, &font, &time);
-            let menu = &mut *menu;
+            let menu = &mut **menu;
             menu.rows.clear();
             menu.rows.push(entry);
         }

@@ -86,7 +86,9 @@ packet does not decode. The block does not change. This rule rests on one observ
 
 **BRK-REQ-005** (`source_suggested`, semantic). The server ignores a request, and sends no
 acknowledgement, until the client has loaded. The client has loaded after it sends `player_loaded`, or
-60 ticks after the player joins or respawns. See experiment E28.
+60 ticks after the player joins or respawns.
+The client of a dead player stays not loaded until the server accepts the respawn request, also
+after `player_loaded` or 60 ticks (`player-death.md`, PLD-DTH-005). See experiment E28.
 
 **BRK-REQ-006** (`source_suggested`, semantic). For action 2, an observer gets `block_destruction` when
 the distance from its position to the block corner is less than 32. The breaker does not get it. See

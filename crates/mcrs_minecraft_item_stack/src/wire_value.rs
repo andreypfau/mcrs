@@ -7,6 +7,7 @@ use core::num::NonZeroU8;
 use mcrs_minecraft_banner_pattern::BannerPattern;
 use mcrs_minecraft_item_component::ArgbColor;
 use mcrs_minecraft_item_component::AttackAnimation;
+use mcrs_minecraft_item_component::AttackRange;
 use mcrs_minecraft_item_component::AttributeId;
 use mcrs_minecraft_item_component::AttributeModifier;
 use mcrs_minecraft_item_component::AttributeModifiers;
@@ -223,6 +224,7 @@ fn read_flat_value<L: NameLookup>(
         }),
         BuiltinKey::Tool => Builtin::Tool(reader.tool(input)?),
         BuiltinKey::Equippable => Builtin::Equippable(reader.equippable(input)?),
+        BuiltinKey::AttackRange => Builtin::AttackRange(reader.attack_range(input)?),
         BuiltinKey::PiercingWeapon => Builtin::PiercingWeapon(reader.piercing_weapon(input)?),
         BuiltinKey::AttackAnimation => {
             Builtin::AttackAnimation(AttackAnimation(reader.swing_animation(input)?))
@@ -333,6 +335,10 @@ impl<L: NameLookup> Reader<'_, L> {
             .ok_or(WireError::UnexpectedEnd)?;
         *input = rest;
         Ok(*bytes)
+    }
+
+    fn float(&self, input: &mut &[u8]) -> Result<f32, WireError> {
+        Ok(f32::from_be_bytes(self.bytes(input)?))
     }
 
     fn boolean(&self, input: &mut &[u8]) -> Result<bool, WireError> {
@@ -524,6 +530,17 @@ impl<L: NameLookup> Reader<'_, L> {
 
     fn identifier_buf(&self, input: &mut &[u8]) -> Result<ResourceLocationBuf, WireError> {
         Ok(self.identifier(input)?.to_buf())
+    }
+
+    fn attack_range(&self, input: &mut &[u8]) -> Result<AttackRange, WireError> {
+        Ok(AttackRange {
+            min_reach: self.float(input)?,
+            max_reach: self.float(input)?,
+            min_creative_reach: self.float(input)?,
+            max_creative_reach: self.float(input)?,
+            hitbox_margin: self.float(input)?,
+            mob_factor: self.float(input)?,
+        })
     }
 
     fn piercing_weapon(&self, input: &mut &[u8]) -> Result<PiercingWeapon, WireError> {
@@ -873,6 +890,17 @@ pub(crate) fn write_value<L: NameLookup>(
         }
         Builtin::Tool(tool) => writer.tool(tool, output)?,
         Builtin::Equippable(equippable) => writer.equippable(equippable, output)?,
+        Builtin::AttackRange(range) => {
+            let values = [
+                range.min_reach,
+                range.max_reach,
+                range.min_creative_reach,
+                range.max_creative_reach,
+                range.hitbox_margin,
+                range.mob_factor,
+            ];
+            output.extend(values.into_iter().flat_map(f32::to_be_bytes));
+        }
         Builtin::PiercingWeapon(weapon) => writer.piercing_weapon(weapon, output)?,
         Builtin::AttackAnimation(AttackAnimation(swing))
         | Builtin::InteractAnimation(InteractAnimation(swing)) => {

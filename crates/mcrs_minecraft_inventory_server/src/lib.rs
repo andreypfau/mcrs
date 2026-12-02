@@ -19,6 +19,7 @@ mod menu_queue;
 mod menu_slots;
 mod menu_sync;
 mod open_menu_sync;
+mod refuse_menu_of_dead;
 mod send_full_state;
 mod sent_selected;
 mod sent_stack;
