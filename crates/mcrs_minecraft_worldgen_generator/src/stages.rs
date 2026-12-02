@@ -49,7 +49,7 @@ use crate::structures::index::{BiomeLookup, StructureIndex};
 use crate::structures::place::{column_clip, place_structures};
 use crate::task::{CancellationToken, ColumnSource};
 use crate::{
-    BetaCaveBlockIds, ClimateBox, ColumnBiomes, ColumnBlocks, SURFACE_LEVELS, SurfaceIds,
+    AQUIFER_MEMORY, BetaCaveBlockIds, ClimateBox, ColumnBiomes, ColumnBlocks, SurfaceIds,
     SurfaceStates, apply_beta_carvers, apply_beta_surface, apply_material_surface,
     beta_surface_rng, fill_column_dense_any, spans_dimension,
 };
@@ -427,7 +427,7 @@ pub fn fill_column(
         }
         ColumnGenerator::Flat(_) => return None,
     }
-    SURFACE_LEVELS.with_borrow_mut(|levels| filled.fluid.keep_surface_levels(levels));
+    AQUIFER_MEMORY.with_borrow_mut(|levels| filled.fluid.keep_memory(levels));
 
     let terrain = terrain_maps(ctx, column);
 

@@ -4,12 +4,12 @@ use mcrs_minecraft_noise::sample_grid::SampleGrid;
 use mcrs_minecraft_resource::rl;
 use mcrs_minecraft_worldgen_density::aquifer::{FluidField, point_barrier};
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
+use mcrs_minecraft_worldgen_density::aquifer_memory::AquiferMemory;
 use mcrs_minecraft_worldgen_density::compile::build_router;
 use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_density::router::{
     FINAL_DENSITY, NoiseGeneratorSettings, NoiseRouter, RouterBlocks,
 };
-use mcrs_minecraft_worldgen_density::surface_levels::SurfaceLevels;
 use mcrs_minecraft_worldgen_testing as corpus;
 
 const BLOCKS: RouterBlocks = RouterBlocks {
@@ -94,10 +94,10 @@ fn a_surface_level_does_not_depend_on_the_volume_around_it() {
 }
 
 #[test]
-fn kept_surface_levels_do_not_change_a_field() {
+fn kept_aquifer_memory_does_not_change_a_field() {
     let first = overworld(42, |_| {});
     let second = overworld(2, |_| {});
-    let mut kept = SurfaceLevels::default();
+    let mut kept = AquiferMemory::default();
     let mut warm_cells = AquiferCells::default();
     warm_cells.cover(
         &first,
@@ -120,7 +120,7 @@ fn kept_surface_levels_do_not_change_a_field() {
         let mut warm = FluidField::new(router, &mut kept, &mut warm_cells, min, max);
         let mut cold = FluidField::new(
             router,
-            &mut SurfaceLevels::default(),
+            &mut AquiferMemory::default(),
             &mut cold_cells,
             min,
             max,
@@ -139,7 +139,7 @@ fn kept_surface_levels_do_not_change_a_field() {
                 }
             }
         }
-        warm.keep_surface_levels(&mut kept);
+        warm.keep_memory(&mut kept);
     }
     assert_eq!(checked, 7 * 6 * 6 * first.noise.height as usize);
 }
@@ -149,14 +149,14 @@ fn caches_filled_by_a_replaced_router_are_not_reused() {
     let mut router = overworld(42, |_| {});
     let volume = column_volume(&router, 0, 0);
     let (min, max) = (volume.min_block(), volume.max_block());
-    let mut kept = SurfaceLevels::default();
+    let mut kept = AquiferMemory::default();
     let mut warm_cells = AquiferCells::default();
     let mut ws = Workspace::new();
     let mut warm = FluidField::new(&router, &mut kept, &mut warm_cells, min, max);
     for y in min.y..=max.y {
         warm.substance(0, y, 0, 0.0, &mut point_barrier(&router, &mut ws));
     }
-    warm.keep_surface_levels(&mut kept);
+    warm.keep_memory(&mut kept);
     router = overworld(42, |raw| {
         let surface = raw["aquifers"]["surface_level"].take();
         raw["aquifers"]["surface_level"] = serde_json::json!({
@@ -170,7 +170,7 @@ fn caches_filled_by_a_replaced_router_are_not_reused() {
     let mut warm = FluidField::new(&router, &mut kept, &mut warm_cells, min, max);
     let mut cold = FluidField::new(
         &router,
-        &mut SurfaceLevels::default(),
+        &mut AquiferMemory::default(),
         &mut cold_cells,
         min,
         max,
@@ -223,14 +223,14 @@ fn check_parity(router: &NoiseRouter) {
         let (mut oracle_cells, mut fast_cells) = (AquiferCells::default(), AquiferCells::default());
         let mut oracle = FluidField::new(
             router,
-            &mut SurfaceLevels::default(),
+            &mut AquiferMemory::default(),
             &mut oracle_cells,
             volume.min_block(),
             volume.max_block(),
         );
         let mut fast = FluidField::new(
             router,
-            &mut SurfaceLevels::default(),
+            &mut AquiferMemory::default(),
             &mut fast_cells,
             volume.min_block(),
             volume.max_block(),

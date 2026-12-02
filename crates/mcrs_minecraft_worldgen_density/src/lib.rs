@@ -6,6 +6,7 @@ pub mod density_function_type_keys;
 pub mod registry_keys;
 pub mod aquifer;
 pub mod aquifer_cells;
+pub mod aquifer_memory;
 pub mod beta;
 #[cfg(feature = "jit")]
 mod block_jit;
@@ -52,7 +53,6 @@ pub mod router;
 pub mod router_key;
 #[cfg(feature = "jit")]
 mod skip_guard;
-pub mod surface_levels;
 mod window;
 #[cfg(feature = "jit")]
 mod y_octave_table;

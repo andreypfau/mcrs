@@ -36,6 +36,7 @@ use mcrs_minecraft_resource::NarrowError;
 use mcrs_minecraft_worldgen::beard::{Beard, BeardScratch};
 use mcrs_minecraft_worldgen_density::aquifer::{FluidField, FluidStatus};
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
+use mcrs_minecraft_worldgen_density::aquifer_memory::AquiferMemory;
 use mcrs_minecraft_worldgen_density::cell::{CELL_BOUNDS_SLACK, corner_bounds, sampled_bounds};
 use mcrs_minecraft_worldgen_density::column_bound::ColumnBoundScratch;
 use mcrs_minecraft_worldgen_density::program::Workspace;
@@ -43,7 +44,6 @@ use mcrs_minecraft_worldgen_density::router::{
     FINAL_DENSITY, NoiseRouter, TEMPERATURE, VEGETATION,
 };
 use mcrs_minecraft_worldgen_density::router_key::RouterKey;
-use mcrs_minecraft_worldgen_density::surface_levels::SurfaceLevels;
 use mcrs_voxel::{BlockStateId, ColumnPos};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -94,7 +94,7 @@ impl LatticePlanes {
 
 thread_local! {
     static LATTICE_PLANES: RefCell<LatticePlanes> = RefCell::new(LatticePlanes::default());
-    static SURFACE_LEVELS: RefCell<SurfaceLevels> = RefCell::new(SurfaceLevels::default());
+    static AQUIFER_MEMORY: RefCell<AquiferMemory> = RefCell::new(AquiferMemory::default());
 }
 
 fn plane_key(node_x: i32, node_z: i32) -> i64 {
@@ -756,7 +756,7 @@ pub fn base_column(
         IVec3::new(x, min_y + height - 1, z),
     );
     let mut cells = AquiferCells::default();
-    let mut fluid = SURFACE_LEVELS
+    let mut fluid = AQUIFER_MEMORY
         .with_borrow_mut(|levels| FluidField::new(router, levels, &mut cells, min, max));
     let mut barrier_buffer = Vec::new();
     let mut barrier_at = volume_barrier(router, ws, &volume, &mut barrier_buffer);
@@ -772,7 +772,7 @@ pub fn base_column(
             &mut barrier_at,
         );
     }
-    SURFACE_LEVELS.with_borrow_mut(|levels| fluid.keep_surface_levels(levels));
+    AQUIFER_MEMORY.with_borrow_mut(|levels| fluid.keep_memory(levels));
     (min_y, column)
 }
 
@@ -1059,7 +1059,7 @@ pub fn fill_column_dense_any<'a>(
     ) {
         return None;
     }
-    SURFACE_LEVELS.with_borrow_mut(|levels| fluid.keep_surface_levels(levels));
+    AQUIFER_MEMORY.with_borrow_mut(|levels| fluid.keep_memory(levels));
     Some(FilledColumn {
         biomes,
         tops,
@@ -1075,7 +1075,7 @@ pub fn column_fluid_field<'a>(
     block_z: i32,
 ) -> FluidField<'a> {
     let (min, max) = fill_bounds(noise_router, block_x, block_z, block_x, block_z);
-    SURFACE_LEVELS.with_borrow_mut(|levels| FluidField::new(noise_router, levels, cells, min, max))
+    AQUIFER_MEMORY.with_borrow_mut(|levels| FluidField::new(noise_router, levels, cells, min, max))
 }
 
 pub fn cover_fill_group(
