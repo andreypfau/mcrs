@@ -353,7 +353,7 @@ impl Template {
     pub fn freeze(
         &self,
         id: &ResourceLocationBuf,
-        resolve: &dyn Fn(&PaletteState) -> Option<ResolvedState>,
+        resolve: &(impl Fn(&PaletteState) -> Option<ResolvedState> + ?Sized),
     ) -> Result<(FrozenTemplate, TemplateManifest), TemplateError> {
         let err_id = || id.clone();
         if self.data_version != VERSION.world_version {

@@ -36,7 +36,7 @@ pub fn build_dimension_router(
     registries: &Registries,
     settings: &NoiseGeneratorSettings,
     seed: u64,
-    block: &dyn Fn(&BlockState) -> Option<VoxelId>,
+    block: &impl Fn(&BlockState) -> Option<VoxelId>,
 ) -> Result<(NoiseRouter, MaterialProgram), CompileError> {
     let resolve = |state: &BlockState| {
         block(state).ok_or_else(|| CompileError::UnknownBlockState(state.name.as_str().to_string()))
