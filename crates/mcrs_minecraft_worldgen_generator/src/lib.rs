@@ -88,6 +88,10 @@ impl LatticePlanes {
         self.current.insert(key, column.into());
     }
 
+    fn holds_corner(&self, col: ColumnPos) -> bool {
+        self.get(plane_key(col.x * 16, col.z * 16)).is_some()
+    }
+
     fn lend(
         &self,
         volume: &SampleGrid,

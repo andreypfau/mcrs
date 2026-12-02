@@ -6,6 +6,7 @@ use mcrs_engine_link::Step;
 use mcrs_engine_link::TaskEnd;
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
 use mcrs_minecraft_worldgen_density::program::Workspace;
+use mcrs_minecraft_worldgen_generator::GenerationScratch;
 use mcrs_minecraft_worldgen_generator::cover_fill_group;
 use mcrs_minecraft_worldgen_generator::generation_planner::{ColumnPlan, PlanJob};
 use mcrs_minecraft_worldgen_generator::stages::{
@@ -184,12 +185,7 @@ impl GenerationStage {
             fills.push(GroupFill { col, plan, end });
         }
         let ctx = ctx.clone();
-        let mut scratch = Some(
-            self.fill_scratches
-                .pop()
-                .map(SyncCell::to_inner)
-                .unwrap_or_default(),
-        );
+        let mut scratch = Some(self.warmest_fill_scratch(&fills));
         let mut task = Some(self.pool.spawn(async move {
             let climate = fill_group_climate(&ctx, fills.iter().map(|fill| fill.col));
             let mut cells = AquiferCells::default();
@@ -222,6 +218,20 @@ impl GenerationStage {
             let handle = if at == last { task.take() } else { None };
             self.in_flight.push(id, stage, handle);
         }
+    }
+
+    fn warmest_fill_scratch(&mut self, fills: &[GroupFill]) -> Box<GenerationScratch> {
+        let columns = || fills.iter().map(|fill| fill.col);
+        let warmest = self
+            .fill_scratches
+            .iter_mut()
+            .map(|scratch| scratch.get().warm_columns(columns()))
+            .enumerate()
+            .max_by_key(|&(_, warm)| warm)
+            .map(|(at, _)| at);
+        warmest
+            .map(|at| SyncCell::to_inner(self.fill_scratches.swap_remove(at)))
+            .unwrap_or_default()
     }
 }
 
