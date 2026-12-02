@@ -92,7 +92,7 @@ impl GenerationStage {
         let budget = self
             .config
             .max_in_flight
-            .saturating_sub(self.in_flight.len())
+            .saturating_sub(self.occupied())
             .min(self.config.max_dispatch_per_pass);
         let mut remaining = budget;
         let mut dispatcher = Dispatcher {

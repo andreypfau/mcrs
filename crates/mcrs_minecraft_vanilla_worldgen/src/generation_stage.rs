@@ -135,7 +135,7 @@ impl mcrs_engine_link::Stage for GenerationStage {
 
     fn has_work(&self) -> bool {
         let dispatchable = self.ctx.is_some()
-            && self.in_flight.len() < self.config.max_in_flight
+            && self.occupied() < self.config.max_in_flight
             && !(self.forgotten.is_empty() && self.touched.is_empty() && self.fresh.is_empty());
         dispatchable || !self.abandoned.is_empty() || !self.climbed.is_empty()
     }
@@ -173,6 +173,10 @@ impl GenerationStage {
             prefetch: Vec::new(),
             pool,
         }
+    }
+
+    pub(crate) fn occupied(&self) -> usize {
+        self.in_flight.len().saturating_add(self.parked.len())
     }
 
     pub(crate) fn rungs(&self) -> usize {
