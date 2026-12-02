@@ -115,14 +115,37 @@ impl NoiseBands {
     }
 
     pub(crate) fn select(&self, band: NoiseBand, value: f64) -> usize {
-        let entries = self
-            .entries
-            .get(band.first as usize..band.end as usize)
-            .unwrap_or_default();
+        let entries = self.entries_of(band);
         let target = entries
             .iter()
             .find(|entry| value >= entry.min && value <= entry.max)
             .map_or(band.otherwise, |entry| entry.on_true);
         target as usize
+    }
+
+    pub(crate) fn thresholds(&self, band: NoiseBand) -> BandThresholds<'_> {
+        BandThresholds {
+            entries: self.entries_of(band),
+        }
+    }
+
+    fn entries_of(&self, band: NoiseBand) -> &[BandEntry] {
+        self.entries
+            .get(band.first as usize..band.end as usize)
+            .unwrap_or_default()
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct BandThresholds<'a> {
+    entries: &'a [BandEntry],
+}
+
+impl BandThresholds<'_> {
+    pub(crate) fn position(self, value: f64) -> usize {
+        self.entries
+            .iter()
+            .position(|entry| value >= entry.min && value <= entry.max)
+            .unwrap_or(self.entries.len())
     }
 }

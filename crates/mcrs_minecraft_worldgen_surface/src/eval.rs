@@ -48,7 +48,7 @@ pub struct MaterialScratch {
     window_ys: Vec<f64>,
     window_ys_stamp: u32,
     column: ColumnScratch,
-    band_answers: Vec<BandAnswer>,
+    band_answers: Vec<BandOutcome>,
     band_pieces: Vec<(i32, i32, SettledState)>,
     band_pending: Vec<Pending>,
     band_ys: Vec<f64>,
@@ -67,15 +67,13 @@ const CELL_OPEN: u8 = 1;
 const CELL_CLOSED: u8 = 2;
 
 #[derive(Clone, Copy)]
-struct BandAnswer {
-    target: usize,
-    outcome: BandOutcome,
-}
-
-#[derive(Clone, Copy)]
 enum BandOutcome {
     Settled(SettledState),
-    Pieces { from: usize, to: usize },
+    Pieces {
+        target: usize,
+        from: usize,
+        to: usize,
+    },
 }
 
 enum Settled {
@@ -828,6 +826,7 @@ where
                     let from = pieces.len();
                     self.settle_piece_from(piece, target, &mut pending, &mut pieces);
                     BandOutcome::Pieces {
+                        target,
                         from,
                         to: pieces.len(),
                     }
@@ -837,7 +836,7 @@ where
                     break;
                 }
             };
-            answers.push(BandAnswer { target, outcome });
+            answers.push(outcome);
         }
         self.settling_band = false;
         self.scratch.band_pending = pending;
@@ -856,19 +855,13 @@ where
                 &self.scratch.band_ys,
                 &mut self.scratch.column,
             );
-            let start = out.len();
+            let thresholds = program.noise_bands().thresholds(band);
+            let mut run: Option<(i32, i32, SettledState)> = None;
             let values = self.scratch.band_values.iter().rev();
             for (y, &value) in (lo..=hi).rev().zip(values) {
-                let target = program.noise_bands().select(band, f64::from(value));
-                let state = match answers.iter().find(|answer| answer.target == target) {
-                    Some(&BandAnswer {
-                        outcome: BandOutcome::Settled(state),
-                        ..
-                    }) => state,
-                    Some(&BandAnswer {
-                        outcome: BandOutcome::Pieces { from, to },
-                        ..
-                    }) => pieces
+                let state = match answers.get(thresholds.position(f64::from(value))) {
+                    Some(&BandOutcome::Settled(state)) => state,
+                    Some(&BandOutcome::Pieces { target, from, to }) => pieces
                         .get(from..to)
                         .unwrap_or_default()
                         .iter()
@@ -879,11 +872,16 @@ where
                         }),
                     None => SettledState::Block(None),
                 };
-                match out.get_mut(start..).and_then(<[_]>::last_mut) {
-                    Some(last) if last.2 == state => last.0 = y,
-                    _ => out.push((y, y, state)),
-                }
+                run = match run {
+                    Some((_, top, held)) if held == state => Some((y, top, held)),
+                    Some(done) => {
+                        out.push(done);
+                        Some((y, y, state))
+                    }
+                    None => Some((y, y, state)),
+                };
             }
+            out.extend(run);
         }
         self.scratch.band_answers = answers;
         self.scratch.band_pieces = pieces;
