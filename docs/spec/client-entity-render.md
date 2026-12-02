@@ -498,10 +498,10 @@ always allows the name tag.
   2. A player shows its name tag when the conditions of CEREN-NAME-001 hold, except condition 2.
      The custom name visible flag does not matter for a player. A player that has a name text
      passes condition 1 and condition 2.
-  3. The local player does not show its name tag when it is the camera entity. This holds in
-     the first-person view and in each third-person view. The local player shows its name tag
-     when the camera entity is another entity, for example in the spectator view of another
-     player. The camera entity then does not show its name tag.
+  3. The camera entity shows no name tag in each camera mode (`client-camera.md`, CCAM-VIEW-002).
+     The local player draws only when it is the camera entity. Thus the local player shows no name
+     tag in the first-person view and in each third-person view. In the spectator view of another
+     player, the local player does not draw, and the other player shows no name tag.
   4. An invisible player that is hidden from the local player (CEREN-VIS-001) shows no name tag.
      An invisible player that a spectator sees shows its name tag.
   5. A player that crouches shows its name tag as CEREN-NAME-001, condition 3, and
@@ -515,7 +515,8 @@ Provenance: `source_suggested`. Kind: semantic. Confidence: medium for items 1, 
 item 3. Experiment: join a server with two clients. Look at the second player in the first
 client. The profile name shows. Give the second player a custom name through the server (for
 example a plugin that sets the custom name). The custom name shows. Switch the first client to the third-person view.
-Its own name does not show.
+Its own name does not show. Spectate the second player. The second player and the local player
+show no name tag.
 
 ### CEREN-NAME-004: The line of a name tag
 

@@ -1,5 +1,5 @@
 use crate::mob_hit::HitMob;
-use crate::select::{SelectionBuffers, select};
+use crate::select::{DeadPlayers, SelectionBuffers, select};
 use crate::set::{VanillaCommands, VanillaContext};
 use bevy_ecs::prelude::*;
 use mcrs_command::{ArgumentHandle, BuildError, FloatArgument, NodeId};
@@ -92,8 +92,16 @@ pub(crate) fn run(
         None => damage_type_id(&context, rl!("minecraft:generic"))?,
     };
     found.with(|targets| {
-        select(&context, &call.invocation, command.target, targets)?;
-        let view = targets.first().ok_or_else(CommandFailure::failed)?;
+        select(
+            &context,
+            &call.invocation,
+            command.target,
+            DeadPlayers::Skip,
+            targets,
+        )?;
+        let view = targets
+            .first()
+            .ok_or_else(|| CommandFailure::translate("argument.entity.notfound.entity", vec![]))?;
         let Some((target, vitals, defence)) = view
             .entity()
             .filter(|_| view.alive())

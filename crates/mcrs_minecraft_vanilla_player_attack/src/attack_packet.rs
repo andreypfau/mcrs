@@ -10,6 +10,7 @@ use bevy_ecs::query::With;
 use bevy_ecs::system::Query;
 use bevy_ecs::system::Res;
 use bevy_ecs::system::ResMut;
+use mcrs_minecraft_attack_cooldown::AttackCounter;
 use mcrs_minecraft_damage::DamageSource;
 use mcrs_minecraft_damage::Hit;
 use mcrs_minecraft_damage::Vitals;
@@ -46,16 +47,15 @@ use mcrs_minecraft_protocol_game::serverbound::ServerboundAttack;
 use mcrs_minecraft_registries::CurrentRegistries;
 use mcrs_minecraft_text::Text;
 
-use crate::AttackCounter;
 use crate::attack_amount;
 use crate::attack_knockback::AttackKnockback;
 use crate::attack_knockbacks::AttackKnockbacks;
-use crate::attack_strength;
 use crate::birth_tick::birth_tick;
 use crate::ignores_attacks::ignores_attacks;
 use crate::in_attack_reach;
 
 const FULL_STRENGTH: f32 = 0.9;
+const HALF_TICK: f32 = 0.5;
 const SPRINT_KNOCKBACK: f32 = 0.5;
 
 type Attackers<'w, 's> = Query<
@@ -220,7 +220,7 @@ pub(crate) fn on_attack(
         return;
     }
     let now = birth_tick(clock.as_deref());
-    let ticks = counter.ticks(now);
+    let previous = *counter;
     counter.set_if_neq(AttackCounter { reset_at: now });
     let pvp = rules
         .as_deref()
@@ -234,7 +234,7 @@ pub(crate) fn on_attack(
     else {
         return;
     };
-    let strength = attack_strength(ticks, speed);
+    let strength = previous.strength(now, speed, HALF_TICK);
     let Some(amount) = attack_amount(damage, strength) else {
         return;
     };

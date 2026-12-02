@@ -9,3 +9,6 @@ pub enum TickSet {
     Project,
     Output,
 }
+
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct GameTickSystems;

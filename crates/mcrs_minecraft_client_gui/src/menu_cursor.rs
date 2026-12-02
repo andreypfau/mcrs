@@ -3,11 +3,16 @@ use bevy::window::{CursorIcon, PrimaryWindow, SystemCursorIcon};
 use mcrs_minecraft_client_widget::PointerShape;
 
 use crate::menu::Menu;
+use mcrs_minecraft_gui_screen::TopScreen;
 
 type WindowIcon<'w, 's> =
     Single<'w, 's, (Entity, Option<&'static mut CursorIcon>), With<PrimaryWindow>>;
 
-pub(crate) fn show_pointer_shape(menu: Res<Menu>, window: WindowIcon, commands: Commands) {
+pub(crate) fn show_pointer_shape(
+    menu: Single<&Menu, With<TopScreen>>,
+    window: WindowIcon,
+    commands: Commands,
+) {
     let icon = match menu.widgets.pointer_shape() {
         PointerShape::Hand => SystemCursorIcon::Pointer,
         PointerShape::ResizeHorizontal => SystemCursorIcon::EwResize,

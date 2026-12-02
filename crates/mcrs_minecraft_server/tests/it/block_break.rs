@@ -152,6 +152,7 @@ fn holds_water(data: &BlockStateData) -> bool {
 
 fn join(server: &mut PlayServer, mode: GameMode) -> Breaker {
     let (anchor, _) = server.join(BREAKER, "Breaker");
+    server.load(anchor);
     let session = server.session_of(anchor).unwrap();
     let player = server.player(anchor);
     let world = server.world();

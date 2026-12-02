@@ -49,17 +49,29 @@ BEVY_ASSET_ROOT=<worktree> MCRS_PORT=25599 <worktree>/target/release/mcrs
 
 ## 4. Native client
 
+Never open a client window. A window takes the screen and the input of the owner. Run the
+client off screen with `MCRS_OFFSCREEN=<width>x<height>`: it draws into an image and opens no
+window.
+
+The first choice is the `mcrs` MCP server: `server_start`, then `client_start` with
+`env {"MCRS_OFFSCREEN":"1280x720"}`, then `screenshot` (`wait=false` when `world_ready` does not
+settle). Stop only the handles you started.
+
+Without MCP:
+
 ```bash
 cd /tmp/run-client
-BEVY_ASSET_ROOT=<worktree> MCRS_SERVER=127.0.0.1:25599 MCRS_CAPTURE=/tmp/run-client/shot.png \
+BEVY_ASSET_ROOT=<worktree> MCRS_SERVER=127.0.0.1:25599 MCRS_OFFSCREEN=1280x720 \
   <worktree>/target/release/mcrs_minecraft_client > /tmp/run-client/client.log 2>&1
 ```
 
-- `MCRS_CAPTURE=<file>.png` waits until the chunks settle, writes one screenshot and exits
-  with 0. This is the smoke run.
-- Without `MCRS_SERVER`, the client hosts its own server. A world folder is then its argument.
-- For a longer look, start the client without `MCRS_CAPTURE` as a background command. Then
-  `touch /tmp/run-client/screenshots/capture` writes `screenshots/<millis>.png`. `MCRS_SCREENSHOT_DIR` moves that folder.
+- For a smoke run, add `MCRS_CAPTURE=<file>.png`. The client then draws off screen when
+  `MCRS_OFFSCREEN` is not set, at the size of `MCRS_RESOLUTION` or else at 1280x720. It waits for
+  the scene to settle, writes the image and exits.
+- Run it as a background command. `touch /tmp/run-client/screenshots/capture` writes
+  `screenshots/<millis>.png` from the off-screen image. `MCRS_SCREENSHOT_DIR` moves that folder.
+- Never start the client without `MCRS_SERVER`: it then hosts its own server and can open the
+  saves of the owner.
 - Other knobs are `MCRS_*` variables: `MCRS_VIEW` (render distance), `MCRS_STATS=1` (debug
   lines in the log). Read `crates/mcrs_minecraft_client/src/config.rs` for the list.
 
@@ -91,8 +103,8 @@ BACKEND=webgl2 scripts/build-web.sh  # writes target/bundle/mcrs-webgl2.html
 
 - Never capture the whole screen or a screen rectangle. The front window is often a private
   window of the owner, not yours.
-- For the native client, use `MCRS_CAPTURE` or the trigger file. They capture the client
-  surface only.
+- For the native client, use the MCP `screenshot` or the trigger file of an off-screen client.
+  They capture the client image only.
 - For the browser, capture the window of your Chrome process by its window id:
 
   ```bash
@@ -118,6 +130,6 @@ BACKEND=webgl2 scripts/build-web.sh  # writes target/bundle/mcrs-webgl2.html
 ## 8. Stop
 
 - Kill the client and the server by their process ids: `kill <pid>`.
-- A smoke run with `MCRS_CAPTURE` stops the client by itself.
+- An off-screen client keeps running: kill it by its process id.
 - Kill the Chrome process that you started; delete its scratch profile.
 - Delete the screenshots and the scratch folder when the owner has seen them.

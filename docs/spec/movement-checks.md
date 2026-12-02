@@ -427,7 +427,9 @@ accept is not a position packet. The rule applies also while a teleport is pendi
 E9.
 
 **MVC-VAN-004** (`source_suggested`, semantic, confidence: medium). The server ignores a move packet
-until the client has loaded. BRK-REQ-005 states when the client has loaded. The server also ignores
+until the client has loaded. BRK-REQ-005 states when the client has loaded.
+The client of a dead player stays not loaded until the server accepts the respawn request, also
+after `player_loaded` or 60 ticks (`player-death.md`, PLD-DTH-005). The server also ignores
 a move packet while the player sees the end credits. See experiment E21.
 
 **MVC-VAN-005** (`source_suggested`, semantic, confidence: medium). While a teleport is pending, the

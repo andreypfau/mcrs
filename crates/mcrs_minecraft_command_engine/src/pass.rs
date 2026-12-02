@@ -19,6 +19,7 @@ use bevy_ecs::resource::Resource;
 use bevy_ecs::system::Res;
 use bevy_ecs::world::{Mut, World};
 use mcrs_command::{End, Limits, Resume, SourceLists, Stage};
+use mcrs_minecraft_damage::Vitals;
 use mcrs_minecraft_dimension_environment::dimension_type::DimensionTypeFile;
 use mcrs_minecraft_engine_host::{CommandHandoff, DimMail, ForeignPlayers};
 use mcrs_minecraft_engine_player::DepartureRequests;
@@ -50,6 +51,7 @@ type PlayerRow = (
     &'static Transform,
     &'static PlayerGameMode,
     PlayerBody,
+    Option<&'static Vitals>,
 );
 
 #[cfg_attr(mcrs_lint, mcrs::event_condition)]
@@ -307,7 +309,7 @@ fn collect_targets(world: &mut World, buffers: &mut PassBuffers, here: Entity) {
         .get_or_insert_with(|| world.query_filtered::<PlayerRow, With<Player>>());
     let requests = world.get_resource::<DepartureRequests>();
     buffers.player_entries.clear();
-    for (entity, &Owner(session), profile, transform, mode, body) in players.iter(world) {
+    for (entity, &Owner(session), profile, transform, mode, body, vitals) in players.iter(world) {
         let dimension = requests
             .and_then(|requests| requests.destination(entity))
             .and_then(|key| dimensions.iter().position(|entry| entry.key == *key))
@@ -324,6 +326,7 @@ fn collect_targets(world: &mut World, buffers: &mut PassBuffers, here: Entity) {
             transform: *transform,
             mode: mode.0,
             dimensions: body.dimensions(),
+            has_health: vitals.is_none_or(Vitals::has_health),
         });
     }
     if let Some(foreign) = world.get_resource::<ForeignPlayers>() {
@@ -340,6 +343,7 @@ fn collect_targets(world: &mut World, buffers: &mut PassBuffers, here: Entity) {
                 transform: row.transform,
                 mode: row.mode,
                 dimensions: row.dimensions,
+                has_health: row.has_health,
             });
         }
     }

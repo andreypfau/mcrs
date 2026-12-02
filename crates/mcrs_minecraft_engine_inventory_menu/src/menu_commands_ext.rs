@@ -7,6 +7,7 @@ use mcrs_minecraft_inventory_menu::MenuLayout;
 use crate::MenuButtons;
 use crate::MenuClosed;
 use crate::MenuOf;
+use crate::MenuOpenCheck;
 use crate::MenuOpened;
 use crate::MenuParts;
 use crate::MenuTitle;
@@ -78,6 +79,16 @@ fn open(
     buttons: MenuButtons,
     title: Option<MenuTitle>,
 ) {
+    let has_first = world
+        .get::<Menus>(viewer)
+        .is_some_and(|menus| menus.first().is_some());
+    if has_first {
+        let mut check = MenuOpenCheck::new(viewer);
+        world.trigger_ref(&mut check);
+        if check.is_refused() {
+            return;
+        }
+    }
     let above_first = world
         .get::<Menus>(viewer)
         .is_some_and(|menus| menus.open() != menus.first());

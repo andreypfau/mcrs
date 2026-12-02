@@ -8,14 +8,20 @@ use mcrs_minecraft_command_engine::CommandPlugin;
 use mcrs_minecraft_command_vanilla::{VanillaCommands, VanillaCommandsPlugin};
 use mcrs_minecraft_container_click::{Click, ClickKind, Clicked};
 use mcrs_minecraft_damage::Vitals;
+use mcrs_minecraft_engine_entity_motion::MotionId;
 use mcrs_minecraft_engine_host::ToDim;
+use mcrs_minecraft_engine_inventory_menu::{MenuButtons, MenuCommandsExt, MenuParts, Menus};
 use mcrs_minecraft_engine_item::{Dropped, Slots};
 use mcrs_minecraft_engine_registries::{install_item_table, test_item_table};
-use mcrs_minecraft_engine_shared::{InboundPlayerDespawn, PersistedRegistry, PersistedSnapshot};
+use mcrs_minecraft_engine_shared::{
+    InboundPlayerDespawn, PacketPayload, PersistedRegistry, PersistedSnapshot,
+};
 use mcrs_minecraft_engine_world::game_rules::GameRules;
 use mcrs_minecraft_game_rule::GameRule;
+use mcrs_minecraft_inventory_menu::MenuLayout;
 use mcrs_minecraft_item_component::{Count, Kind};
 use mcrs_minecraft_item_key::item_keys::Item;
+use mcrs_minecraft_menu_key::menu_keys::MenuType;
 use mcrs_minecraft_nbt::compound::NbtCompound;
 use mcrs_minecraft_nbt::tag::NbtTag;
 use mcrs_minecraft_protocol::uuid::Uuid;
@@ -228,6 +234,19 @@ const CASES: [Case; 10] = [
     },
 ];
 
+fn in_id_order(world: &mut World) -> Vec<Held> {
+    let mut stacks: Vec<(MotionId, Entity)> = world
+        .query_filtered::<(&MotionId, Entity), With<Dropped>>()
+        .iter(world)
+        .map(|(id, stack)| (*id, stack))
+        .collect();
+    stacks.sort_unstable();
+    stacks
+        .into_iter()
+        .map(|(_, stack)| read(world, stack))
+        .collect()
+}
+
 fn sorted(stacks: &[Held]) -> Vec<Held> {
     let mut stacks = stacks.to_vec();
     stacks.sort_unstable();
@@ -269,50 +288,55 @@ fn leave_death(server: &mut PlayServer, anchor: Entity, exit: Exit) {
     server.ticks(anchor, 2);
 }
 
+fn start(case: &Case) -> (PlayServer, Entity, Entity) {
+    let mut app = host_app::make_host_app();
+    install_item_table(app.world_mut(), test_item_table()).unwrap();
+    app.add_plugins((
+        CommandPlugin::<VanillaCommands>::new(),
+        VanillaCommandsPlugin,
+        VanillaEntityPhysicsPlugin,
+        VanillaEntityAttributesPlugin,
+        VanillaItemEntityPlugin,
+        VanillaItemPlugin,
+        VanillaDeathDropsPlugin,
+        VanillaRespawnPlugin,
+    ));
+    let mut server = PlayServer::start_in(
+        app,
+        &[("minecraft:overworld", "minecraft:overworld")],
+        &[],
+        2,
+    );
+    load_stone_column(&mut server);
+    server
+        .world()
+        .resource_mut::<GameRules>()
+        .set(GameRule::KeepInventory, i32::from(case.keep_inventory));
+    let registry = server.app.world().resource::<PersistedRegistry>();
+    let snapshot =
+        PersistedSnapshot::from_dat(&file(case), registry, Path::new("player.dat")).unwrap();
+    let arrival = Arrival {
+        uuid: Uuid::new_v4(),
+        name: "dying",
+        position: DVec3::new(8.5, 64.0, 8.5),
+        view_distance: 2,
+    };
+    let anchor = host_app::admit_with_file(&mut server.app, server.dim, &arrival, &snapshot);
+    server.ticks(anchor, 3);
+    let player = server.player(anchor);
+    assert_eq!(
+        held(server.world(), player),
+        START,
+        "{}: the file fills the slots",
+        case.name
+    );
+    (server, anchor, player)
+}
+
 #[test]
 fn a_dying_player_drops_what_the_rules_select() {
     for case in &CASES {
-        let mut app = host_app::make_host_app();
-        install_item_table(app.world_mut(), test_item_table()).unwrap();
-        app.add_plugins((
-            CommandPlugin::<VanillaCommands>::new(),
-            VanillaCommandsPlugin,
-            VanillaEntityPhysicsPlugin,
-            VanillaEntityAttributesPlugin,
-            VanillaItemEntityPlugin,
-            VanillaItemPlugin,
-            VanillaDeathDropsPlugin,
-            VanillaRespawnPlugin,
-        ));
-        let mut server = PlayServer::start_in(
-            app,
-            &[("minecraft:overworld", "minecraft:overworld")],
-            &[],
-            2,
-        );
-        load_stone_column(&mut server);
-        server
-            .world()
-            .resource_mut::<GameRules>()
-            .set(GameRule::KeepInventory, i32::from(case.keep_inventory));
-        let registry = server.app.world().resource::<PersistedRegistry>();
-        let snapshot =
-            PersistedSnapshot::from_dat(&file(case), registry, Path::new("player.dat")).unwrap();
-        let arrival = Arrival {
-            uuid: Uuid::new_v4(),
-            name: "dying",
-            position: DVec3::new(8.5, 64.0, 8.5),
-            view_distance: 2,
-        };
-        let anchor = host_app::admit_with_file(&mut server.app, server.dim, &arrival, &snapshot);
-        server.ticks(anchor, 3);
-        let player = server.player(anchor);
-        assert_eq!(
-            held(server.world(), player),
-            START,
-            "{}: the file fills the slots",
-            case.name
-        );
+        let (mut server, anchor, player) = start(case);
         if let Some(slot) = case.cursor_from {
             pick_up(&mut server, anchor, slot);
         }
@@ -346,6 +370,104 @@ fn a_dying_player_drops_what_the_rules_select() {
                 case.name
             );
         }
+        server.ticks(anchor, 22);
+        assert_eq!(
+            dropped(server.world()),
+            sorted(case.dropped_at_removal),
+            "{}: after the removal",
+            case.name
+        );
+    }
+}
+
+const MENU_CASES: [Case; 2] = [
+    Case {
+        name: "PLD-DTH-008: the cursor stack of the closed menu drops with the inventory",
+        keep_inventory: false,
+        game_type: 0,
+        helmet_enchantment: None,
+        cursor_from: Some(MENU_SLOT_OF_MAIN_3),
+        held: &[],
+        before_removal: None,
+        dropped_at_death: &[STONE, TORCH, HELMET],
+        dropped_at_removal: &[STONE, TORCH, HELMET],
+    },
+    Case {
+        name: "PLD-DTH-008: keep_inventory keeps the inventory and drops the whole cursor stack",
+        keep_inventory: true,
+        game_type: 0,
+        helmet_enchantment: None,
+        cursor_from: Some(MENU_SLOT_OF_MAIN_3),
+        held: &[(HEAD, HELMET), (OFF_HAND, TORCH)],
+        before_removal: None,
+        dropped_at_death: &[STONE],
+        dropped_at_removal: &[STONE],
+    },
+];
+
+fn open_chest(server: &mut PlayServer, player: Entity) {
+    let world = server.world();
+    let chest = world.spawn(Slots::new(27)).id();
+    world.commands().entity(player).open_menu(
+        MenuLayout::of(MenuType::Generic9x3).unwrap(),
+        MenuParts::new([chest, player]).unwrap(),
+        MenuButtons::default(),
+    );
+    world.flush();
+}
+
+#[test]
+fn a_death_closes_the_open_menu_before_the_kill_and_drops_its_cursor_stack() {
+    for case in &MENU_CASES {
+        let (mut server, anchor, player) = start(case);
+        if let Some(slot) = case.cursor_from {
+            pick_up(&mut server, anchor, slot);
+        }
+        open_chest(&mut server, player);
+        server.ticks(anchor, 1);
+
+        server.queue(
+            anchor,
+            &ServerboundChatCommand {
+                command: Bounded("kill @s"),
+            },
+        );
+        let packets = server.ticks(anchor, 2);
+
+        let order: Vec<&str> = packets
+            .iter()
+            .filter_map(|packet| match packet {
+                PacketPayload::ContainerClose(_) => Some("container_close"),
+                PacketPayload::PlayerCombatKill(_) => Some("player_combat_kill"),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            order,
+            ["container_close", "player_combat_kill"],
+            "{}: the packets of the death",
+            case.name
+        );
+        let world = server.world();
+        let menus = world.get::<Menus>(player).unwrap();
+        assert_eq!(
+            menus.open(),
+            menus.iter().next(),
+            "{}: only the inventory menu stays open",
+            case.name
+        );
+        assert_eq!(
+            (held(world, player), dropped(world)),
+            (case.held.to_vec(), sorted(case.dropped_at_death)),
+            "{}: at the death",
+            case.name
+        );
+        assert_eq!(
+            in_id_order(world),
+            case.dropped_at_death,
+            "{}: the network ids follow the order of the drops",
+            case.name
+        );
         server.ticks(anchor, 22);
         assert_eq!(
             dropped(server.world()),

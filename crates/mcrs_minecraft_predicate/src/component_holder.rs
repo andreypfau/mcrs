@@ -1,4 +1,5 @@
 use mcrs_minecraft_item_component::AttackAnimation;
+use mcrs_minecraft_item_component::AttackRange;
 use mcrs_minecraft_item_component::AttributeModifiers;
 use mcrs_minecraft_item_component::BannerPatterns;
 use mcrs_minecraft_item_component::Bees;
@@ -109,6 +110,7 @@ impl ComponentHolder<'_> {
             DataComponentType::Fireworks => self.get::<Fireworks>().is_some(),
             DataComponentType::StoredEnchantments => self.get::<StoredEnchantments>().is_some(),
             DataComponentType::PaintingVariant => self.get::<PaintingVariant>().is_some(),
+            DataComponentType::AttackRange => self.get::<AttackRange>().is_some(),
             DataComponentType::PiercingWeapon => self.get::<PiercingWeapon>().is_some(),
             DataComponentType::AttackAnimation => self.get::<AttackAnimation>().is_some(),
             DataComponentType::InteractAnimation => self.get::<InteractAnimation>().is_some(),
@@ -157,6 +159,7 @@ impl ComponentHolder<'_> {
             Builtin::Fireworks(value) => self.get() == Some(value),
             Builtin::StoredEnchantments(value) => self.get() == Some(value),
             Builtin::PaintingVariant(value) => self.get() == Some(value),
+            Builtin::AttackRange(value) => self.get() == Some(value),
             Builtin::PiercingWeapon(value) => self.get() == Some(value),
             Builtin::AttackAnimation(value) => self.get() == Some(value),
             Builtin::InteractAnimation(value) => self.get() == Some(value),

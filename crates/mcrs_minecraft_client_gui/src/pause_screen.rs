@@ -1,10 +1,18 @@
+use bevy::ecs::system::SystemParamItem;
+use bevy::prelude::*;
 use mcrs_minecraft_client_widget::{
     Alignment, BUTTON_HEIGHT, Child, Grid, GuiExtent, GuiRect, LayoutCell, Overflow, Padding,
     RowFill, Widget, WidgetId, WidgetKind, text_line_extent,
 };
+use mcrs_minecraft_client_world::session::LocalServer;
 
 use mcrs_minecraft_font::ClientLanguage;
 use mcrs_minecraft_font::Font;
+use mcrs_minecraft_gui_screen::ScreenEntry;
+use mcrs_minecraft_gui_screen::WorldPause;
+
+use crate::menu_draw::MenuLayer;
+use crate::widget_screen::WidgetScreen;
 
 pub(crate) const TITLE: WidgetId = WidgetId(0);
 pub(crate) const BACK_TO_GAME: WidgetId = WidgetId(1);
@@ -15,6 +23,10 @@ const TITLE_TOP: i32 = 40;
 const FIRST_ROW_PADDING_TOP: i32 = 50;
 const FULL_WIDTH: i32 = 204;
 const HALF_WIDTH: i32 = 98;
+
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[require(ScreenEntry, MenuLayer, WorldPause = WorldPause::Pause)]
+pub(crate) struct PauseScreen;
 
 pub(crate) fn pause_screen(
     screen: GuiExtent,
@@ -77,4 +89,27 @@ pub(crate) fn pause_screen(
         button(OPTIONS, rects.next()?, "menu.options"),
         button(LAST, rects.next()?, last_key),
     ])
+}
+
+fn last_button_key(local_server: Option<&LocalServer>) -> &'static str {
+    if local_server.is_some() {
+        "menu.returnToMenu"
+    } else {
+        "menu.disconnect"
+    }
+}
+
+impl WidgetScreen for PauseScreen {
+    type Source = Option<Res<'static, LocalServer>>;
+
+    fn build_widgets(
+        &self,
+        extent: GuiExtent,
+        language: &ClientLanguage,
+        font: &Font,
+        source: &SystemParamItem<'_, '_, Self::Source>,
+    ) -> Option<impl IntoIterator<Item = Widget>> {
+        let last_key = last_button_key(source.as_deref());
+        pause_screen(extent, language, font, last_key)
+    }
 }

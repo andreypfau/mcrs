@@ -1,0 +1,272 @@
+{
+ "name": "camera_wall",
+ "description": "The camera of third person back behind the local player with a block wall 2 blocks behind the eye.",
+ "resolution": [
+  960,
+  540
+ ],
+ "world": {
+  "type": "flat_default",
+  "seed": "1",
+  "generate_structures": false,
+  "game_rules": {
+   "advance_time": false,
+   "advance_weather": false,
+   "spawn_mobs": false,
+   "mob_drops": false
+  }
+ },
+ "options": {
+  "fov": "0.5",
+  "fovEffectScale": "0.0",
+  "bobView": "false",
+  "ao": "true",
+  "entityShadows": "false",
+  "renderClouds": "\"false\"",
+  "renderDistance": "5",
+  "gamma": "0.5",
+  "vignette": "false",
+  "entityDistanceScaling": "1.0",
+  "chunkSectionFadeInTime": "0.0",
+  "improvedTransparency": "false",
+  "mipmapLevels": "4"
+ },
+ "script": [
+  {
+   "commands": [
+    "gamerule minecraft:mob_drops false",
+    "time set 6000",
+    "weather clear",
+    "tick freeze"
+   ]
+  },
+  {
+   "wait": 10
+  },
+  {
+   "command": "gamemode creative Capture"
+  },
+  {
+   "command": "fill -32 -60 -2 -28 -52 -2 minecraft:stone"
+  },
+  {
+   "command": "fill -25 -60 -2 -21 -52 -2 minecraft:glass"
+  },
+  {
+   "command": "fill -18 -60 -2 -14 -52 -2 minecraft:packed_ice"
+  },
+  {
+   "command": "fill -11 -60 -2 -7 -52 -2 minecraft:oak_leaves"
+  },
+  {
+   "command": "fill -4 -60 -2 0 -52 -2 minecraft:glass_pane"
+  },
+  {
+   "command": "fill 3 -60 -2 7 -52 -2 minecraft:iron_bars"
+  },
+  {
+   "command": "fill 10 -60 -2 14 -52 -2 minecraft:powder_snow"
+  },
+  {
+   "command": "fill 17 -60 -2 21 -52 -2 minecraft:tinted_glass"
+  },
+  {
+   "command": "fill 24 -60 -2 28 -52 -2 minecraft:white_stained_glass"
+  },
+  {
+   "command": "fill 31 -60 -2 35 -52 -2 minecraft:mud"
+  },
+  {
+   "wait": 10
+  },
+  {
+   "camera_mode": "third_person_back"
+  },
+  {
+   "capture": "back.stone",
+   "at": {
+    "position": [
+     -29.5,
+     -58.38,
+     1.0
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "back.glass",
+   "at": {
+    "position": [
+     -22.5,
+     -58.38,
+     1.0
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "back.packed_ice",
+   "at": {
+    "position": [
+     -15.5,
+     -58.38,
+     1.0
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "back.oak_leaves",
+   "at": {
+    "position": [
+     -8.5,
+     -58.38,
+     1.0
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "back.glass_pane",
+   "at": {
+    "position": [
+     -1.5,
+     -58.38,
+     1.0
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "back.iron_bars",
+   "at": {
+    "position": [
+     5.5,
+     -58.38,
+     1.0
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "back.powder_snow",
+   "at": {
+    "position": [
+     12.5,
+     -58.38,
+     1.0
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "back.tinted_glass",
+   "at": {
+    "position": [
+     19.5,
+     -58.38,
+     1.0
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "back.white_stained_glass",
+   "at": {
+    "position": [
+     26.5,
+     -58.38,
+     1.0
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "back.mud",
+   "at": {
+    "position": [
+     33.5,
+     -58.38,
+     1.0
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "back.stone.l1",
+   "at": {
+    "position": [
+     -29.5,
+     -58.38,
+     0.0
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "back.stone.l3",
+   "at": {
+    "position": [
+     -29.5,
+     -58.38,
+     2.0
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "capture": "back.stone.pitch30",
+   "at": {
+    "position": [
+     -29.5,
+     -58.38,
+     1.0
+    ],
+    "yaw": 0,
+    "pitch": 30
+   }
+  },
+  {
+   "camera_mode": "third_person_front"
+  },
+  {
+   "capture": "front.stone",
+   "at": {
+    "position": [
+     -29.5,
+     -58.38,
+     1.0
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  },
+  {
+   "camera_mode": "first_person"
+  },
+  {
+   "capture": "first.stone",
+   "at": {
+    "position": [
+     -29.5,
+     -58.38,
+     1.0
+    ],
+    "yaw": 0,
+    "pitch": 0
+   }
+  }
+ ]
+}

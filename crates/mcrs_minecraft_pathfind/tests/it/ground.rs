@@ -1,4 +1,4 @@
-use crate::fixture::{self, BLOCKS, SPECIAL, TABLES, TYPES};
+use crate::fixture::{self, BLOCKS, SPECIAL, TABLES, TYPES, mob};
 use glam::DVec3;
 use mcrs_minecraft_pathfind::{
     GroundEvaluator, MalusTable, MobFlags, MobInputs, Node, PathTypeTable, SearchRegion,
@@ -46,15 +46,6 @@ impl CollisionSection for TallSection<'_> {
                 .offset(i32::from(at.x()), i32::from(at.y()), i32::from(at.z())),
         )
     }
-}
-
-fn mob(position: DVec3) -> MobInputs {
-    MobInputs::new(
-        TestFixture::query_entity(position),
-        Aabb::of_body(position, 0.6, 1.95),
-        0.6,
-        1.95,
-    )
 }
 
 struct Evaluation {

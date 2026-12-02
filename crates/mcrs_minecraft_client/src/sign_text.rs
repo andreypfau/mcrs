@@ -43,7 +43,6 @@ struct Built {
 #[derive(Resource, Default)]
 struct SignScene {
     columns: HashMap<ColumnPos, Vec<Built>>,
-    revision: u64,
 }
 
 fn push_quad(quad: &SignQuad, cell: [i32; 3], page: &mut GlyphPage, out: &mut Vec<TextVertex>) {
@@ -148,13 +147,6 @@ fn holds_signs(store: &ColumnStore, scene: &SignScene, pos: ColumnPos) -> bool {
     )
 )]
 #[cfg_attr(mcrs_lint, mcrs::alloc_sites(31))]
-#[cfg_attr(
-    mcrs_lint,
-    expect(
-        mcrs::missed_set_if_neq,
-        reason = "a rebuild of a sign column builds its text lines, quads and vertices, and the revision advances together with the rewritten vertices"
-    )
-)]
 fn sync_signs(
     store: Res<ColumnStore>,
     blocks: Res<Blocks>,
@@ -211,7 +203,7 @@ fn sync_signs(
     }
     let assets = &mut *assets;
     assets.flush(&mut images);
-    scene.revision += 1;
+    text.revision += 1;
     text.vertices.clear();
     text.vertices.extend(
         scene
@@ -223,5 +215,4 @@ fn sync_signs(
     if text.texture.as_ref() != Some(&assets.image) {
         text.texture = Some(assets.image.clone());
     }
-    text.revision = scene.revision;
 }

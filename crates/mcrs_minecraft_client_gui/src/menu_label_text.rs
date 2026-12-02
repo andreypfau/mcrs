@@ -7,7 +7,7 @@ use mcrs_minecraft_menu_geometry::{MenuGeometry, MenuLabels, TitlePosition};
 use mcrs_minecraft_font::{ClientLanguage, Font, Span, text_spans};
 use mcrs_minecraft_gui_primitives::draw_text_without_shadow;
 use mcrs_minecraft_gui_primitives::point;
-use mcrs_minecraft_gui_scene::GuiQuad;
+use mcrs_minecraft_gui_scene::QuadSink;
 
 pub(crate) const LABEL_COLOR: u32 = 0xFF40_4040;
 const INVENTORY_LABEL: &str = "container.inventory";
@@ -53,7 +53,7 @@ impl MenuLabelText {
         top_left: IVec2,
         geometry: &MenuGeometry,
         positions: MenuLabels,
-        out: &mut Vec<GuiQuad>,
+        out: &mut impl QuadSink,
     ) {
         let title = match positions.title {
             TitlePosition::Left(at) => Some(point(at)),

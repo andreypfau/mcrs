@@ -1,5 +1,6 @@
 pub mod angle;
 mod body_turn;
+mod camera_mode;
 mod client_entity;
 mod entity_light;
 mod entity_tick_plugin;
@@ -23,6 +24,7 @@ mod ticking_area;
 pub mod walk;
 
 pub use body_turn::*;
+pub use camera_mode::*;
 pub use client_entity::*;
 pub use entity_light::*;
 pub use entity_tick_plugin::*;

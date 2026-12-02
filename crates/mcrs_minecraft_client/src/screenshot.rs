@@ -9,6 +9,8 @@ use bevy::input::common_conditions::input_just_pressed;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
+use bevy::tasks::futures::check_ready;
+use bevy::tasks::{IoTaskPool, Task};
 use bevy::time::common_conditions::on_timer;
 
 use mcrs_minecraft_gui_render::GuiCamera;
@@ -21,7 +23,7 @@ const DEFAULT_DIR: &str = "screenshots";
 
 const TRIGGER: &str = "capture";
 
-#[derive(Resource)]
+#[derive(Resource, Clone)]
 pub struct ScreenshotDir(PathBuf);
 
 impl ScreenshotDir {
@@ -74,38 +76,44 @@ fn prepare_dir(dir: Res<ScreenshotDir>) {
 
 const TRIGGER_POLL_SECONDS: f32 = 0.25;
 
-#[cfg_attr(
-    mcrs_lint,
-    expect(
-        mcrs::blocking_in_system,
-        reason = "the file name of a screenshot carries the wall-clock time"
-    )
-)]
-#[cfg_attr(
-    mcrs_lint,
-    expect(
-        mcrs::alloc_in_tick,
-        reason = "polled by timer; it builds the file name only on the frame that finds the trigger file"
-    )
-)]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(1))]
 fn capture(
     mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
     dir: Res<ScreenshotDir>,
     gui: Query<&RenderTarget, With<GuiCamera>>,
+    mut polling: Local<Option<Task<TriggerPoll>>>,
+    mut idle: Local<Option<ScreenshotDir>>,
 ) {
-    let trigger = dir.trigger();
-    if trigger.exists() {
-        remove_trigger(&trigger);
-        let shot = dir.next_shot();
-        info!(path = %shot.display(), "capturing screenshot");
-        commands.spawn(screenshot(&gui)).observe(save_to_disk(shot));
+    if let Some(found) = polling.as_mut().and_then(check_ready) {
+        *polling = None;
+        *idle = Some(found.dir);
+        if let Some(shot) = found.shot {
+            info!(path = %shot.display(), "capturing screenshot");
+            commands.spawn(screenshot(&gui)).observe(save_to_disk(shot));
+        }
+    }
+    if polling.is_none() {
+        let dir = idle.take().unwrap_or_else(|| dir.clone());
+        *polling = Some(IoTaskPool::get().spawn(async move { take_trigger(dir) }));
     }
     if keys.just_pressed(KeyCode::F2) {
         info!("capturing screenshot to the clipboard");
         commands.spawn(screenshot(&gui)).observe(copy_to_clipboard);
     }
+}
+
+struct TriggerPoll {
+    dir: ScreenshotDir,
+    shot: Option<PathBuf>,
+}
+
+fn take_trigger(dir: ScreenshotDir) -> TriggerPoll {
+    let trigger = dir.trigger();
+    let shot = trigger.exists().then(|| {
+        remove_trigger(&trigger);
+        dir.next_shot()
+    });
+    TriggerPoll { dir, shot }
 }
 
 fn screenshot(gui: &Query<&RenderTarget, With<GuiCamera>>) -> Screenshot {
@@ -132,6 +140,7 @@ struct Settling {
     settle: Settle,
     timed: usize,
     requested: bool,
+    timings: Option<Task<()>>,
 }
 
 #[cfg_attr(
@@ -145,8 +154,7 @@ struct Settling {
     mcrs_lint,
     expect(
         mcrs::alloc_in_tick,
-        mcrs::blocking_in_system,
-        reason = "allocates and writes the timing table only on the timeout and on the one frame that captures the scene"
+        reason = "allocates the timing table only on the timeout and on the one frame that captures the scene"
     )
 )]
 #[cfg_attr(mcrs_lint, mcrs::alloc_sites(4))]
@@ -159,9 +167,17 @@ fn capture_scene(
     cpu: Res<CpuTimings>,
     mut unsettled: MessageReader<Unsettled>,
     captured: Option<Res<SceneCaptured>>,
+    gui: Query<&RenderTarget, With<GuiCamera>>,
     mut settling: Local<Settling>,
 ) {
     if captured.is_some() {
+        if settling
+            .timings
+            .as_mut()
+            .is_some_and(|task| check_ready(task).is_none())
+        {
+            return;
+        }
         commands.write_message(AppExit::Success);
         return;
     }
@@ -199,12 +215,15 @@ fn capture_scene(
         return;
     }
     let timings = capture.0.with_extension("tsv");
-    if let Err(err) = std::fs::write(&timings, timing_rows(&gpu, &cpu)) {
-        error!("cannot write {}: {err}", timings.display());
-    }
+    let rows = timing_rows(&gpu, &cpu);
+    settling.timings = Some(IoTaskPool::get().spawn(async move {
+        if let Err(err) = std::fs::write(&timings, rows) {
+            error!("cannot write {}: {err}", timings.display());
+        }
+    }));
     info!(path = %capture.0.display(), "capturing the settled scene");
     commands
-        .spawn(Screenshot::primary_window())
+        .spawn(screenshot(&gui))
         .observe(save_to_disk(capture.0.clone()))
         .observe(|_: On<ScreenshotCaptured>, mut commands: Commands| {
             commands.insert_resource(SceneCaptured);

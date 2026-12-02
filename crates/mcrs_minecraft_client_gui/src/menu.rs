@@ -1,17 +1,14 @@
 use bevy::math::IVec2;
-use bevy::prelude::Resource;
+use bevy::prelude::Component;
 use mcrs_minecraft_client_widget::{WidgetId, Widgets};
 
-use crate::world_presence::WorldPresence;
 use mcrs_minecraft_font::Span;
 use mcrs_minecraft_gui_atlas::GuiSpriteId;
 use mcrs_minecraft_gui_atlas::GuiTextureId;
 
-#[derive(Resource, Debug)]
+#[derive(Component, Debug)]
 pub struct Menu {
     pub widgets: Widgets,
-    pub background: MenuBackground,
-    pub world: WorldPresence,
     pub separators: Option<MenuSeparators>,
     pub tooltips: Vec<WidgetTooltip>,
     pub hints: Vec<WidgetHint>,
@@ -22,11 +19,9 @@ pub struct Menu {
 
 impl Menu {
     #[must_use]
-    pub fn new(widgets: Widgets, background: MenuBackground) -> Self {
+    pub fn new(widgets: Widgets) -> Self {
         Self {
             widgets,
-            background,
-            world: WorldPresence::NoWorld,
             separators: None,
             tooltips: Vec::new(),
             hints: Vec::new(),
@@ -35,14 +30,19 @@ impl Menu {
             images: Vec::new(),
         }
     }
-}
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MenuBackground {
-    None,
-    Gradient,
-    ErrorGradient,
-    Texture,
+    pub fn rearrange(&mut self, built: Self) {
+        self.widgets.set_screen(built.widgets.screen());
+        for placed in built.widgets.iter() {
+            self.widgets.set_rect(placed.id(), placed.rect());
+            if let Some(widget) = self.widgets.get_mut(placed.id()) {
+                widget.caption.clone_from(&placed.caption);
+            }
+        }
+        self.widgets.adopt_values(&built.widgets);
+        self.tooltips = built.tooltips;
+        self.hints = built.hints;
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,6 +1,7 @@
 use core::ops::RangeInclusive;
 
 use mcrs_minecraft_item_component::AttackAnimation;
+use mcrs_minecraft_item_component::AttackRange;
 use mcrs_minecraft_item_component::AttributeModifier;
 use mcrs_minecraft_item_component::AttributeModifiers;
 use mcrs_minecraft_item_component::BannerLayer;
@@ -209,6 +210,7 @@ fn flat_saved_form<S: SavedSink, L: NameLookup>(
         Builtin::Food(food) => walk.food(sink, food),
         Builtin::Tool(tool) => walk.tool(sink, tool),
         Builtin::Equippable(equippable) => walk.equippable(sink, equippable),
+        Builtin::AttackRange(range) => Ok(walk.attack_range(sink, range)),
         Builtin::PiercingWeapon(weapon) => walk.piercing_weapon(sink, weapon),
         Builtin::AttackAnimation(AttackAnimation(swing))
         | Builtin::InteractAnimation(InteractAnimation(swing)) => walk.swing_animation(sink, swing),
@@ -846,6 +848,30 @@ impl<L: NameLookup> Walk<'_, L> {
             Field::new("pattern", pattern),
             Field::new("color", sink.leaf(Leaf::String(layer.color.name()))),
         ]))
+    }
+
+    fn attack_range<S: SavedSink>(&self, sink: &S, range: &AttackRange) -> S::Node {
+        let default = AttackRange::DEFAULT;
+        let float = |value: f32, absent: f32| {
+            (value.to_bits() != absent.to_bits()).then(|| sink.leaf(Leaf::Float(value)))
+        };
+        sink.fields([
+            Field::optional("min_reach", float(range.min_reach, default.min_reach)),
+            Field::optional("max_reach", float(range.max_reach, default.max_reach)),
+            Field::optional(
+                "min_creative_reach",
+                float(range.min_creative_reach, default.min_creative_reach),
+            ),
+            Field::optional(
+                "max_creative_reach",
+                float(range.max_creative_reach, default.max_creative_reach),
+            ),
+            Field::optional(
+                "hitbox_margin",
+                float(range.hitbox_margin, default.hitbox_margin),
+            ),
+            Field::optional("mob_factor", float(range.mob_factor, default.mob_factor)),
+        ])
     }
 
     fn piercing_weapon<S: SavedSink>(

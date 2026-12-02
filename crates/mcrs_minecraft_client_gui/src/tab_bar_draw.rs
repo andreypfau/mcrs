@@ -11,6 +11,7 @@ use mcrs_minecraft_gui_primitives::draw_str;
 use mcrs_minecraft_gui_primitives::tile_texture;
 use mcrs_minecraft_gui_primitives::{irect, point};
 use mcrs_minecraft_gui_scene::GuiQuad;
+use mcrs_minecraft_gui_scene::QuadSink;
 
 const HEADER_TILE: i32 = 16;
 const BACKGROUND_TILE: i32 = 32;
@@ -21,7 +22,7 @@ pub(crate) fn draw_tab_bar(
     now_ms: u64,
     atlas: &GuiAtlasLayout,
     font: &Font,
-    out: &mut Vec<GuiQuad>,
+    out: &mut impl QuadSink,
 ) -> bool {
     let WidgetKind::TabBar(bar) = widget.kind() else {
         return false;
@@ -120,11 +121,11 @@ mod tests {
         use mcrs_minecraft_client_widget::{GuiExtent, GuiInput, GuiPoint, Tab, WidgetId, Widgets};
 
         use super::*;
-        use crate::menu::MenuBackground;
         use crate::menu_draw::draw_menu;
         use crate::menu_test_app::ATLAS;
         use mcrs_minecraft_gui_primitives::gui_test_assets::corpus_font;
         use mcrs_minecraft_gui_scene::GuiSize;
+        use mcrs_minecraft_gui_screen::WorldShown;
 
         const GUI: GuiSize = GuiSize {
             width: 427,
@@ -166,9 +167,17 @@ mod tests {
                 let widget = Widget::new(WidgetId(1), rect, String::new(), kind);
                 widgets.push(widget).unwrap();
                 widgets.mouse_move(mouse);
-                let menu = Menu::new(widgets, MenuBackground::None);
+                let menu = Menu::new(widgets);
                 let mut quads = Vec::new();
-                draw_menu(&menu, 0, GUI, &ATLAS.layout, corpus_font(), &mut quads);
+                draw_menu(
+                    &menu,
+                    WorldShown::Hidden,
+                    0,
+                    GUI,
+                    &ATLAS.layout,
+                    corpus_font(),
+                    &mut quads,
+                );
 
                 let mut from = 0;
                 for (left, name) in [28, 152, 276].into_iter().zip(sprites) {

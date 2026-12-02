@@ -1,5 +1,7 @@
 use bevy_app::{App, FixedUpdate, Plugin, SubApp};
 use bevy_ecs::prelude::{Commands, Entity, IntoScheduleConfigs, Populated, With, World};
+use mcrs_minecraft_damage::Vitals;
+use mcrs_minecraft_engine_entity_motion::MotionPass;
 use mcrs_minecraft_engine_item::{ItemPlugin, ItemSet};
 use mcrs_minecraft_engine_player::player_network_id;
 use mcrs_minecraft_engine_player::{PlayerBody, PoseSystems};
@@ -52,6 +54,7 @@ fn build_dimension_items(host: &World, _: &DimensionBuild<'_>, sub_app: &mut Sub
             track_collectors
                 .in_set(TickSet::Simulate)
                 .after(PoseSystems::Select)
+                .after(MotionPass)
                 .before(ItemEntitySet),
         );
 }
@@ -70,16 +73,18 @@ fn track_collectors(
             PlayerBody,
             Option<&PlayerGameMode>,
             Option<&GameProfile>,
+            Option<&Vitals>,
             Option<&mut ItemCollector>,
         ),
         With<Player>,
     >,
 ) {
-    for (player, owner, transform, body, game_mode, profile, collector) in &mut players {
+    for (player, owner, transform, body, game_mode, profile, vitals, collector) in &mut players {
+        let alive = vitals.is_none_or(Vitals::has_health);
         let mode = match game_mode.map_or(GameMode::Survival, |mode| mode.0) {
-            GameMode::Survival | GameMode::Adventure => Collect::Survival,
-            GameMode::Creative => Collect::Creative,
-            GameMode::Spectator => {
+            GameMode::Survival | GameMode::Adventure if alive => Collect::Survival,
+            GameMode::Creative if alive => Collect::Creative,
+            _ => {
                 if collector.is_some() {
                     commands.entity(player).remove::<ItemCollector>();
                 }

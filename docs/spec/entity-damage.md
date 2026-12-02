@@ -528,8 +528,10 @@ Provenance: `black_box_confirmed`. Kind: semantic. Confidence: high.
 - is not pushable (PHY-ORD-012), so it is not a candidate of a push or of a crowd count;
 - is not selected by an entity selector of a command, for example `@e`;
 - has an AI step with no input: no input vector, no jump input and no AI decision;
-- still does its travel step and its block effects step, so it can fall and move;
-- still pushes the other entities in its push step (PHY-PSH-001);
+- still does its travel step and its block effects step, so it can fall and move. A dead player
+  does no block effects step (`player-death.md`, PLD-DTH-006);
+- still pushes the other entities in its push step (PHY-PSH-001). A dead player pushes no entity
+  (`player-death.md`, PLD-DTH-006);
 - keeps its box, because the pose `dying` has the dimensions of the pose `standing` for a mob;
 - stays in the world and counts in each count that does not test the alive state, for example the
   mob cap of `natural-spawning.md`;
