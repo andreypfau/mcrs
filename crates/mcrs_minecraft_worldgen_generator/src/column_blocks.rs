@@ -118,7 +118,10 @@ impl ColumnBlocks {
             for z in z0..z1 {
                 let row = y * 256 + z * 16;
                 if let Some(run) = cells.get_mut(row + x0..row + x1) {
-                    run.fill(value);
+                    match run.as_mut_array::<4>() {
+                        Some(quad) => *quad = [value; 4],
+                        None => run.fill(value),
+                    }
                 }
             }
         }
