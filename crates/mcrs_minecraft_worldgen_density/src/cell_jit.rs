@@ -5,6 +5,7 @@ use crate::jit_scratch::JitScratch;
 use crate::lane_emitter::{GRADIENTS, LANES};
 use crate::node_graph::{NodeGraph, Variation, resolve};
 use crate::program::{Node, NodeId, Program, Workspace};
+use core::num::NonZeroUsize;
 use glam::IVec3;
 use mcrs_minecraft_noise::sample_grid::SampleGrid;
 use std::collections::HashMap;
@@ -119,14 +120,14 @@ impl CellJit {
         let rows = usize::try_from(size.y).ok()?;
         let width = usize::try_from(size.x).ok()?;
         let columns = width.checked_mul(usize::try_from(size.z).ok()?)?;
-        let count = volume.len();
-        if out.len() != self.kernels.len() * count {
+        let count = NonZeroUsize::new(volume.len())?;
+        if out.len() != self.kernels.len().checked_mul(count.get())? {
             return None;
         }
         scratch.place_columns(volume, self.geometry);
         let first_group = first_row / LANES;
         let end_group = (first_row + rows).div_ceil(LANES);
-        for (kernel, out) in self.kernels.iter().zip(out.chunks_exact_mut(count)) {
+        for (kernel, out) in self.kernels.iter().zip(out.chunks_exact_mut(count.get())) {
             let lowered = &kernel.lowered;
             let padded_rows = lowered.padded_rows;
             let buffers = scratch.buffers(lowered.scratch_len * columns, padded_rows * columns);

@@ -1,6 +1,7 @@
 use crate::cell_geometry::CellGeometry;
 use crate::lane_emitter::LANES;
 use crate::octave_kernel::Y_ROW_WORDS;
+use core::num::NonZeroUsize;
 
 const WRAP_HALF: f64 = 1.6777216E7;
 const WRAP_PERIOD: f64 = 3.3554432E7;
@@ -19,17 +20,18 @@ pub(crate) fn y_octave_table(
     geometry: CellGeometry,
     padded_rows: usize,
 ) -> Option<Vec<u32>> {
-    let mut table = vec![0u32; octaves.len() * Y_ROW_WORDS * padded_rows];
+    let octave_words = NonZeroUsize::new(Y_ROW_WORDS.checked_mul(padded_rows)?)?;
+    let mut table = vec![0u32; octaves.len().checked_mul(octave_words.get())?];
     let mut sections = vec![0i32; padded_rows];
     for (octave, words) in octaves
         .iter()
-        .zip(table.chunks_exact_mut(Y_ROW_WORDS * padded_rows))
+        .zip(table.chunks_exact_mut(octave_words.get()))
     {
         let offset = *offsets.get(octave.noise * 3 + 1)?;
-        let (section_words, rest) = words.split_at_mut(padded_rows);
-        let (local_words, rest) = rest.split_at_mut(padded_rows);
-        let (fudged_words, rest) = rest.split_at_mut(padded_rows);
-        let (fade_words, kind_words) = rest.split_at_mut(padded_rows);
+        let (section_words, rest) = words.split_at_mut_checked(padded_rows)?;
+        let (local_words, rest) = rest.split_at_mut_checked(padded_rows)?;
+        let (fudged_words, rest) = rest.split_at_mut_checked(padded_rows)?;
+        let (fade_words, kind_words) = rest.split_at_mut_checked(padded_rows)?;
         for (row, section_slot) in sections.iter_mut().enumerate() {
             let y = f64::from(geometry.row_y(i32::try_from(row).ok()?)) * octave.frequency;
             let shifted = wrap(y) + offset;

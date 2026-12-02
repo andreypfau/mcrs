@@ -10,6 +10,8 @@ use crate::density_jit::{DensityJit, JitKernels};
 use crate::program::{Node, NodeId, Program, Workspace};
 use crate::proto::{DensityFunctionHolder, ValueRange};
 use crate::router_key::{self, RouterKey};
+#[cfg(feature = "jit")]
+use core::num::NonZeroUsize;
 use glam::IVec3;
 use mcrs_minecraft_block_predicate::block_state::BlockState;
 use mcrs_minecraft_chunk::VoxelId;
@@ -395,18 +397,22 @@ impl NoiseRouter {
             return None;
         }
         let size = volume.size();
-        let count = usize::try_from(size.x * size.z).ok()?;
-        if count == 0 || xz.len() != nodes.len() * count {
+        let count = NonZeroUsize::new(usize::try_from(size.x.checked_mul(size.z)?).ok()?)?;
+        if xz.len() != nodes.len().checked_mul(count.get())? {
             return None;
         }
-        for (&node, row) in nodes.iter().zip(xz.chunks_exact_mut(count)) {
+        for (&node, row) in nodes.iter().zip(xz.chunks_exact_mut(count.get())) {
             let (plane, values) = bound.seed_of(scratch, node)?;
             let offset = volume.min_block() - plane.min_block();
             let step = plane.step_block();
-            if step != volume.step_block() || offset.x % step.x != 0 || offset.z % step.z != 0 {
+            if step != volume.step_block()
+                || offset.x.checked_rem(step.x)? != 0
+                || offset.z.checked_rem(step.z)? != 0
+            {
                 return None;
             }
-            let (origin_x, origin_z) = (offset.x / step.x, offset.z / step.z);
+            let origin_x = offset.x.checked_div(step.x)?;
+            let origin_z = offset.z.checked_div(step.z)?;
             let inside = origin_x >= 0
                 && origin_z >= 0
                 && origin_x + size.x <= plane.size().x
@@ -532,7 +538,7 @@ impl NoiseRouter {
             IVec3::new(block_x, 0, block_z),
             IVec3::ONE,
         );
-        let mut values = vec![0.0f32; 2 * volume.len()];
+        let mut values = [0.0f32; 2 * 256];
         self.fill_roots(ws, &volume, &[TEMPERATURE, VEGETATION], &mut values);
         let mut temperature = [0.0f32; 256];
         let mut vegetation = [0.0f32; 256];

@@ -6,6 +6,7 @@ use crate::node::gradient::GradientParams;
 use crate::node::noise::{NoiseFunctionParams, ShiftedScratch};
 use crate::node::spline::CompiledSpline;
 use crate::window::{Window, element};
+use core::num::NonZeroUsize;
 use core::ops::Range;
 use glam::IVec3;
 use mcrs_minecraft_noise::blended::{BlendedNoise, BlendedScratch};
@@ -781,12 +782,18 @@ impl Program {
         targets: &[NodeId],
         out: &mut [f32],
     ) {
-        let n = volume.len();
-        debug_assert_eq!(out.len(), targets.len() * n);
+        let Some(n) = NonZeroUsize::new(volume.len()) else {
+            return;
+        };
+        debug_assert_eq!(
+            Some(out.len()),
+            targets.len().checked_mul(n.get()),
+            "one row per target"
+        );
         if !self.run_plan(ws, volume, gather) {
             return;
         }
-        for (&target, out) in targets.iter().zip(out.chunks_exact_mut(n)) {
+        for (&target, out) in targets.iter().zip(out.chunks_exact_mut(n.get())) {
             self.copy_node(ws, volume, target, out);
         }
     }

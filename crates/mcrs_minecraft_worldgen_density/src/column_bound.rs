@@ -2,6 +2,7 @@ use crate::bounds::{Bounds, node_bounds};
 use crate::cell::{CELL_BOUNDS_SLACK, CellBounds, interpolation_hull};
 use crate::program::{Node, NodeId, Program, Seed, SeededPlan, Workspace};
 use crate::router_key::RouterKey;
+use core::num::NonZeroUsize;
 use glam::IVec3;
 use mcrs_minecraft_noise::interval::Interval;
 use mcrs_minecraft_noise::sample_grid::SampleGrid;
@@ -211,12 +212,14 @@ impl ColumnBound {
             plane,
             values: &scratch.frontier,
         };
-        let count = volume.len();
-        out.len() == self.seeded.len() * count
+        let Some(count) = NonZeroUsize::new(volume.len()) else {
+            return false;
+        };
+        Some(out.len()) == self.seeded.len().checked_mul(count.get())
             && self
                 .seeded
                 .iter()
-                .zip(out.chunks_exact_mut(count))
+                .zip(out.chunks_exact_mut(count.get()))
                 .all(|(&seeded, row)| program.fill_seeded(ws, volume, seeded, &seed, row))
     }
 
