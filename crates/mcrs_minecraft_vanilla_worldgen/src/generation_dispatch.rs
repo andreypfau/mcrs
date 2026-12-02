@@ -1,4 +1,5 @@
 use std::future::Future;
+use std::iter;
 use std::sync::Arc;
 
 use bevy_platform::cell::SyncCell;
@@ -61,6 +62,7 @@ fn fill_group(col: ColumnPos) -> (i32, i32) {
 
 struct GroupFill {
     col: ColumnPos,
+    group: usize,
     plan: ColumnPlan,
     end: TaskEnd<StageOutput>,
 }
@@ -170,33 +172,51 @@ impl GenerationStage {
         }
     }
 
-    fn spawn_fill_group(
+    fn spawn_fill_groups(
         &mut self,
         step: &mut Step<'_, Self>,
         ctx: &FillContext,
-        mut group: Vec<(ColumnPos, ColumnPlan)>,
+        groups: Vec<Vec<(ColumnPos, ColumnPlan)>>,
     ) {
-        group.sort_unstable_by_key(|(col, _)| (col.x, col.z));
-        let mut fills = Vec::with_capacity(group.len());
-        let mut stages = Vec::with_capacity(group.len());
-        for (col, plan) in group {
-            let end = step.begin_task();
-            stages.push((end.id(), InFlightStage::Column(col)));
-            fills.push(GroupFill { col, plan, end });
+        let mut fills = Vec::with_capacity(groups.iter().map(Vec::len).sum());
+        let mut stages = Vec::with_capacity(fills.capacity());
+        for (at, mut group) in groups.into_iter().enumerate() {
+            group.sort_unstable_by_key(|(col, _)| (col.x, col.z));
+            for (col, plan) in group {
+                let end = step.begin_task();
+                stages.push((end.id(), InFlightStage::Column(col)));
+                fills.push(GroupFill {
+                    col,
+                    group: at,
+                    plan,
+                    end,
+                });
+            }
         }
         let ctx = ctx.clone();
         let mut scratch = Some(self.warmest_fill_scratch(&fills));
         let mut task = Some(self.pool.spawn(async move {
-            let climate = fill_group_climate(&ctx, fills.iter().map(|fill| fill.col));
+            let mut climate = None;
             let mut cells = AquiferCells::default();
-            if let Some(router) = ctx.router.as_deref() {
-                cover_fill_group(router, fills.iter().map(|fill| fill.col), &mut cells);
-            }
+            let mut current = None;
             let mut fills = fills.into_iter();
             while let Some(fill) = fills.next() {
                 let Some(pooled) = scratch.as_deref_mut() else {
                     break;
                 };
+                if current != Some(fill.group) {
+                    current = Some(fill.group);
+                    let group = || {
+                        let rest = fills.as_slice().iter();
+                        let rest = rest.take_while(|next| next.group == fill.group);
+                        iter::once(fill.col).chain(rest.map(|next| next.col))
+                    };
+                    climate = fill_group_climate(&ctx, group());
+                    cells = AquiferCells::default();
+                    if let Some(router) = ctx.router.as_deref() {
+                        cover_fill_group(router, group(), &mut cells);
+                    }
+                }
                 if let Some(snapshot) = fill_pooled(
                     &ctx,
                     fill.col,
@@ -327,10 +347,11 @@ impl Dispatcher<'_, '_> {
         let mut fills = std::mem::take(&mut self.fills);
         if generation.in_flight.len() + fills.len() <= generation.config.num_threads {
             for fill in fills {
-                generation.spawn_fill_group(self.step, self.ctx, vec![fill]);
+                generation.spawn_fill_groups(self.step, self.ctx, vec![vec![fill]]);
             }
             return;
         }
+        let mut groups = Vec::new();
         while let Some(&(nearest, _)) = fills.first() {
             let (group_x, group_z) = fill_group(nearest);
             let mut group: Vec<(ColumnPos, ColumnPlan)> = fills
@@ -351,7 +372,13 @@ impl Dispatcher<'_, '_> {
                     }
                 }
             }
-            generation.spawn_fill_group(self.step, self.ctx, group);
+            groups.push(group);
+        }
+        let per_task = groups.len().div_ceil(generation.config.num_threads.max(1));
+        let mut groups = groups.into_iter();
+        while groups.len() > 0 {
+            let batch: Vec<Vec<(ColumnPos, ColumnPlan)>> = groups.by_ref().take(per_task).collect();
+            generation.spawn_fill_groups(self.step, self.ctx, batch);
         }
     }
 
