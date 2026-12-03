@@ -1656,7 +1656,9 @@ A provisional column ends in one of these ways:
    column.
 3. The column leaves interest. The data layer drops the provisional column. A later read of the
    column gets the answer "missing", and the world generator makes the column again. The world
-   generator gives the same blocks and block entities from the seed. That copy is a new
+   generator gives the same blocks and block entities from the seed. The exception is a column
+   within 1 of a column at `minecraft:full`. There the copy can differ, as in the game, and the
+   full column can get new blocks (`generation-stages.md`, GEN-STG-005). That copy is a new
    provisional column.
 4. The data layer answered a read of the position as unreadable, because the quarantine copy
    failed (SAVE-QUARANTINE-001). The column can become a dirty column as item 1 or item 2 state.
@@ -2255,11 +2257,15 @@ and `flock` attempts of E2 ran by hand with a script, and the fixture does not h
   condition on the light. The game writes `isLightOn` only when its light engine finished the light
   of the column. A column with no `isLightOn` gets new light when the game loads it.
 - **Reason:** the server writes no light (SAVE-COLUMN-001). The world generator gives the same
-  column again from the seed, so a region file needs no generated column that did not change. The
+  column again from the seed, so a region file needs no generated column that did not change.
+  Beside a column at `minecraft:full`, the copy can differ (SAVE-COLUMN-006, item 3). The
   provisional column ends with the interest, not with a ticket, because a view of a player also
   reads columns that no ticket loads.
-- **Visible to the client:** no. A column that the world generator makes again has the same blocks
-  and block entities.
+- **Visible to the client:** no, when no column within 1 is at `minecraft:full`. A column that the
+  world generator makes again then has the same blocks and block entities. Yes, beside a column at
+  `minecraft:full`. There the copy can differ from the column that the game keeps, and the full
+  column can get new blocks (`generation-stages.md`, GEN-STG-005).
 - **Bug reference:** `none`.
 - **Test:** a differential test of region files does not compare a generated column that did not
-  change since it landed and whose light did not settle.
+  change since it landed and whose light did not settle. It does not compare a column made again
+  beside a full column, and it does not compare that full column.

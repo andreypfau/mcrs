@@ -51,8 +51,9 @@ section "Semantics, not accidents".
 
 ### GEN-STG-001: The statuses
 
-- **Observer:** a save file. The key `status` of a column record holds one of these ids
-  (`persistence.md`, SAVE-CHUNK-001).
+- **Observer:** a save file and a player. The key `status` of a column record holds one of these
+  ids (`persistence.md`, SAVE-CHUNK-001). A command that sets a block in a column below
+  `minecraft:full` reports that the position is not loaded.
 - **Behavior:** world generation has these statuses, in this order:
 
 | Index | Status |
@@ -71,12 +72,14 @@ section "Semantics, not accidents".
 
 - A column gets the statuses in this order. The step `T` starts only when the reached status of
   the column is the status before `T`.
-- The status `minecraft:empty` holds no generated data.
+- Thus a column at `minecraft:empty` has completed no step.
 - The world generator delivers a column to the world only at `minecraft:full`.
 
-Provenance: `source_suggested_black_box_confirmed` for the ids and their order. The registry
-`minecraft:chunk_status` of `assets/mcrs/reports/registries.json` gives these ids the protocol ids
-0 to 10 in this order. `source_suggested` for the other items. Kind: semantic. Confidence: medium.
+Provenance: `source_suggested_black_box_confirmed`. The registry `minecraft:chunk_status` of
+`assets/mcrs/reports/registries.json` gives these ids the protocol ids 0 to 10 in this order. GEN-E2
+and GEN-E4 (section "Experiments") show that the game continues a column from its reached status.
+GEN-E4 shows that a column below `minecraft:full` is not in the world. Kind: semantic. Confidence:
+medium.
 
 ### GEN-STG-002: What each step needs from the columns around it
 
@@ -86,43 +89,61 @@ Provenance: `source_suggested_black_box_confirmed` for the ids and their order. 
 - **Behavior:** a step `T` of a column `C` has the rows of this table. Before the step starts,
   each column within `r` of `C` has the status `S` or a later status. The step reads the stage
   data of those columns for `S`.
-- The step writes blocks only into the columns within its write radius.
 
-| Step `T` | Status `S` | Radius `r` | Block write radius |
-|----------|------------|------------|--------------------|
-| `minecraft:structure_starts` | none | none | none |
-| `minecraft:structure_references` | `minecraft:structure_starts` | 8 | none |
-| `minecraft:noise_biomes` | none | none | none |
-| `minecraft:biomes` | `minecraft:noise_biomes` | 1 | none |
-| `minecraft:terrain` | `minecraft:structure_starts` | 8 | 0 |
-| `minecraft:features` | `minecraft:terrain` | 1 | 1 |
-| `minecraft:features` | `minecraft:structure_starts` | 8 | 1 |
-| `minecraft:initialize_light` | none | none | none |
-| `minecraft:light` | `minecraft:initialize_light` | 1 | none |
-| `minecraft:spawn` | `minecraft:features` | 1 | none |
-| `minecraft:full` | none | none | none |
+| Step `T` | Status `S` | Radius `r` |
+|----------|------------|------------|
+| `minecraft:structure_starts` | none | none |
+| `minecraft:structure_references` | `minecraft:structure_starts` | 8 |
+| `minecraft:noise_biomes` | none | none |
+| `minecraft:biomes` | `minecraft:noise_biomes` | 1 |
+| `minecraft:terrain` | `minecraft:structure_starts` | 8 |
+| `minecraft:features` | `minecraft:terrain` | 1 |
+| `minecraft:features` | `minecraft:structure_starts` | 8 |
+| `minecraft:initialize_light` | none | none |
+| `minecraft:light` | `minecraft:initialize_light` | 1 |
+| `minecraft:spawn` | `minecraft:features` | 1 |
+| `minecraft:full` | none | none |
 
 - Each step also reads the stage data of `C` itself for the status before `T`.
-- A write radius of 0 means that the step writes blocks only into `C`. "None" means that the step
-  writes no blocks.
-- The step `minecraft:features` writes blocks into each column within 1 of `C`. Thus a column at
-  `minecraft:terrain` can hold blocks from the step `minecraft:features` of a neighbour.
+- The rows with the status `minecraft:structure_starts` read the structure starts of the columns
+  around `C`. A structure of a start can place blocks in `C`, and the step `minecraft:terrain` of
+  `C` can change its terrain around that structure.
 - The step `minecraft:noise_biomes` needs no column around it. GEN-DEV-003 records the difference
   from the game.
 - GEN-STG-009 states which content of a neighbour a step reads.
-- The step `minecraft:light` changes light, not blocks. It can change the light of each column
-  within 1 of `C`.
 - The noise biomes of a column stay until its own step `minecraft:features` (BIO-SEC-001). At that
   time, each column within 1 of it is at `minecraft:terrain` or later. Thus each of them completed
   its step `minecraft:biomes`.
 
-Provenance: `source_suggested_black_box_confirmed` by GEN-E1 (section "Experiments") for the rows
-of the steps `minecraft:structure_references`, `minecraft:biomes` and `minecraft:light`, and for
-the row of `minecraft:features` with the status `minecraft:terrain`. A change of one of these rows
-changes the ring of GEN-STG-003. GEN-E1 also confirms that a column at `minecraft:terrain` holds
-blocks from the step `minecraft:features` of a neighbour. `source_suggested` for the other rows,
-because GEN-E1 gives the same ring with other values there. `source_suggested` for the block write
-radius. Kind: semantic. Confidence: medium.
+Block writes:
+
+- Only the step `minecraft:features` writes blocks into a column other than `C`. It can write into
+  each column within 1 of `C`, and into no column farther away.
+- Thus a column at `minecraft:terrain` can hold blocks from the step `minecraft:features` of a
+  neighbour.
+- A column at `minecraft:structure_starts` or `minecraft:noise_biomes` holds only air.
+- The steps `minecraft:light`, `minecraft:spawn` and `minecraft:full` change no block.
+- The step `minecraft:light` can change the light of each column within 1 of `C`, and of no column
+  farther away.
+
+Provenance: `source_suggested_black_box_confirmed` for the block writes and the light writes, and
+for each row with these limits:
+
+- GEN-E1 (section "Experiments") confirms the rows of the steps `minecraft:structure_references`,
+  `minecraft:biomes` and `minecraft:light`, and the row of `minecraft:features` with the status
+  `minecraft:terrain`. A change of one of these rows changes the ring of GEN-STG-003.
+- GEN-E1 and GEN-E4 confirm the block writes and the light writes.
+- GEN-E1 and GEN-E5 confirm that the steps `minecraft:terrain` and `minecraft:features` read the
+  structure starts of other columns. In the save of GEN-E1, no column references a structure start
+  farther than 6. A column at a distance of 5 from a start holds blocks of its structure. In
+  GEN-E5, the step `minecraft:terrain` changes a column at a distance of 2 from a start.
+
+`source_suggested` for the radius 8 of the rows of `minecraft:terrain` and `minecraft:features`
+with the status `minecraft:structure_starts`. The ring of GEN-E1 is the same for each radius up to
+9. The distances that GEN-E1 and GEN-E5 show are lower bounds. `source_suggested` for the row of
+`minecraft:spawn`. The row of `minecraft:light` already makes each column within 1 reach
+`minecraft:initialize_light` before the step `minecraft:spawn`. Thus no ring and no save can show
+this row. Kind: semantic. Confidence: medium.
 
 ### GEN-STG-003: The ring around a full column
 
@@ -163,27 +184,40 @@ Provenance: `source_suggested_black_box_confirmed` by GEN-E1 (section "Experimen
 In GEN-E1, each record holds the status that item 2 gives it from the full columns. `design` for
 item 1, because it follows from the persistence rules of mcrs. Kind: semantic. Confidence: medium.
 
-### GEN-STG-005: A saved column beside a new column
+### GEN-STG-005: A full column beside a column that the world generator makes
 
-- **Observer:** a player. A tree of a new column at the border of a saved column can place leaves
-  in the saved column.
-- **Behavior:** a saved column `N` is within `r` of a column `C` that the world generator makes.
+- **Observer:** a player and a save file. A tree or an ore vein of a new column at the border of a
+  full column can place blocks in the full column.
+- **Behavior:** a column `N` at `minecraft:full` is within `r` of a column `C` that the world
+  generator makes. `N` can be a saved column or a column that the world holds.
   - For each row of GEN-STG-002, the stage data of `N` is the current content of `N`.
   - The step `minecraft:features` of `C` writes blocks into `N` when `N` is within 1 of `C`.
   - A write into `N` changes the content of `N`. The world then holds `N` as a changed column.
-- This document releases no data of a saved column. `persistence.md` states when a saved column
-  leaves memory.
-- A column that the world generator makes again beside a saved column is the case of
-  `persistence.md`, SAVE-COLUMN-006, item 3. This document does not change that case. GEN-STG-010
-  states its writes into a full column: the world generator drops them.
+- These items apply also when the world generator makes `C` again (GEN-STG-007 and GEN-STG-010).
+- No step of `N` runs again. The step `minecraft:features` of `N` wrote blocks into the first copy
+  of `C`. The copy that the world generator makes again does not get these blocks.
+- The content of a column that the world generator makes again beside `N` can differ from its
+  first content (`persistence.md`, SAVE-COLUMN-006, item 3).
+- This document releases no data of a column at `minecraft:full`. `persistence.md` states when such
+  a column leaves memory.
 
-Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
+Results:
+
+- When the world generator makes a column again, a column at `minecraft:full` within 1 of it can
+  get new blocks.
+- The writes of `C` into `N` depend on the current blocks of `N`. For example, an ore vein of `C`
+  does not replace a block of `minecraft:diamond_block` in `N`.
+
+Provenance: `source_suggested_black_box_confirmed` by GEN-E3 (section "Experiments"). GEN-E3 shows
+the writes into a full column from a column made again. It also shows that the column made again
+reads the current content of the full column. Kind: semantic. Confidence: medium.
 
 ### GEN-STG-009: The content that a step reads
 
 - **Observer:** a player and a save file. The content of each full column depends only on the
   seed, the data pack and the position of the column. The order of the steps of two columns does
-  not change it.
+  not change it. The exception is a column whose step `minecraft:features` runs within 1 of a
+  column at `minecraft:full` (GEN-STG-005).
 - **Behavior:** a step reads the stage data of a neighbour `N` for the status `S` of its row. That
   stage data is the content of `N` when `N` reached `S`. It holds no result of a later step.
 - The step `minecraft:features` runs in four phases. A decoration step of the biome field
@@ -213,8 +247,8 @@ Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
 
 Results:
 
-- Two runs generate the same area in two orders, for example along two paths of a player. Each
-  full column has the same content in both runs.
+- Two runs generate the same area in two orders, for example along two paths of a player. No
+  column is made again. Each full column has the same content in both runs.
 
 Provenance: `design`. Kind: semantic. Confidence: medium. GEN-DEV-004 records the difference from
 the game.
@@ -235,6 +269,8 @@ the game.
 - The world generator can release the stage data of `N` for `S` when nothing makes it needed. It
   must not release stage data that is needed.
 - A release must not change the content of a column.
+- For a column `N` at `minecraft:full`, GEN-STG-005 applies. The stage data of `N` is its current
+  content, and the world generator does not release it.
 - Example: the stage data of `N` for `minecraft:terrain` stays until each column within 1 of `N`
   completed `minecraft:features`. The stage data of `N` for `minecraft:noise_biomes` stays until
   each column within 1 of `N` completed `minecraft:biomes`.
@@ -268,7 +304,8 @@ Results:
 - A library user sees one delivery of each full column while the column stays in interest. This
   is also true when the world generator released the stage data of the columns around it.
 - The blocks that the step `minecraft:features` of a neighbour wrote into a column stay in that
-  column. No such block is missing, and no such block is placed two times.
+  column while it stays demanded. A column below `minecraft:full` gets each such block one time.
+  GEN-STG-005 states the writes into a column at `minecraft:full`.
 
 Provenance: `source_suggested_black_box_confirmed` by GEN-E2 (section "Experiments") for the
 reached status. GEN-E2 shows that the game continues a column from its reached status, and does
@@ -288,9 +325,11 @@ not make the column again. In GEN-E2, the column went through a save and a resta
      also writes blocks into `N`.
 - In this case, these results must be true:
   - The reached status of `N` does not change.
-  - The content of `N` is the same as with no release. The blocks from the first step
-    `minecraft:features` of `P` are not placed two times.
-  - The content of `P` is the same as the content of `P` from its first generation.
+  - The content of `N` and the content of `P` are the same as with no release.
+  - Let each column within 1 of `P` be below `minecraft:full`. Then the content of `P` is the same
+    as its content from its first generation. The blocks from the first step
+    `minecraft:features` of `P` are not placed two times in `N`.
+- When a column within 1 of `P` is at `minecraft:full`, GEN-STG-005 applies to it.
 - GEN-STG-010 states how the world generator gets the stage data of `N` back.
 
 Provenance: `design`. Kind: semantic. Confidence: low. GEN-DEV-002 records the difference from the
@@ -303,22 +342,28 @@ game.
   again, the world generator makes it again from the seed.
   - The stage data made again is equal to the released stage data. GEN-STG-009 makes each step a
     function of the seed, the data pack and the position.
-  - A step of a column `P` that the world generator makes again gives the same result as the first
-    step of `P`. This includes the writes of each phase of `minecraft:features` into other columns.
-- A repeated phase of `P` writes into another column `N` only in this case: `N` has not completed
-  the merge of that phase. Otherwise, the world generator drops each write of that phase of `P`
-  into `N`.
-- Thus a repeated step never writes into a column at `minecraft:full`. Each write into a column
-  applies one time.
+  - Let each column within 1 of a column `P` be below `minecraft:full`. Then a step of `P` that the
+    world generator makes again gives the same result as the first step of `P`. This includes the
+    writes of each phase of `minecraft:features` into other columns.
+- A repeated phase of `P` writes into another column `N` as follows:
+  1. `N` is at `minecraft:full`. The writes apply to `N` (GEN-STG-005).
+  2. `N` is below `minecraft:full`, and `N` has not completed the merge of that phase. The merge
+     of `N` applies the writes (GEN-STG-009).
+  3. `N` is below `minecraft:full`, and `N` completed the merge of that phase. The world generator
+     drops the writes. The merge of `N` applied the writes of the first step of `P`.
 
 Results:
 
-- A column at `minecraft:full` keeps its content when a column within 1 of it is made again.
-- No block of a neighbour is placed two times in a column.
+- A column below `minecraft:full` gets each write of a neighbour one time, also when the
+  neighbour is made again.
+- A column at `minecraft:full` gets the writes of a neighbour that the world generator makes
+  again.
 
-Provenance: `design`. Kind: semantic. Confidence: medium. In normal play, the game does not make a
-step again (GEN-DEV-002). GEN-DEV-002 also records the result of the game when it makes a column
-again. This rule keeps the result of normal play: each write into a column applies one time.
+Provenance: `design` for the stage data made again and for items 2 and 3. In normal play, the game
+does not make a step again (GEN-DEV-002). GEN-DEV-002 records the result of the game for item 3.
+Items 2 and 3 keep the result of normal play for a column below `minecraft:full`.
+`source_suggested_black_box_confirmed` by GEN-E3 (section "Experiments") for item 1. Kind:
+semantic. Confidence: medium.
 
 ---
 
@@ -327,13 +372,18 @@ again. This rule keeps the result of normal play: each write into a column appli
 Each experiment starts the server jar that `tools/vanilla-server/run.sh fetch` gets, with
 commands on its standard input. The world has the seed `42`, and no player joins. Each run stops
 the server with `save-all flush` and then `stop`. A script outside the repository reads the region
-files, and in GEN-E2 it also edits them. The column `(496, 496)` is far from the spawn
-of the world.
+files. In GEN-E2 and GEN-E3, it also edits them. The column `(496, 496)` is far from the spawn
+of the world. GEN-E2, GEN-E3 and GEN-E4 each start from a new copy of the world of GEN-E1. The
+forced column of GEN-E1 stays forced in that copy. Thus the game loads the full columns of GEN-E1
+at each start.
 
 | Experiment | Rules | Steps | Result |
 |------------|-------|-------|--------|
-| GEN-E1 | GEN-STG-002, GEN-STG-003, GEN-STG-004 | Start with no world. Force-load the column `(496, 496)`. Wait 60 seconds, and stop the server. For each record below full, find the distance to the nearest full column. | The columns within 2 of `(496, 496)` are full. Each record at a distance from 1 to 11 holds the status of the table of GEN-STG-003 for its distance, and no later status. No record is farther than 11. The columns at `minecraft:terrain` hold leaves and grass. The columns at `minecraft:noise_biomes` hold only air. |
-| GEN-E2 | GEN-STG-007 | Keep the world of GEN-E1. In the record of the column `(492, 496)` at `minecraft:terrain`, change `minecraft:stone` in the palette of one section to `minecraft:diamond_block`. Start the server, and force-load the column `(492, 496)`. Stop the server, and read the record. | The record holds `minecraft:full`. The section holds the same number of `minecraft:diamond_block` blocks as after the edit, and no `minecraft:stone`. The log of the server has no error. |
+| GEN-E1 | GEN-STG-002, GEN-STG-003, GEN-STG-004 | Start with no world. Force-load the column `(496, 496)`. Wait 60 seconds, and stop the server. For each record below full, find the distance to the nearest full column. | The columns within 2 of `(496, 496)` are full. Each record at a distance from 1 to 11 holds the status of the table of GEN-STG-003 for its distance, and no later status. No record is farther than 11. The columns at `minecraft:terrain` hold leaves and grass. The columns at `minecraft:structure_starts` and `minecraft:noise_biomes` hold only air. A start of `minecraft:trial_chambers` is at a distance of 5 from full columns, and these columns hold its blocks. No column references a structure start farther than 6. |
+| GEN-E2 | GEN-STG-001, GEN-STG-007 | Use a copy of the world of GEN-E1. In the record of the column `(492, 496)` at `minecraft:terrain`, change `minecraft:stone` in the palette of one section to `minecraft:diamond_block`. Start the server, and force-load the column `(492, 496)`. Stop the server, and read the record. | The record holds `minecraft:full`. The section holds the same number of `minecraft:diamond_block` blocks as after the edit, and no `minecraft:stone`. The log of the server has no error. |
+| GEN-E3 | GEN-STG-005, GEN-STG-010, GEN-DEV-002 | Remove the records of the seven columns `(493, 493)` to `(493, 499)`. These columns are at `minecraft:initialize_light`. The columns `(494, 494)` to `(494, 498)` are full. Start the server, and wait 40 seconds. Stop the server. Compare each record with the world of GEN-E1. Then repeat the run from a new copy. Before the start, change `minecraft:stone` to `minecraft:diamond_block` in the section palettes of `(494, 497)` at the heights 0 to 31. | The game makes the seven columns again, to `minecraft:initialize_light`. Each column made again differs from its first content in many blocks, also between the two runs. Only columns within 1 of a column made again change. In the first run, the full column `(494, 497)` gets 7 blocks of `minecraft:coal_ore` at its border. These blocks continue an ore vein of `(493, 497)`. The columns `(494, 493)` and `(494, 499)` at `minecraft:initialize_light` and the columns at `minecraft:terrain` beside the seven columns also get new blocks. In the second run, the column `(493, 497)` holds the same ore vein. The full column `(494, 497)` gets no ore, and each `minecraft:diamond_block` stays. |
+| GEN-E4 | GEN-STG-001, GEN-STG-002 | Force-load the column `(502, 496)` beside the full columns of GEN-E1. Wait 60 seconds, and stop the server. Verify that the column `(499, 496)` and each column within 1 of it are at `minecraft:initialize_light` or `minecraft:full`. Start the server. Set the block at `(7992, 319, 7944)` to air. Force-load the column `(499, 496)`, and wait 40 seconds. Set the same block to air again. Stop the server. Compare the blocks and the light of each record with the records before the second start. | The first command reports "That position is not loaded". The second command reports "Could not set the block". The five columns `(499, 494)` to `(499, 498)` go from `minecraft:initialize_light` to `minecraft:full`. No other record changes its status. No block of a record changes. The light changes in the five columns and in columns within 1 of them, and in no column farther away. |
+| GEN-E5 | GEN-STG-002 | Start with no world, and set `generate-structures` to `false`. Repeat the steps of GEN-E1. Compare the blocks of each record at `minecraft:terrain` with GEN-E1. | The records form the same ring as in GEN-E1. The starts of `minecraft:village_plains` and `minecraft:trial_chambers` of GEN-E1 are in the column `(496, 490)`. Each record at `minecraft:terrain` at a distance of 2 from that column holds other blocks in GEN-E1. The record `(494, 492)` holds dirt in GEN-E1 and water in GEN-E5, at the heights 49 to 63. These changes are in each of its 16 rows of blocks along z, up to 15 blocks from the nearest column that completed `minecraft:features`. |
 
 ## Unresolved
 
@@ -360,17 +410,19 @@ None.
 - **Rule:** GEN-STG-007 and GEN-STG-008.
 - **Reference:** when a column below full leaves memory, the game writes it to the save at its
   reached status. A later need reads it back at that status, and the game continues from there.
-  The game never runs a step again for a status that a stored column reached. In a run of the
-  server jar that `tools/vanilla-server/run.sh fetch` gets, a script removed the records of
-  columns at `minecraft:initialize_light` beside full columns. The game then made these columns
-  again from the seed. A full neighbour got new blocks at the border. Each column made again
-  differed from its first content.
+  The game never runs a step again for a status that a stored column reached. GEN-E3 shows the
+  result of the game when the record of such a column is missing. The game makes the column again
+  from the seed. Its step `minecraft:features` writes again into each column within 1, also into a
+  column below full that got the first writes. GEN-STG-010, item 3, drops these writes.
 - **Reason:** mcrs reads no column below full and writes none (`persistence.md`, SAVE-VERSION-001,
   SAVE-IO-010 and SAVE-DEV-019). The world generator makes such a column again from the seed.
-- **Visible to the client:** no, when GEN-STG-008 holds. The content of each column is the same.
+- **Visible to the client:** no, when each column within 1 of the column made again is below full
+  (GEN-STG-008). Yes, beside a column at full. There the column made again can differ from the
+  column that the game continues from its record. The full column gets the writes of the column
+  made again (GEN-STG-005).
 - **Bug reference:** `none`.
-- **Test:** a differential test of region files does not compare a column below full. It compares
-  the content of each full column.
+- **Test:** a differential test of region files does not compare a column below full. It does not
+  compare a column made again beside a full column, and it does not compare that full column.
 
 ### GEN-DEV-003: No column around a column at `minecraft:noise_biomes`
 
@@ -393,7 +445,8 @@ None.
   neighbour. That content can hold results of later steps of the neighbour and of other columns.
   Thus the order of the steps of two columns can change the result where their writes meet.
 - **Reason:** the content of a column must depend only on the seed, the data pack and the
-  position. `persistence.md`, SAVE-COLUMN-006, item 3, and GEN-STG-010 depend on this.
+  position. `persistence.md`, SAVE-COLUMN-006, item 3, and GEN-STG-010 depend on this for a column
+  with no full column within 1.
 - **Visible to the client:** yes, at column borders. Where two features meet, the result can
   differ from the result of the game. The game itself has no fixed result there.
 - **Bug reference:** `none`.
