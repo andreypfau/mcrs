@@ -36,6 +36,7 @@ use mcrs_minecraft_worldgen_testing::registry;
 
 use mcrs_minecraft_worldgen_density::compile::build_router;
 use mcrs_minecraft_worldgen_density::router::{NoiseGeneratorSettings, NoiseRouter, RouterBlocks};
+use mcrs_minecraft_worldgen_density::router_key::RouterBuild;
 
 pub fn router_blocks(blocks: &BlockDefinitions) -> RouterBlocks {
     RouterBlocks {
@@ -72,6 +73,7 @@ pub fn build_settings_router(settings_name: &str, seed: u64) -> NoiseRouter {
         &registry("density_function"),
         &registry("noise"),
         seed,
+        RouterBuild::default(),
         router_blocks(corpus()),
     )
     .unwrap_or_else(|e| panic!("{settings_name}: {e}"))
@@ -112,6 +114,7 @@ pub fn material_router(
         &registry("density_function"),
         &registry("noise"),
         seed,
+        RouterBuild::default(),
         router_blocks(corpus()),
         &inputs,
     )
@@ -150,6 +153,7 @@ fn every_shipped_noise_settings_compiles_its_material_rules() {
             &functions,
             &noises,
             42,
+            RouterBuild::default(),
             router_blocks(corpus()),
             &inputs,
         )

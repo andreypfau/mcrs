@@ -1,4 +1,4 @@
-use crate::probe_lattice::ProbeLattice;
+use crate::HeightProbe;
 use mcrs_minecraft_resource::ResourceLocationBuf;
 use mcrs_voxel::ColumnPos;
 use std::sync::{Arc, LazyLock};
@@ -7,7 +7,6 @@ use bytes::Buf;
 use glam::IVec3;
 use mcrs_minecraft_biome::source::BiomeSource;
 use mcrs_minecraft_fixtures::fixture;
-use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_feature::placer::WorldStates;
 use mcrs_minecraft_worldgen_testing::dump_string;
 
@@ -19,6 +18,7 @@ use crate::structures::index::{BiomeLookup, EndBiomes, StructureIndex};
 use crate::structures::live_sets;
 use mcrs_minecraft_heightmap::{HeightmapKinds, heightmap_predicates};
 use mcrs_minecraft_worldgen_structure::frozen::{DimensionStructureTables, StructureKind};
+use mcrs_minecraft_worldgen_structure::site::Site;
 
 const MAGIC: &[u8; 8] = b"MCSITES1";
 
@@ -231,20 +231,18 @@ const RING_WINDOW_CHUNKS: i32 = 15;
 
 fn assert_base_heights_match_the_oracle(dump: &[DumpSeed], dimensions: usize) {
     let predicates = heightmap_predicates(blocks(), block_tags());
-    let mut ws = Workspace::new();
     for entry in dump {
         assert_eq!(entry.heights.len(), 2);
         for (dimension_id, probes) in entry.heights.iter().take(dimensions) {
             let dimension = dimension(dimension_id);
             let router = build_settings_router(dimension.settings, entry.seed as u64);
-            let mut lattice = ProbeLattice::default();
+            let mut height_probe = HeightProbe::default();
             assert_eq!(probes.len(), 64);
             for probe in probes {
                 let mut height = |kind| {
                     base_height(
                         &router,
-                        &mut ws,
-                        &mut lattice,
+                        &mut height_probe,
                         &predicates,
                         kind,
                         probe.x,
@@ -319,11 +317,18 @@ mod exhaustive {
         );
     }
 
+    fn check_site(
+        label: &str,
+        site: Option<Site>,
+        expected: Option<(IVec3, bool)>,
+    ) -> Option<bool> {
+        let (site, (position, ok)) = site.zip(expected)?;
+        assert_eq!(site.position, position, "{label}: position");
+        assert_eq!(site.biome_ok, ok, "{label}: biome");
+        Some(ok)
+    }
+
     #[test]
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "pairing inline so a mismatch names the structure"
-    )]
     fn structure_sites_match_the_oracle() {
         let dump = read_dump();
         assert_eq!(dump.len(), 5, "the dump lost seeds");
@@ -348,12 +353,9 @@ mod exhaustive {
                         let site = index.site(case.chunk, id);
                         assert_eq!(site.is_some(), case.site.is_some(), "{label}: present");
                         cases += 1;
-                        if let (Some(site), Some((position, ok))) = (site, case.site) {
-                            assert_eq!(site.position, position, "{label}: position");
-                            assert_eq!(site.biome_ok, ok, "{label}: biome");
-                            present += 1;
-                            biome_ok += ok as u32;
-                        }
+                        let ok = check_site(&label, site, case.site);
+                        present += u32::from(ok.is_some());
+                        biome_ok += u32::from(ok == Some(true));
                     }
                 }
             }
@@ -362,10 +364,6 @@ mod exhaustive {
     }
 
     #[test]
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "pairing inline so a mismatch names the structure"
-    )]
     fn hardcoded_sites_match_the_oracle() {
         let dump = read_dump();
         let frozen = frozen_shared();
@@ -391,12 +389,9 @@ mod exhaustive {
                         let site = index.site(case.chunk, id);
                         assert_eq!(site.is_some(), case.site.is_some(), "{label}: present");
                         cases += 1;
-                        if let (Some(site), Some((position, ok))) = (site, case.site) {
-                            assert_eq!(site.position, position, "{label}: position");
-                            assert_eq!(site.biome_ok, ok, "{label}: biome");
-                            present += 1;
-                            biome_ok += ok as u32;
-                        }
+                        let ok = check_site(&label, site, case.site);
+                        present += u32::from(ok.is_some());
+                        biome_ok += u32::from(ok == Some(true));
                     }
                 }
             }

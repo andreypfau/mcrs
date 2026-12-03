@@ -1,3 +1,4 @@
+use crate::GenerationScratch;
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
 use std::sync::Arc;
 
@@ -7,12 +8,12 @@ use mcrs_minecraft_registries::Diagnostics;
 use mcrs_voxel::ColumnPos;
 
 use super::{biome_id, blocks, test_registries};
-use crate::ColumnBlocks;
 use crate::flat::{FlatLayer, FlatLayers};
 use crate::ids::FillIds;
 use crate::multi_noise_biomes::PresetBiomeTables;
-use crate::stages::{ColumnGenerator, FillContext, GeneratorSetup, fill_column, flat_y_sections};
-use crate::task::CancellationToken;
+use crate::stages::{
+    ColumnGenerator, FillContext, GeneratorSetup, fill_pooled, flat_y_sections, plan_alone,
+};
 
 #[test]
 fn a_flat_dimension_fills_its_layers_with_no_router_carver_feature_or_structure() {
@@ -52,17 +53,17 @@ fn a_flat_dimension_fills_its_layers_with_no_router_carver_feature_or_structure(
     assert!(ctx.structures.is_none());
     assert_eq!(ctx.height_context().min_y, -64);
 
-    let mut column = ColumnBlocks::new(&y_sections);
+    let mut scratch = GenerationScratch::default();
     let mut cells = AquiferCells::default();
-    let snapshot = fill_column(
+    let snapshot = fill_pooled(
         &ctx,
         ColumnPos::new(3, -7),
-        &mut column,
+        plan_alone(&ctx, ColumnPos::new(3, -7)),
         None,
         &mut cells,
-        &CancellationToken::new(),
+        &mut scratch,
     )
-    .expect("the fill was not cancelled");
+    .expect("the dimension has a noise router");
     let (palette, biomes) = snapshot.sections[0]
         .as_ref()
         .expect("the lowest section holds the layers");

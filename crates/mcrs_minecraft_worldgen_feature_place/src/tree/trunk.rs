@@ -166,8 +166,34 @@ impl FoliageAttachment {
 
 #[derive(Clone, Copy)]
 struct CherryBranch<'a> {
+    count: &'a IntProvider,
+    start_offset_from_top: &'a UniformIntRange,
     horizontal_length: &'a IntProvider,
     end_offset_from_top: &'a IntProvider,
+}
+
+#[derive(Clone, Copy)]
+struct CherrySide {
+    sideways_axis: Axis,
+    direction: Direction,
+    offset_from_origin: i32,
+    middle_continues_upwards: bool,
+}
+
+#[derive(Clone, Copy)]
+struct UpwardsBranches<'a> {
+    steps: &'a IntProvider,
+    per_log_probability: &'a UnitFloat,
+    length: &'a IntProvider,
+}
+
+#[derive(Clone, Copy)]
+struct BranchStart {
+    log_pos: BlockPos,
+    current_height: i32,
+    direction: Direction,
+    offset: i32,
+    steps: i32,
 }
 
 #[derive(Clone, Debug)]
@@ -341,9 +367,11 @@ impl Trunk {
                 rng,
                 tree_height,
                 origin,
-                extra_branch_steps,
-                place_branch_per_log_probability,
-                extra_branch_length,
+                UpwardsBranches {
+                    steps: extra_branch_steps,
+                    per_log_probability: place_branch_per_log_probability,
+                    length: extra_branch_length,
+                },
             ),
             TrunkPlacer::Cherry {
                 branch_count,
@@ -356,9 +384,9 @@ impl Trunk {
                 rng,
                 tree_height,
                 origin,
-                branch_count,
-                branch_start_offset_from_top,
                 CherryBranch {
+                    count: branch_count,
+                    start_offset_from_top: branch_start_offset_from_top,
                     horizontal_length: branch_horizontal_length,
                     end_offset_from_top: branch_end_offset_from_top,
                 },
@@ -710,20 +738,19 @@ impl Trunk {
         points
     }
 
-    #[cfg_attr(
-        mcrs_lint,
-        expect(mcrs::too_many_arguments, reason = "independent inputs of one trunk")
-    )]
     fn place_upwards_branching<W: WorldGenVolume>(
         &self,
         cx: &mut TreeContext<'_, W>,
         rng: &mut WorldgenRandom,
         tree_height: i32,
         origin: BlockPos,
-        extra_branch_steps: &IntProvider,
-        place_branch_per_log_probability: &UnitFloat,
-        extra_branch_length: &IntProvider,
+        branches: UpwardsBranches<'_>,
     ) -> Vec<FoliageAttachment> {
+        let UpwardsBranches {
+            steps: extra_branch_steps,
+            per_log_probability: place_branch_per_log_probability,
+            length: extra_branch_length,
+        } = branches;
         let mut attachments = Vec::new();
 
         for height_pos in 0..tree_height {
@@ -737,17 +764,14 @@ impl Trunk {
                 let branch_len = extra_branch_length.sample(rng);
                 let branch_pos = 0.max(branch_len - extra_branch_length.sample(rng) - 1);
                 let branch_steps = extra_branch_steps.sample(rng);
-                self.place_branch(
-                    cx,
-                    rng,
-                    tree_height,
-                    &mut attachments,
+                let start = BranchStart {
                     log_pos,
                     current_height,
-                    branch_dir,
-                    branch_pos,
-                    branch_steps,
-                );
+                    direction: branch_dir,
+                    offset: branch_pos,
+                    steps: branch_steps,
+                };
+                self.place_branch(cx, rng, tree_height, &mut attachments, start);
             }
 
             if height_pos == tree_height - 1 {
@@ -762,22 +786,21 @@ impl Trunk {
         attachments
     }
 
-    #[cfg_attr(
-        mcrs_lint,
-        expect(mcrs::too_many_arguments, reason = "independent inputs of one branch")
-    )]
     fn place_branch<W: WorldGenVolume>(
         &self,
         cx: &mut TreeContext<'_, W>,
         rng: &mut WorldgenRandom,
         tree_height: i32,
         attachments: &mut Vec<FoliageAttachment>,
-        log_pos: BlockPos,
-        current_height: i32,
-        branch_dir: Direction,
-        branch_pos: i32,
-        mut branch_steps: i32,
+        start: BranchStart,
     ) {
+        let BranchStart {
+            log_pos,
+            current_height,
+            direction: branch_dir,
+            offset: branch_pos,
+            steps: mut branch_steps,
+        } = start;
         let mut height_along_branch = current_height + branch_pos;
         let mut log_x = log_pos.x;
         let mut log_z = log_pos.z;
@@ -807,23 +830,19 @@ impl Trunk {
         }
     }
 
-    #[cfg_attr(
-        mcrs_lint,
-        expect(
-            mcrs::too_many_arguments,
-            reason = "independent inputs of one cherry trunk"
-        )
-    )]
     fn place_cherry<W: WorldGenVolume>(
         &self,
         cx: &mut TreeContext<'_, W>,
         rng: &mut WorldgenRandom,
         tree_height: i32,
         origin: BlockPos,
-        branch_count: &IntProvider,
-        branch_start_offset_from_top: &UniformIntRange,
         branch: CherryBranch<'_>,
     ) -> Vec<FoliageAttachment> {
+        let CherryBranch {
+            count: branch_count,
+            start_offset_from_top: branch_start_offset_from_top,
+            ..
+        } = branch;
         let (start_min, start_max) = (
             branch_start_offset_from_top.min_inclusive,
             branch_start_offset_from_top.max_inclusive,
@@ -864,41 +883,26 @@ impl Trunk {
 
         let tree_direction = random_horizontal(rng);
         let sideways = tree_direction.axis();
-        attachments.push(self.generate_branch(
-            cx,
-            rng,
-            tree_height,
-            origin,
-            branch,
-            sideways,
-            tree_direction,
-            first_offset,
-            first_offset < trunk_height - 1,
-        ));
+        let first = CherrySide {
+            sideways_axis: sideways,
+            direction: tree_direction,
+            offset_from_origin: first_offset,
+            middle_continues_upwards: first_offset < trunk_height - 1,
+        };
+        attachments.push(self.generate_branch(cx, rng, tree_height, origin, branch, first));
         if has_both_side_branches {
-            attachments.push(self.generate_branch(
-                cx,
-                rng,
-                tree_height,
-                origin,
-                branch,
-                sideways,
-                tree_direction.opposite(),
-                second_offset,
-                second_offset < trunk_height - 1,
-            ));
+            let second = CherrySide {
+                sideways_axis: sideways,
+                direction: tree_direction.opposite(),
+                offset_from_origin: second_offset,
+                middle_continues_upwards: second_offset < trunk_height - 1,
+            };
+            attachments.push(self.generate_branch(cx, rng, tree_height, origin, branch, second));
         }
 
         attachments
     }
 
-    #[cfg_attr(
-        mcrs_lint,
-        expect(
-            mcrs::too_many_arguments,
-            reason = "independent inputs of one cherry branch"
-        )
-    )]
     fn generate_branch<W: WorldGenVolume>(
         &self,
         cx: &mut TreeContext<'_, W>,
@@ -906,15 +910,19 @@ impl Trunk {
         tree_height: i32,
         origin: BlockPos,
         branch: CherryBranch<'_>,
-        sideways_axis: Axis,
-        branch_direction: Direction,
-        offset_from_origin: i32,
-        middle_continues_upwards: bool,
+        side: CherrySide,
     ) -> FoliageAttachment {
         let CherryBranch {
             horizontal_length: branch_horizontal_length,
             end_offset_from_top: branch_end_offset_from_top,
+            ..
         } = branch;
+        let CherrySide {
+            sideways_axis,
+            direction: branch_direction,
+            offset_from_origin,
+            middle_continues_upwards,
+        } = side;
 
         let mut log_pos = origin + IVec3::Y * offset_from_origin;
         let branch_end_offset = tree_height - 1 + branch_end_offset_from_top.sample(rng);

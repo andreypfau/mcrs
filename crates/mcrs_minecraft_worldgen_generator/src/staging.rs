@@ -1,4 +1,5 @@
 use mcrs_voxel::{LocalPos, SectionPos};
+use std::ops::Range;
 use std::sync::Arc;
 
 use mcrs_minecraft_block_entity::GeneratedBlockEntity;
@@ -19,10 +20,49 @@ use mcrs_minecraft_heightmap::ColumnHeightmapSet;
 pub struct TerrainHeightmaps {
     pub surface: ColumnHeights,
     pub solid: ColumnHeights,
+    solid_lowest: i32,
+    solid_highest: i32,
+}
+
+impl TerrainHeightmaps {
+    pub fn new(surface: ColumnHeights, solid: ColumnHeights) -> Self {
+        let mut lowest = i32::MAX;
+        let mut highest = i32::MIN;
+        for z in 0..SectionPos::SIZE {
+            for x in 0..SectionPos::SIZE {
+                let height = solid.get(x, z);
+                lowest = lowest.min(height);
+                highest = highest.max(height);
+            }
+        }
+        Self {
+            surface,
+            solid,
+            solid_lowest: lowest,
+            solid_highest: highest,
+        }
+    }
+
+    pub fn solid_reaches(&self, xs: Range<i32>, zs: Range<i32>, floor: i32) -> bool {
+        if self.solid_highest < floor {
+            return false;
+        }
+        if self.solid_lowest >= floor {
+            return true;
+        }
+        zs.into_iter().any(|z| {
+            xs.clone().any(|x| {
+                self.solid
+                    .get(x.rem_euclid(16) as usize, z.rem_euclid(16) as usize)
+                    >= floor
+            })
+        })
+    }
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Stage {
+    Planning,
     Filling,
     Filled,
     Running(u8),
@@ -34,14 +74,18 @@ pub enum Stage {
 
 impl Stage {
     pub fn in_flight(self) -> bool {
-        matches!(self, Stage::Filling | Stage::Running(_) | Stage::Merging(_))
+        matches!(
+            self,
+            Stage::Planning | Stage::Filling | Stage::Running(_) | Stage::Merging(_)
+        )
     }
 
     fn ordinal(self) -> u32 {
-        let rung = |rung: u8, phase: u32| 2 + u32::from(rung) * 4 + phase;
+        let rung = |rung: u8, phase: u32| 3 + u32::from(rung) * 4 + phase;
         match self {
-            Stage::Filling => 0,
-            Stage::Filled => 1,
+            Stage::Planning => 0,
+            Stage::Filling => 1,
+            Stage::Filled => 2,
             Stage::Running(at) => rung(at, 0),
             Stage::Ran(at) => rung(at, 1),
             Stage::Merging(at) => rung(at, 2),
@@ -197,6 +241,20 @@ impl StagingStore {
         match rung.checked_sub(1) {
             Some(below) => entry.staged.get(below)?.as_ref(),
             None => entry.filled.as_ref(),
+        }
+    }
+
+    pub fn release_base(&mut self, col: ColumnPos, rung: usize) {
+        let Some(entry) = self.columns.get_mut(&col) else {
+            return;
+        };
+        match rung.checked_sub(1) {
+            Some(below) => {
+                if let Some(staged) = entry.staged.get_mut(below) {
+                    *staged = None;
+                }
+            }
+            None => entry.filled = None,
         }
     }
 

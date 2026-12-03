@@ -9,10 +9,6 @@ pub struct SampleGrid {
     step_block: IVec3,
 }
 
-#[expect(
-    clippy::len_without_is_empty,
-    reason = "the constructor requires a positive size on every axis, so a grid is never empty"
-)]
 impl SampleGrid {
     pub fn new(size: IVec3, min_block: IVec3, step_block: IVec3) -> Self {
         assert!(
@@ -87,6 +83,11 @@ impl SampleGrid {
     #[inline]
     pub fn len(&self) -> usize {
         (self.size.x * self.size.y * self.size.z) as usize
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 
     pub fn index_of_block(&self, bx: i32, by: i32, bz: i32) -> Option<usize> {

@@ -41,10 +41,6 @@ pub enum Predicate {
 }
 
 impl Predicate {
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "tests every cell of the volume in the reference's x, z, y order and stops at the first miss"
-    )]
     pub fn test<W: WorldGenVolume>(&self, volume: &W, pos: BlockPos) -> bool {
         match self {
             Predicate::True => true,
@@ -66,10 +62,9 @@ impl Predicate {
             Predicate::VolumeMatch { min, max, matches } => {
                 for x in min[0]..=max[0] {
                     for z in min[2]..=max[2] {
-                        for y in min[1]..=max[1] {
-                            if !matches.test(volume, pos + IVec3::new(x, y, z)) {
-                                return false;
-                            }
+                        let mut column = min[1]..=max[1];
+                        if !column.all(|y| matches.test(volume, pos + IVec3::new(x, y, z))) {
+                            return false;
                         }
                     }
                 }

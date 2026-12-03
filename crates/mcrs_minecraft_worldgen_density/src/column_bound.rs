@@ -2,6 +2,7 @@ use crate::bounds::{Bounds, node_bounds};
 use crate::cell::{CELL_BOUNDS_SLACK, CellBounds, interpolation_hull};
 use crate::program::{Node, NodeId, Program, Seed, SeededPlan, Workspace};
 use crate::router_key::RouterKey;
+use core::num::NonZeroUsize;
 use glam::IVec3;
 use mcrs_minecraft_noise::interval::Interval;
 use mcrs_minecraft_noise::sample_grid::SampleGrid;
@@ -211,13 +212,27 @@ impl ColumnBound {
             plane,
             values: &scratch.frontier,
         };
-        let count = volume.len();
-        out.len() == self.seeded.len() * count
+        let Some(count) = NonZeroUsize::new(volume.len()) else {
+            return false;
+        };
+        Some(out.len()) == self.seeded.len().checked_mul(count.get())
             && self
                 .seeded
                 .iter()
-                .zip(out.chunks_exact_mut(count))
+                .zip(out.chunks_exact_mut(count.get()))
                 .all(|(&seeded, row)| program.fill_seeded(ws, volume, seeded, &seed, row))
+    }
+
+    #[cfg(feature = "jit")]
+    pub(crate) fn seed_of<'a>(
+        &self,
+        scratch: &'a ColumnBoundScratch,
+        node: NodeId,
+    ) -> Option<(&'a SampleGrid, &'a [f32])> {
+        let plane = scratch.plane.as_ref()?;
+        let k = self.frontier.iter().position(|&id| id == node)?;
+        let count = plane.len();
+        Some((plane, scratch.frontier.get(k * count..(k + 1) * count)?))
     }
 
     fn band_is_air(
@@ -496,6 +511,7 @@ mod tests {
                 upper_bound: 1,
                 lower_bound: -64,
                 cell_height: 8,
+                hoisted: Box::new([]),
             },
             Node::Constant(-8.0),
             Node::Binary {
@@ -511,7 +527,14 @@ mod tests {
             },
         ];
         let axes = vec![NO_AXES, AXIS_Y, NO_AXES, NO_AXES, NO_AXES, ALL_AXES];
-        let mut program = Program::new(nodes, axes, vec![Interval::INFINITE; 6], vec![5]);
+        let mut program = Program::new(
+            nodes,
+            axes,
+            vec![Interval::INFINITE; 6],
+            vec![5],
+            Vec::new(),
+        )
+        .expect("one axis set and one range per node");
         let cells = CellBounds::new(&program, 5);
         let lattice = SampleGrid::new(IVec3::new(2, 5, 2), IVec3::ZERO, IVec3::new(4, 8, 4));
         let top = lattice.size().y - 1;

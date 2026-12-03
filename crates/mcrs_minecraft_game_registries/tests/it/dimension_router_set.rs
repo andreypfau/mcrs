@@ -2,6 +2,7 @@ use mcrs_minecraft_block_predicate::block_state::BlockState;
 use mcrs_minecraft_game_registries::registry_load::test_registries;
 use mcrs_minecraft_worldgen::router::{build_dimension_router, dimension_beardifier_placement};
 use mcrs_minecraft_worldgen_density::router::NoiseGeneratorSettings;
+use mcrs_minecraft_worldgen_density::router_key::RouterBuild;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
@@ -20,7 +21,7 @@ fn every_noise_settings_compiles_into_a_router_from_the_loaded_set() {
             let next = states.len() as u16 + 1;
             Some((*states.entry(state.name.as_str().to_owned()).or_insert(next)).into())
         };
-        let (router, _) = build_dimension_router(set, settings, 0, &block)
+        let (router, _) = build_dimension_router(set, settings, 0, RouterBuild::default(), &block)
             .unwrap_or_else(|error| panic!("{name}: {error}"));
         assert_ne!(
             router.default_block_state, router.default_fluid_state,

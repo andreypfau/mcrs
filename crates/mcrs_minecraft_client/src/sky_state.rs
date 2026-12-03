@@ -325,8 +325,6 @@ pub(crate) fn test_clock_count() -> usize {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use mcrs_minecraft_dimension_environment::environment::{
         DimensionAttributes, DimensionEnvironment, EnvironmentContext, WeatherLevel,
     };
@@ -370,15 +368,18 @@ mod tests {
         test_resolved(serde_json::from_slice::<Timeline<Named>>(&bytes).unwrap())
     }
 
+    #[derive(serde::Deserialize)]
+    struct TimelineTag {
+        values: Vec<String>,
+    }
+
     fn tagged_timelines(tag: &str) -> Vec<Timeline> {
         fn collect(tag: &str, out: &mut Vec<String>) {
             let path = mcrs_minecraft_fixtures::vanilla_dir()
                 .join("tags/timeline")
                 .join(format!("{}.json", tag.trim_start_matches("minecraft:")));
-            let file: serde_json::Value =
-                serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-            for value in file["values"].as_array().unwrap() {
-                let entry = value.as_str().unwrap();
+            let file: TimelineTag = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+            for entry in &file.values {
                 match entry.strip_prefix('#') {
                     Some(nested) => collect(nested, out),
                     None => out.push(entry.trim_start_matches("minecraft:").to_owned()),
@@ -494,15 +495,17 @@ mod tests {
     fn a_track_for_cloud_height_moves_it_into_the_frame_block() {
         let mut timelines = tagged_timelines("in_overworld");
         timelines.push(test_resolved(
-            serde_json::from_value::<Timeline<Named>>(json!({
-                "clock": "minecraft:overworld",
-                "period_ticks": 24000,
-                "tracks": {
-                    "minecraft:visual/cloud_height": {
-                        "keyframes": [{"ticks": 0, "value": 192.33}, {"ticks": 12000, "value": 128.0}],
-                    },
-                },
-            }))
+            serde_json::from_str::<Timeline<Named>>(
+                r#"{
+                    "clock": "minecraft:overworld",
+                    "period_ticks": 24000,
+                    "tracks": {
+                        "minecraft:visual/cloud_height": {
+                            "keyframes": [{"ticks": 0, "value": 192.33}, {"ticks": 12000, "value": 128.0}]
+                        }
+                    }
+                }"#,
+            )
             .unwrap(),
         ));
         let attributes = build("overworld.json", &timelines);

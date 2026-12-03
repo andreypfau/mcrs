@@ -3,12 +3,13 @@ use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
+use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_voxel::ColumnPos;
 
-use crate::ColumnBlocks;
-use crate::stages::{FillContext, fill_column, merge_column, run_region};
+use crate::GenerationScratch;
+use crate::generation_planner::GenerationPlanner;
+use crate::stages::{FillContext, fill_pooled, merge_column, run_region};
 use crate::staging::{FilledSnapshot, StagingStore};
-use crate::task::CancellationToken;
 
 #[must_use]
 pub fn generate_area(
@@ -19,13 +20,22 @@ pub fn generate_area(
     if min.x > max.x || min.z > max.z {
         return BTreeMap::new();
     }
-    let cancel = CancellationToken::new();
     let mut store = StagingStore::default();
     let rungs = ctx.rungs();
-    let mut buffer = ColumnBlocks::new(&ctx.y_sections);
+    let mut scratch = GenerationScratch::default();
     let mut cells = AquiferCells::default();
+    let mut planner = GenerationPlanner::default();
+    let mut ws = Workspace::new();
+    let inputs = ctx.plan_inputs();
     for col in Bounds::around(min, max, halo(rungs)).columns() {
-        if let Some(snapshot) = fill_column(ctx, col, &mut buffer, None, &mut cells, &cancel) {
+        let plan = match &inputs {
+            Some(inputs) => planner.plan_now(inputs, col, &mut ws),
+            None => Some(Default::default()),
+        };
+        let Some(plan) = plan else {
+            continue;
+        };
+        if let Some(snapshot) = fill_pooled(ctx, col, plan, None, &mut cells, &mut scratch) {
             store.insert_filled(snapshot);
         }
     }
@@ -36,17 +46,24 @@ pub fn generate_area(
             let Some(region) = store.region(col, rung) else {
                 continue;
             };
-            for (target, delta) in run_region(ctx, &region, rung) {
+            let starts = match (&inputs, ctx.structure_steps(rung)) {
+                (Some(inputs), Some(steps)) => planner
+                    .starts_now(inputs, col, &steps, &mut ws)
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            };
+            for (target, delta) in run_region(ctx, &region, rung, &starts, &mut scratch) {
                 store.push_delta(col, rung, target, delta);
             }
         }
         for col in Bounds::around(min, max, reach).columns() {
             let deltas = store.deltas(col, rung);
-            let Some(base) = store.base(col, rung) else {
+            let Some(base) = store.base(col, rung).cloned() else {
                 continue;
             };
+            store.release_base(col, rung);
             let merged = merge_column(
-                base,
+                Arc::unwrap_or_clone(base),
                 &deltas,
                 &ctx.predicates,
                 ctx.features()

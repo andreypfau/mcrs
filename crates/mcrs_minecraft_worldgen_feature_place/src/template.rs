@@ -674,15 +674,81 @@ pub struct Processed {
     pub nbt: Option<NbtCompound>,
 }
 
+fn replace_jigsaw(jigsaw: &StateMask, p: &Placement<'_>, b: &mut Processed) -> bool {
+    if !jigsaw.contains(b.state.0 as usize) || b.nbt.is_none() {
+        return true;
+    }
+    let template_pos = b.template_pos;
+    match p
+        .jigsaws
+        .iter()
+        .find(|j| IVec3::from(j.pos.map(i32::from)) == template_pos)
+    {
+        None => true,
+        Some(JigsawBlock {
+            final_state: None, ..
+        }) => false,
+        Some(JigsawBlock {
+            final_state: Some(state),
+            ..
+        }) => {
+            b.state = *state;
+            b.nbt = None;
+            true
+        }
+    }
+}
+
+fn apply_rules<W: WorldGenVolume>(
+    rules: &[CompiledRule],
+    volume: &W,
+    p: &Placement<'_>,
+    b: &mut Processed,
+) {
+    let mut rng = LegacyRandom::new(block_pos_seed(b.world_pos));
+    let y = b.world_pos.y;
+    let location = volume.get(b.world_pos.into());
+    for rule in rules {
+        let passes = rule.input.test(b.state, y, &mut rng)
+            && rule.location.test(location, y, &mut rng)
+            && rule
+                .position
+                .as_ref()
+                .is_none_or(|t| t.test(b.world_pos, p.reference, &mut rng));
+        if passes {
+            b.state = rule.output;
+            if let Some(loot) = &rule.modifier {
+                loot.apply(&mut rng, &mut b.nbt);
+            }
+            return;
+        }
+    }
+}
+
+fn replace_blackstone<W: WorldGenVolume>(
+    table: &[(StateMask, VoxelId)],
+    volume: &W,
+    b: &mut Processed,
+) {
+    let world = volume.world();
+    let Some((_, target)) = table
+        .iter()
+        .find(|(mask, _)| mask.contains(b.state.0 as usize))
+    else {
+        return;
+    };
+    let mut out = *target;
+    if let (Some(from), Some(into)) = (world.layout_of(b.state), world.layout_of(out)) {
+        for name in ["facing", "half", "type"] {
+            if let Some(value) = value_of(from, b.state, name) {
+                out = into.try_set(out, name, value);
+            }
+        }
+    }
+    b.state = out;
+}
+
 impl CompiledProcessor {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one arm per processor kind, in the reference's declaration order, so each reads against its kind"
-    )]
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "applies the property-copying processor inside its arm of the processor match"
-    )]
     fn process<W: WorldGenVolume, R: Random>(
         &self,
         volume: &W,
@@ -692,49 +758,9 @@ impl CompiledProcessor {
     ) -> bool {
         match self {
             CompiledProcessor::BlockIgnore(mask) => !mask.contains(b.state.0 as usize),
-            CompiledProcessor::JigsawReplacement { jigsaw } => {
-                if !jigsaw.contains(b.state.0 as usize) || b.nbt.is_none() {
-                    return true;
-                }
-                let template_pos = b.template_pos;
-                match p
-                    .jigsaws
-                    .iter()
-                    .find(|j| IVec3::from(j.pos.map(i32::from)) == template_pos)
-                {
-                    None => true,
-                    Some(JigsawBlock {
-                        final_state: None, ..
-                    }) => false,
-                    Some(JigsawBlock {
-                        final_state: Some(state),
-                        ..
-                    }) => {
-                        b.state = *state;
-                        b.nbt = None;
-                        true
-                    }
-                }
-            }
+            CompiledProcessor::JigsawReplacement { jigsaw } => replace_jigsaw(jigsaw, p, b),
             CompiledProcessor::Rule(rules) => {
-                let mut rng = LegacyRandom::new(block_pos_seed(b.world_pos));
-                let y = b.world_pos.y;
-                let location = volume.get(b.world_pos.into());
-                for rule in rules {
-                    let passes = rule.input.test(b.state, y, &mut rng)
-                        && rule.location.test(location, y, &mut rng)
-                        && rule
-                            .position
-                            .as_ref()
-                            .is_none_or(|t| t.test(b.world_pos, p.reference, &mut rng));
-                    if passes {
-                        b.state = rule.output;
-                        if let Some(loot) = &rule.modifier {
-                            loot.apply(&mut rng, &mut b.nbt);
-                        }
-                        return true;
-                    }
-                }
+                apply_rules(rules, volume, p, b);
                 true
             }
             CompiledProcessor::ProtectedBlocks(mask) => {
@@ -763,23 +789,7 @@ impl CompiledProcessor {
                 true
             }
             CompiledProcessor::BlackstoneReplace(table) => {
-                let world = volume.world();
-                if let Some((_, target)) = table
-                    .iter()
-                    .find(|(mask, _)| mask.contains(b.state.0 as usize))
-                {
-                    let mut out = *target;
-                    if let (Some(from), Some(into)) =
-                        (world.layout_of(b.state), world.layout_of(out))
-                    {
-                        for name in ["facing", "half", "type"] {
-                            if let Some(value) = value_of(from, b.state, name) {
-                                out = into.try_set(out, name, value);
-                            }
-                        }
-                    }
-                    b.state = out;
-                }
+                replace_blackstone(table, volume, b);
                 true
             }
             CompiledProcessor::LavaSubmergedBlock { full_outline } => {
@@ -859,10 +869,6 @@ fn place_liquid<W: WorldGenVolume>(volume: &mut W, pos: BlockPos, state: VoxelId
     volume.set(pos, wet);
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "processor chain then writes, in the reference's order"
-)]
 pub fn place_template<W: WorldGenVolume>(
     p: &Placement<'_>,
     volume: &mut W,
@@ -905,8 +911,6 @@ pub fn place_template<W: WorldGenVolume>(
         processor.finalize(volume, p, &mut processed, rng);
     }
 
-    let source =
-        |volume: &W, state: VoxelId| volume.world().any_source_fluid.contains(state.0 as usize);
     let mut to_fill = Vec::new();
     let mut locked = Vec::new();
     for b in &processed {
@@ -931,41 +935,18 @@ pub fn place_template<W: WorldGenVolume>(
             }
         }
         if let Some(previous) = previous {
-            if source(volume, state) {
+            if is_source_fluid(volume, state) {
                 locked.push(pos);
             } else if has_waterlogged(volume.world(), state) {
                 place_liquid(volume, pos, state, previous);
-                if !source(volume, previous) {
+                if !is_source_fluid(volume, previous) {
                     to_fill.push(pos);
                 }
             }
         }
     }
 
-    let mut filled = true;
-    while filled && !to_fill.is_empty() {
-        filled = false;
-        to_fill.retain(|&pos| {
-            let mut fluid = volume.get(pos);
-            for direction in [Direction::Up].into_iter().chain(Direction::HORIZONTAL) {
-                if source(volume, fluid) {
-                    break;
-                }
-                let neighbor = pos + direction.normal();
-                let candidate = volume.get(neighbor);
-                if source(volume, candidate) && !locked.contains(&neighbor) {
-                    fluid = candidate;
-                }
-            }
-            let state = volume.get(pos);
-            if source(volume, fluid) && has_waterlogged(volume.world(), state) {
-                place_liquid(volume, pos, state, fluid);
-                filled = true;
-                return false;
-            }
-            true
-        });
-    }
+    spread_waterlog(volume, &mut to_fill, &locked);
 
     if !p.place_entities {
         return true;
@@ -983,6 +964,41 @@ pub fn place_template<W: WorldGenVolume>(
         }
     }
     true
+}
+
+fn is_source_fluid<W: WorldGenVolume>(volume: &W, state: VoxelId) -> bool {
+    volume.world().any_source_fluid.contains(state.0 as usize)
+}
+
+fn spread_waterlog<W: WorldGenVolume>(
+    volume: &mut W,
+    to_fill: &mut Vec<BlockPos>,
+    locked: &[BlockPos],
+) {
+    let mut filled = true;
+    while filled && !to_fill.is_empty() {
+        filled = false;
+        to_fill.retain(|&pos| {
+            let mut fluid = volume.get(pos);
+            for direction in [Direction::Up].into_iter().chain(Direction::HORIZONTAL) {
+                if is_source_fluid(volume, fluid) {
+                    break;
+                }
+                let neighbor = pos + direction.normal();
+                let candidate = volume.get(neighbor);
+                if is_source_fluid(volume, candidate) && !locked.contains(&neighbor) {
+                    fluid = candidate;
+                }
+            }
+            let state = volume.get(pos);
+            if is_source_fluid(volume, fluid) && has_waterlogged(volume.world(), state) {
+                place_liquid(volume, pos, state, fluid);
+                filled = true;
+                return false;
+            }
+            true
+        });
+    }
 }
 
 #[cfg(test)]

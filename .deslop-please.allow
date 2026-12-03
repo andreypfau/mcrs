@@ -35,7 +35,6 @@ field-leak mcrs_minecraft_entity_render::impostor_atlas::ImpostorAtlas::pairs
 field-leak mcrs_minecraft_goals::look_at_player::LookAtPlayerGoal::gate
 field-leak mcrs_minecraft_inventory_client_view::client_view::ClientView::cursor
 field-leak mcrs_minecraft_item_stack::prototype::Prototype::components
-field-leak mcrs_minecraft_light_engine::field::LightField::layout
 field-leak mcrs_minecraft_light_render::volume::Volume::atlas
 field-leak mcrs_minecraft_light_render::volume::Volume::pool
 field-leak mcrs_minecraft_light_render::volume::Volume::scratch
@@ -124,7 +123,6 @@ field-leak mcrs_minecraft_worldgen_generator::feature_program::Resolver::block_s
 field-leak mcrs_minecraft_worldgen_generator::feature_program::Resolver::blocks
 field-leak mcrs_minecraft_worldgen_generator::feature_program::Resolver::climate
 field-leak mcrs_minecraft_worldgen_generator::feature_program::Resolver::world
-field-leak mcrs_minecraft_worldgen_generator::modern_carvers::CarverBiomeTable::regions
 field-leak mcrs_minecraft_worldgen_generator::structures::index::StructureIndex::tables
 field-leak mcrs_minecraft_worldgen_structure::blueprint::canvas::Canvas::world
 field-leak mcrs_minecraft_worldgen_structure_place::portal::RuinedPortalBlocks::features_cannot_replace
@@ -212,10 +210,10 @@ module-cycle mcrs_minecraft_vanilla_worldgen::generation_dispatch,mcrs_minecraft
 module-cycle mcrs_minecraft_volume::access,mcrs_minecraft_volume::block,mcrs_minecraft_volume::bounds,mcrs_minecraft_volume::visit
 module-cycle mcrs_minecraft_wire::impls,mcrs_minecraft_wire::raw,mcrs_minecraft_wire::var_int
 module-cycle mcrs_minecraft_worldgen_carver::canyon,mcrs_minecraft_worldgen_carver::modern,mcrs_minecraft_worldgen_carver::target,mcrs_minecraft_worldgen_carver::tunnel
-module-cycle mcrs_minecraft_worldgen_density::aquifer,mcrs_minecraft_worldgen_density::aquifer_cells,mcrs_minecraft_worldgen_density::proto,mcrs_minecraft_worldgen_density::router,mcrs_minecraft_worldgen_density::surface_levels
+module-cycle mcrs_minecraft_worldgen_density::aquifer,mcrs_minecraft_worldgen_density::aquifer_cells,mcrs_minecraft_worldgen_density::aquifer_memory,mcrs_minecraft_worldgen_density::proto,mcrs_minecraft_worldgen_density::router
 module-cycle mcrs_minecraft_worldgen_density::bounds,mcrs_minecraft_worldgen_density::branch,mcrs_minecraft_worldgen_density::program
 module-cycle mcrs_minecraft_worldgen_feature_place::huge_mushroom,mcrs_minecraft_worldgen_feature_place::patch,mcrs_minecraft_worldgen_feature_place::simple_block,mcrs_minecraft_worldgen_feature_place::tables
-module-cycle mcrs_minecraft_worldgen_generator::beta_caves,mcrs_minecraft_worldgen_generator::biome_window,mcrs_minecraft_worldgen_generator::climate_box,mcrs_minecraft_worldgen_generator::feature_program,mcrs_minecraft_worldgen_generator::ids,mcrs_minecraft_worldgen_generator::modern_carvers,mcrs_minecraft_worldgen_generator::multi_noise_biomes,mcrs_minecraft_worldgen_generator::stages,mcrs_minecraft_worldgen_generator::structures,mcrs_minecraft_worldgen_generator::surface,mcrs_minecraft_worldgen_generator::trees
+module-cycle mcrs_minecraft_worldgen_generator::biome_window,mcrs_minecraft_worldgen_generator::climate_box,mcrs_minecraft_worldgen_generator::feature_program,mcrs_minecraft_worldgen_generator::generation_planner,mcrs_minecraft_worldgen_generator::generation_scratch,mcrs_minecraft_worldgen_generator::ids,mcrs_minecraft_worldgen_generator::multi_noise_biomes,mcrs_minecraft_worldgen_generator::stages,mcrs_minecraft_worldgen_generator::structures,mcrs_minecraft_worldgen_generator::surface,mcrs_minecraft_worldgen_generator::trees
 module-cycle mcrs_minecraft_worldgen_structure::hardcoded,mcrs_minecraft_worldgen_structure::jigsaw,mcrs_minecraft_worldgen_structure::orient,mcrs_minecraft_worldgen_structure::piece,mcrs_minecraft_worldgen_structure::site
 module-cycle mcrs_minecraft_worldgen_surface::compile,mcrs_minecraft_worldgen_surface::noise_band
 module-cycle mcrs_molang::accesses,mcrs_molang::bytecode,mcrs_molang::compile,mcrs_molang::emit,mcrs_molang::lower,mcrs_molang::lower_branch,mcrs_molang::lower_call,mcrs_molang::scalar

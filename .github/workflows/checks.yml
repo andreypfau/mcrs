@@ -134,7 +134,8 @@ jobs:
 
       - name: run clippy, the tests and the portability builds at once
         run: |
-          cargo build --locked --quiet -p xtask --target-dir "${CARGO_TARGET_DIR:-target}/xtask"
+          CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER= cargo build --locked --quiet -p xtask --target-dir "${CARGO_TARGET_DIR:-target}/xtask"
+          "${CARGO_TARGET_DIR:-target}/xtask/debug/xtask" lint-driver
           for trigger in clippy test portability; do
             "${CARGO_TARGET_DIR:-target}/xtask/debug/xtask" "${trigger}" > "${RUNNER_TEMP}/${trigger}.log" 2>&1 &
             echo "$!" > "${RUNNER_TEMP}/${trigger}.pid"
@@ -258,6 +259,7 @@ jobs:
             echo "no changed generation crate is left in the tree"
             exit 0
           fi
+          scripts/hooks/run-checks lint-driver
           cargo nextest run --profile full --locked --no-tests=pass "$@" -E "${filter}"
 
   checks:

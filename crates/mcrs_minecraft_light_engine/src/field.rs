@@ -23,8 +23,8 @@ pub fn block_in(section: SectionPos, local: LocalPos) -> BlockPos {
     )
 }
 
-const LOCAL_BITS: u32 = 3 * SectionPos::BITS as u32;
-const LOCAL_MASK: u32 = (1 << LOCAL_BITS) - 1;
+pub(crate) const LOCAL_BITS: u32 = 3 * SectionPos::BITS as u32;
+pub(crate) const LOCAL_MASK: u32 = (1 << LOCAL_BITS) - 1;
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct FieldLayout {
@@ -65,16 +65,26 @@ impl FieldLayout {
             .then(|| (z * self.dim_x + x) as usize)
     }
 
+    pub(crate) fn section_neighbour(&self, section_index: usize, dir: Direction) -> Option<usize> {
+        let columns = self.column_count();
+        let (coord, dim, stride) = match dir.id() >> 1 {
+            0 => (section_index / columns, self.dim_y, columns),
+            1 => (
+                (section_index / self.dim_x as usize) % self.dim_z as usize,
+                self.dim_z,
+                self.dim_x as usize,
+            ),
+            _ => (section_index % self.dim_x as usize, self.dim_x, 1),
+        };
+        if dir.id() & 1 == 1 {
+            (coord + 1 < dim as usize).then(|| section_index + stride)
+        } else {
+            (coord > 0).then(|| section_index - stride)
+        }
+    }
+
     pub fn cell_count(&self) -> usize {
         self.section_count() * SectionPos::VOLUME
-    }
-
-    fn section_stride_z(&self) -> i32 {
-        self.dim_x
-    }
-
-    fn section_stride_y(&self) -> i32 {
-        self.dim_x * self.dim_z
     }
 
     pub fn sections(&self) -> impl Iterator<Item = (usize, SectionPos)> + '_ {
@@ -112,30 +122,6 @@ impl FieldLayout {
     #[inline]
     pub fn section_base(&self, section_index: usize) -> CellIndex {
         (section_index as CellIndex) << LOCAL_BITS
-    }
-
-    #[inline]
-    pub fn step(&self, index: CellIndex, dir: Direction) -> Option<CellIndex> {
-        let (shift, section_stride, dim) = match dir.id() >> 1 {
-            0 => (8, self.section_stride_y(), self.dim_y),
-            1 => (4, self.section_stride_z(), self.dim_z),
-            _ => (0, 1, self.dim_x),
-        };
-        let forward = dir.id() & 1 == 1;
-        let cell = 1i32 << shift;
-
-        let local = ((index >> shift) & 15) as i32;
-        if local != if forward { 15 } else { 0 } {
-            return Some((index as i32 + if forward { cell } else { -cell }) as CellIndex);
-        }
-
-        let coord = (index >> LOCAL_BITS) as i32 / section_stride % dim;
-        let next = coord + if forward { 1 } else { -1 };
-        if next < 0 || next >= dim {
-            return None;
-        }
-        let jump = (section_stride << LOCAL_BITS) - 15 * cell;
-        Some((index as i32 + if forward { jump } else { -jump }) as CellIndex)
     }
 }
 
@@ -265,6 +251,22 @@ impl LightField {
         }
     }
 
+    pub fn set_section(&self, section_index: usize, level: LightLevel) {
+        let base = section_index * SectionPos::VOLUME;
+        let Some(section) = self.cells.get(base..base + SectionPos::VOLUME) else {
+            return;
+        };
+        // SAFETY: `AtomicU8` has the size and alignment of `u8` and the slice is in bounds. A seed task
+        // writes only the cells of its own section, and no task reads a cell of another section before relaxing.
+        unsafe {
+            core::ptr::write_bytes(
+                section.as_ptr().cast::<u8>().cast_mut(),
+                level.get(),
+                SectionPos::VOLUME,
+            );
+        }
+    }
+
     #[inline]
     pub fn raise(&self, index: CellIndex, level: LightLevel) -> bool {
         self.cells
@@ -307,77 +309,5 @@ impl LightField {
             *value = cell.load(Ordering::Relaxed);
         }
         Some(cells)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn layout() -> FieldLayout {
-        FieldLayout::covering(BoundingBox {
-            min: BlockPos::new(0, 0, 0),
-            max: BlockPos::new(47, 47, 47),
-        })
-    }
-
-    #[test]
-    fn a_step_moves_one_block_along_its_own_axis_inside_and_across_a_section_seam() {
-        let layout = layout();
-        let inside = Direction::all().map(|dir| (BlockPos::new(20, 20, 20), dir));
-        let across_a_seam = [
-            (BlockPos::new(15, 20, 20), Direction::East),
-            (BlockPos::new(16, 20, 20), Direction::West),
-            (BlockPos::new(20, 15, 20), Direction::Up),
-            (BlockPos::new(20, 16, 20), Direction::Down),
-            (BlockPos::new(20, 20, 15), Direction::South),
-            (BlockPos::new(20, 20, 16), Direction::North),
-        ];
-        for (start, dir) in inside.into_iter().chain(across_a_seam) {
-            let stepped = layout
-                .step(index_of(&layout, start), dir)
-                .expect("inside the area");
-            let expected = BlockPos::new(
-                start.x + dir.normal().x,
-                start.y + dir.normal().y,
-                start.z + dir.normal().z,
-            );
-            assert_eq!(block_of(&layout, stepped), expected, "{start:?} {dir:?}");
-        }
-    }
-
-    #[test]
-    fn a_step_off_the_area_has_no_cell() {
-        let layout = layout();
-        assert_eq!(
-            layout.step(index_of(&layout, BlockPos::new(0, 20, 20)), Direction::West),
-            None
-        );
-        assert_eq!(
-            layout.step(index_of(&layout, BlockPos::new(20, 47, 20)), Direction::Up),
-            None
-        );
-        assert_eq!(
-            layout.step(
-                index_of(&layout, BlockPos::new(20, 20, 0)),
-                Direction::North
-            ),
-            None
-        );
-    }
-
-    fn index_of(layout: &FieldLayout, pos: BlockPos) -> CellIndex {
-        let section = SectionPos::from(pos);
-        let index = (0..layout.section_count())
-            .find(|&i| layout.section_pos(i) == section)
-            .expect("section is in the area");
-        layout.section_base(index) | LocalPos::from(pos).index() as CellIndex
-    }
-
-    fn block_of(layout: &FieldLayout, index: CellIndex) -> BlockPos {
-        block_in(
-            layout.section_pos((index >> LOCAL_BITS) as usize),
-            LocalPos::from_index((index & LOCAL_MASK) as usize),
-        )
     }
 }

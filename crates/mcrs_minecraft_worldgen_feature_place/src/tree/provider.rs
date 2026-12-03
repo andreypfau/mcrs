@@ -200,10 +200,6 @@ impl StateProvider {
             .unwrap_or_else(|| volume.get(pos))
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one arm per state provider kind, in the reference's declaration order"
-    )]
     pub fn optional_state<W: WorldGenVolume>(
         &self,
         volume: &W,
@@ -216,16 +212,7 @@ impl StateProvider {
                 pick_weighted_by(entries, |(_, weight)| *weight, rng).map(|(state, _)| *state)
             }
             StateProvider::RuleBased { fallback, rules } => {
-                for (predicate, then) in rules {
-                    if predicate.test(volume, pos)
-                        && let Some(state) = then.optional_state(volume, rng, pos)
-                    {
-                        return Some(state);
-                    }
-                }
-                fallback
-                    .as_ref()
-                    .and_then(|provider| provider.optional_state(volume, rng, pos))
+                rule_based_state(fallback.as_deref(), rules, volume, rng, pos)
             }
             StateProvider::RandomizedInt {
                 source,
@@ -261,9 +248,7 @@ impl StateProvider {
                 if states.is_empty() {
                     return None;
                 }
-                states
-                    .get(rng.next_i32_bound(states.len() as i32) as usize)
-                    .copied()
+                pick_state(states, rng)
             }
             StateProvider::CopyProperties(source) => {
                 let state = source.state(volume, rng, pos);
@@ -285,14 +270,10 @@ impl StateProvider {
             } => {
                 let local = noise_value(noise, pos, *scale as f64);
                 if (local as f64) < *threshold as f64 {
-                    return low_states
-                        .get(rng.next_i32_bound(low_states.len() as i32) as usize)
-                        .copied();
+                    return pick_state(low_states, rng);
                 }
                 if rng.next_f32() < *high_chance {
-                    return high_states
-                        .get(rng.next_i32_bound(high_states.len() as i32) as usize)
-                        .copied();
+                    return pick_state(high_states, rng);
                 }
                 Some(*default_state)
             }
@@ -321,6 +302,29 @@ impl StateProvider {
             }
         }
     }
+}
+
+fn rule_based_state<W: WorldGenVolume>(
+    fallback: Option<&StateProvider>,
+    rules: &[(Predicate, StateProvider)],
+    volume: &W,
+    rng: &mut WorldgenRandom,
+    pos: BlockPos,
+) -> Option<VoxelId> {
+    for (predicate, then) in rules {
+        if predicate.test(volume, pos)
+            && let Some(state) = then.optional_state(volume, rng, pos)
+        {
+            return Some(state);
+        }
+    }
+    fallback.and_then(|provider| provider.optional_state(volume, rng, pos))
+}
+
+fn pick_state(states: &[VoxelId], rng: &mut WorldgenRandom) -> Option<VoxelId> {
+    states
+        .get(rng.next_i32_bound(states.len() as i32) as usize)
+        .copied()
 }
 
 fn noise_value(noise: &NoiseStack<Octave>, pos: BlockPos, scale: f64) -> f32 {

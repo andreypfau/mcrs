@@ -2,23 +2,25 @@ use crate::noise_band::NoiseBands;
 use crate::proto::{
     CaveSurface, MaterialCondition, MaterialConditionHolder, MaterialRule, MaterialRuleHolder,
 };
+use crate::vein_grid::VeinGrid;
 use glam::IVec3;
 use mcrs_minecraft_block_predicate::block_state::BlockState;
 use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_noise::proto::{HashableF64, NoiseHolder, NoiseParam};
 use mcrs_minecraft_noise::stack::{NoiseStack, Octave};
-use mcrs_minecraft_random::{Random, RandomSource};
+use mcrs_minecraft_random::{PositionalRandom, Random, RandomSource};
 use mcrs_minecraft_registries::KeySet;
 use mcrs_minecraft_resource::{ResourceKey, ResourceLocationBuf, rl};
 use mcrs_minecraft_value_provider::HeightContext;
 use mcrs_minecraft_worldgen_density::cell::CellBounds;
 use mcrs_minecraft_worldgen_density::compile::build_router_with;
 use mcrs_minecraft_worldgen_density::compile::{CompileError, Compiler};
-use mcrs_minecraft_worldgen_density::program::NodeId;
+use mcrs_minecraft_worldgen_density::node::noise::SamplerId;
+use mcrs_minecraft_worldgen_density::program::{NodeId, Program};
 use mcrs_minecraft_worldgen_density::proto::DensityFunctionHolder;
 use mcrs_minecraft_worldgen_density::router::{NoiseGeneratorSettings, NoiseRouter, RouterBlocks};
+use mcrs_minecraft_worldgen_density::router_key::RouterBuild;
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
 
 pub type CondId = u32;
 pub type NoiseId = u32;
@@ -164,14 +166,15 @@ impl BiomeMask {
 pub struct MaterialProgram {
     tape: Box<[Op]>,
     conditions: Box<[CompiledCondition]>,
-    noises: Box<[Arc<NoiseStack<Octave>>]>,
+    noises: Box<[SamplerId]>,
     biome_sets: Box<[BiomeMask]>,
     veins: Box<[OreVein]>,
-    randoms: Box<[RandomSource]>,
-    noise_random: RandomSource,
+    randoms: Box<[PositionalRandom]>,
+    noise_random: PositionalRandom,
     clay_bands: [VoxelId; CLAY_BAND_COUNT],
-    surface_noises: [(NoiseId, Arc<NoiseStack<Octave>>); 9],
+    surface_noises: [(NoiseId, SamplerId); 9],
     vein_bounds: Box<[CellBounds]>,
+    vein_grids: Box<[Option<VeinGrid>]>,
     noise_bands: NoiseBands,
     #[cfg(test)]
     noise_ids: HashMap<(ResourceLocationBuf, bool), NoiseId>,
@@ -218,8 +221,17 @@ impl MaterialProgram {
         self.vein_bounds.get(vein)
     }
 
-    pub fn noise(&self, noise: NoiseId) -> Option<&NoiseStack<Octave>> {
-        self.noises.get(noise as usize).map(|noise| &**noise)
+    #[inline]
+    pub(crate) fn vein_grid(&self, vein: usize) -> Option<VeinGrid> {
+        self.vein_grids.get(vein).copied().flatten()
+    }
+
+    pub fn noise<'p>(
+        &self,
+        density: &'p Program,
+        noise: NoiseId,
+    ) -> Option<&'p NoiseStack<Octave>> {
+        density.sampler(*self.noises.get(noise as usize)?)
     }
 
     pub fn noise_count(&self) -> usize {
@@ -240,11 +252,15 @@ impl MaterialProgram {
         self.surface(noise).0
     }
 
-    pub fn surface_noise_sampler(&self, noise: SurfaceNoise) -> &NoiseStack<Octave> {
-        &self.surface(noise).1
+    pub fn surface_noise_sampler<'p>(
+        &self,
+        density: &'p Program,
+        noise: SurfaceNoise,
+    ) -> Option<&'p NoiseStack<Octave>> {
+        density.sampler(self.surface(noise).1)
     }
 
-    fn surface(&self, noise: SurfaceNoise) -> &(NoiseId, Arc<NoiseStack<Octave>>) {
+    fn surface(&self, noise: SurfaceNoise) -> &(NoiseId, SamplerId) {
         let [
             surface,
             surface_secondary,
@@ -276,11 +292,11 @@ impl MaterialProgram {
     pub fn random_at(&self, random: RandomId, pos: IVec3) -> Option<RandomSource> {
         self.randoms
             .get(random as usize)
-            .map(|random| random.clone().fork_at(pos))
+            .map(|random| random.at(pos))
     }
 
     pub fn noise_random_at(&self, pos: IVec3) -> RandomSource {
-        self.noise_random.clone().fork_at(pos)
+        self.noise_random.at(pos)
     }
 }
 
@@ -297,26 +313,36 @@ pub enum SurfaceNoise {
     IcebergSurface,
 }
 
-pub struct MaterialInputs<'a> {
+pub struct MaterialInputs<'a, BlockFn, BiomeFn>
+where
+    BlockFn: ?Sized + Fn(&BlockState) -> Option<VoxelId>,
+    BiomeFn: ?Sized + Fn(&KeySet<mcrs_minecraft_biome::Biome>) -> Option<Vec<u16>>,
+{
     pub rules: &'a BTreeMap<ResourceLocationBuf, MaterialRuleHolder>,
     pub conditions: &'a BTreeMap<ResourceLocationBuf, MaterialConditionHolder>,
-    pub block: &'a dyn Fn(&BlockState) -> Option<VoxelId>,
-    pub biomes: &'a dyn Fn(&KeySet<mcrs_minecraft_biome::Biome>) -> Option<Vec<u16>>,
+    pub block: &'a BlockFn,
+    pub biomes: &'a BiomeFn,
 }
 
-pub fn build_router_and_material(
+pub fn build_router_and_material<BlockFn, BiomeFn>(
     settings: &NoiseGeneratorSettings,
     registry: &BTreeMap<ResourceLocationBuf, DensityFunctionHolder>,
     noises: &BTreeMap<ResourceLocationBuf, NoiseParam>,
     seed: u64,
+    build: RouterBuild,
     blocks: RouterBlocks,
-    inputs: &MaterialInputs<'_>,
-) -> Result<(NoiseRouter, MaterialProgram), CompileError> {
+    inputs: &MaterialInputs<'_, BlockFn, BiomeFn>,
+) -> Result<(NoiseRouter, MaterialProgram), CompileError>
+where
+    BlockFn: ?Sized + Fn(&BlockState) -> Option<VoxelId>,
+    BiomeFn: ?Sized + Fn(&KeySet<mcrs_minecraft_biome::Biome>) -> Option<Vec<u16>>,
+{
     let (mut router, mut material) = build_router_with(
         settings,
         registry,
         noises,
         seed,
+        build,
         blocks,
         |compiler, roots| compile_material(compiler, roots, settings, inputs),
     )?;
@@ -330,22 +356,35 @@ pub fn build_router_and_material(
         .iter()
         .map(|vein| CellBounds::new(router.program(), router.program().root_node(vein.density)))
         .collect();
+    material.vein_grids = material
+        .vein_bounds
+        .iter()
+        .map(|bounds| {
+            bounds
+                .cell_size()
+                .and_then(|cell| VeinGrid::cells(cell, router.noise.height))
+        })
+        .collect();
     Ok((router, material))
 }
 
-fn compile_material<'a>(
+fn compile_material<'a, BlockFn, BiomeFn>(
     compiler: &mut Compiler<'_>,
     roots: &mut Vec<NodeId>,
     settings: &NoiseGeneratorSettings,
-    inputs: &'a MaterialInputs<'a>,
-) -> Result<MaterialProgram, CompileError> {
+    inputs: &'a MaterialInputs<'a, BlockFn, BiomeFn>,
+) -> Result<MaterialProgram, CompileError>
+where
+    BlockFn: ?Sized + Fn(&BlockState) -> Option<VoxelId>,
+    BiomeFn: ?Sized + Fn(&KeySet<mcrs_minecraft_biome::Biome>) -> Option<Vec<u16>>,
+{
     let mut builder = Builder {
         compiler,
         roots,
         inputs,
         height: HeightContext {
             min_y: settings.noise.min_y,
-            depth: settings.noise.height as i32,
+            depth: settings.noise.height.get() as i32,
             sea_level: settings.sea_level,
         },
         tape: Vec::new(),
@@ -400,10 +439,11 @@ fn compile_material<'a>(
         biome_sets: builder.biome_sets.into_boxed_slice(),
         veins: builder.veins.into_boxed_slice(),
         randoms: builder.randoms.into_boxed_slice(),
-        noise_random: builder.compiler.positional_random(),
+        noise_random: PositionalRandom::of(&builder.compiler.positional_random()),
         clay_bands,
         surface_noises,
         vein_bounds: Box::default(),
+        vein_grids: Box::default(),
         noise_bands,
         #[cfg(test)]
         noise_ids: builder.noise_ids,
@@ -412,26 +452,34 @@ fn compile_material<'a>(
     })
 }
 
-struct Builder<'a, 'c, 'r> {
+struct Builder<'a, 'c, 'r, BlockFn, BiomeFn>
+where
+    BlockFn: ?Sized + Fn(&BlockState) -> Option<VoxelId>,
+    BiomeFn: ?Sized + Fn(&KeySet<mcrs_minecraft_biome::Biome>) -> Option<Vec<u16>>,
+{
     compiler: &'a mut Compiler<'c>,
     roots: &'a mut Vec<NodeId>,
-    inputs: &'r MaterialInputs<'r>,
+    inputs: &'r MaterialInputs<'r, BlockFn, BiomeFn>,
     height: HeightContext,
     tape: Vec<Op>,
     conditions: Vec<CompiledCondition>,
     interned: HashMap<Condition, CondId>,
-    noises: Vec<Arc<NoiseStack<Octave>>>,
+    noises: Vec<SamplerId>,
     noise_ids: HashMap<(ResourceLocationBuf, bool), NoiseId>,
     biome_sets: Vec<BiomeMask>,
     biome_set_ids: HashMap<BiomeMask, BiomeMaskId>,
-    randoms: Vec<RandomSource>,
+    randoms: Vec<PositionalRandom>,
     random_ids: HashMap<ResourceLocationBuf, RandomId>,
     veins: Vec<OreVein>,
     rule_stack: Vec<ResourceLocationBuf>,
     condition_stack: Vec<ResourceLocationBuf>,
 }
 
-impl<'r> Builder<'_, '_, 'r> {
+impl<'r, BlockFn, BiomeFn> Builder<'_, '_, 'r, BlockFn, BiomeFn>
+where
+    BlockFn: ?Sized + Fn(&BlockState) -> Option<VoxelId>,
+    BiomeFn: ?Sized + Fn(&KeySet<mcrs_minecraft_biome::Biome>) -> Option<Vec<u16>>,
+{
     fn rule(&mut self, holder: &'r MaterialRuleHolder) -> Result<(), CompileError> {
         let depth = self.rule_stack.len();
         let rule = self.resolve_rule(holder)?;
@@ -660,17 +708,17 @@ impl<'r> Builder<'_, '_, 'r> {
         &mut self,
         id: &ResourceLocationBuf,
         is_3d: bool,
-    ) -> Result<(NoiseId, Arc<NoiseStack<Octave>>), CompileError> {
+    ) -> Result<(NoiseId, SamplerId), CompileError> {
         if let Some(&noise) = self.noise_ids.get(&(id.clone(), is_3d))
-            && let Some(sampler) = self.noises.get(noise as usize)
+            && let Some(&sampler) = self.noises.get(noise as usize)
         {
-            return Ok((noise, sampler.clone()));
+            return Ok((noise, sampler));
         }
         let sampler = self
             .compiler
             .noise_sampler(&NoiseHolder::Reference(id.clone()))?;
         let noise = self.noises.len() as NoiseId;
-        self.noises.push(sampler.clone());
+        self.noises.push(sampler);
         self.noise_ids.insert((id.clone(), is_3d), noise);
         Ok((noise, sampler))
     }
@@ -680,8 +728,9 @@ impl<'r> Builder<'_, '_, 'r> {
             return id;
         }
         let id = self.randoms.len() as RandomId;
-        self.randoms
-            .push(self.compiler.hashed_random(name.as_str()));
+        self.randoms.push(PositionalRandom::of(
+            &self.compiler.hashed_random(name.as_str()),
+        ));
         self.random_ids.insert(name.clone(), id);
         id
     }
@@ -853,6 +902,7 @@ pub(crate) mod tests {
             &registry("density_function"),
             &registry("noise"),
             42,
+            RouterBuild::default(),
             TEST_BLOCKS,
             &inputs,
         )
@@ -1082,6 +1132,7 @@ pub(crate) mod tests {
             &registry("density_function"),
             &registry("noise"),
             42,
+            RouterBuild::default(),
             TEST_BLOCKS,
             &inputs,
         )
@@ -1103,7 +1154,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_nine_surface_noises_are_interned_and_present() {
-        let (_, material) = build("overworld");
+        let (router, material) = build("overworld");
         let ids = [
             SurfaceNoise::Surface,
             SurfaceNoise::SurfaceSecondary,
@@ -1122,7 +1173,13 @@ pub(crate) mod tests {
             "nine distinct samplers"
         );
         for id in ids {
-            assert!(material.noise(id).unwrap().get(1.0, 2.0, 3.0).is_finite());
+            assert!(
+                material
+                    .noise(router.program(), id)
+                    .unwrap()
+                    .get(1.0, 2.0, 3.0)
+                    .is_finite()
+            );
         }
 
         let threshold = material.conditions().iter().find_map(|c| match c.kind {
@@ -1150,6 +1207,7 @@ pub(crate) mod tests {
             &registry("density_function"),
             &BTreeMap::new(),
             42,
+            RouterBuild::default(),
             TEST_BLOCKS,
             &inputs,
         )

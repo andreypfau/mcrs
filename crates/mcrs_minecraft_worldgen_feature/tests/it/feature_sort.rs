@@ -1,6 +1,6 @@
 use bytes::Buf;
 use mcrs_minecraft_fixtures::fixture;
-use mcrs_minecraft_resource::ResourceLocationBuf;
+use mcrs_minecraft_resource::{InvalidResourceLocation, ResourceLocationBuf};
 use mcrs_minecraft_worldgen_feature::compile::{LoadedFeatures, build_feature_steps};
 use mcrs_minecraft_worldgen_feature::proto::FeatureStepList;
 use mcrs_minecraft_worldgen_testing as corpus;
@@ -16,7 +16,7 @@ struct Source {
     per_biome: Vec<Vec<Vec<usize>>>,
 }
 
-fn read_dump() -> Vec<Source> {
+fn read_dump() -> Result<Vec<Source>, InvalidResourceLocation> {
     let source = fixture("feature_steps");
     let mut r = bytes::Bytes::from(source.dump(MAGIC));
 
@@ -24,8 +24,8 @@ fn read_dump() -> Vec<Source> {
         .map(|_| {
             let id = dump_string(&mut r);
             let biomes: Vec<ResourceLocationBuf> = (0..r.get_u32_le())
-                .map(|_| ResourceLocationBuf::read(&dump_string(&mut r)).unwrap())
-                .collect();
+                .map(|_| ResourceLocationBuf::read(&dump_string(&mut r)))
+                .collect::<Result<_, _>>()?;
             let steps: Vec<Vec<String>> = (0..r.get_u32_le())
                 .map(|_| (0..r.get_u32_le()).map(|_| dump_string(&mut r)).collect())
                 .collect();
@@ -39,22 +39,26 @@ fn read_dump() -> Vec<Source> {
                             let bytes = r.copy_to_bytes(len);
                             assert_eq!(bytes.len(), step.len().div_ceil(8));
                             (0..step.len())
-                                .filter(|index| bytes[index >> 3] & (1 << (index & 7)) != 0)
+                                .filter(|index| {
+                                    bytes
+                                        .get(index >> 3)
+                                        .is_some_and(|byte| byte & (1 << (index & 7)) != 0)
+                                })
                                 .collect()
                         })
                         .collect()
                 })
                 .collect();
-            Source {
+            Ok(Source {
                 id,
                 biomes,
                 steps,
                 per_biome,
-            }
+            })
         })
-        .collect();
+        .collect::<Result<_, _>>()?;
     assert!(!r.has_remaining(), "trailing bytes in {}", source.name());
-    sources
+    Ok(sources)
 }
 
 #[derive(Deserialize)]
@@ -64,7 +68,8 @@ struct BiomeGeneration {
 }
 
 #[test]
-fn the_step_order_and_the_per_biome_sets_equal_the_reference() {
+fn the_step_order_and_the_per_biome_sets_equal_the_reference() -> Result<(), InvalidResourceLocation>
+{
     let registries = LoadedFeatures {
         features: corpus::registry("feature"),
         placed_features: corpus::registry("placed_feature"),
@@ -72,7 +77,7 @@ fn the_step_order_and_the_per_biome_sets_equal_the_reference() {
     };
 
     let mut compared = 0;
-    for source in read_dump() {
+    for source in read_dump()? {
         let generation: Vec<BiomeGeneration> = source
             .biomes
             .iter()
@@ -117,4 +122,5 @@ fn the_step_order_and_the_per_biome_sets_equal_the_reference() {
         compared += 1;
     }
     assert_eq!(compared, 3, "every source in the dump is compared");
+    Ok(())
 }
