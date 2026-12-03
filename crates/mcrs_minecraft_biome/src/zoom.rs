@@ -352,10 +352,6 @@ mod tests {
         use super::*;
 
         #[test]
-        #[expect(
-            clippy::excessive_nesting,
-            reason = "sweeps both axes of two begun boxes and compares each cell with the plain zoom"
-        )]
         fn the_cell_terms_pick_the_corner_the_plain_zoom_picks() {
             let seed = obfuscate_seed(777);
             let mut cache = FiddleCache::default();
@@ -365,19 +361,20 @@ mod tests {
                 ([0, 0, 0], [0, 0, 0]),
             ] {
                 cache.begin(seed, origin, size);
-                for x in -20..20 {
-                    for y in -12..12 {
-                        for z in -20..20 {
-                            let pos = BlockPos::new(x, y, z);
-                            assert_eq!(
-                                cache
-                                    .cell_terms(pos)
-                                    .nearest(&cell_corners(pos, |corner| corner), pos),
-                                quart_cell(seed, pos),
-                                "{origin:?} {size:?} at {x},{y},{z}"
-                            );
-                        }
-                    }
+                let positions = (-20..20).flat_map(|x| {
+                    (-12..12).flat_map(move |y| (-20..20).map(move |z| BlockPos::new(x, y, z)))
+                });
+                for pos in positions {
+                    assert_eq!(
+                        cache
+                            .cell_terms(pos)
+                            .nearest(&cell_corners(pos, |corner| corner), pos),
+                        quart_cell(seed, pos),
+                        "{origin:?} {size:?} at {},{},{}",
+                        pos.x,
+                        pos.y,
+                        pos.z
+                    );
                 }
             }
         }

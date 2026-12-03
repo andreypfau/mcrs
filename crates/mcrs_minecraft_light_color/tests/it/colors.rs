@@ -39,7 +39,8 @@ fn load(files: &[(&str, &str)]) -> Result<LightColors, LightColorError> {
 }
 
 fn file(entries: &[&str]) -> String {
-    serde_json::json!({ "color": "#36d9e6", "blocks": entries }).to_string()
+    let blocks = serde_json::to_string(entries).unwrap();
+    format!(r##"{{ "color": "#36d9e6", "blocks": {blocks} }}"##)
 }
 
 fn fails(files: &[(&str, &str)]) -> (LightColorError, String) {

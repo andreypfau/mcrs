@@ -48,11 +48,19 @@ impl<'a> Runs<'a> {
 #[inline]
 pub fn each_column(out: &mut [f32], ext: &SampleGrid, mut f: impl FnMut(&mut [f32], usize, usize)) {
     let size = ext.size();
-    let run = size.y as usize;
+    let (Ok(run), Ok(width), Ok(depth)) = (
+        usize::try_from(size.y),
+        usize::try_from(size.x),
+        usize::try_from(size.z),
+    ) else {
+        return;
+    };
     let mut rest = out;
-    for iz in 0..size.z as usize {
-        for ix in 0..size.x as usize {
-            let (head, tail) = rest.split_at_mut(run);
+    for iz in 0..depth {
+        for ix in 0..width {
+            let Some((head, tail)) = rest.split_at_mut_checked(run) else {
+                return;
+            };
             f(head, ix, iz);
             rest = tail;
         }

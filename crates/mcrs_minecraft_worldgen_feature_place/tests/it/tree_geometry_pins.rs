@@ -16,7 +16,10 @@ mod exhaustive {
         let mut covered = std::collections::BTreeSet::new();
         let mut compared = 0usize;
         for case in &cases {
-            if compiled(&case.feature, &blocks, &corpus).is_none() {
+            if compiled(&case.feature, &blocks, &corpus)
+                .expect("a covered tree compiles")
+                .is_none()
+            {
                 continue;
             }
             covered.insert(case.feature.clone());

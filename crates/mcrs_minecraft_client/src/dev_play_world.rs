@@ -1,3 +1,5 @@
+use std::mem;
+
 use bevy::prelude::*;
 use mcrs_minecraft_client_world::world_list::{PlayWorld, ReadWorldList, WorldList};
 
@@ -11,7 +13,7 @@ pub fn read_world_list(mut reads: MessageWriter<ReadWorldList>) {
 }
 
 pub fn play_at_start(
-    play: Res<PlayAtStart>,
+    mut play: ResMut<PlayAtStart>,
     list: Res<WorldList>,
     mut plays: MessageWriter<PlayWorld>,
     mut commands: Commands,
@@ -21,7 +23,7 @@ pub fn play_at_start(
         WorldList::Ready(worlds) => {
             if worlds.iter().any(|world| world.folder_id == play.folder_id) {
                 plays.write(PlayWorld {
-                    folder_id: play.folder_id.clone(),
+                    folder_id: mem::take(&mut play.folder_id),
                 });
             } else {
                 warn!("no world {} in the world list to play", play.folder_id);

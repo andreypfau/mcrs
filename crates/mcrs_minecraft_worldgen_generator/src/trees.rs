@@ -500,10 +500,6 @@ pub fn compile_tree(
     })
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one arm per block state provider type"
-)]
 pub(super) fn compile_provider(
     provider: &BlockStateProvider<Named>,
     r: &Resolver<'_>,
@@ -520,6 +516,13 @@ pub(super) fn compile_provider(
         }
         DirectBlockStateProvider::Typed(typed) => typed,
     };
+    compile_typed_provider(typed, r)
+}
+
+fn compile_typed_provider(
+    typed: &TypedBlockStateProvider<Named>,
+    r: &Resolver<'_>,
+) -> Compiled<StateProvider> {
     Ok(match typed {
         TypedBlockStateProvider::Simple { state } => StateProvider::Simple(r.resolve(state)?),
         TypedBlockStateProvider::Weighted { entries } => StateProvider::Weighted(

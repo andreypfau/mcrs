@@ -3,6 +3,9 @@ use crate::compile::{
     SurfaceNoise, Tri, VeinId,
 };
 use crate::noise_band::NoiseBand;
+use crate::residual::{Fill, GradientFill, Residual, Segment};
+use crate::settled_state::SettledState;
+use crate::vein_grid::VeinGrid;
 use glam::IVec3;
 use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_noise::interval::Interval;
@@ -11,7 +14,7 @@ use mcrs_minecraft_noise::stack::ColumnScratch;
 use mcrs_minecraft_numeric::{floor_to_i32, remap};
 use mcrs_minecraft_random::Random;
 use mcrs_minecraft_worldgen_density::cell::{
-    CELL_BOUNDS_SLACK, CellBounds, corner_bounds, sampled_bounds,
+    CELL_BOUNDS_SLACK, CellBounds, corner_bounds, region_bounds, sampled_bounds,
 };
 use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_density::router::{CHUNK_SURFACE_LEVEL, NoiseRouter};
@@ -24,10 +27,12 @@ pub struct MaterialScratch {
     workspace: Workspace,
     conditions: Vec<(u32, bool)>,
     folded: Vec<Option<bool>>,
+    folded_jumps: Vec<u32>,
     noises: Vec<(u32, f64)>,
     preliminary: Vec<f32>,
     vein_values: Vec<f32>,
     vein_cells: Vec<u8>,
+    vein_rows: Vec<u8>,
     vein_lattice_for: Option<(usize, SampleGrid)>,
     vein_layout: Vec<VeinCells>,
     vein_strip: Vec<usize>,
@@ -45,28 +50,32 @@ pub struct MaterialScratch {
     window_ys: Vec<f64>,
     window_ys_stamp: u32,
     column: ColumnScratch,
-    band_answers: Vec<BandAnswer>,
+    band_answers: Vec<BandOutcome>,
+    band_pieces: Vec<(i32, i32, SettledState)>,
+    band_pending: Vec<Pending>,
     band_ys: Vec<f64>,
     band_values: Vec<f32>,
+    residual: Residual,
+    residual_states: Vec<(i32, i32, SettledState)>,
+    gradients: Vec<GradientFill>,
+    section_biomes: Vec<u16>,
 }
 
 const SHORT_RUN: i32 = 8;
+const BIOME_STRIDE: i32 = 16;
 
 const CELL_UNKNOWN: u8 = 0;
 const CELL_OPEN: u8 = 1;
 const CELL_CLOSED: u8 = 2;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum SettledState {
-    Block(Option<VoxelId>),
-    Bandlands,
-    Resume(usize),
-}
-
 #[derive(Clone, Copy)]
-struct BandAnswer {
-    target: usize,
-    state: SettledState,
+enum BandOutcome {
+    Settled(SettledState),
+    Pieces {
+        target: usize,
+        from: usize,
+        to: usize,
+    },
 }
 
 enum Settled {
@@ -92,6 +101,33 @@ struct Piece {
 struct Pending {
     piece: Piece,
     pc: usize,
+}
+
+struct BiomeRun {
+    top: i32,
+    biome: Option<u16>,
+}
+
+impl BiomeRun {
+    fn extend(&mut self, biome: u16, y: i32, piece: Piece, pc: usize, pending: &mut Vec<Pending>) {
+        match self.biome {
+            Some(above) if above != biome => {
+                pending.push(Pending {
+                    piece: Piece {
+                        lo: y + 1,
+                        hi: self.top,
+                        biome: Some(above),
+                        ..piece
+                    },
+                    pc,
+                });
+                self.top = y;
+            }
+            Some(_) => return,
+            None => self.top = y,
+        }
+        self.biome = Some(biome);
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -138,9 +174,9 @@ struct RunSplit {
 
 #[derive(Clone, Copy)]
 struct VeinCells {
-    cell: IVec3,
-    size: IVec3,
+    grid: VeinGrid,
     at: usize,
+    rows_at: usize,
     open_rows: OpenRows,
 }
 
@@ -194,6 +230,8 @@ pub struct MaterialEval<'a, B, R> {
     window_hi: i32,
     gen_window: u32,
     gen_run: u32,
+    settling_band: bool,
+    chunkwide: bool,
 }
 
 impl<'a, B, R> MaterialEval<'a, B, R>
@@ -256,6 +294,7 @@ where
             };
             scratch.folded.push(folded);
         }
+        plan_folded_jumps(program, scratch);
 
         let preliminary = SampleGrid::dense(IVec3::new(16, 1, 16), IVec3::new(block_x, 0, block_z));
         scratch.preliminary.clear();
@@ -274,7 +313,7 @@ where
         plan_veins(router, program, scratch, &veins);
         plan_noise_columns(program, scratch, &veins);
 
-        Self {
+        let mut eval = Self {
             router,
             program,
             scratch,
@@ -312,7 +351,40 @@ where
             window_hi: -1,
             gen_window: 0,
             gen_run: 0,
+            settling_band: false,
+            chunkwide: false,
+        };
+        if memoise {
+            eval.settle_residual();
         }
+        eval
+    }
+
+    fn settle_residual(&mut self) {
+        let min_y = self.router.noise.min_y;
+        let max_y = min_y.saturating_add_unsigned(self.router.noise.height.get()) - 1;
+        self.scratch.residual.clear();
+        self.gen_run = self.gen_run.wrapping_add(1);
+        self.chunkwide = true;
+        let mut states = std::mem::take(&mut self.scratch.residual_states);
+        states.clear();
+        let piece = Piece {
+            lo: min_y,
+            hi: max_y,
+            biome: None,
+            open_veins: None,
+        };
+        self.settle_piece(piece, &mut states);
+        self.chunkwide = false;
+        for &(lo, hi, state) in &states {
+            let fill = match state {
+                SettledState::Resume(_) => Fill::Open,
+                state => Fill::State(state),
+            };
+            self.scratch.residual.push(Segment { lo, hi, fill });
+        }
+        self.scratch.residual_states = states;
+        self.scratch.residual.seal();
     }
 
     pub fn begin_strip(&mut self, block_x: i32, block_z: i32, gradient_x: i32, gradient_z: i32) {
@@ -333,9 +405,9 @@ where
             .iter_mut()
             .zip(&self.scratch.vein_layout)
         {
-            let cell = local / layout.cell;
-            *strip =
-                layout.at + (cell.x + cell.z * layout.size.x) as usize * layout.size.y as usize;
+            let cell = local / layout.grid.cell();
+            *strip = layout.at
+                + (cell.x + cell.z * layout.grid.size().x) as usize * layout.grid.size().y as usize;
         }
     }
 
@@ -349,6 +421,7 @@ where
         out: &mut Vec<(i32, i32, SettledState)>,
     ) {
         out.clear();
+        self.scratch.gradients.clear();
         self.close_window();
         if self.scratch.bypass_shortcuts {
             return;
@@ -416,24 +489,34 @@ where
             };
             let cell_of = |y: i32| {
                 (y - min_y)
-                    .div_euclid(layout.cell.y)
-                    .clamp(0, layout.size.y - 1)
+                    .div_euclid(layout.grid.cell().y)
+                    .clamp(0, layout.grid.size().y - 1)
             };
-            cells_known &= (top - min_y) / layout.cell.y < layout.size.y;
+            cells_known &= (top - min_y) / layout.grid.cell().y < layout.grid.size().y;
             let first = cell_of(bottom).max(layout.open_rows.first);
             let last = cell_of(top).min(layout.open_rows.last);
             for cy in first..=last {
                 if self.vein_cell_open(vein, cy) {
-                    let cell_bottom = min_y + cy * layout.cell.y;
-                    breaks.extend([cell_bottom, cell_bottom + layout.cell.y]);
+                    let cell_bottom = min_y + cy * layout.grid.cell().y;
+                    breaks.extend([cell_bottom, cell_bottom + layout.grid.cell().y]);
                     open_cells.push(OpenCell {
                         bottom: cell_bottom,
-                        top: cell_bottom + layout.cell.y - 1,
+                        top: cell_bottom + layout.grid.cell().y - 1,
                         vein: vein as u32,
                     });
                 }
             }
         }
+        let preliminary_floor = if self.memoise
+            && self.scratch.vein_layout.len() <= 64
+            && self.scratch.residual.covers(bottom, top)
+        {
+            let floor = self.min_surface_level();
+            breaks.push(floor);
+            floor
+        } else {
+            i32::MIN
+        };
         breaks.retain(|&y| y > bottom && y <= top);
         breaks.sort_unstable_by(|a, b| b.cmp(a));
         breaks.dedup();
@@ -453,20 +536,87 @@ where
         };
         let mut hi = top;
         for &lo in &breaks {
-            self.settle_piece(piece_of(lo, hi), out);
+            self.settle_or_copy(piece_of(lo, hi), preliminary_floor, out);
             hi = lo - 1;
         }
         if hi >= bottom {
-            self.settle_piece(piece_of(bottom, hi), out);
+            self.settle_or_copy(piece_of(bottom, hi), preliminary_floor, out);
         }
         self.scratch.breaks = breaks;
         self.scratch.open_cells = open_cells;
     }
 
+    fn settle_or_copy(
+        &mut self,
+        piece: Piece,
+        preliminary_floor: i32,
+        out: &mut Vec<(i32, i32, SettledState)>,
+    ) {
+        if piece.hi < preliminary_floor && piece.open_veins == Some(0) {
+            let residual = std::mem::take(&mut self.scratch.residual);
+            for segment in residual.overlapping(piece.lo, piece.hi) {
+                let (lo, hi) = (segment.lo.max(piece.lo), segment.hi.min(piece.hi));
+                match segment.fill {
+                    Fill::State(state) => out.push((lo, hi, state)),
+                    Fill::Gradient(fill) => self.expand_gradient(fill, lo, hi, out),
+                    Fill::Open => self.settle_piece(Piece { lo, hi, ..piece }, out),
+                }
+            }
+            self.scratch.residual = residual;
+        } else {
+            self.settle_piece(piece, out);
+        }
+    }
+
+    fn expand_gradient(
+        &mut self,
+        fill: GradientFill,
+        lo: i32,
+        hi: i32,
+        out: &mut Vec<(i32, i32, SettledState)>,
+    ) {
+        let id = self.scratch.gradients.len();
+        self.scratch.gradients.push(fill);
+        out.push((lo, hi, SettledState::Gradient(id)));
+    }
+
+    pub fn draw_gradient(&self, id: usize, y: i32) -> SettledState {
+        let Some(&fill) = self.scratch.gradients.get(id) else {
+            return SettledState::Block(None);
+        };
+        let probability = remap(
+            f64::from(y),
+            f64::from(fill.true_at_and_below),
+            f64::from(fill.false_at_and_above),
+            1.0,
+            0.0,
+        );
+        if self
+            .program
+            .random_at(fill.random, IVec3::new(self.block_x, y, self.block_z))
+            .is_some_and(|mut draw| f64::from(draw.next_f32()) < probability)
+        {
+            fill.whenever
+        } else {
+            fill.otherwise
+        }
+    }
+
     fn settle_piece(&mut self, piece: Piece, out: &mut Vec<(i32, i32, SettledState)>) {
         let mut pending = std::mem::take(&mut self.scratch.pending);
+        self.settle_piece_from(piece, 0, &mut pending, out);
+        self.scratch.pending = pending;
+    }
+
+    fn settle_piece_from(
+        &mut self,
+        piece: Piece,
+        pc: usize,
+        pending: &mut Vec<Pending>,
+        out: &mut Vec<(i32, i32, SettledState)>,
+    ) {
         pending.clear();
-        pending.push(Pending { piece, pc: 0 });
+        pending.push(Pending { piece, pc });
         while let Some(Pending { piece, pc }) = pending.pop() {
             let settled = self.settle_from(pc, piece);
             let Settled::Open {
@@ -488,44 +638,53 @@ where
                     piece: Piece { lo: at, ..piece },
                     pc: guard,
                 });
-            } else if piece.biome.is_none() && self.reads_biome(condition) {
-                self.push_by_biome(piece, guard, &mut pending);
+            } else if piece.biome.is_none() && !self.chunkwide && self.reads_biome(condition) {
+                self.push_by_biome(piece, guard, pending);
             } else {
                 self.settle_open(piece, settled, out);
             }
         }
-        self.scratch.pending = pending;
     }
 
     fn push_by_biome(&mut self, piece: Piece, pc: usize, pending: &mut Vec<Pending>) {
         let start = pending.len();
-        let mut top = piece.hi;
-        let mut above = (self.biome_at)(self.block_x, piece.hi, self.block_z);
-        for y in (piece.lo..piece.hi).rev() {
-            let biome = (self.biome_at)(self.block_x, y, self.block_z);
-            if biome != above {
-                pending.push(Pending {
-                    piece: Piece {
-                        lo: y + 1,
-                        hi: top,
-                        biome: Some(above),
-                        ..piece
-                    },
-                    pc,
-                });
-                top = y;
-                above = biome;
+        let mut biomes = std::mem::take(&mut self.scratch.section_biomes);
+        let mut current = BiomeRun {
+            top: piece.hi,
+            biome: None,
+        };
+        let mut hi = piece.hi;
+        while hi >= piece.lo {
+            let lo = (hi & !(BIOME_STRIDE - 1)).max(piece.lo);
+            let known = (self.reachable_at)(self.block_x, self.block_z, lo, hi, &mut biomes);
+            match biomes.as_slice() {
+                &[biome] if known => current.extend(biome, hi, piece, pc, pending),
+                _ => {
+                    for y in (lo..=hi).rev() {
+                        let biome = (self.biome_at)(self.block_x, y, self.block_z);
+                        if current.biome != Some(biome) {
+                            current.extend(biome, y, piece, pc, pending);
+                        }
+                    }
+                }
             }
+            let Some(next) = lo.checked_sub(1) else {
+                break;
+            };
+            hi = next;
         }
-        pending.push(Pending {
-            piece: Piece {
-                lo: piece.lo,
-                hi: top,
-                biome: Some(above),
-                ..piece
-            },
-            pc,
-        });
+        if let Some(biome) = current.biome {
+            pending.push(Pending {
+                piece: Piece {
+                    lo: piece.lo,
+                    hi: current.top,
+                    biome: Some(biome),
+                    ..piece
+                },
+                pc,
+            });
+        }
+        self.scratch.section_biomes = biomes;
         if let Some(pieces) = pending.get_mut(start..) {
             pieces.reverse();
         }
@@ -605,6 +764,7 @@ where
         }) = self.program.conditions().get(condition as usize)
         else {
             if self.memoise
+                && !self.chunkwide
                 && let Some(band) = self.program.noise_bands().at(guard)
                 && band.is_3d
                 && self.settle_band(band, piece, out)
@@ -625,24 +785,21 @@ where
         if whenever == otherwise {
             return out.push((lo, hi, whenever));
         }
-        for y in (lo..=hi).rev() {
-            let probability = remap(
-                f64::from(y),
-                f64::from(true_at_and_below),
-                f64::from(false_at_and_above),
-                1.0,
-                0.0,
-            );
-            let state = if self
-                .program
-                .random_at(random, IVec3::new(self.block_x, y, self.block_z))
-                .is_some_and(|mut draw| f64::from(draw.next_f32()) < probability)
-            {
-                whenever
-            } else {
-                otherwise
-            };
-            out.push((y, y, state));
+        let fill = GradientFill {
+            random,
+            true_at_and_below,
+            false_at_and_above,
+            whenever,
+            otherwise,
+        };
+        if self.chunkwide {
+            self.scratch.residual.push(Segment {
+                lo,
+                hi,
+                fill: Fill::Gradient(fill),
+            });
+        } else {
+            self.expand_gradient(fill, lo, hi, out);
         }
     }
 
@@ -653,19 +810,40 @@ where
         out: &mut Vec<(i32, i32, SettledState)>,
     ) -> bool {
         let program = self.program;
-        let Some(sampler) = program.noise(band.noise) else {
+        let Some(sampler) = program.noise(self.router.program(), band.noise) else {
             return false;
         };
+        if self.settling_band {
+            return false;
+        }
         let mut answers = std::mem::take(&mut self.scratch.band_answers);
         answers.clear();
+        let mut pieces = std::mem::take(&mut self.scratch.band_pieces);
+        pieces.clear();
+        let mut pending = std::mem::take(&mut self.scratch.band_pending);
+        self.settling_band = true;
         let mut settled = true;
         for target in program.noise_bands().targets(band) {
-            let Settled::Answer(state) = self.settle_from(target, piece) else {
-                settled = false;
-                break;
+            let outcome = match self.settle_from(target, piece) {
+                Settled::Answer(state) => BandOutcome::Settled(state),
+                Settled::Open { .. } => {
+                    let from = pieces.len();
+                    self.settle_piece_from(piece, target, &mut pending, &mut pieces);
+                    BandOutcome::Pieces {
+                        target,
+                        from,
+                        to: pieces.len(),
+                    }
+                }
+                Settled::Blocked => {
+                    settled = false;
+                    break;
+                }
             };
-            answers.push(BandAnswer { target, state });
+            answers.push(outcome);
         }
+        self.settling_band = false;
+        self.scratch.band_pending = pending;
         if settled {
             let Piece { lo, hi, .. } = piece;
             self.scratch.band_ys.clear();
@@ -681,27 +859,46 @@ where
                 &self.scratch.band_ys,
                 &mut self.scratch.column,
             );
-            let start = out.len();
+            let thresholds = program.noise_bands().thresholds(band);
+            let mut run: Option<(i32, i32, SettledState)> = None;
             let values = self.scratch.band_values.iter().rev();
             for (y, &value) in (lo..=hi).rev().zip(values) {
-                let target = program.noise_bands().select(band, f64::from(value));
-                let state = answers
-                    .iter()
-                    .find(|answer| answer.target == target)
-                    .map_or(SettledState::Block(None), |answer| answer.state);
-                match out.get_mut(start..).and_then(<[_]>::last_mut) {
-                    Some(last) if last.2 == state => last.0 = y,
-                    _ => out.push((y, y, state)),
-                }
+                let state = match answers.get(thresholds.position(f64::from(value))) {
+                    Some(&BandOutcome::Settled(state)) => state,
+                    Some(&BandOutcome::Pieces { target, from, to }) => pieces
+                        .get(from..to)
+                        .unwrap_or_default()
+                        .iter()
+                        .find(|&&(lo, hi, _)| lo <= y && y <= hi)
+                        .map_or(SettledState::Resume(target), |&(_, _, state)| match state {
+                            SettledState::Gradient(id) => self.draw_gradient(id, y),
+                            state => state,
+                        }),
+                    None => SettledState::Block(None),
+                };
+                run = match run {
+                    Some((_, top, held)) if held == state => Some((y, top, held)),
+                    Some(done) => {
+                        out.push(done);
+                        Some((y, y, state))
+                    }
+                    None => Some((y, y, state)),
+                };
             }
+            out.extend(run);
         }
         self.scratch.band_answers = answers;
+        self.scratch.band_pieces = pieces;
         settled
     }
 
     fn settle_from(&mut self, mut pc: usize, piece: Piece) -> Settled {
         let program = self.program;
-        while let Some(op) = program.tape().get(pc) {
+        loop {
+            pc = self.past_folded(pc);
+            let Some(op) = program.tape().get(pc) else {
+                break;
+            };
             match *op {
                 Op::Guard { condition, skip_to } => match self.over(condition, piece) {
                     Some(true) => pc += 1,
@@ -718,7 +915,7 @@ where
                 Op::Block { state } => return Settled::Answer(SettledState::Block(Some(state))),
                 Op::Bandlands => return Settled::Answer(SettledState::Bandlands),
                 Op::OreVein { vein } => {
-                    if self.vein_open_over(vein, piece) {
+                    if !self.chunkwide && self.vein_open_over(vein, piece) {
                         return Settled::Blocked;
                     }
                     pc += 1;
@@ -755,7 +952,7 @@ where
                 if let Some(biome) = biome {
                     return Some(set.contains(biome));
                 }
-                if !self.reachable_over(lo, hi) {
+                if self.chunkwide || !self.reachable_over(lo, hi) {
                     return None;
                 }
                 match set.fold(self.scratch.reachable.iter().copied()) {
@@ -769,7 +966,9 @@ where
                     Span::Uniform(value) => Some(value),
                     Span::Mixed { .. } => None,
                 },
-                None if compiled.scope == Scope::Xz => Some(self.test(condition)),
+                None if compiled.scope == Scope::Xz && !self.chunkwide => {
+                    Some(self.test(condition))
+                }
                 None => None,
             },
         }
@@ -797,6 +996,10 @@ where
         let top = self.run_top + self.run_depth - 1;
         let program = self.program;
         let compiled = program.conditions().get(condition as usize)?;
+        if self.chunkwide {
+            return matches!(compiled.kind, Condition::AbovePreliminarySurface)
+                .then_some(Split::Always(false));
+        }
         Some(match compiled.kind {
             Condition::StoneDepth {
                 offset,
@@ -884,9 +1087,9 @@ where
             return true;
         };
         let min_y = self.veins.min_block().y;
-        let first = (lo - min_y) / layout.cell.y;
-        let last = (hi - min_y) / layout.cell.y;
-        if last >= layout.size.y {
+        let first = (lo - min_y) / layout.grid.cell().y;
+        let last = (hi - min_y) / layout.grid.cell().y;
+        if last >= layout.grid.size().y {
             return true;
         }
         let first = first.max(layout.open_rows.first);
@@ -909,7 +1112,13 @@ where
     pub fn apply_from(&mut self, start: usize) -> Option<VoxelId> {
         let mut pc = start;
         let program = self.program;
-        while let Some(op) = program.tape().get(pc) {
+        loop {
+            if self.memoise {
+                pc = self.past_folded(pc);
+            }
+            let Some(op) = program.tape().get(pc) else {
+                break;
+            };
             match *op {
                 Op::Guard { condition, skip_to } => {
                     if self.memoise
@@ -934,6 +1143,13 @@ where
             }
         }
         None
+    }
+
+    fn past_folded(&self, pc: usize) -> usize {
+        self.scratch
+            .folded_jumps
+            .get(pc)
+            .map_or(pc, |&to| to as usize)
     }
 
     pub fn min_surface_level(&mut self) -> i32 {
@@ -993,7 +1209,7 @@ where
         {
             return value;
         }
-        let Some(sampler) = self.program.noise(noise) else {
+        let Some(sampler) = self.program.noise(self.router.program(), noise) else {
             return 0.0;
         };
         let y = if is_3d { f64::from(self.block_y) } else { 0.0 };
@@ -1016,7 +1232,7 @@ where
         let at = noise as usize * stride;
         let stamp = self.scratch.noise_column_stamps.get_mut(noise as usize)?;
         if *stamp != self.gen_window {
-            let sampler = self.program.noise(noise)?;
+            let sampler = self.program.noise(self.router.program(), noise)?;
             let out = self.scratch.noise_columns.get_mut(at..at + len)?;
             if self.scratch.window_ys_stamp != self.gen_window {
                 self.scratch.window_ys_stamp = self.gen_window;
@@ -1070,8 +1286,8 @@ where
         let Some(&layout) = self.scratch.vein_layout.get(vein) else {
             return true;
         };
-        let cy = (self.block_y - self.veins.min_block().y) / layout.cell.y;
-        cy >= layout.size.y || self.vein_cell_open(vein, cy)
+        let cy = (self.block_y - self.veins.min_block().y) / layout.grid.cell().y;
+        cy >= layout.grid.size().y || self.vein_cell_open(vein, cy)
     }
 
     fn vein_cell_open(&mut self, vein: usize, cy: i32) -> bool {
@@ -1080,7 +1296,7 @@ where
         };
         let slot = strip + cy as usize;
         if let Some(layout) = self.scratch.vein_layout.get(vein)
-            && cy < layout.size.y
+            && cy < layout.grid.size().y
             && !(layout.open_rows.first..=layout.open_rows.last).contains(&cy)
         {
             return false;
@@ -1101,12 +1317,21 @@ where
 
         let min = self.veins.min_block();
         let local = IVec3::new(self.block_x, 0, self.block_z) - min;
-        let (cx, cz) = (local.x / layout.cell.x, local.z / layout.cell.z);
-        let cell_min = min + IVec3::new(cx, cy, cz) * layout.cell;
-        let cell_max = cell_min + layout.cell - 1;
+        let (cx, cz) = (
+            local.x / layout.grid.cell().x,
+            local.z / layout.grid.cell().z,
+        );
+        let cell_min = min + IVec3::new(cx, cy, cz) * layout.grid.cell();
+        let cell_max = cell_min + layout.grid.cell() - 1;
 
-        let lattice = SampleGrid::new(layout.size + IVec3::ONE, min, layout.cell);
+        let lattice = SampleGrid::new(layout.grid.size() + IVec3::ONE, min, layout.grid.cell());
         self.pin_vein_lattice(vein, bounds, lattice);
+        if self.vein_row_closed(layout, bounds, &lattice, cy) {
+            if let Some(cell) = self.scratch.vein_cells.get_mut(slot) {
+                *cell = CELL_CLOSED;
+            }
+            return false;
+        }
 
         corner_bounds(
             &self.scratch.lattice,
@@ -1130,7 +1355,7 @@ where
                     &self.scratch.lattice,
                     &lattice,
                     IVec3::new(cx, cy, cz),
-                    layout.cell,
+                    layout.grid.cell(),
                     &mut self.scratch.corners,
                 );
                 bounds
@@ -1150,11 +1375,51 @@ where
             return false;
         }
 
-        let rows = (self.veins.max_block().y - cell_min.y + 1).min(layout.cell.y);
+        let rows = (self.veins.max_block().y - cell_min.y + 1).min(layout.grid.cell().y);
         if rows > 0 {
             self.fill_vein_cell(vein, layout, ore_vein.density, cell_min, rows, cx, cz);
         }
         true
+    }
+
+    fn vein_row_closed(
+        &mut self,
+        layout: VeinCells,
+        bounds: &CellBounds,
+        lattice: &SampleGrid,
+        cy: i32,
+    ) -> bool {
+        let slot = layout.rows_at + cy as usize;
+        match self.scratch.vein_rows.get(slot) {
+            Some(&CELL_CLOSED) => return true,
+            Some(&CELL_UNKNOWN) => {}
+            _ => return false,
+        }
+        let row_min = lattice.min_block() + IVec3::new(0, cy * layout.grid.cell().y, 0);
+        let row_max = row_min
+            + IVec3::new(layout.grid.size().x, 1, layout.grid.size().z) * layout.grid.cell()
+            - 1;
+        region_bounds(
+            &self.scratch.lattice,
+            lattice,
+            IVec3::new(0, cy, 0),
+            IVec3::new(layout.grid.size().x, cy + 1, layout.grid.size().z),
+            &mut self.scratch.corners,
+        );
+        let closed = row_min.y <= self.veins.max_block().y
+            && bounds
+                .eval(
+                    self.router.program(),
+                    &self.scratch.corners,
+                    row_min,
+                    row_max,
+                    &mut self.scratch.cell_terms,
+                )
+                .is_some_and(|bound| bound.max() < -CELL_BOUNDS_SLACK);
+        if let Some(row) = self.scratch.vein_rows.get_mut(slot) {
+            *row = if closed { CELL_CLOSED } else { CELL_OPEN };
+        }
+        closed
     }
 
     fn pin_vein_lattice(&mut self, vein: usize, bounds: &CellBounds, lattice: SampleGrid) {
@@ -1172,12 +1437,15 @@ where
         self.scratch
             .lattice
             .resize(inputs.len() * lattice.len(), 0.0);
-        self.router.fill_nodes(
+        let filled = self.router.fill_nodes(
             &mut self.scratch.workspace,
             &lattice,
             inputs,
             &mut self.scratch.lattice,
         );
+        if filled.is_err() {
+            return;
+        }
         self.router.pin_lattice_of(
             bounds,
             &mut self.scratch.workspace,
@@ -1207,7 +1475,10 @@ where
         cx: i32,
         cz: i32,
     ) {
-        let dense = SampleGrid::dense(IVec3::new(layout.cell.x, rows, layout.cell.z), cell_min);
+        let dense = SampleGrid::dense(
+            IVec3::new(layout.grid.cell().x, rows, layout.grid.cell().z),
+            cell_min,
+        );
         self.scratch.cell_density.clear();
         self.scratch.cell_density.resize(dense.len(), 0.0);
         self.router.program().fill(
@@ -1220,14 +1491,14 @@ where
         let points = self.veins.len();
         let min_y = self.veins.min_block().y;
         let row_base = vein * points;
-        for dz in 0..layout.cell.z {
-            for dx in 0..layout.cell.x {
+        for dz in 0..layout.grid.cell().z {
+            for dx in 0..layout.grid.cell().x {
                 let from = dense.index_unchecked(dx, 0, dz);
                 let to = row_base
                     + self.veins.index_unchecked(
-                        cx * layout.cell.x + dx,
+                        cx * layout.grid.cell().x + dx,
                         cell_min.y - min_y,
-                        cz * layout.cell.z + dz,
+                        cz * layout.grid.cell().z + dz,
                     );
                 if let (Some(to), Some(from)) = (
                     self.scratch.vein_values.get_mut(to..to + rows as usize),
@@ -1403,6 +1674,27 @@ where
     }
 }
 
+fn plan_folded_jumps(program: &MaterialProgram, scratch: &mut MaterialScratch) {
+    let tape = program.tape();
+    let jumps = &mut scratch.folded_jumps;
+    jumps.clear();
+    jumps.extend((0..tape.len()).map(|pc| pc as u32));
+    for pc in (0..tape.len()).rev() {
+        let Some(&Op::Guard { condition, skip_to }) = tape.get(pc) else {
+            continue;
+        };
+        let next = match scratch.folded.get(condition as usize) {
+            Some(&Some(true)) => pc + 1,
+            Some(&Some(false)) if skip_to as usize > pc => skip_to as usize,
+            _ => continue,
+        };
+        let to = jumps.get(next).copied().unwrap_or(next as u32);
+        if let Some(slot) = jumps.get_mut(pc) {
+            *slot = to;
+        }
+    }
+}
+
 fn plan_noise_columns(
     program: &MaterialProgram,
     scratch: &mut MaterialScratch,
@@ -1424,30 +1716,27 @@ fn plan_veins(
     veins: &SampleGrid,
 ) {
     let points = veins.len();
-    let height = router.noise.height as i32;
     scratch.vein_values.clear();
     scratch
         .vein_values
         .resize(program.veins().len() * points, 0.0);
     scratch.vein_cells.clear();
+    scratch.vein_rows.clear();
     scratch.vein_layout.clear();
     scratch.vein_strip.clear();
     scratch.vein_lattice_for = None;
 
     for (index, vein) in program.veins().iter().enumerate() {
-        let cell = program
-            .vein_cell_bounds(index)
-            .and_then(CellBounds::cell_size)
-            .filter(|c| 16 % c.x == 0 && 16 % c.z == 0 && height % c.y == 0);
         let at = scratch.vein_cells.len();
         scratch.vein_strip.push(at);
-        let Some(cell) = cell else {
+        let Some(grid) = program.vein_grid(index) else {
             scratch.vein_layout.push(VeinCells {
-                cell: IVec3::new(16, height, 16),
-                size: IVec3::ONE,
+                grid: VeinGrid::column(router.noise.height),
                 at,
+                rows_at: scratch.vein_rows.len(),
                 open_rows: OpenRows { first: 0, last: 0 },
             });
+            scratch.vein_rows.push(CELL_OPEN);
             scratch.vein_cells.push(CELL_OPEN);
             if let Some(row) = scratch
                 .vein_values
@@ -1460,20 +1749,23 @@ fn plan_veins(
             continue;
         };
 
-        let size = IVec3::new(16 / cell.x, height / cell.y, 16 / cell.z);
+        let size = grid.size();
         let open_rows = match program.vein_cell_bounds(index) {
-            Some(bounds) => open_vein_rows(router, bounds, scratch, veins, cell, size.y),
+            Some(bounds) => open_vein_rows(router, bounds, scratch, veins, grid.cell(), size.y),
             None => OpenRows {
                 first: 0,
                 last: size.y - 1,
             },
         };
         scratch.vein_layout.push(VeinCells {
-            cell,
-            size,
+            grid,
             at,
+            rows_at: scratch.vein_rows.len(),
             open_rows,
         });
+        scratch
+            .vein_rows
+            .resize(scratch.vein_rows.len() + size.y as usize, CELL_UNKNOWN);
         scratch
             .vein_cells
             .resize(at + (size.x * size.y * size.z) as usize, CELL_UNKNOWN);
@@ -1529,6 +1821,7 @@ mod tests {
     use mcrs_minecraft_block_predicate::block_state::BlockState;
     use mcrs_minecraft_resource::ResourceLocationBuf;
     use mcrs_minecraft_value_provider::VerticalAnchor;
+    use mcrs_minecraft_worldgen_density::router_key::RouterBuild;
     use mcrs_minecraft_worldgen_testing::registry;
 
     fn block(name: &str) -> MaterialRuleHolder {
@@ -1573,11 +1866,12 @@ mod tests {
             &registry("density_function"),
             &registry("noise"),
             42,
+            RouterBuild::default(),
             TEST_BLOCKS,
             &inputs,
         )
         .unwrap();
-        let top = router.noise.min_y + router.noise.height as i32 - 1;
+        let top = router.noise.min_y + router.noise.height.get() as i32 - 1;
         let mut scratch = MaterialScratch::default();
         let mut eval = MaterialEval::new(
             &router,
@@ -1599,10 +1893,15 @@ mod tests {
             for y in lo..=hi {
                 eval.update_y(21 - y, y - 9, NO_WATER, y);
                 let expected = eval.apply();
+                let state = match state {
+                    SettledState::Gradient(id) => eval.draw_gradient(id, y),
+                    state => state,
+                };
                 let got = match state {
                     SettledState::Block(block) => block,
                     SettledState::Resume(pc) => eval.apply_from(pc),
                     SettledState::Bandlands => eval.bandlands(),
+                    SettledState::Gradient(_) => None,
                 };
                 assert_eq!(got, expected, "settled state differs at y {y}");
                 covered += 1;
@@ -1615,7 +1914,7 @@ mod tests {
     fn every_positive_vein_density_lies_in_an_open_vein_row() {
         let (router, material) = build("overworld");
         let min_y = router.noise.min_y;
-        let height = router.noise.height as i32;
+        let height = router.noise.height.get() as i32;
         let top = min_y + height - 1;
         let mut scratch = MaterialScratch::default();
         let mut workspace = Workspace::default();
@@ -1655,7 +1954,7 @@ mod tests {
                         continue;
                     }
                     *seen += 1;
-                    let row = dy / layout.cell.y;
+                    let row = dy / layout.grid.cell().y;
                     assert!(
                         (layout.open_rows.first..=layout.open_rows.last).contains(&row),
                         "vein density is positive at y {} in closed row {row}",

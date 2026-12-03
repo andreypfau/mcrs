@@ -6,14 +6,6 @@
     reason = "an application has no caller to return an error to"
 )]
 #![recursion_limit = "256"]
-#![cfg_attr(
-    test,
-    expect(
-        clippy::disallowed_macros,
-        clippy::disallowed_types,
-        reason = "test input is written as JSON"
-    )
-)]
 
 use bevy::app::PluginGroupBuilder;
 use bevy::prelude::*;

@@ -1,18 +1,22 @@
 use crate::aquifer::AquiferConfig;
 use crate::beta::{BetaClimateNoises, BetaTerrainNoises};
 use crate::bounds::{self, Bounds};
-use crate::node::distance::DistanceParams;
+use crate::node::distance::{DistanceMetric, DistanceParams};
 use crate::node::end_island::EndIslandParams;
 use crate::node::gradient::{GradientParams, Tiling};
-use crate::node::noise::NoiseFunctionParams;
+use crate::node::noise::{NoiseFunctionParams, SamplerId};
 use crate::node::spline::{CompiledSpline, Multipoint, SplineValue};
 use crate::program::{
     BinaryOp, Node, NodeId, Program, RoundKind, UnaryOp, drops_offset, node_axes,
 };
+use crate::program_shape_error::ProgramShapeError;
 use crate::proto::{
-    DensityFunctionHolder, ProtoDensityFunction, ProtoSpline, UpscaleAxis, UpscaleMode,
+    BlendedNoiseArguments, ClampArguments, DensityFunctionHolder, FindTopSurfaceArguments,
+    GradientArguments, IntervalSelectArguments, PowFunctionArguments, ProtoDensityFunction,
+    ProtoSpline, UpscaleArguments, UpscaleAxis, UpscaleMode,
 };
 use crate::router::{Aquifers, NoiseGeneratorSettings, NoiseRouter, RouterBlocks};
+use crate::router_key::RouterBuild;
 use mcrs_minecraft_noise::blended::BlendedNoise;
 use mcrs_minecraft_noise::interval::Interval;
 use mcrs_minecraft_noise::jmath;
@@ -26,7 +30,6 @@ use mcrs_minecraft_random::legacy::LegacyRandom;
 use mcrs_minecraft_random::{Random, RandomSource};
 use mcrs_minecraft_resource::ResourceLocationBuf;
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum CompileError {
@@ -48,6 +51,8 @@ pub enum CompileError {
     UnsupportedCondition(&'static str),
     #[error("upscale with axes {0:?} cannot be evaluated by this build")]
     UnsupportedUpscale([UpscaleAxis; 3]),
+    #[error(transparent)]
+    ProgramShape(#[from] ProgramShapeError),
 }
 
 pub fn build_router(
@@ -55,10 +60,13 @@ pub fn build_router(
     registry: &BTreeMap<ResourceLocationBuf, DensityFunctionHolder>,
     noises: &BTreeMap<ResourceLocationBuf, NoiseParam>,
     seed: u64,
+    build: RouterBuild,
     blocks: RouterBlocks,
 ) -> Result<NoiseRouter, CompileError> {
-    build_router_with(settings, registry, noises, seed, blocks, |_, _| Ok(()))
-        .map(|(router, ())| router)
+    build_router_with(settings, registry, noises, seed, build, blocks, |_, _| {
+        Ok(())
+    })
+    .map(|(router, ())| router)
 }
 
 pub fn build_router_with<T>(
@@ -66,6 +74,7 @@ pub fn build_router_with<T>(
     registry: &BTreeMap<ResourceLocationBuf, DensityFunctionHolder>,
     noises: &BTreeMap<ResourceLocationBuf, NoiseParam>,
     seed: u64,
+    build: RouterBuild,
     blocks: RouterBlocks,
     extra: impl FnOnce(&mut Compiler<'_>, &mut Vec<NodeId>) -> Result<T, CompileError>,
 ) -> Result<(NoiseRouter, T), CompileError> {
@@ -83,9 +92,9 @@ pub fn build_router_with<T>(
         None => None,
     };
 
-    let program = compiler.into_program(nodes);
+    let program = compiler.into_program(nodes)?;
     Ok((
-        NoiseRouter::new(program, settings, seed, blocks, aquifer),
+        NoiseRouter::new(program, settings, seed, build, blocks, aquifer),
         extra,
     ))
 }
@@ -135,13 +144,11 @@ pub struct Compiler<'a> {
     interned: HashMap<Key, NodeId>,
     compiled: HashMap<ResourceLocationBuf, NodeId>,
     resolving: Vec<ResourceLocationBuf>,
-    samplers: HashMap<NoiseHolder, Arc<NoiseStack<Octave>>>,
-    noise_params: HashMap<(usize, u64, u64), Arc<NoiseFunctionParams>>,
-    splines: HashMap<ProtoSpline, Arc<CompiledSpline>>,
-    blended: HashMap<[u64; 5], Arc<BlendedNoise>>,
-    end_islands: Option<Arc<EndIslandParams>>,
-    beta_terrain: Option<Arc<BetaTerrainNoises>>,
-    beta_climate: Option<Arc<BetaClimateNoises>>,
+    samplers: HashMap<NoiseHolder, SamplerId>,
+    sampler_table: Vec<NoiseStack<Octave>>,
+    splines: HashMap<ProtoSpline, usize>,
+    beta_terrain: Option<BetaTerrainNoises>,
+    beta_climate: Option<BetaClimateNoises>,
     cells: usize,
 }
 
@@ -165,19 +172,17 @@ impl<'a> Compiler<'a> {
             compiled: HashMap::new(),
             resolving: Vec::new(),
             samplers: HashMap::new(),
-            noise_params: HashMap::new(),
+            sampler_table: Vec::new(),
             splines: HashMap::new(),
-            blended: HashMap::new(),
-            end_islands: None,
             beta_terrain: None,
             beta_climate: None,
             cells: 0,
         }
     }
 
-    pub(crate) fn into_program(self, roots: Vec<NodeId>) -> Program {
+    pub(crate) fn into_program(self, roots: Vec<NodeId>) -> Result<Program, ProgramShapeError> {
         let (nodes, axes, ranges, roots) = prune(self.nodes, self.axes, self.node_ranges, roots);
-        Program::new(nodes, axes, ranges, roots)
+        Program::new(nodes, axes, ranges, roots, self.sampler_table)
     }
 
     fn intern(&mut self, key: Key, node: Node) -> NodeId {
@@ -279,10 +284,6 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one arm per proto density function, in the reference's declaration order, so each reads against it"
-    )]
     pub fn compile(&mut self, holder: &DensityFunctionHolder) -> Result<NodeId, CompileError> {
         let function = match holder {
             DensityFunctionHolder::Value(value) => return Ok(self.constant(value.value.0 as f32)),
@@ -300,55 +301,13 @@ impl<'a> Compiler<'a> {
 
             P::Cache(x) => self.compile(&x.input),
 
-            P::Gradient(g) => {
-                let params = GradientParams {
-                    axis: g.axis,
-                    tiling: g.tiling,
-                    from: g.from_coordinate as f32,
-                    to: g.to_coordinate as f32,
-                    from_value: g.from_value.0 as f32,
-                    to_value: g.to_value.0 as f32,
-                };
-                let key = Key::Gradient(
-                    g.axis,
-                    g.tiling,
-                    params.from.to_bits(),
-                    params.to.to_bits(),
-                    params.from_value.to_bits(),
-                    params.to_value.to_bits(),
-                );
-                Ok(self.intern(key, Node::Gradient(params)))
-            }
+            P::Gradient(g) => self.compile_gradient(g),
 
-            P::DistanceToPoint { point, metric } => {
-                let params = DistanceParams::new(point[0], point[1], point[2], *metric);
-                Ok(self.intern(Key::DistanceToPoint(params), Node::DistanceToPoint(params)))
-            }
+            P::DistanceToPoint { point, metric } => Ok(self.distance_to_point(*point, *metric)),
 
-            P::EndOuterIslands => {
-                let params = match &self.end_islands {
-                    Some(params) => Arc::clone(params),
-                    None => {
-                        let params = Arc::new(EndIslandParams::new(self.seed));
-                        self.end_islands = Some(Arc::clone(&params));
-                        params
-                    }
-                };
-                let key = Key::EndOuterIslands(Arc::as_ptr(&params) as usize);
-                Ok(self.intern(key, Node::EndOuterIslands(params)))
-            }
+            P::EndOuterIslands => self.compile_end_islands(),
 
-            P::OldBlendedNoise(x) => {
-                let params = self.blended_params(
-                    x.xz_scale.0,
-                    x.y_scale.0,
-                    x.xz_factor.0,
-                    x.y_factor.0,
-                    x.smear_scale_multiplier.0,
-                );
-                let key = Key::OldBlendedNoise(Arc::as_ptr(&params) as usize);
-                Ok(self.intern(key, Node::OldBlendedNoise(params)))
-            }
+            P::OldBlendedNoise(x) => self.compile_old_blended_noise(x),
 
             P::Noise {
                 noise,
@@ -357,33 +316,11 @@ impl<'a> Compiler<'a> {
                 shift_x,
                 shift_y,
                 shift_z,
-            } => {
-                let sampler = self.noise_sampler(noise)?;
-                let params = self.noise_params(&sampler, xz_scale.0, y_scale.0);
-                let pointer = Arc::as_ptr(&params) as usize;
-                if self.resolves_to_zero_constant(shift_x)
-                    && self.resolves_to_zero_constant(shift_y)
-                    && self.resolves_to_zero_constant(shift_z)
-                {
-                    return Ok(self.intern(Key::Noise(pointer), Node::Noise { params }));
-                }
-                let x = self.compile(shift_x)?;
-                let y = self.compile(shift_y)?;
-                let z = self.compile(shift_z)?;
-                Ok(self.intern(
-                    Key::ShiftedNoise(pointer, x, y, z),
-                    Node::ShiftedNoise { params, x, y, z },
-                ))
-            }
+            } => self.compile_noise(noise, xz_scale.0, y_scale.0, shift_x, shift_y, shift_z),
 
             P::ShiftA { noise } => self.compile_shift(noise, 0.0),
             P::Shift { noise } => self.compile_shift(noise, 0.25),
-            P::ShiftB { noise } => {
-                let sampler = self.noise_sampler(noise)?;
-                let params = self.shift_b_params(&sampler);
-                let key = Key::ShiftB(Arc::as_ptr(&params) as usize);
-                Ok(self.intern(key, Node::ShiftB { params }))
-            }
+            P::ShiftB { noise } => self.compile_shift_b(noise),
 
             P::Abs(x) => self.compile_unary(UnaryOp::Abs, &x.input),
             P::Square(x) => self.compile_unary(UnaryOp::Square, &x.input),
@@ -395,26 +332,10 @@ impl<'a> Compiler<'a> {
             P::Log(x) => self.compile_unary(UnaryOp::Log, &x.input),
             P::Sign(x) => self.compile_unary(UnaryOp::Sign, &x.input),
 
-            P::HalfNegative(x) => {
-                let input = self.compile(&x.input)?;
-                Ok(self.leaky_relu(input, 0.5))
-            }
-            P::QuarterNegative(x) => {
-                let input = self.compile(&x.input)?;
-                Ok(self.leaky_relu(input, 0.25))
-            }
+            P::HalfNegative(x) => self.compile_leaky_relu(&x.input, 0.5),
+            P::QuarterNegative(x) => self.compile_leaky_relu(&x.input, 0.25),
 
-            P::Clamp(x) => {
-                let input = self.compile(&x.input)?;
-                let (min, max) = (x.min.0 as f32, x.max.0 as f32);
-                if let Some(value) = self.as_constant(input) {
-                    return Ok(self.constant(numeric::clamp_f32(value, min, max)));
-                }
-                Ok(self.intern(
-                    Key::Clamp(input, min.to_bits(), max.to_bits()),
-                    Node::Clamp { input, min, max },
-                ))
-            }
+            P::Clamp(x) => self.compile_clamp(x),
 
             P::Floor(x) => self.compile_round(RoundKind::Floor, &x.input, &x.multiple),
             P::Round(x) => self.compile_round(RoundKind::Round, &x.input, &x.multiple),
@@ -446,21 +367,13 @@ impl<'a> Compiler<'a> {
                 Ok(self.extremum(BinaryOp::Max, left, right))
             }
 
-            P::Pow(x) => {
-                let (base, exponent) = self.operands(&x.base, &x.exponent)?;
-                Ok(self.pow(base, exponent))
-            }
+            P::Pow(x) => self.compile_pow(x),
 
             P::Lerp {
                 alpha,
                 first,
                 second,
-            } => {
-                let alpha = self.compile(alpha)?;
-                let first = self.compile(first)?;
-                let second = self.compile(second)?;
-                Ok(self.lerp(alpha, first, second))
-            }
+            } => self.compile_lerp(alpha, first, second),
 
             P::RangeChoice {
                 input,
@@ -468,69 +381,15 @@ impl<'a> Compiler<'a> {
                 max_exclusive,
                 when_in_range,
                 when_out_of_range,
-            } => {
-                let input = self.compile(input)?;
-                let when_in = self.compile(when_in_range)?;
-                let when_out = self.compile(when_out_of_range)?;
-                let min_inclusive = min_inclusive.0 as f32;
-                let max_exclusive = max_exclusive.0 as f32;
-                match (self.as_constant(when_in), self.as_constant(when_out)) {
-                    (Some(when_in), Some(when_out)) => Ok(self.intern(
-                        Key::ConstRangeChoice(
-                            input,
-                            min_inclusive.to_bits(),
-                            max_exclusive.to_bits(),
-                            when_in.to_bits(),
-                            when_out.to_bits(),
-                        ),
-                        Node::ConstRangeChoice {
-                            input,
-                            min_inclusive,
-                            max_exclusive,
-                            when_in,
-                            when_out,
-                        },
-                    )),
-                    _ => Ok(self.intern(
-                        Key::RangeChoice(
-                            input,
-                            min_inclusive.to_bits(),
-                            max_exclusive.to_bits(),
-                            when_in,
-                            when_out,
-                        ),
-                        Node::RangeChoice {
-                            input,
-                            min_inclusive,
-                            max_exclusive,
-                            when_in,
-                            when_out,
-                        },
-                    )),
-                }
-            }
+            } => self.compile_range_choice(
+                input,
+                min_inclusive.0,
+                max_exclusive.0,
+                when_in_range,
+                when_out_of_range,
+            ),
 
-            P::IntervalSelect(x) => {
-                let input = self.compile(&x.input)?;
-                let mut arms = Vec::with_capacity(x.functions.len());
-                for function in &x.functions {
-                    arms.push(self.compile(function)?);
-                }
-                let thresholds: Vec<f32> = x.thresholds.iter().map(|t| t.0 as f32).collect();
-                let key = Key::IntervalSelect(
-                    input,
-                    thresholds.iter().map(|t| t.to_bits()).collect(),
-                    arms.clone(),
-                );
-                Ok(self.intern(
-                    key,
-                    Node::IntervalSelect {
-                        input,
-                        thresholds: thresholds.into(),
-                        arms: arms.into(),
-                    },
-                ))
-            }
+            P::IntervalSelect(x) => self.compile_interval_select(x),
 
             P::Spline { spline } => self.compile_spline(spline),
 
@@ -538,65 +397,279 @@ impl<'a> Compiler<'a> {
                 axis,
                 coordinate,
                 input,
-            } => {
-                let input = self.compile(input)?;
-                if self.axes_of(input) & axis_bit(*axis) == 0 {
-                    return Ok(input);
-                }
-                Ok(self.intern(
-                    Key::Slice(input, *axis, *coordinate),
-                    Node::Slice {
-                        input,
-                        axis: *axis,
-                        coordinate: *coordinate,
-                    },
-                ))
-            }
-            P::Upscale(upscale) => {
-                let linear = [upscale.x, upscale.y, upscale.z]
-                    .iter()
-                    .all(|axis| axis.mode == UpscaleMode::InterpolateLinear);
-                if !linear || upscale.x.cell_size != upscale.z.cell_size {
-                    return Err(CompileError::UnsupportedUpscale([
-                        upscale.x, upscale.y, upscale.z,
-                    ]));
-                }
-                let cell_size_xz = upscale.x.cell_size;
-                let cell_size_y = upscale.y.cell_size;
-                let input = self.compile(&upscale.input)?;
-                let key = Key::Interpolated(input, cell_size_xz.get(), cell_size_y.get());
-                if let Some(&id) = self.interned.get(&key) {
-                    return Ok(id);
-                }
-                let cell = self.cells;
-                self.cells += 1;
-                Ok(self.intern(
-                    key,
-                    Node::Interpolated {
-                        input,
-                        cell_xz: cell_size_xz.get() as i32,
-                        cell_y: cell_size_y.get() as i32,
-                        cell,
-                    },
-                ))
-            }
+            } => self.compile_slice(axis, coordinate, input),
+            P::Upscale(upscale) => self.compile_upscale(upscale),
 
-            P::FindTopSurface(x) => {
-                let density = self.compile(&x.density)?;
-                let upper_bound = self.compile(&x.upper_bound)?;
-                let lower_bound = x.lower_bound;
-                let cell_height = x.cell_height.get();
-                Ok(self.intern(
-                    Key::FindTopSurface(density, upper_bound, lower_bound, cell_height),
-                    Node::FindTopSurface {
-                        density,
-                        upper_bound,
-                        lower_bound,
-                        cell_height: cell_height as i32,
-                    },
-                ))
-            }
+            P::FindTopSurface(x) => self.compile_find_top_surface(x),
         }
+    }
+
+    fn compile_old_blended_noise(
+        &mut self,
+        x: &BlendedNoiseArguments,
+    ) -> Result<NodeId, CompileError> {
+        let scales = [
+            x.xz_scale.0,
+            x.y_scale.0,
+            x.xz_factor.0,
+            x.y_factor.0,
+            x.smear_scale_multiplier.0,
+        ];
+        let key = Key::OldBlendedNoise(scales.map(f64::to_bits));
+        if let Some(&id) = self.interned.get(&key) {
+            return Ok(id);
+        }
+        let params = self.blended_noise(scales);
+        Ok(self.intern(key, Node::OldBlendedNoise(Box::new(params))))
+    }
+
+    fn compile_shift_b(&mut self, noise: &NoiseHolder) -> Result<NodeId, CompileError> {
+        let sampler = self.noise_sampler(noise)?;
+        let key = Key::ShiftB(sampler);
+        let params = NoiseFunctionParams::shift_b(sampler, self.sampler_range(sampler));
+        Ok(self.intern(key, Node::ShiftB { params }))
+    }
+
+    fn compile_lerp(
+        &mut self,
+        alpha: &DensityFunctionHolder,
+        first: &DensityFunctionHolder,
+        second: &DensityFunctionHolder,
+    ) -> Result<NodeId, CompileError> {
+        let alpha = self.compile(alpha)?;
+        let first = self.compile(first)?;
+        let second = self.compile(second)?;
+        Ok(self.lerp(alpha, first, second))
+    }
+
+    fn compile_leaky_relu(
+        &mut self,
+        input: &DensityFunctionHolder,
+        slope: f32,
+    ) -> Result<NodeId, CompileError> {
+        let input = self.compile(input)?;
+        Ok(self.leaky_relu(input, slope))
+    }
+
+    fn compile_pow(&mut self, x: &PowFunctionArguments) -> Result<NodeId, CompileError> {
+        let (base, exponent) = self.operands(&x.base, &x.exponent)?;
+        Ok(self.pow(base, exponent))
+    }
+
+    fn distance_to_point(&mut self, point: [i32; 3], metric: DistanceMetric) -> NodeId {
+        let params = DistanceParams::new(point[0], point[1], point[2], metric);
+        self.intern(Key::DistanceToPoint(params), Node::DistanceToPoint(params))
+    }
+
+    fn compile_gradient(&mut self, g: &GradientArguments) -> Result<NodeId, CompileError> {
+        let params = GradientParams {
+            axis: g.axis,
+            tiling: g.tiling,
+            from: g.from_coordinate as f32,
+            to: g.to_coordinate as f32,
+            from_value: g.from_value.0 as f32,
+            to_value: g.to_value.0 as f32,
+        };
+        let key = Key::Gradient(
+            g.axis,
+            g.tiling,
+            params.from.to_bits(),
+            params.to.to_bits(),
+            params.from_value.to_bits(),
+            params.to_value.to_bits(),
+        );
+        Ok(self.intern(key, Node::Gradient(params)))
+    }
+
+    fn compile_end_islands(&mut self) -> Result<NodeId, CompileError> {
+        if let Some(&id) = self.interned.get(&Key::EndOuterIslands) {
+            return Ok(id);
+        }
+        let params = Box::new(EndIslandParams::new(self.seed));
+        Ok(self.intern(Key::EndOuterIslands, Node::EndOuterIslands(params)))
+    }
+
+    fn compile_noise(
+        &mut self,
+        noise: &NoiseHolder,
+        xz_scale: f64,
+        y_scale: f64,
+        shift_x: &DensityFunctionHolder,
+        shift_y: &DensityFunctionHolder,
+        shift_z: &DensityFunctionHolder,
+    ) -> Result<NodeId, CompileError> {
+        let sampler = self.noise_sampler(noise)?;
+        let noise_key = NoiseKey::new(sampler, xz_scale, y_scale);
+        let params =
+            NoiseFunctionParams::new(sampler, self.sampler_range(sampler), xz_scale, y_scale);
+        if self.resolves_to_zero_constant(shift_x)
+            && self.resolves_to_zero_constant(shift_y)
+            && self.resolves_to_zero_constant(shift_z)
+        {
+            return Ok(self.intern(Key::Noise(noise_key), Node::Noise { params }));
+        }
+        let x = self.compile(shift_x)?;
+        let y = self.compile(shift_y)?;
+        let z = self.compile(shift_z)?;
+        Ok(self.intern(
+            Key::ShiftedNoise(noise_key, x, y, z),
+            Node::ShiftedNoise { params, x, y, z },
+        ))
+    }
+
+    fn compile_clamp(&mut self, x: &ClampArguments) -> Result<NodeId, CompileError> {
+        let input = self.compile(&x.input)?;
+        let (min, max) = (x.min.0 as f32, x.max.0 as f32);
+        if let Some(value) = self.as_constant(input) {
+            return Ok(self.constant(numeric::clamp_f32(value, min, max)));
+        }
+        Ok(self.intern(
+            Key::Clamp(input, min.to_bits(), max.to_bits()),
+            Node::Clamp { input, min, max },
+        ))
+    }
+
+    fn compile_range_choice(
+        &mut self,
+        input: &DensityFunctionHolder,
+        min_inclusive: f64,
+        max_exclusive: f64,
+        when_in_range: &DensityFunctionHolder,
+        when_out_of_range: &DensityFunctionHolder,
+    ) -> Result<NodeId, CompileError> {
+        let input = self.compile(input)?;
+        let when_in = self.compile(when_in_range)?;
+        let when_out = self.compile(when_out_of_range)?;
+        let min_inclusive = min_inclusive as f32;
+        let max_exclusive = max_exclusive as f32;
+        match (self.as_constant(when_in), self.as_constant(when_out)) {
+            (Some(when_in), Some(when_out)) => Ok(self.intern(
+                Key::ConstRangeChoice(
+                    input,
+                    min_inclusive.to_bits(),
+                    max_exclusive.to_bits(),
+                    when_in.to_bits(),
+                    when_out.to_bits(),
+                ),
+                Node::ConstRangeChoice {
+                    input,
+                    min_inclusive,
+                    max_exclusive,
+                    when_in,
+                    when_out,
+                },
+            )),
+            _ => Ok(self.intern(
+                Key::RangeChoice(
+                    input,
+                    min_inclusive.to_bits(),
+                    max_exclusive.to_bits(),
+                    when_in,
+                    when_out,
+                ),
+                Node::RangeChoice {
+                    input,
+                    min_inclusive,
+                    max_exclusive,
+                    when_in,
+                    when_out,
+                },
+            )),
+        }
+    }
+
+    fn compile_interval_select(
+        &mut self,
+        x: &IntervalSelectArguments,
+    ) -> Result<NodeId, CompileError> {
+        let input = self.compile(&x.input)?;
+        let mut arms = Vec::with_capacity(x.functions.len());
+        for function in &x.functions {
+            arms.push(self.compile(function)?);
+        }
+        let thresholds: Vec<f32> = x.thresholds.iter().map(|t| t.0 as f32).collect();
+        let key = Key::IntervalSelect(
+            input,
+            thresholds.iter().map(|t| t.to_bits()).collect(),
+            arms.clone(),
+        );
+        Ok(self.intern(
+            key,
+            Node::IntervalSelect {
+                input,
+                thresholds: thresholds.into(),
+                arms: arms.into(),
+            },
+        ))
+    }
+
+    fn compile_slice(
+        &mut self,
+        axis: &Axis,
+        coordinate: &i32,
+        input: &DensityFunctionHolder,
+    ) -> Result<NodeId, CompileError> {
+        let input = self.compile(input)?;
+        if self.axes_of(input) & axis_bit(*axis) == 0 {
+            return Ok(input);
+        }
+        Ok(self.intern(
+            Key::Slice(input, *axis, *coordinate),
+            Node::Slice {
+                input,
+                axis: *axis,
+                coordinate: *coordinate,
+            },
+        ))
+    }
+
+    fn compile_upscale(&mut self, upscale: &UpscaleArguments) -> Result<NodeId, CompileError> {
+        let linear = [upscale.x, upscale.y, upscale.z]
+            .iter()
+            .all(|axis| axis.mode == UpscaleMode::InterpolateLinear);
+        if !linear || upscale.x.cell_size != upscale.z.cell_size {
+            return Err(CompileError::UnsupportedUpscale([
+                upscale.x, upscale.y, upscale.z,
+            ]));
+        }
+        let cell_size_xz = upscale.x.cell_size;
+        let cell_size_y = upscale.y.cell_size;
+        let input = self.compile(&upscale.input)?;
+        let key = Key::Interpolated(input, cell_size_xz.get(), cell_size_y.get());
+        if let Some(&id) = self.interned.get(&key) {
+            return Ok(id);
+        }
+        let cell = self.cells;
+        self.cells += 1;
+        Ok(self.intern(
+            key,
+            Node::Interpolated {
+                input,
+                cell_xz: cell_size_xz.get() as i32,
+                cell_y: cell_size_y.get() as i32,
+                cell,
+            },
+        ))
+    }
+
+    fn compile_find_top_surface(
+        &mut self,
+        x: &FindTopSurfaceArguments,
+    ) -> Result<NodeId, CompileError> {
+        let density = self.compile(&x.density)?;
+        let upper_bound = self.compile(&x.upper_bound)?;
+        let lower_bound = x.lower_bound;
+        let cell_height = x.cell_height.get();
+        Ok(self.intern(
+            Key::FindTopSurface(density, upper_bound, lower_bound, cell_height),
+            Node::FindTopSurface {
+                density,
+                upper_bound,
+                lower_bound,
+                cell_height: cell_height as i32,
+                hoisted: Box::new([]),
+            },
+        ))
     }
 
     fn operands(
@@ -629,8 +702,8 @@ impl<'a> Compiler<'a> {
 
     fn compile_shift(&mut self, noise: &NoiseHolder, y_scale: f64) -> Result<NodeId, CompileError> {
         let sampler = self.noise_sampler(noise)?;
-        let params = self.noise_params(&sampler, 0.25, y_scale);
-        let key = Key::Noise(Arc::as_ptr(&params) as usize);
+        let key = Key::Noise(NoiseKey::new(sampler, 0.25, y_scale));
+        let params = NoiseFunctionParams::new(sampler, self.sampler_range(sampler), 0.25, y_scale);
         let inner = self.intern(key, Node::Noise { params });
         Ok(self.affine(inner, 4.0, 0.0))
     }
@@ -649,17 +722,15 @@ impl<'a> Compiler<'a> {
         for coordinate in &order {
             coords.push(self.compile(coordinate)?);
         }
-        let compiled = match self.splines.get(spline) {
-            Some(compiled) => Arc::clone(compiled),
-            None => {
-                let compiled = Arc::new(CompiledSpline {
-                    root: spline_value(spline, &order),
-                });
-                self.splines.insert(spline.clone(), Arc::clone(&compiled));
-                compiled
-            }
-        };
-        let key = Key::Spline(Arc::as_ptr(&compiled) as *const u8 as usize, coords.clone());
+        let next = self.splines.len();
+        let ordinal = *self.splines.entry(spline.clone()).or_insert(next);
+        let key = Key::Spline(ordinal, coords.clone());
+        if let Some(&id) = self.interned.get(&key) {
+            return Ok(id);
+        }
+        let compiled = Box::new(CompiledSpline {
+            root: spline_value(spline, &order),
+        });
         Ok(self.intern(
             key,
             Node::Spline {
@@ -926,85 +997,49 @@ impl<'a> Compiler<'a> {
         )
     }
 
-    fn noise_params(
-        &mut self,
-        sampler: &Arc<NoiseStack<Octave>>,
-        xz_scale: f64,
-        y_scale: f64,
-    ) -> Arc<NoiseFunctionParams> {
-        let key = (
-            Arc::as_ptr(sampler) as usize,
-            xz_scale.to_bits(),
-            y_scale.to_bits(),
-        );
-        if let Some(params) = self.noise_params.get(&key) {
-            return Arc::clone(params);
-        }
-        let params = Arc::new(NoiseFunctionParams::new(
-            Arc::clone(sampler),
+    fn blended_noise(&self, scales: [f64; 5]) -> BlendedNoise {
+        let [
             xz_scale,
             y_scale,
-        ));
-        self.noise_params.insert(key, Arc::clone(&params));
-        params
-    }
-
-    fn shift_b_params(&mut self, sampler: &Arc<NoiseStack<Octave>>) -> Arc<NoiseFunctionParams> {
-        let key = (Arc::as_ptr(sampler) as usize, u64::MAX, u64::MAX);
-        if let Some(params) = self.noise_params.get(&key) {
-            return Arc::clone(params);
-        }
-        let params = Arc::new(NoiseFunctionParams::shift_b(Arc::clone(sampler)));
-        self.noise_params.insert(key, Arc::clone(&params));
-        params
-    }
-
-    fn blended_params(
-        &mut self,
-        xz_scale: f64,
-        y_scale: f64,
-        xz_factor: f64,
-        y_factor: f64,
-        smear_scale_multiplier: f64,
-    ) -> Arc<BlendedNoise> {
-        let key = [
-            xz_scale.to_bits(),
-            y_scale.to_bits(),
-            xz_factor.to_bits(),
-            y_factor.to_bits(),
-            smear_scale_multiplier.to_bits(),
-        ];
-        if let Some(params) = self.blended.get(&key) {
-            return Arc::clone(params);
-        }
+            xz_factor,
+            y_factor,
+            smear_scale_multiplier,
+        ] = scales;
         let mut random = if self.legacy_random {
             RandomSource::new(self.seed, true)
         } else {
             let mut root = self.random.clone();
             root.fork_hash("minecraft:terrain")
         };
-        let params = Arc::new(BlendedNoise::new(
+        BlendedNoise::new(
             &mut random,
             xz_scale,
             y_scale,
             xz_factor,
             y_factor,
             smear_scale_multiplier,
-        ));
-        self.blended.insert(key, Arc::clone(&params));
-        params
+        )
     }
 
-    pub fn noise_sampler(
-        &mut self,
-        holder: &NoiseHolder,
-    ) -> Result<Arc<NoiseStack<Octave>>, CompileError> {
-        if let Some(sampler) = self.samplers.get(holder) {
-            return Ok(Arc::clone(sampler));
+    pub fn noise_sampler(&mut self, holder: &NoiseHolder) -> Result<SamplerId, CompileError> {
+        if let Some(&sampler) = self.samplers.get(holder) {
+            return Ok(sampler);
         }
-        let sampler = Arc::new(self.create_noise(holder)?);
-        self.samplers.insert(holder.clone(), Arc::clone(&sampler));
+        let noise = self.create_noise(holder)?;
+        let sampler = SamplerId::new(self.sampler_table.len());
+        self.sampler_table.push(noise);
+        self.samplers.insert(holder.clone(), sampler);
         Ok(sampler)
+    }
+
+    #[must_use]
+    pub fn sampler(&self, sampler: SamplerId) -> Option<&NoiseStack<Octave>> {
+        self.sampler_table.get(sampler.index())
+    }
+
+    fn sampler_range(&self, sampler: SamplerId) -> Interval {
+        self.sampler(sampler)
+            .map_or(Interval::INFINITE, NoiseStack::range)
     }
 
     fn create_noise(&mut self, holder: &NoiseHolder) -> Result<NoiseStack<Octave>, CompileError> {
@@ -1060,18 +1095,16 @@ impl<'a> Compiler<'a> {
         root.fork_hash(name)
     }
 
-    fn beta_terrain(&mut self) -> Arc<BetaTerrainNoises> {
-        Arc::clone(
-            self.beta_terrain
-                .get_or_insert_with(|| Arc::new(BetaTerrainNoises::new(self.seed))),
-        )
+    fn beta_terrain(&mut self) -> &BetaTerrainNoises {
+        let seed = self.seed;
+        self.beta_terrain
+            .get_or_insert_with(|| BetaTerrainNoises::new(seed))
     }
 
-    fn beta_climate(&mut self) -> Arc<BetaClimateNoises> {
-        Arc::clone(
-            self.beta_climate
-                .get_or_insert_with(|| Arc::new(BetaClimateNoises::new(self.seed))),
-        )
+    fn beta_climate(&mut self) -> &BetaClimateNoises {
+        let seed = self.seed;
+        self.beta_climate
+            .get_or_insert_with(|| BetaClimateNoises::new(seed))
     }
 
     fn create_legacy_noise(&mut self, id: &ResourceLocationBuf) -> Option<NoiseStack<Octave>> {
@@ -1166,16 +1199,33 @@ fn remap_inputs(node: &mut Node, map: &[NodeId]) {
     node.visit_inputs_mut(&mut |id| *id = map.get(*id as usize).copied().unwrap_or_default());
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct NoiseKey {
+    sampler: SamplerId,
+    xz_scale: u64,
+    y_scale: u64,
+}
+
+impl NoiseKey {
+    fn new(sampler: SamplerId, xz_scale: f64, y_scale: f64) -> Self {
+        Self {
+            sampler,
+            xz_scale: xz_scale.to_bits(),
+            y_scale: y_scale.to_bits(),
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Eq, Hash)]
 enum Key {
     Constant(u32),
     DeclaredConstant(u32, u32, u32),
     Gradient(Axis, Tiling, u32, u32, u32, u32),
-    Noise(usize),
-    ShiftB(usize),
+    Noise(NoiseKey),
+    ShiftB(SamplerId),
     DistanceToPoint(DistanceParams),
-    EndOuterIslands(usize),
-    OldBlendedNoise(usize),
+    EndOuterIslands,
+    OldBlendedNoise([u64; 5]),
     Affine(NodeId, u32, u32),
     PiecewiseAffine(NodeId, u32, u32, u32),
     Unary(UnaryOp, NodeId),
@@ -1185,7 +1235,7 @@ enum Key {
     Binary(BinaryOp, NodeId, NodeId),
     Round(NodeId, NodeId, RoundKind),
     Lerp(NodeId, NodeId, NodeId),
-    ShiftedNoise(usize, NodeId, NodeId, NodeId),
+    ShiftedNoise(NoiseKey, NodeId, NodeId, NodeId),
     RangeChoice(NodeId, u32, u32, NodeId, NodeId),
     ConstRangeChoice(NodeId, u32, u32, u32, u32),
     IntervalSelect(NodeId, Vec<u32>, Vec<NodeId>),
@@ -1268,7 +1318,9 @@ pub(crate) mod tests {
         let noises = no_noises();
         let mut compiler = Compiler::new(&functions, &noises, 0, false);
         let root = compiler.compile(function).expect("compiles");
-        let program = compiler.into_program(vec![root]);
+        let program = compiler
+            .into_program(vec![root])
+            .expect("pruning keeps one axis set and one range per node");
         let volume = SampleGrid::point(at);
         let mut out = vec![0.0; volume.len()];
         program.fill(&mut Workspace::new(), &volume, 0, &mut out);
@@ -1575,7 +1627,15 @@ pub(crate) mod tests {
             "noise_settings",
             &rl!("minecraft:overworld").to_buf(),
         );
-        let router = build_router(&settings, &functions, &noises, 42, TEST_BLOCKS).unwrap();
+        let router = build_router(
+            &settings,
+            &functions,
+            &noises,
+            42,
+            RouterBuild::default(),
+            TEST_BLOCKS,
+        )
+        .unwrap();
 
         let mut memo = HashMap::new();
         let naive: usize = settings
@@ -1600,7 +1660,15 @@ pub(crate) mod tests {
         let (functions, noises) = corpus();
         let settings: NoiseGeneratorSettings =
             mcrs_minecraft_worldgen_testing::read("noise_settings", &rl!("minecraft:end").to_buf());
-        let router = build_router(&settings, &functions, &noises, 42, TEST_BLOCKS).unwrap();
+        let router = build_router(
+            &settings,
+            &functions,
+            &noises,
+            42,
+            RouterBuild::default(),
+            TEST_BLOCKS,
+        )
+        .unwrap();
 
         let volume = SampleGrid::dense(IVec3::new(1, 32, 1), IVec3::new(-25, 0, -25));
         let mut out = vec![0.0; volume.len()];

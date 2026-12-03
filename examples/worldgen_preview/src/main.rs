@@ -64,6 +64,9 @@ fn run() -> anyhow::Result<()> {
             .context("the climate samples do not fit block coordinates, lower --climate-step")?;
         write_climate(&data, &grid, file)?;
     }
+    if arguments.out.is_none() && arguments.world.is_none() {
+        return Ok(());
+    }
     let columns = generate_area(&data.fill, arguments.from, arguments.to);
     let view = AreaView {
         data: &data,
@@ -78,9 +81,12 @@ fn run() -> anyhow::Result<()> {
         write_world(&data, &columns, world)?;
     }
 
-    fs::create_dir_all(&arguments.out).with_context(|| arguments.out.display().to_string())?;
+    let Some(out) = &arguments.out else {
+        return Ok(());
+    };
+    fs::create_dir_all(out).with_context(|| out.display().to_string())?;
     let write = |name: &str, image: &Image| -> anyhow::Result<()> {
-        let path = arguments.out.join(name);
+        let path = out.join(name);
         fs::write(&path, image.png()?).with_context(|| path.display().to_string())
     };
     write("height.png", &view.height_map())?;

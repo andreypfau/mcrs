@@ -36,6 +36,18 @@ impl Check {
         }
     }
 
+    pub const fn compiles_workspace(self) -> bool {
+        matches!(
+            self,
+            Check::Keys
+                | Check::EcsLint
+                | Check::Test
+                | Check::NoBevy
+                | Check::Wasm32
+                | Check::NoStd
+        )
+    }
+
     #[cfg(test)]
     pub const fn is_git_only(self) -> bool {
         matches!(self, Check::Comments | Check::Parity)

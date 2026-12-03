@@ -77,7 +77,7 @@ mod tests {
         let mut column = ColumnBlocks::new(&y_sections);
         layers.fill(&mut column, &y_sections);
         let cells = column.section_cells(0);
-        let at = |y: usize, x: usize, z: usize| cells[y * 256 + z * 16 + x].get();
+        let at = |y: usize, x: usize, z: usize| cells[y * 256 + z * 16 + x];
         assert_eq!(
             [
                 at(0, 0, 0),

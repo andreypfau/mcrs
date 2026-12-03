@@ -1,7 +1,10 @@
 mod bits;
 pub mod legacy;
+mod positional_random;
 pub mod worldgen;
 pub mod xoroshiro;
+
+pub use crate::positional_random::PositionalRandom;
 
 use crate::legacy::LegacyRandom;
 use crate::xoroshiro::XoroshiroRandom;

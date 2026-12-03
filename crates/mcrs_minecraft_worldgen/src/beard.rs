@@ -141,6 +141,23 @@ impl Beard {
         })
     }
 
+    pub fn reaches(&self, grid: &SampleGrid) -> bool {
+        if !self.intersects(grid) {
+            return false;
+        }
+        let block = BoundingBox {
+            min: grid.min_block().into(),
+            max: grid.max_block().into(),
+        };
+        self.rigids
+            .iter()
+            .any(|rigid| rigid_reach(rigid).is_some_and(|reach| reach.intersects(block)))
+            || self
+                .junctions
+                .iter()
+                .any(|junction| junction_reach(junction).intersects(block))
+    }
+
     pub fn sample(&self, x: i32, y: i32, z: i32) -> f32 {
         match self.affected {
             Some(affected) if affected.contains(BoundingBox::point(BlockPos::new(x, y, z))) => {
@@ -150,7 +167,7 @@ impl Beard {
         }
     }
 
-    pub fn fill(&self, grid: &SampleGrid, out: &mut [f32]) {
+    pub fn fill(&self, grid: &SampleGrid, out: &mut [f32], scratch: &mut BeardScratch) {
         assert_eq!(out.len(), grid.len(), "the buffer must cover the grid");
         let Some(affected) = self.affected.filter(|_| self.intersects(grid)) else {
             return;
@@ -168,11 +185,65 @@ impl Beard {
             let block_z = grid.block_z(z);
             for x in lo_x..=hi_x {
                 let block_x = grid.block_x(x);
+                self.reaching_column(block_x, block_z, scratch);
                 for y in lo_y..=hi_y {
+                    let block_y = grid.block_y(y);
+                    let mut noise = 0.0f32;
+                    for active in &scratch.active {
+                        noise += self.contribution(kernel, active, block_y);
+                    }
                     if let Some(cell) = out.get_mut(grid.index_unchecked(x, y, z)) {
-                        *cell += self.sample_unchecked(kernel, block_x, grid.block_y(y), block_z);
+                        *cell += noise;
                     }
                 }
+            }
+        }
+    }
+
+    fn contribution(&self, kernel: &[f32; KERNEL_LEN], active: &ActivePiece, y: i32) -> f32 {
+        match active.source {
+            Source::Rigid(index) => self.rigids.get(index).map_or(0.0, |rigid| {
+                rigid_contribution(kernel, rigid, active.dx, active.dz, y)
+            }),
+            Source::Junction(index) => self.junctions.get(index).map_or(0.0, |junction| {
+                junction_contribution(kernel, junction, active.dx, active.dz, y)
+            }),
+        }
+    }
+
+    fn reaching_column(&self, x: i32, z: i32, scratch: &mut BeardScratch) {
+        scratch.active.clear();
+        for (index, rigid) in self.rigids.iter().enumerate() {
+            let bounds = rigid.bounds;
+            let dx = 0.max((bounds.min.x - x).max(x - bounds.max.x));
+            let dz = 0.max((bounds.min.z - z).max(z - bounds.max.z));
+            let reaches = match rigid.adaptation {
+                TerrainAdaptation::None => false,
+                TerrainAdaptation::Bury => within_disc(dx, dz, 6),
+                TerrainAdaptation::BeardThin | TerrainAdaptation::BeardBox => {
+                    dx < KERNEL_RADIUS && dz < KERNEL_RADIUS
+                }
+                TerrainAdaptation::Encapsulate => within_disc(dx, dz, 12),
+            };
+            if reaches {
+                scratch.active.push(ActivePiece {
+                    source: Source::Rigid(index),
+                    dx,
+                    dz,
+                });
+            }
+        }
+        for (index, junction) in self.junctions.iter().enumerate() {
+            let dx = x - junction.x;
+            let dz = z - junction.z;
+            if (-KERNEL_RADIUS..KERNEL_RADIUS).contains(&dx)
+                && (-KERNEL_RADIUS..KERNEL_RADIUS).contains(&dz)
+            {
+                scratch.active.push(ActivePiece {
+                    source: Source::Junction(index),
+                    dx,
+                    dz,
+                });
             }
         }
     }
@@ -183,32 +254,109 @@ impl Beard {
             let bounds = rigid.bounds;
             let dx = 0.max((bounds.min.x - x).max(x - bounds.max.x));
             let dz = 0.max((bounds.min.z - z).max(z - bounds.max.z));
-            let ground_y = bounds.min.y + rigid.ground_level_delta;
-            let dy_to_ground = y - ground_y;
-            noise += match rigid.adaptation {
-                TerrainAdaptation::None => 0.0,
-                TerrainAdaptation::Bury => {
-                    bury_contribution(dx as f32, dy_to_ground as f32 / 2.0, dz as f32)
-                }
-                TerrainAdaptation::BeardThin => {
-                    beard_contribution(kernel, dx, dy_to_ground, dz, dy_to_ground) * 0.8
-                }
-                TerrainAdaptation::BeardBox => {
-                    let dy = 0.max((ground_y - y).max(y - bounds.max.y));
-                    beard_contribution(kernel, dx, dy, dz, dy_to_ground) * 0.8
-                }
-                TerrainAdaptation::Encapsulate => {
-                    let dy = 0.max((bounds.min.y - y).max(y - bounds.max.y));
-                    bury_contribution(dx as f32 / 2.0, dy as f32 / 2.0, dz as f32 / 2.0) * 0.8
-                }
-            };
+            noise += rigid_contribution(kernel, rigid, dx, dz, y);
         }
         for junction in &self.junctions {
-            let dy = y - junction.ground_y;
-            noise += beard_contribution(kernel, x - junction.x, dy, z - junction.z, dy) * 0.4;
+            noise += junction_contribution(kernel, junction, x - junction.x, z - junction.z, y);
         }
         noise
     }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Source {
+    Rigid(usize),
+    Junction(usize),
+}
+
+#[derive(Clone, Copy, Debug)]
+struct ActivePiece {
+    source: Source,
+    dx: i32,
+    dz: i32,
+}
+
+#[derive(Debug, Default)]
+pub struct BeardScratch {
+    active: Vec<ActivePiece>,
+}
+
+fn rigid_reach(rigid: &Rigid) -> Option<BoundingBox> {
+    let bounds = rigid.bounds;
+    let ground_y = bounds.min.y + rigid.ground_level_delta;
+    let (min_y, max_y) = match rigid.adaptation {
+        TerrainAdaptation::None => return None,
+        TerrainAdaptation::Bury | TerrainAdaptation::BeardThin => (ground_y, ground_y),
+        TerrainAdaptation::BeardBox => (ground_y, bounds.max.y),
+        TerrainAdaptation::Encapsulate => (bounds.min.y, bounds.max.y),
+    };
+    Some(BoundingBox {
+        min: BlockPos::new(
+            bounds.min.x - KERNEL_RADIUS,
+            min_y - KERNEL_RADIUS,
+            bounds.min.z - KERNEL_RADIUS,
+        ),
+        max: BlockPos::new(
+            bounds.max.x + KERNEL_RADIUS,
+            max_y + KERNEL_RADIUS,
+            bounds.max.z + KERNEL_RADIUS,
+        ),
+    })
+}
+
+fn junction_reach(junction: &JunctionPoint) -> BoundingBox {
+    BoundingBox {
+        min: BlockPos::new(
+            junction.x - KERNEL_RADIUS,
+            junction.ground_y - KERNEL_RADIUS,
+            junction.z - KERNEL_RADIUS,
+        ),
+        max: BlockPos::new(
+            junction.x + KERNEL_RADIUS,
+            junction.ground_y + KERNEL_RADIUS,
+            junction.z + KERNEL_RADIUS,
+        ),
+    }
+}
+
+fn within_disc(dx: i32, dz: i32, radius: i32) -> bool {
+    dx < radius && dz < radius && dx * dx + dz * dz < radius * radius
+}
+
+#[inline]
+fn rigid_contribution(kernel: &[f32; KERNEL_LEN], rigid: &Rigid, dx: i32, dz: i32, y: i32) -> f32 {
+    let bounds = rigid.bounds;
+    let ground_y = bounds.min.y + rigid.ground_level_delta;
+    let dy_to_ground = y - ground_y;
+    match rigid.adaptation {
+        TerrainAdaptation::None => 0.0,
+        TerrainAdaptation::Bury => {
+            bury_contribution(dx as f32, dy_to_ground as f32 / 2.0, dz as f32)
+        }
+        TerrainAdaptation::BeardThin => {
+            beard_contribution(kernel, dx, dy_to_ground, dz, dy_to_ground) * 0.8
+        }
+        TerrainAdaptation::BeardBox => {
+            let dy = 0.max((ground_y - y).max(y - bounds.max.y));
+            beard_contribution(kernel, dx, dy, dz, dy_to_ground) * 0.8
+        }
+        TerrainAdaptation::Encapsulate => {
+            let dy = 0.max((bounds.min.y - y).max(y - bounds.max.y));
+            bury_contribution(dx as f32 / 2.0, dy as f32 / 2.0, dz as f32 / 2.0) * 0.8
+        }
+    }
+}
+
+#[inline]
+fn junction_contribution(
+    kernel: &[f32; KERNEL_LEN],
+    junction: &JunctionPoint,
+    dx: i32,
+    dz: i32,
+    y: i32,
+) -> f32 {
+    let dy = y - junction.ground_y;
+    beard_contribution(kernel, dx, dy, dz, dy) * 0.4
 }
 
 #[inline]
@@ -506,7 +654,7 @@ mod tests {
         let grid = SampleGrid::dense(IVec3::new(16, 384, 16), IVec3::new(0, -64, 0));
         assert!(!far.intersects(&grid));
         let mut out = vec![1.5; grid.len()];
-        far.fill(&grid, &mut out);
+        far.fill(&grid, &mut out, &mut BeardScratch::default());
         assert!(out.iter().all(|&v| v == 1.5));
         assert_eq!(far.sample(0, 0, 0), 0.0);
     }
@@ -543,7 +691,7 @@ mod tests {
             IVec3::new(4, 8, 4),
         );
         let mut out = vec![-0.0f32; grid.len()];
-        beard.fill(&grid, &mut out);
+        beard.fill(&grid, &mut out, &mut BeardScratch::default());
         let written: Vec<_> = (0..5)
             .flat_map(|z| (0..5).flat_map(move |x| (0..49).map(move |y| (x, y, z))))
             .filter(|&(x, y, z)| out[grid.index_unchecked(x, y, z)].is_sign_positive())
@@ -579,7 +727,7 @@ mod tests {
             IVec3::new(4, 8, 4),
         );
         let mut out = vec![0.0f32; grid.len()];
-        beard.fill(&grid, &mut out);
+        beard.fill(&grid, &mut out, &mut BeardScratch::default());
         for z in 0..5 {
             for x in 0..5 {
                 for y in 0..49 {
@@ -593,6 +741,53 @@ mod tests {
             }
         }
         assert!(out.iter().any(|&v| v != 0.0));
+    }
+
+    #[test]
+    fn a_block_with_a_nonzero_sample_is_always_reached() {
+        let beard = Beard::collect(
+            CHUNK,
+            vec![
+                (
+                    TerrainAdaptation::BeardThin,
+                    jigsaw(
+                        cube([2, 60, 3], [12, 70, 9]),
+                        Projection::Rigid,
+                        vec![point(6, 58, 10), point(-4, 61, 2)],
+                    ),
+                ),
+                (
+                    TerrainAdaptation::BeardBox,
+                    rigid(cube([8, 40, -3], [20, 52, 6])),
+                ),
+                (
+                    TerrainAdaptation::Bury,
+                    rigid(cube([-5, 20, 12], [3, 30, 20])),
+                ),
+                (
+                    TerrainAdaptation::Encapsulate,
+                    rigid(cube([-6, 30, -6], [4, 40, 4])),
+                ),
+            ],
+        );
+        let affected = beard.affected.expect("the pieces are close to the chunk");
+        let mut zero_unreached = 0;
+        for x in affected.min.x..=affected.max.x {
+            for y in affected.min.y..=affected.max.y {
+                for z in affected.min.z..=affected.max.z {
+                    let block = SampleGrid::dense(IVec3::ONE, IVec3::new(x, y, z));
+                    if beard.sample(x, y, z) != 0.0 {
+                        assert!(beard.reaches(&block), "at ({x}, {y}, {z})");
+                    } else if !beard.reaches(&block) {
+                        zero_unreached += 1;
+                    }
+                }
+            }
+        }
+        assert!(
+            zero_unreached > 0,
+            "the reach must be tighter than the affected box"
+        );
     }
 
     fn terrain() -> Df {

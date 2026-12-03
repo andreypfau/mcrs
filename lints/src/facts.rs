@@ -61,18 +61,6 @@ impl Facts {
     }
 
     pub fn store(&self, path: &Path) -> io::Result<()> {
-        if self.helpers.is_empty()
-            && self.sets.is_empty()
-            && self.writes.is_empty()
-            && self.always_changed.is_empty()
-            && self.event_conditions.is_empty()
-            && self.reaches.is_empty()
-        {
-            return match fs::remove_file(path) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-                _ => Ok(()),
-            };
-        }
         let tmp = path.with_extension("tmp");
         fs::write(&tmp, serde_json::to_vec(self).map_err(io::Error::other)?)?;
         fs::rename(tmp, path)

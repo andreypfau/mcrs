@@ -223,11 +223,30 @@ mod tests {
         mask.iter().map(|w| w.count_ones()).sum()
     }
 
+    fn assert_layer_consistent(layer: &str, packer: &LayerPacker, rows: usize) {
+        assert_eq!(
+            packer.arrays.len() as u32,
+            popcount(&packer.mask),
+            "{layer} arrays.len() must equal popcount({layer} mask)"
+        );
+        for word_idx in 0..packer.mask.len().max(packer.empty_mask.len()) {
+            let set = *packer.mask.get(word_idx).unwrap_or(&0);
+            let empty = *packer.empty_mask.get(word_idx).unwrap_or(&0);
+            assert_eq!(
+                set & empty,
+                0,
+                "{layer}: mask and empty_mask overlap at word {word_idx}"
+            );
+        }
+        let set_bits = (0..rows).filter(|&b| bit_is_set(&packer.mask, b)).count();
+        assert_eq!(
+            set_bits,
+            packer.arrays.len(),
+            "{layer}: one array for each set bit of the mask"
+        );
+    }
+
     #[test]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "the column of 24 synthetic chunks is built and its wire order checked in one scenario"
-    )]
     fn codec_wire_ordering_invariant_holds_for_synthetic_24_chunk_column() {
         let mut nibble = LightNibbles::zeros();
         nibble.set(0, 0, 0, 0xC);
@@ -280,46 +299,18 @@ mod tests {
                 &mut sky,
             );
         }
+        assert_layer_consistent("block", &block, rows.len());
+        assert_layer_consistent("sky", &sky, rows.len());
         let LayerPacker {
             mask: block_mask,
             empty_mask: empty_block_mask,
-            arrays: block_arrays,
+            ..
         } = block;
         let LayerPacker {
             mask: sky_mask,
             empty_mask: empty_sky_mask,
             arrays: sky_arrays,
         } = sky;
-
-        assert_eq!(
-            block_arrays.len() as u32,
-            popcount(&block_mask),
-            "block arrays.len() must equal popcount(block_mask)"
-        );
-        assert_eq!(
-            sky_arrays.len() as u32,
-            popcount(&sky_mask),
-            "sky arrays.len() must equal popcount(sky_mask)"
-        );
-
-        for word_idx in 0..block_mask.len().max(empty_block_mask.len()) {
-            let b = *block_mask.get(word_idx).unwrap_or(&0);
-            let e = *empty_block_mask.get(word_idx).unwrap_or(&0);
-            assert_eq!(
-                b & e,
-                0,
-                "block: mask and empty_mask overlap at word {word_idx}"
-            );
-        }
-        for word_idx in 0..sky_mask.len().max(empty_sky_mask.len()) {
-            let s = *sky_mask.get(word_idx).unwrap_or(&0);
-            let e = *empty_sky_mask.get(word_idx).unwrap_or(&0);
-            assert_eq!(
-                s & e,
-                0,
-                "sky: mask and empty_mask overlap at word {word_idx}"
-            );
-        }
 
         assert!(bit_is_set(&empty_block_mask, 0), "bottom padding");
         assert!(bit_is_set(&block_mask, 1), "dense block");
@@ -337,15 +328,6 @@ mod tests {
             bit_is_set(&sky_mask, 5),
             "top padding sky in a dimension with sky"
         );
-
-        let block_set_bits: Vec<usize> = (0..rows.len())
-            .filter(|&b| bit_is_set(&block_mask, b))
-            .collect();
-        assert_eq!(block_set_bits.len(), block_arrays.len());
-        let sky_set_bits: Vec<usize> = (0..rows.len())
-            .filter(|&b| bit_is_set(&sky_mask, b))
-            .collect();
-        assert_eq!(sky_set_bits.len(), sky_arrays.len());
 
         let top_array = &sky_arrays[sky_arrays.len() - 1];
         assert_eq!(*top_array, LightChunk([0xFFu8; 2048]));

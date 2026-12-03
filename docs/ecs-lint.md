@@ -33,7 +33,7 @@ these rules: the rules need the types of system parameters and the schedule of e
 cargo check (or build, test, rust-analyzer)
   .cargo/config.toml: build.rustc-workspace-wrapper = scripts/rustc-wrapper
     scripts/rustc-wrapper, once per workspace crate
-      lints/target/release/mcrs-lint-driver if it exists, else rustc
+      lints/target/release/mcrs-lint-driver, or an error if it is not built
         rustc + the lint pass of mcrs_lint
           reads  <out>/lib<dependency>-<hash>.mcrs-lint.json
           emits  lints
@@ -44,15 +44,21 @@ cargo check (or build, test, rust-analyzer)
   separate lint command.
 - `build.rustc-workspace-wrapper` applies only to workspace members. Dependencies outside the
   workspace compile with the normal rustc and keep their cache.
-- `scripts/rustc-wrapper` runs plain rustc when the driver is not built. A checkout without
-  `rustc-dev` compiles as before, without the lints.
+- `scripts/rustc-wrapper` stops with an error when the driver is not built. The error gives
+  the command that builds it: `scripts/hooks/run-checks lint-driver`. This command also sets
+  the modification time of `scripts/rustc-wrapper`, so cargo and sccache drop the failed probes
+  of the compiler.
+- `CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER=` compiles without the driver. This value changes the
+  fingerprint of the workspace crates, so cargo never mixes these artifacts with artifacts of
+  the driver. `scripts/hooks/run-checks` builds `xtask` this way, and the `xtask` alias does too.
+- The checks of `xtask` that compile workspace crates build the driver first.
 - `cargo clippy` sets its own workspace wrapper, so clippy runs without these lints. CI runs
   `cargo check` and `cargo clippy`.
 - The `push` trigger of `xtask` runs the check `ecs-lint`, so the pre-push hook runs the lints
   before a push. The `commit` trigger does not run it.
 - The driver is linked with an rpath to the sysroot of its toolchain. It compares its build
-  toolchain with `RUSTUP_TOOLCHAIN`. On a difference, it writes a warning and runs plain rustc,
-  so a toolchain update never mixes two compilers.
+  toolchain with `RUSTUP_TOOLCHAIN`. On a difference, it stops with an error, so a toolchain
+  update never mixes two compilers.
 - The driver adds itself to the dependency information of each crate. Cargo checks the
   workspace crates again after a new driver build, and only then.
 - The driver adds `--cfg mcrs_lint` and registers the tool `mcrs`. Without the driver,
@@ -104,7 +110,7 @@ A facts file holds only the facts that a dependent crate cannot read from metada
 The facts file is next to the metadata file of the crate, with the extension
 `.mcrs-lint.json`. The pass finds the files of its dependencies through the paths of their
 metadata files. Thus each profile, target and target directory has its own facts. A crate
-with no such facts has no facts file. Items are keyed by their
+with no such facts has an empty facts file. Items are keyed by their
 `DefPathHash`, which is the same in every crate.
 
 Cargo compiles a dependency before its dependents, so the facts of a dependency exist when a
@@ -221,7 +227,7 @@ same pull request.
 ## 8. Use
 
 ```sh
-cargo build --release --manifest-path lints/Cargo.toml --target-dir lints/target   # once, and after each change of lints/
+scripts/hooks/run-checks lint-driver                     # once, and after each change of lints/
 cargo check --workspace                                  # the lints run as part of the check
 MCRS_LINT_DEBUG=1 cargo check -p <crate>                 # shows each configuration that the model does not resolve
 ```
@@ -263,8 +269,8 @@ The pass selects calls by the crate of the callee.
 - Observers are checked only for `exclusive_observer`. The rules on tick systems do not apply
   to observers.
 - The reach of a system does not include trait methods or calls through a function pointer. It
-  does not include a crate that has no facts file, for example a crate that does not depend on
-  `bevy_ecs`.
+  does not include a crate outside the workspace, which has no facts file, or a crate that does
+  not depend on `bevy_ecs`, which has an empty one.
 - `missed_set_if_neq` accepts a write after any guard that compares, also when the comparison
   is about another value.
 - `alloc_in_tick` and `per_frame_insert_resource` know the Bevy run conditions that fire on
@@ -299,8 +305,10 @@ The pass selects calls by the crate of the callee.
   dependency of the crate of the filter. A loop is not a guard; an `if` or a `match` is.
 - Without the driver, `cfg_attr(mcrs_lint, expect(mcrs::too_many_arguments, ..))` is not
   compiled and nothing checks the number of parameters.
-- After the first build of the driver, cargo does not check again a crate that it checked
-  without the driver. Touch the crate, or run `cargo clean -p <crate>`, to see its lints.
+- The driver writes a facts file for each crate, also an empty one. A path package of
+  `Cargo.lock` is a workspace crate. When a workspace dependency has no facts file, the driver
+  stops with an error that names `cargo clean -p <crate>`. Without this error, the counts of
+  `alloc_sites` would silently miss the sites of that dependency.
 - `.cargo/config.toml` names `scripts/rustc-wrapper`, a shell script. Cargo cannot run it on
   Windows. The project builds on Unix hosts only.
 - `scripts/rustc-wrapper` looks for the driver in `lints/target`. Build the driver with

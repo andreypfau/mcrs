@@ -255,6 +255,24 @@ fn shift_in(
     );
 }
 
+pub(crate) fn simulation_tickets_stale(
+    distance: Res<SimulationDistance>,
+    players: Query<
+        (),
+        (
+            With<Player>,
+            Or<(
+                Changed<Transform>,
+                Changed<InDimension>,
+                Changed<SimulationTicket>,
+                Without<SimulationTicket>,
+            )>,
+        ),
+    >,
+) -> bool {
+    distance.is_changed() || !players.is_empty()
+}
+
 pub(crate) fn track_simulation_tickets(
     distance: Res<SimulationDistance>,
     mut players: Populated<

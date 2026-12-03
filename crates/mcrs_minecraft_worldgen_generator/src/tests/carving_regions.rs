@@ -1,3 +1,4 @@
+use crate::GenerationScratch;
 use mcrs_minecraft_resource::rl;
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
 use std::collections::HashMap;
@@ -19,32 +20,71 @@ use super::carvers_of;
 use super::surface::{fill_context, overworld_biome_registry, overworld_material_router};
 use super::{build_settings_router, corpus};
 use crate::ColumnBlocks;
-use crate::modern_carvers::{
-    CarverBiomeTable, ModernCarverBlockIds, carve_sources, modern_carving_mask, whole_climate_space,
+use crate::generation_planner::{
+    ColumnCarving, ColumnPlan, GenerationPlanner, PlanCarving, PlanInputs, PlanJob, PlanKey,
 };
-use crate::stages::{ColumnGenerator, FillContext, extent, fill_column};
-use crate::task::CancellationToken;
+use crate::modern_carvers::{
+    CarverBiomeTable, ColumnSpan, ModernCarverBlockIds, carve_sources, whole_climate_space,
+};
+use crate::stages::{ColumnGenerator, FillContext, extent, fill_pooled, plan_alone};
 
-fn table(preset: Preset, width: i32, capacity: usize) -> CarverBiomeTable {
-    CarverBiomeTable::from_climate(preset.parameter_list(), carvers_of).with_region(width, capacity)
+fn table(preset: Preset, width: i32) -> CarverBiomeTable {
+    CarverBiomeTable::from_climate(preset.parameter_list(), carvers_of)
+        .with_region(width)
+        .expect("a modern table takes a region width")
+}
+
+fn inputs<'a>(
+    router: &'a NoiseRouter,
+    carving: PlanCarving<'a>,
+    height: HeightContext,
+) -> PlanInputs<'a> {
+    PlanInputs {
+        router,
+        world_seed: router.world_seed as i64,
+        height,
+        carving,
+        structures: None,
+    }
+}
+
+pub(super) fn planned_mask(
+    planner: &mut GenerationPlanner,
+    router: &NoiseRouter,
+    table: &CarverBiomeTable,
+    height: HeightContext,
+    (x, z): (i32, i32),
+) -> CarvingMask {
+    let inputs = inputs(router, PlanCarving::Regions(table), height);
+    match planner
+        .plan_now(&inputs, ColumnPos::new(x, z), &mut Workspace::new())
+        .map(|plan| plan.carving)
+    {
+        Some(ColumnCarving::Mask(mask)) => mask,
+        _ => panic!("a modern table plans a mask for column ({x}, {z})"),
+    }
 }
 
 fn per_column(
     router: &NoiseRouter,
-    ws: &mut Workspace,
     table: &CarverBiomeTable,
-    seed: u64,
     height: HeightContext,
     (x, z): (i32, i32),
 ) -> CarvingMask {
+    let inputs = inputs(router, PlanCarving::Windows(table), height);
+    let Some(ColumnCarving::Window(window)) = GenerationPlanner::default()
+        .plan_now(&inputs, ColumnPos::new(x, z), &mut Workspace::new())
+        .map(|plan| plan.carving)
+    else {
+        panic!("a window plan carries a source window");
+    };
     carve_sources(
         || panic!("no Beta carver runs in a modern dimension"),
         x,
         z,
-        seed as i64,
-        router,
-        ws,
+        router.world_seed as i64,
         table,
+        &window,
         height,
     )
 }
@@ -63,15 +103,15 @@ fn assert_regions_match_columns(
 ) -> usize {
     let seed = router.world_seed;
     let height = extent(router);
-    let regional = table(preset, width, 8);
-    let alone = table(preset, 1, 0);
-    let mut ws = Workspace::new();
+    let regional = table(preset, width);
+    let alone = table(preset, 1);
+    let mut planner = GenerationPlanner::default();
     let mut carved = 0;
     for &(x, z) in columns {
-        let slot = modern_carving_mask(x, z, seed as i64, router, &mut ws, &regional, height);
-        let expected = per_column(router, &mut ws, &alone, seed, height, (x, z));
+        let slot = planned_mask(&mut planner, router, &regional, height, (x, z));
+        let expected = per_column(router, &alone, height, (x, z));
         assert!(
-            *slot == expected,
+            slot == expected,
             "column ({x}, {z}) of a width {width} region, {} seed {seed}, differs from the \
              column carved on its own",
             preset.name()
@@ -95,31 +135,34 @@ fn a_region_slot_equals_the_column_carved_alone() {
 }
 
 #[test]
-fn a_region_is_keyed_by_floor_reach_capacity_seed_and_height_and_built_once() {
+fn a_region_is_keyed_by_floor_and_reach_built_once_and_evicted_out_of_reach() {
     let router = land();
     a_column_below_zero_belongs_to_the_region_below_zero(&router);
     a_source_past_a_columns_reach_does_not_carve_it_through_a_shared_region(&router);
-    the_region_cache_holds_at_most_its_capacity(&router);
-    a_region_shared_by_threads_is_built_once(&router);
-    two_seeds_do_not_share_one(&router, &build_settings_router("overworld", 845));
-    two_heights_do_not_share_one(&router);
-    a_region_of_one_column_is_not_kept(&router);
+    a_region_asked_for_by_each_of_its_columns_is_built_once(&router);
+    retain_drops_the_regions_no_wanted_column_reaches(&router);
+    a_reset_planner_carves_another_seed_like_a_fresh_one(
+        &router,
+        &build_settings_router("overworld", 845),
+    );
+    a_reset_planner_carves_another_height_like_a_fresh_one(&router);
+    a_job_of_an_old_context_keeps_the_new_pending_request(&router);
+    a_region_of_one_column_equals_the_column_carved_alone(&router);
 }
 
 fn a_column_below_zero_belongs_to_the_region_below_zero(router: &NoiseRouter) {
-    let seed = router.world_seed;
     let height = extent(router);
-    let regional = table(Preset::Overworld, 3, 4);
-    let alone = table(Preset::Overworld, 1, 0);
-    let mut ws = Workspace::new();
+    let regional = table(Preset::Overworld, 3);
+    let alone = table(Preset::Overworld, 1);
+    let mut planner = GenerationPlanner::default();
 
     let mut carved = 0;
     let mut ask = |x: i32, z: i32| {
-        let slot = modern_carving_mask(x, z, seed as i64, router, &mut ws, &regional, height);
-        let expected = per_column(router, &mut Workspace::new(), &alone, seed, height, (x, z));
-        assert!(*slot == expected, "column ({x}, {z})");
+        let slot = planned_mask(&mut planner, router, &regional, height, (x, z));
+        let expected = per_column(router, &alone, height, (x, z));
+        assert!(slot == expected, "column ({x}, {z})");
         carved += usize::from(!expected.is_empty());
-        slot
+        regional.region_of(ColumnPos::new(x, z)).region
     };
 
     let below = ask(-1, 0);
@@ -128,14 +171,14 @@ fn a_column_below_zero_belongs_to_the_region_below_zero(router: &NoiseRouter) {
     let last_above = ask(2, 2);
     let beside = ask(0, -1);
 
-    assert!(below.same_region_as(&first_below));
-    assert!(above.same_region_as(&last_above));
-    assert!(!below.same_region_as(&above));
-    assert!(!above.same_region_as(&beside));
+    assert_eq!(below, first_below);
+    assert_eq!(above, last_above);
+    assert_ne!(below, above);
+    assert_ne!(above, beside);
     assert!(carved > 0, "every column compared was empty");
 }
 
-fn long_canyon_table(width: i32, capacity: usize) -> CarverBiomeTable {
+fn long_canyon_table(width: i32) -> CarverBiomeTable {
     let mut canyon: CarverConfig =
         mcrs_minecraft_worldgen_testing::read("carver", &rl!("minecraft:canyon").to_buf());
     let CarverConfig::Canyon {
@@ -150,22 +193,22 @@ fn long_canyon_table(width: i32, capacity: usize) -> CarverBiomeTable {
         vec![(whole_climate_space(), "minecraft:plains".to_owned())];
     CarverBiomeTable::from_entries(entries, move |_| Arc::from([canyon.clone()]))
         .expect("one biome")
-        .with_region(width, capacity)
+        .with_region(width)
+        .expect("a modern table takes a region width")
 }
 
 fn a_source_past_a_columns_reach_does_not_carve_it_through_a_shared_region(router: &NoiseRouter) {
-    let seed = router.world_seed;
     let height = extent(router);
-    let regional = long_canyon_table(4, 4);
-    let alone = long_canyon_table(1, 0);
-    let mut ws = Workspace::new();
+    let regional = long_canyon_table(4);
+    let alone = long_canyon_table(1);
+    let mut planner = GenerationPlanner::default();
 
     let mut carved = 0;
     for (x, z) in square(0, 0, 4) {
-        let slot = modern_carving_mask(x, z, seed as i64, router, &mut ws, &regional, height);
-        let expected = per_column(router, &mut ws, &alone, seed, height, (x, z));
+        let slot = planned_mask(&mut planner, router, &regional, height, (x, z));
+        let expected = per_column(router, &alone, height, (x, z));
         assert!(
-            *slot == expected,
+            slot == expected,
             "column ({x}, {z}) was carved by a source outside its own source radius"
         );
         carved += usize::from(!expected.is_empty());
@@ -173,185 +216,201 @@ fn a_source_past_a_columns_reach_does_not_carve_it_through_a_shared_region(route
     assert!(carved > 0, "the canyons carved nothing");
 }
 
-fn a_region_shared_by_threads_is_built_once(router: &NoiseRouter) {
-    let seed = router.world_seed;
+fn a_region_asked_for_by_each_of_its_columns_is_built_once(router: &NoiseRouter) {
     let height = extent(router);
-    let shared = table(Preset::Overworld, 4, 4);
+    let shared = table(Preset::Overworld, 4);
+    let inputs = inputs(router, PlanCarving::Regions(&shared), height);
     let columns = square(0, 0, 4);
-
-    let slots: Vec<_> = std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..8)
-            .map(|worker| {
-                let (shared, columns) = (&shared, &columns);
-                scope.spawn(move || {
-                    let mut ws = Workspace::new();
-                    let mut order = columns.clone();
-                    order.rotate_left(worker * 2);
-                    order
-                        .into_iter()
-                        .map(|(x, z)| {
-                            (
-                                (x, z),
-                                modern_carving_mask(
-                                    x,
-                                    z,
-                                    seed as i64,
-                                    router,
-                                    &mut ws,
-                                    shared,
-                                    height,
-                                ),
-                            )
-                        })
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
-        workers
-            .into_iter()
-            .flat_map(|worker| worker.join().expect("a worker finished"))
-            .collect()
-    });
-
-    assert_eq!(shared.region_builds_for_test(), 1);
-    assert_eq!(shared.region_entries_for_test(), Some(1));
-    let (_, first) = &slots[0];
-    assert!(slots.iter().all(|(_, slot)| slot.same_region_as(first)));
-    let alone = table(Preset::Overworld, 1, 0);
+    let mut planner = GenerationPlanner::default();
     let mut ws = Workspace::new();
-    for (column, slot) in &slots {
-        let expected = per_column(router, &mut ws, &alone, seed, height, *column);
-        assert!(**slot == expected, "column {column:?}");
+    let mut plans = HashMap::new();
+    let mut builds = 0;
+    while plans.len() < columns.len() {
+        let mut jobs = Vec::new();
+        for &(x, z) in &columns {
+            if let Some(plan) = planner.fill(
+                &inputs,
+                ColumnPos::new(x, z),
+                ColumnSpan::around(ColumnPos::new(x, z), 0),
+                &mut jobs,
+            ) {
+                plans.insert((x, z), plan);
+            }
+        }
+        assert!(
+            !jobs.is_empty() || plans.len() == columns.len(),
+            "planning stalled with {} of {} columns planned",
+            plans.len(),
+            columns.len()
+        );
+        builds += jobs
+            .iter()
+            .filter(|job| matches!(job.key(), PlanKey::Region(_)))
+            .count();
+        for job in jobs {
+            planner.accept(job.run(&inputs, &mut ws));
+        }
+    }
+
+    assert_eq!(builds, 1);
+    for (column, plan) in &plans {
+        let ColumnCarving::Mask(mask) = &plan.carving else {
+            panic!("column {column:?} has no mask");
+        };
+        assert!(
+            *mask == per_column(router, &shared, height, *column),
+            "column {column:?}"
+        );
     }
 }
 
-fn the_region_cache_holds_at_most_its_capacity(router: &NoiseRouter) {
-    let seed = router.world_seed;
+fn retain_drops_the_regions_no_wanted_column_reaches(router: &NoiseRouter) {
     let height = extent(router);
-    let kept = table(Preset::Overworld, 2, 3);
+    let kept = table(Preset::Overworld, 2);
+    let inputs = inputs(router, PlanCarving::Regions(&kept), height);
+    let mut planner = GenerationPlanner::default();
     let mut ws = Workspace::new();
-    let mut ask = |region: i32| {
-        modern_carving_mask(region * 2, 0, seed as i64, router, &mut ws, &kept, height);
-    };
-
-    ask(0);
-    ask(1);
-    ask(2);
-    assert_eq!(kept.region_entries_for_test(), Some(3));
-    assert_eq!(kept.region_builds_for_test(), 3);
-    assert_eq!(kept.region_bytes_bound(height), 3 * 2 * 2 * 12_032);
-
-    ask(0);
-    assert_eq!(
-        kept.region_builds_for_test(),
-        3,
-        "a held region is not rebuilt"
-    );
-
-    ask(3);
-    assert_eq!(kept.region_entries_for_test(), Some(3));
-    assert_eq!(kept.region_builds_for_test(), 4);
-
-    ask(0);
-    ask(2);
-    ask(3);
-    assert_eq!(
-        kept.region_builds_for_test(),
-        4,
-        "the regions asked for most recently are the ones held"
-    );
-    ask(1);
-    assert_eq!(
-        kept.region_builds_for_test(),
-        5,
-        "the region asked for longest ago was the one replaced"
-    );
-
-    for region in 4..40 {
-        ask(region);
-        assert_eq!(kept.region_entries_for_test(), Some(3));
+    for region in 0..4 {
+        planner.plan_now(&inputs, ColumnPos::new(region * 2, 0), &mut ws);
     }
+    let held = planner.held();
+
+    planner.retain(&inputs, [ColumnPos::new(0, 0)], 0);
+    assert!(planner.held() < held);
+
+    let mut jobs = Vec::new();
+    assert!(
+        planner
+            .fill(
+                &inputs,
+                ColumnPos::new(1, 1),
+                ColumnSpan::around(ColumnPos::new(1, 1), 0),
+                &mut jobs
+            )
+            .is_some(),
+        "a region a wanted column reaches is held"
+    );
+    assert!(jobs.is_empty());
+
+    assert!(
+        planner
+            .fill(
+                &inputs,
+                ColumnPos::new(6, 0),
+                ColumnSpan::around(ColumnPos::new(6, 0), 0),
+                &mut jobs
+            )
+            .is_none()
+    );
+    let keys: Vec<_> = jobs.iter().map(|job| job.key()).collect();
+    assert_eq!(
+        keys,
+        [PlanKey::Region(kept.region_of(ColumnPos::new(6, 0)).region)],
+        "an evicted region is built again from the source tiles still held"
+    );
 }
 
-fn two_seeds_do_not_share_one(first: &NoiseRouter, second: &NoiseRouter) {
-    let shared = table(Preset::Overworld, 2, 4);
-    let alone = table(Preset::Overworld, 1, 0);
-    let mut ws = Workspace::new();
-    for router in [first, second] {
+fn a_reset_planner_carves_another_seed_like_a_fresh_one(first: &NoiseRouter, second: &NoiseRouter) {
+    let shared = table(Preset::Overworld, 2);
+    let alone = table(Preset::Overworld, 1);
+    let mut planner = GenerationPlanner::default();
+    for router in [first, second, first] {
+        planner.reset();
         let seed = router.world_seed;
         let height = extent(router);
         for (x, z) in square(0, 0, 2) {
-            let slot = modern_carving_mask(x, z, seed as i64, router, &mut ws, &shared, height);
-            let expected = per_column(router, &mut ws, &alone, seed, height, (x, z));
-            assert!(*slot == expected, "seed {seed} column ({x}, {z})");
+            let slot = planned_mask(&mut planner, router, &shared, height, (x, z));
+            let expected = per_column(router, &alone, height, (x, z));
+            assert!(slot == expected, "seed {seed} column ({x}, {z})");
         }
     }
     let differing = square(0, 0, 2)
         .into_iter()
         .filter(|&column| {
-            let [a, b] = [first, second].map(|router| {
-                per_column(
-                    router,
-                    &mut ws,
-                    &alone,
-                    router.world_seed,
-                    extent(router),
-                    column,
-                )
-            });
+            let [a, b] =
+                [first, second].map(|router| per_column(router, &alone, extent(router), column));
             a != b
         })
         .count();
     assert!(differing > 0, "the two seeds carve the same columns alike");
-    assert_eq!(shared.region_builds_for_test(), 2);
-    assert_eq!(shared.region_entries_for_test(), Some(2));
 }
 
-fn two_heights_do_not_share_one(router: &NoiseRouter) {
-    let seed = router.world_seed;
+fn a_reset_planner_carves_another_height_like_a_fresh_one(router: &NoiseRouter) {
     let tall = extent(router);
     let short = HeightContext {
         min_y: 0,
         depth: 256,
         sea_level: 63,
     };
-    let shared = table(Preset::Overworld, 2, 4);
-    let alone = table(Preset::Overworld, 1, 0);
-    let mut ws = Workspace::new();
-
+    let shared = table(Preset::Overworld, 2);
+    let alone = table(Preset::Overworld, 1);
+    let mut planner = GenerationPlanner::default();
     for height in [tall, short, tall] {
+        planner.reset();
         for (x, z) in square(0, 0, 2) {
-            let slot = modern_carving_mask(x, z, seed as i64, router, &mut ws, &shared, height);
-            let expected = per_column(router, &mut ws, &alone, seed, height, (x, z));
+            let slot = planned_mask(&mut planner, router, &shared, height, (x, z));
+            let expected = per_column(router, &alone, height, (x, z));
             assert_eq!(slot.min_y(), expected.min_y());
             assert_eq!(slot.max_y(), expected.max_y());
-            assert!(*slot == expected, "{height:?} column ({x}, {z})");
+            assert!(slot == expected, "{height:?} column ({x}, {z})");
         }
     }
-    assert_eq!(shared.region_builds_for_test(), 2);
-    assert_eq!(shared.region_entries_for_test(), Some(2));
 }
 
-fn a_region_of_one_column_is_not_kept(router: &NoiseRouter) {
-    let seed = router.world_seed;
-    let height = extent(router);
-    let single = table(Preset::Overworld, 1, 16);
-    let mut ws = Workspace::new();
-    for (x, z) in square(-2, -2, 4) {
-        let slot = modern_carving_mask(x, z, seed as i64, router, &mut ws, &single, height);
-        let expected = per_column(router, &mut ws, &single, seed, height, (x, z));
-        assert!(*slot == expected, "column ({x}, {z})");
+fn a_job_of_an_old_context_keeps_the_new_pending_request(router: &NoiseRouter) {
+    let shared = table(Preset::Overworld, 4);
+    let inputs = inputs(router, PlanCarving::Regions(&shared), extent(router));
+    let column = ColumnPos::new(0, 0);
+    let mut planner = GenerationPlanner::default();
+    let mut old = Vec::new();
+    assert!(
+        planner
+            .fill(&inputs, column, ColumnSpan::around(column, 0), &mut old)
+            .is_none()
+    );
+    planner.reset();
+    let mut new = Vec::new();
+    assert!(
+        planner
+            .fill(&inputs, column, ColumnSpan::around(column, 0), &mut new)
+            .is_none()
+    );
+    let keys = |jobs: &[PlanJob]| jobs.iter().map(PlanJob::key).collect::<Vec<_>>();
+    assert!(
+        !old.is_empty() && keys(&old) == keys(&new),
+        "both contexts ask for the same source tiles"
+    );
+    for job in &old {
+        planner.abandon(job.ticket());
     }
-    assert_eq!(single.region_entries_for_test(), None);
+    let mut again = Vec::new();
+    assert!(
+        planner
+            .fill(&inputs, column, ColumnSpan::around(column, 0), &mut again)
+            .is_none()
+    );
+    assert!(
+        again.is_empty(),
+        "a job abandoned in the old context dropped a request of the new one"
+    );
+}
+
+fn a_region_of_one_column_equals_the_column_carved_alone(router: &NoiseRouter) {
+    let height = extent(router);
+    let single = table(Preset::Overworld, 1);
+    let mut planner = GenerationPlanner::default();
+    for (x, z) in square(-2, -2, 4) {
+        let slot = planned_mask(&mut planner, router, &single, height, (x, z));
+        let expected = per_column(router, &single, height, (x, z));
+        assert!(slot == expected, "column ({x}, {z})");
+    }
 }
 
 #[test]
-#[should_panic(expected = "a Beta table carves one column at a time")]
 fn a_beta_table_refuses_a_region() {
     let (source, _) = build_beta_biome_source();
-    super::beta_carver_table(&source).with_region(4, 8);
+    assert!(super::beta_carver_table(&source).with_region(4).is_none());
 }
-
 fn overworld_context(seed: u64) -> FillContext {
     let (registry, ids) = overworld_biome_registry();
     let (router, material) = overworld_material_router(seed, &ids);
@@ -370,18 +429,18 @@ fn overworld_context(seed: u64) -> FillContext {
     context
 }
 
-fn fill(context: &FillContext, (x, z): (i32, i32)) -> (ColumnBlocks, Vec<u16>) {
-    let mut buffer = ColumnBlocks::new(&context.y_sections);
+fn fill(context: &FillContext, (x, z): (i32, i32), plan: ColumnPlan) -> (ColumnBlocks, Vec<u16>) {
+    let mut scratch = GenerationScratch::default();
     let mut cells = AquiferCells::default();
-    let snapshot = fill_column(
+    let snapshot = fill_pooled(
         context,
         ColumnPos::new(x, z),
-        &mut buffer,
+        plan,
         None,
         &mut cells,
-        &CancellationToken::new(),
+        &mut scratch,
     )
-    .expect("the fill was not cancelled");
+    .expect("the dimension has a noise router");
     let mut blocks = Vec::new();
     for section in &snapshot.sections {
         match section {
@@ -389,11 +448,7 @@ fn fill(context: &FillContext, (x, z): (i32, i32)) -> (ColumnBlocks, Vec<u16>) {
             None => blocks.push(u16::MAX),
         }
     }
-    (buffer, blocks)
-}
-
-fn blocks_of(context: &FillContext, column: (i32, i32)) -> Vec<u16> {
-    fill(context, column).1
+    (scratch.column, blocks)
 }
 
 fn generate(
@@ -401,19 +456,30 @@ fn generate(
     order: &[(i32, i32)],
     threads: usize,
 ) -> HashMap<(i32, i32), Vec<u16>> {
-    let chunk = order.len().div_ceil(threads);
+    let inputs = context.plan_inputs().expect("the context carves");
+    let mut planner = GenerationPlanner::default();
+    let mut ws = Workspace::new();
+    let mut plans: Vec<_> = order
+        .iter()
+        .map(|&(x, z)| {
+            let plan = planner
+                .plan_now(&inputs, ColumnPos::new(x, z), &mut ws)
+                .expect("a column is planned");
+            ((x, z), plan)
+        })
+        .collect();
+    let chunk = plans.len().div_ceil(threads);
     std::thread::scope(|scope| {
-        let workers: Vec<_> = order
-            .chunks(chunk)
-            .map(|share| {
-                scope.spawn(move || {
-                    share
-                        .iter()
-                        .map(|&column| (column, blocks_of(context, column)))
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
+        let mut workers = Vec::new();
+        while !plans.is_empty() {
+            let share = plans.split_off(plans.len().saturating_sub(chunk));
+            workers.push(scope.spawn(move || {
+                share
+                    .into_iter()
+                    .map(|(column, plan)| (column, fill(context, column, plan).1))
+                    .collect::<Vec<_>>()
+            }));
+        }
         workers
             .into_iter()
             .flat_map(|worker| worker.join().expect("a worker finished"))
@@ -428,15 +494,15 @@ enum Order {
     Strided,
 }
 
-type Configuration = (i32, usize, Order, usize);
+type Configuration = (i32, Order, usize);
 
 const EVERY_CONFIGURATION: [Configuration; 6] = [
-    (4, 16, Order::AsGiven, 1),
-    (4, 2, Order::Reversed, 1),
-    (3, 1, Order::Strided, 1),
-    (8, 3, Order::Strided, 1),
-    (4, 16, Order::AsGiven, 4),
-    (3, 2, Order::Reversed, 4),
+    (4, Order::AsGiven, 1),
+    (4, Order::Reversed, 1),
+    (3, Order::Strided, 1),
+    (8, Order::Strided, 1),
+    (4, Order::AsGiven, 4),
+    (3, Order::Reversed, 4),
 ];
 
 fn spread_columns() -> Vec<(i32, i32)> {
@@ -470,30 +536,30 @@ fn assert_blocks_independent_of_region_order_and_cache(
     if !surfaced {
         context.material = None;
     }
-    let with = |context: &mut FillContext, width, capacity| {
-        context.program.carvers = Some(Arc::new(table(Preset::Overworld, width, capacity)));
+    let with = |context: &mut FillContext, width| {
+        context.program.carvers = Some(Arc::new(table(Preset::Overworld, width)));
     };
 
-    with(&mut context, 1, 0);
+    with(&mut context, 1);
     let expected = generate(&context, columns, 1);
     assert!(
         expected.values().any(|blocks| blocks.contains(&0)),
         "the baseline generated no air at all"
     );
 
-    for &(width, capacity, order, threads) in configurations {
+    for &(width, order, threads) in configurations {
         let order = match order {
             Order::AsGiven => columns,
             Order::Reversed => &reversed,
             Order::Strided => &strided,
         };
-        with(&mut context, width, capacity);
+        with(&mut context, width);
         let got = generate(&context, order, threads);
         for column in columns {
             assert!(
                 got[column] == expected[column],
                 "seed {seed} surfaced {surfaced}: column {column:?} differs at width {width}, \
-                 capacity {capacity}, {threads} thread(s)"
+                 {threads} thread(s)"
             );
         }
     }
@@ -523,20 +589,12 @@ fn wet_border_pairs(
         .as_ref()
         .expect("the context carries a carver table");
     let water = router.water_state;
-    let mut ws = Workspace::new();
+    let mut planner = GenerationPlanner::default();
     let masks: HashMap<_, _> = filled
         .keys()
-        .map(|&(x, z)| {
-            let mask = modern_carving_mask(
-                x,
-                z,
-                router.world_seed as i64,
-                router,
-                &mut ws,
-                table,
-                height,
-            );
-            ((x, z), mask)
+        .map(|&column| {
+            let mask = planned_mask(&mut planner, router, table, height, column);
+            (column, mask)
         })
         .collect();
 
@@ -586,12 +644,16 @@ fn assert_blocks_independent_of_width(
 ) {
     let columns = square(origin, origin, side);
     let mut context = overworld_context(seed);
-    context.program.carvers = Some(Arc::new(table(Preset::Overworld, 1, 0)));
+    context.program.carvers = Some(Arc::new(table(Preset::Overworld, 1)));
 
     let (buffers, expected): (HashMap<_, _>, HashMap<_, _>) = columns
         .iter()
         .map(|&column| {
-            let (buffer, blocks) = fill(&context, column);
+            let (buffer, blocks) = fill(
+                &context,
+                column,
+                plan_alone(&context, ColumnPos::new(column.0, column.1)),
+            );
             ((column, buffer), (column, blocks))
         })
         .unzip();
@@ -610,35 +672,22 @@ fn assert_blocks_independent_of_width(
             origin + side
         );
 
-        let regions_touched = (side / width + 2) as usize;
-        context.program.carvers = Some(Arc::new(table(
-            Preset::Overworld,
-            width,
-            regions_touched * regions_touched,
-        )));
+        context.program.carvers = Some(Arc::new(table(Preset::Overworld, width)));
 
         let router = context.router.as_deref().expect("a noise context");
         let regional = context.program.carvers.as_ref().expect("a carver table");
-        let alone = table(Preset::Overworld, 1, 0);
+        let alone = table(Preset::Overworld, 1);
         let height = extent(router);
-        let mut ws = Workspace::new();
+        let mut planner = GenerationPlanner::default();
         for column in wet
             .iter()
             .filter(|pair| crosses_regions(width, **pair))
             .flat_map(|&(low, high)| [low, high])
         {
-            let slot = modern_carving_mask(
-                column.0,
-                column.1,
-                router.world_seed as i64,
-                router,
-                &mut ws,
-                regional,
-                height,
-            );
-            let alone = per_column(router, &mut ws, &alone, router.world_seed, height, column);
+            let slot = planned_mask(&mut planner, router, regional, height, column);
+            let alone = per_column(router, &alone, height, column);
             assert!(
-                *slot == alone,
+                slot == alone,
                 "seed {seed}: the mask of column {column:?} at region width {width} differs from \
                  the column carved on its own"
             );

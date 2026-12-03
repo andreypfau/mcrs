@@ -7,9 +7,11 @@
 )]
 
 mod common;
+use mcrs_minecraft_chunk::palette::BiomePalette;
 use mcrs_minecraft_resource::{ResourceKeyBuf, ResourceLocationBuf};
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
 use mcrs_minecraft_worldgen_generator::ColumnBiomes;
+use mcrs_minecraft_worldgen_generator::ColumnCaches;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -19,7 +21,6 @@ use mcrs_minecraft_biome::source::{BiomeSource, MultiNoiseBiomeSource};
 use mcrs_minecraft_registries::{Diagnostics, Registries, Resolver};
 use mcrs_minecraft_worldgen_density::router::NoiseRouter;
 use mcrs_minecraft_worldgen_generator::multi_noise_biomes::MultiNoiseBiomeTable;
-use mcrs_minecraft_worldgen_generator::task::CancellationToken;
 use mcrs_minecraft_worldgen_generator::{
     ColumnBlocks, SurfaceIds, SurfaceStates, apply_material_surface, fill_column_dense_any,
 };
@@ -65,6 +66,16 @@ fn overworld_subset(names: &[String]) -> Vec<(usize, String)> {
         .collect()
 }
 
+#[derive(Clone, Copy)]
+struct Bench<'a> {
+    router: &'a NoiseRouter,
+    material: &'a MaterialProgram,
+    names: &'a [String],
+    ids: &'a Ids,
+    registry: &'a Registries,
+    y_sections: &'a [i32],
+}
+
 struct Ids {
     surface: std::sync::Arc<SurfaceIds>,
     states: SurfaceStates,
@@ -100,63 +111,46 @@ fn main() {
     let (router, material) = material_router("overworld", seed, registry);
     let ids = surface_ids(registry);
     let y_sections: Vec<i32> = (-4..20).collect();
-    let cancel = CancellationToken::new();
 
+    let bench = Bench {
+        router: &router,
+        material: &material,
+        names: &names,
+        ids: &ids,
+        registry,
+        y_sections: &y_sections,
+    };
     match mode.as_str() {
         "natural" => {
             for offset in &offsets {
-                natural(
-                    &router,
-                    &material,
-                    &names,
-                    &ids,
-                    registry,
-                    &y_sections,
-                    &cancel,
-                    side,
-                    *offset,
-                );
+                natural(&bench, side, *offset);
             }
         }
-        _ => matrix(
-            &router,
-            &material,
-            &names,
-            &ids,
-            registry,
-            &y_sections,
-            &cancel,
-            side,
-            &offsets,
-        ),
+        _ => matrix(&bench, side, &offsets),
     }
 }
 
-#[cfg_attr(
-    mcrs_lint,
-    expect(
-        mcrs::too_many_arguments,
-        reason = "one pinned column of the benchmark: the noise router, material rules and biome ids, the section list and cancel token, the grid's side and offset, the biome source, and the column and scratch it reuses"
-    )
-)]
 fn run_pinned(
-    router: &NoiseRouter,
-    material: &MaterialProgram,
-    ids: &Ids,
-    y_sections: &[i32],
-    cancel: &CancellationToken,
+    bench: &Bench,
     side: i32,
     offset: i32,
     source: &BiomeSource,
     column: &mut ColumnBlocks,
     scratch: &mut MaterialScratch,
 ) -> Duration {
+    let Bench {
+        router,
+        material,
+        ids,
+        y_sections,
+        ..
+    } = *bench;
     let mut total = Duration::ZERO;
     for z in 0..side {
         for x in 0..side {
             let (cx, cz) = (offset + x, offset + z);
             let mut cells = AquiferCells::default();
-            let Some(mut filled) = fill_column_dense_any(
+            let mut filled = fill_column_dense_any(
                 column,
                 cx,
                 cz,
@@ -166,10 +160,8 @@ fn run_pinned(
                 &ColumnBiomes::new(Some(source), None, None).unwrap(),
                 None,
                 None,
-                cancel,
-            ) else {
-                continue;
-            };
+                &mut ColumnCaches::default(),
+            );
             let t = Instant::now();
             apply_material_surface(
                 column,
@@ -191,24 +183,14 @@ fn run_pinned(
     total
 }
 
-#[cfg_attr(
-    mcrs_lint,
-    expect(
-        mcrs::too_many_arguments,
-        reason = "the benchmark's noise router, material rules, biome names, ids and registry, the section list and cancel token, and the grid's side and offsets"
-    )
-)]
-fn matrix(
-    router: &NoiseRouter,
-    material: &MaterialProgram,
-    names: &[String],
-    ids: &Ids,
-    registry: &Registries,
-    y_sections: &[i32],
-    cancel: &CancellationToken,
-    side: i32,
-    offsets: &[i32],
-) {
+fn matrix(bench: &Bench, side: i32, offsets: &[i32]) {
+    let Bench {
+        router,
+        names,
+        registry,
+        y_sections,
+        ..
+    } = *bench;
     let overworld = overworld_subset(names);
 
     let mut column = ColumnBlocks::new(y_sections);
@@ -216,11 +198,7 @@ fn matrix(
     let columns = (side * side) as f64 * offsets.len() as f64;
 
     run_pinned(
-        router,
-        material,
-        ids,
-        y_sections,
-        cancel,
+        bench,
         2,
         offsets[0],
         &fixed_source(registry, &names[0]),
@@ -240,18 +218,7 @@ fn matrix(
         let source = fixed_source(registry, name);
         let mut elapsed = Duration::ZERO;
         for offset in offsets {
-            elapsed += run_pinned(
-                router,
-                material,
-                ids,
-                y_sections,
-                cancel,
-                side,
-                *offset,
-                &source,
-                &mut column,
-                &mut scratch,
-            );
+            elapsed += run_pinned(bench, side, *offset, &source, &mut column, &mut scratch);
         }
 
         rows.push((name.clone(), elapsed.as_secs_f64() * 1e3 / columns, *id));
@@ -276,32 +243,15 @@ fn matrix(
     }
 }
 
-#[cfg_attr(
-    mcrs_lint,
-    expect(
-        mcrs::too_many_arguments,
-        reason = "the benchmark's noise router, material rules, biome names, ids and registry, the section list and cancel token, and the grid's side and offset"
-    )
-)]
-#[expect(
-    clippy::too_many_lines,
-    reason = "times the pinned grid and the natural one over the same columns and reports both, so the two figures read against each other"
-)]
-#[expect(
-    clippy::excessive_nesting,
-    reason = "times the natural grid column by column with a loop per axis, so its figure covers the same cells as the pinned grid beside it"
-)]
-fn natural(
-    router: &NoiseRouter,
-    material: &MaterialProgram,
-    names: &[String],
-    ids: &Ids,
-    registry: &Registries,
-    y_sections: &[i32],
-    cancel: &CancellationToken,
-    side: i32,
-    offset: i32,
-) {
+fn natural(bench: &Bench, side: i32, offset: i32) {
+    let Bench {
+        router,
+        material,
+        names,
+        ids,
+        registry,
+        y_sections,
+    } = *bench;
     let overworld =
         ResourceKeyBuf::from_location(ResourceLocationBuf::read("minecraft:overworld").unwrap());
     let multi = MultiNoiseBiomeSource::Preset(Resolver::id(registry, &overworld).unwrap());
@@ -318,7 +268,7 @@ fn natural(
         for x in 0..side {
             let (cx, cz) = (offset + x, offset + z);
             let mut cells = AquiferCells::default();
-            let Some(filled) = fill_column_dense_any(
+            let filled = fill_column_dense_any(
                 &mut column,
                 cx,
                 cz,
@@ -328,31 +278,14 @@ fn natural(
                 &natural,
                 None,
                 None,
-                cancel,
-            ) else {
-                continue;
-            };
-            let mut counts = [0u32; 256];
-            for section in &filled.biomes {
-                for y in 0..16 {
-                    for z in 0..16 {
-                        for x in 0..16 {
-                            counts[section.get_cell(x, y, z).unwrap() as usize] += 1;
-                        }
-                    }
-                }
-            }
-            let dominant = counts
-                .iter()
-                .enumerate()
-                .max_by_key(|(_, c)| **c)
-                .map(|(i, _)| i as u8)
-                .unwrap();
+                &mut ColumnCaches::default(),
+            );
+            let dominant = dominant_biome(&filled.biomes);
 
             let mut tops = filled.tops;
             let t = Instant::now();
             apply_material_surface(
-                &column,
+                &mut column,
                 cx,
                 cz,
                 &mut tops,
@@ -379,13 +312,12 @@ fn natural(
                 &ColumnBiomes::new(Some(&source), None, None).unwrap(),
                 None,
                 None,
-                cancel,
-            )
-            .expect("a fixed source fills the column");
+                &mut ColumnCaches::default(),
+            );
             let mut tops = filled.tops;
             let t = Instant::now();
             apply_material_surface(
-                &column,
+                &mut column,
                 cx,
                 cz,
                 &mut tops,
@@ -407,9 +339,32 @@ fn natural(
         }
     }
 
+    report(router.world_seed, side, offset, names, per);
+}
+
+fn dominant_biome(biomes: &[BiomePalette]) -> u8 {
+    let mut counts = [0u32; 256];
+    for section in biomes {
+        for y in 0..16 {
+            for z in 0..16 {
+                for x in 0..16 {
+                    counts[section.get_cell(x, y, z).unwrap() as usize] += 1;
+                }
+            }
+        }
+    }
+    counts
+        .iter()
+        .enumerate()
+        .max_by_key(|(_, c)| **c)
+        .map(|(i, _)| i as u8)
+        .unwrap()
+}
+
+fn report(seed: u64, side: i32, offset: i32, names: &[String], per: BTreeMap<u8, (u32, f64, f64)>) {
     println!(
         "seed={} columns={} at [{offset}..{})\n",
-        router.world_seed,
+        seed,
         side * side,
         offset + side
     );

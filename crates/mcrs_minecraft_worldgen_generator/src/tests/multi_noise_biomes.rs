@@ -1,3 +1,5 @@
+use mcrs_minecraft_biome::zoom::FiddleCache;
+use mcrs_minecraft_worldgen_density::router_key::RouterBuild;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
@@ -72,10 +74,6 @@ fn y_sections() -> Vec<i32> {
 }
 
 #[test]
-#[expect(
-    clippy::excessive_nesting,
-    reason = "one loop per parameter so a changed lookup shows"
-)]
 fn the_overworld_parameter_list_builds_the_overworld_table() {
     const STEPS: [f32; 5] = [-1.0, -0.5, 0.0, 0.5, 1.0];
     const DEPTHS: [f32; 5] = [-0.5, 0.0, 0.2, 0.55, 1.0];
@@ -83,27 +81,18 @@ fn the_overworld_parameter_list_builds_the_overworld_table() {
     assert_eq!(table.len(), overworld_parameter_list().len());
 
     let mut digest = 0xcbf2_9ce4_8422_2325_u64;
-    for temperature in STEPS {
-        for humidity in STEPS {
-            for continentalness in STEPS {
-                for erosion in STEPS {
-                    for depth in DEPTHS {
-                        for weirdness in STEPS {
-                            let target = TargetPoint::new(
-                                temperature,
-                                humidity,
-                                continentalness,
-                                erosion,
-                                depth,
-                                weirdness,
-                            );
-                            digest ^= u64::from(table.biome_at(target).unwrap());
-                            digest = digest.wrapping_mul(0x0000_0100_0000_01b3);
-                        }
-                    }
-                }
-            }
-        }
+    for index in 0..STEPS.len().pow(6) {
+        let digit = |place: u32| index / STEPS.len().pow(place) % STEPS.len();
+        let target = TargetPoint::new(
+            STEPS[digit(5)],
+            STEPS[digit(4)],
+            STEPS[digit(3)],
+            STEPS[digit(2)],
+            DEPTHS[digit(1)],
+            STEPS[digit(0)],
+        );
+        digest ^= u64::from(table.biome_at(target).unwrap());
+        digest = digest.wrapping_mul(0x0000_0100_0000_01b3);
     }
     assert_eq!(digest, 15_074_558_872_385_058_528);
 }
@@ -115,7 +104,15 @@ fn a_column_carries_its_cave_biome_under_its_surface_biome(
 ) {
     let sections = y_sections();
 
-    let palettes = multi_noise_palettes(router, table, None, 0, 0, &sections);
+    let palettes = multi_noise_palettes(
+        router,
+        table,
+        None,
+        0,
+        0,
+        &sections,
+        &mut FiddleCache::default(),
+    );
     let grid = multi_noise_grid(router, table, None, 0, 0, &sections)
         .expect("the multi-noise path builds a grid");
     let first = sections[0];
@@ -373,8 +370,15 @@ fn the_grid_rings_the_column_by_one_quart_cell() {
     let (chunk_x, chunk_z) = (26, 90);
     let first = sections[0];
 
-    let palettes =
-        multi_noise_palettes(&router, &table, None, chunk_x * 16, chunk_z * 16, &sections);
+    let palettes = multi_noise_palettes(
+        &router,
+        &table,
+        None,
+        chunk_x * 16,
+        chunk_z * 16,
+        &sections,
+        &mut FiddleCache::default(),
+    );
     let grid = multi_noise_grid(&router, &table, None, chunk_x * 16, chunk_z * 16, &sections)
         .expect("the multi-noise path builds a grid");
     assert_eq!(
@@ -538,6 +542,7 @@ fn a_climate_tie_resolves_in_a_fill_group_as_in_the_column_alone() {
         &mcrs_minecraft_worldgen_testing::registry("density_function"),
         &mcrs_minecraft_worldgen_testing::registry("noise"),
         0,
+        RouterBuild::default(),
         super::router_blocks(super::corpus()),
     )
     .unwrap();
