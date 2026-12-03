@@ -1577,14 +1577,14 @@ Provenance: `source_suggested`. Kind: layout. Confidence: medium.
   default is 12. Each vanilla server clamps its server view distance to [2, 32]. The largest
   Simulation Distance is 32, or 16 with a small heap.
 - **mcrs:**
-  1. The range is [2, 96]. The default is 96.
+  1. The range is [2, 96]. The default is 32.
   2. The server of mcrs clamps its server view distance to [2, 96]. In a local world, the view
      of a player can thus reach 96 columns. The load level from player tickets uses the same
      clamp (`block-simulation.md`, B.4, DEV-10).
   3. The largest Simulation Distance is 32 on each client (MENU-VAL-008, step 3).
 - **Reason:** mcrs sets the range, the default and the largest Simulation Distance itself. mcrs does not run in a Java runtime, so no condition on a heap applies.
 - **Visible to the client:** yes. The slider of mcrs goes to 96, and a new client starts with
-  96. A vanilla server clamps the request of 96 to its own server view distance
+  32. A vanilla server clamps the request of 96 to its own server view distance
   (MENU-DIST-003).
 - **Test:** a differential test does not compare the range, the default, or a view with a
   distance above 32.
