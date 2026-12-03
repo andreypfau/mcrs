@@ -702,9 +702,9 @@ the slot refers to the old `.mcc` file or to no file.
 
 A column whose old record and new record are both external has a state between steps 3 and 7. In
 this state, the old stub refers to the `.mcc` file, and that file holds the new payload. A read
-in this state returns the new payload of the same column. When its decode fails, the read follows
-SAVE-QUARANTINE-001. The column stays dirty, and a later record write of the column repairs the
-state.
+in this state returns the new payload of the same column. When the old stub and the new payload
+have different methods, the read follows SAVE-REGION-008. Any other decode failure follows
+SAVE-QUARANTINE-001. A later record write of the column repairs the state.
 
 This rule replaces the inherited requirements "Atomic file write" and "Failed write" for a region
 file. A reader sees the old record or the new record of each slot, never a part of a record. Each
@@ -806,12 +806,34 @@ The compressed bytes are a choice of the writer. Two writers can make different 
 NBT.
 
 The old stub of an external record can have another method than the new `.mcc` file. Between steps 3
-and 7 of SAVE-REGION-005, that old stub refers to the new `.mcc` file. A read of that column in this
-state decodes the new payload with the old method. The decode then fails, and the read follows
-SAVE-QUARANTINE-001, as SAVE-REGION-005 states.
+and 7 of SAVE-REGION-005, that old stub refers to the new `.mcc` file. A crash of the process in
+this state leaves the difference in the save. An inline record cannot have this difference,
+because its compression byte and its payload are in one record write (SAVE-REGION-005, step 5).
+
+A decode is the decompression of a payload and the parse of its NBT. The reader of an external
+record first decodes the `.mcc` file with the method of the stub. When this decode fails, the
+reader selects a method from the first bytes of the file:
+
+- The first 8 bytes are `LZ4Block`: the method is `lz4`.
+- The first two bytes, as a big-endian number, divide by `31` with no remainder, and the low 4 bits
+  of the first byte are `8`: the method is `deflate`.
+- The first two bytes are `1F 8B`: the method is `gzip`.
+
+The payload of `none` has no marker, so the reader never selects `none`. When no rule matches, or
+the selected method is the method of the stub, the read follows SAVE-QUARANTINE-001. Otherwise the
+reader decodes the file with the selected method. When this decode fails, the read follows
+SAVE-QUARANTINE-001.
+
+When the decode with the selected method succeeds, the read returns the column. The data layer then
+holds that column as a dirty column (SAVE-IO-003). The next record write of the column writes a stub
+and a `.mcc` file that agree (SAVE-REGION-005). The data layer reports the recovery in a message
+that a user can see, for example the log of the server. The version rules of SAVE-VERSION-001
+apply to the column as to any other column. An inline record has no selection of
+a method. When its decode fails, the read follows SAVE-QUARANTINE-001.
 
 Provenance: `source_suggested` for the game. `design` for the setting of mcrs and its default
-(SAVE-DEV-017). Experiment E6 agrees with the default property value and with the bytes `78 9C`.
+(SAVE-DEV-017), and for the selection of a method of an external record (SAVE-DEV-018). Experiment
+E6 agrees with the default property value and with the bytes `78 9C`.
 Kind: deviation. Confidence: high.
 
 ## SAVE-REGION-009: A slot with no record and a region with no file
@@ -2104,3 +2126,18 @@ and `flock` attempts of E2 ran by hand with a script, and the fixture does not h
 - **Bug reference:** `none`.
 - **Test:** a differential test compares the decoded NBT of a record. It does not compare the
   compression byte, the payload, the length of a record or the sectors of a record.
+
+### SAVE-DEV-018: An external record can have another method than its stub
+
+- **Rule:** SAVE-REGION-008 and SAVE-REGION-005.
+- **Reference:** the game decodes an external record only with the method of its stub. When the
+  `.mcc` file holds another method, the decode fails and the column does not load.
+- **Reason:** a crash of the process can leave a new `.mcc` file with an old stub. The writer of
+  mcrs can write another method than the method of the old record, so this state is more likely
+  than in the game. The selection of a method keeps a column that the payload still holds.
+- **Visible to the client:** no. A column that the game does not load, loads in mcrs. The next record
+  write of that column makes the stub and the `.mcc` file agree.
+- **Bug reference:** `none`.
+- **Test:** a test writes a region file with a stub of `deflate` and a `.mcc` file of `lz4`. A read
+  returns the column and does not quarantine the region. The column is dirty. After its record write,
+  the stub and the `.mcc` file have one method.
