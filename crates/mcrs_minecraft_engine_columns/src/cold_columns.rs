@@ -103,7 +103,11 @@ pub(crate) fn ask_cold_column_ticks(
 ) {
     for (loading, index) in &dims {
         for &column in loading.cooling() {
-            if loading.is_column_loaded(column) || !owned_columns::owns(owned.as_deref(), column) {
+            if loading.is_column_loaded(column) {
+                continue;
+            }
+            store.check_interest(column);
+            if !owned_columns::owns(owned.as_deref(), column) {
                 continue;
             }
             store.report(ColumnHold {
@@ -335,9 +339,13 @@ mod tests {
     use super::*;
     use bevy_app::App;
     use bevy_ecs::change_detection::DetectChangesMut;
+    use mcrs_engine_cell::CellIndex;
+    use mcrs_engine_store::StoreInput;
     use mcrs_minecraft_block_entity::{ContainerData, GeneratedBlockEntity};
+    use mcrs_minecraft_engine_world::owned_columns::region_partition;
     use mcrs_minecraft_engine_world::world::storage::column::ColumnSlot;
     use mcrs_voxel::{BlockPos, ColumnPos};
+    use std::num::NonZeroU32;
 
     #[derive(Resource, Default)]
     struct Dirty(Vec<Entity>);
@@ -435,5 +443,38 @@ mod tests {
                 .collect();
             assert_eq!(handoffs, [expected], "{request:?} asks the wrong handoff");
         }
+    }
+
+    #[test]
+    fn a_held_column_that_cools_in_a_cell_that_does_not_own_it_is_released() {
+        let column = ColumnPos::new(0, 0);
+        let partition = region_partition(NonZeroU32::new(2).expect("two cells"));
+        let owned = (0..2)
+            .map(|index| OwnedColumns::new(partition, CellIndex(index)))
+            .find(|owned| !owned.owns(column))
+            .expect("one of two cells does not own the column");
+        let mut store = ColumnStoreLink::new(Some(owned));
+        store.hold_provisional(column);
+        store.release_provisional(|_| true);
+        let mut app = App::new();
+        app.add_message::<ColumnTicksAsk>();
+        app.insert_resource(owned);
+        app.insert_resource(store);
+        app.add_systems(bevy_app::Update, ask_cold_column_ticks);
+        let mut loading = ColumnLoading::bounded(0..=0);
+        loading.add_ticket(column);
+        loading.remove_ticket(column);
+        app.world_mut().spawn((loading, ColumnIndex::default()));
+        app.update();
+
+        let mut store = app.world_mut().resource_mut::<ColumnStoreLink>();
+        store.release_provisional(|_| false);
+        let mut sent = Vec::new();
+        store.take_sent(&mut sent);
+        assert!(
+            sent.iter()
+                .any(|input| matches!(input, StoreInput::Release { key } if *key == column)),
+            "a column that cooled in this cell is released"
+        );
     }
 }

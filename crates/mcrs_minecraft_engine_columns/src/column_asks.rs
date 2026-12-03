@@ -79,10 +79,6 @@ impl OtherColumns {
             ColumnOrigin::Generation
         }
     }
-
-    pub(crate) fn is_written(&self, column: ColumnPos) -> bool {
-        self.written.contains(&column)
-    }
 }
 
 pub(crate) fn column_asks_pending(

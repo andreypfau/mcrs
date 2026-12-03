@@ -760,10 +760,12 @@ impl DimCells {
             let Some(dim) = self.dims.get_mut(&ticked.label) else {
                 continue;
             };
-            let puts = ticked
-                .output
-                .store_inputs
-                .extract_if(.., |input| matches!(input, StoreInput::Put { .. }));
+            let puts = ticked.output.store_inputs.extract_if(.., |input| {
+                matches!(
+                    input,
+                    StoreInput::Put { .. } | StoreInput::PutProvisional { .. }
+                )
+            });
             for input in puts {
                 dim.store.send(ticked.cell, input);
             }
