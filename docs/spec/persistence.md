@@ -1002,7 +1002,11 @@ keep their blocks.
 
 A dirty column of the same position replaces the provisional column. A provisional column never
 replaces a dirty column or a record of a region file. An answer of the world generator that
-arrives after a dirty column of its position does not become a provisional column.
+arrives after a dirty column of its position does not become a provisional column. The exception is
+a position whose last read gave an unreadable answer (SAVE-QUARANTINE-001). The data layer remembers
+such a position. At that position, an answer of the world generator becomes a provisional column
+also after a dirty column arrived. The data layer forgets the position when a later read of it
+succeeds.
 
 A flush writes only dirty columns. This is also true for a flush that the data layer starts with
 no request, when the number of its dirty columns passes a bound. Provisional columns do not count
@@ -1037,7 +1041,10 @@ A provisional column ends in one of these ways:
 4. The data layer answered a read of the position as unreadable, because the quarantine copy
    failed (SAVE-QUARANTINE-001). The column can become a dirty column as item 1 or item 2 state.
    No write of that column changes the region file. A flush, an unload and a save-all leave the
-   record at that position as it is (SAVE-QUARANTINE-001).
+   record at that position as it is (SAVE-QUARANTINE-001). A flush drops a dirty column at that
+   position, and the region file does not change. The next read of the position in interest makes
+   the world generator generate the column again. Thus the world generator makes the column one
+   time after each flush while the column stays in interest.
 
 Provenance: `design`. Kind: semantic. Confidence: high.
 
