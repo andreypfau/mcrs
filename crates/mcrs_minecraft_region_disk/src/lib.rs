@@ -8,14 +8,15 @@ use std::path::{Path, PathBuf};
 
 pub use column_encoder::ColumnEncoder;
 use mcrs_engine_store::{
-    ChunkVersion, DiskRead, DiskStore, EncodeEnd, Encoding, ForceOutcome, RecordDecision,
-    VersionedChunk,
+    BatchRecord, ChunkVersion, DiskRead, DiskStore, EncodeEnd, Encoding, ForceOutcome,
+    RecordDecision, RecordSize, VersionedChunk,
 };
 pub use mcrs_minecraft_anvil::{RecordCompression, SynchronousWrites};
 
 use mcrs_minecraft_anvil::{
-    AnvilError, Chunk, ErrorKind, Heightmaps, PaletteLookup, PaletteNames, Properties,
-    RecordPayload, RegionFile, SavedBlockTick, SavedFluidTick, Section, Unforced, force_directory,
+    AnvilError, Chunk, ErrorKind, Heightmaps, HeldHeader, PaletteLookup, PaletteNames, Properties,
+    RecordPayload, RegionFile, RegionRecord, SavedBlockTick, SavedFluidTick, Section,
+    force_directory,
 };
 use mcrs_minecraft_biome_file::BiomeFile;
 use mcrs_minecraft_block::block_keys::Block;
@@ -74,6 +75,7 @@ pub struct RegionDisk {
     blocks: Blocks,
     registries: Registries,
     open: FxHashMap<RegionPos, RegionFile>,
+    held: FxHashMap<RegionPos, HeldHeader>,
     durable: FxHashMap<ColumnPos, ChunkVersion>,
     quarantine: Option<PathBuf>,
     copied: FxHashSet<RegionPos>,
@@ -105,6 +107,7 @@ impl RegionDisk {
             blocks,
             registries,
             open: FxHashMap::default(),
+            held: FxHashMap::default(),
             durable: FxHashMap::default(),
             quarantine: None,
             copied: FxHashSet::default(),
@@ -172,7 +175,7 @@ impl DiskStore for RegionDisk {
             return Ok(DiskRead::Missing);
         }
         if !self.open.contains_key(&at) {
-            match RegionFile::open(&path) {
+            match self.reopen(at).unwrap_or_else(|| RegionFile::open(&path)) {
                 Ok(region) => self.keep_open(at, region),
                 Err(error) => return self.quarantine(key, &error.to_string()),
             }
@@ -254,15 +257,27 @@ impl DiskStore for RegionDisk {
         Encoding::Done(self.encoder().encode(key, column))
     }
 
-    fn write_record(
+    fn record_size(&self, payload: &RecordPayload) -> RecordSize {
+        if payload.is_external() {
+            RecordSize::Alone
+        } else {
+            RecordSize::Bytes(payload.record_bytes())
+        }
+    }
+
+    fn write_batch<'a>(
         &mut self,
-        key: ColumnPos,
-        version: ChunkVersion,
-        payload: &RecordPayload,
+        records: impl IntoIterator<Item = BatchRecord<'a, ColumnPos, RecordPayload>, IntoIter: Clone>,
     ) -> Result<(), Self::Error> {
-        self.write_column(key, payload)?;
-        self.fates.remove(&key);
-        self.durable.insert(key, version);
+        let records = records.into_iter();
+        let Some(first) = records.clone().next() else {
+            return Ok(());
+        };
+        self.write_columns(RegionPos::from(first.key), records.clone())?;
+        for record in records {
+            self.fates.remove(&record.key);
+            self.durable.insert(record.key, record.version);
+        }
         Ok(())
     }
 
@@ -296,7 +311,11 @@ impl RegionDisk {
     ) -> Result<DiskRead<StoredColumn>, RegionDiskError> {
         let at = RegionPos::from(key);
         let region = self.open.remove(&at);
-        match self.quarantine_region(at, region.as_ref(), reason.to_owned()) {
+        let copied = self.quarantine_region(at, region.as_ref(), reason.to_owned());
+        if let Some(region) = region {
+            self.release(at, region);
+        }
+        match copied {
             Ok(()) => {
                 self.fates.insert(key, ColumnFate::Quarantined);
                 Ok(DiskRead::Missing)
@@ -344,25 +363,41 @@ impl RegionDisk {
     fn keep_open(&mut self, at: RegionPos, region: RegionFile) {
         if self.open.len() >= OPEN_REGIONS
             && let Some(oldest) = self.open.keys().next().copied()
+            && let Some(closed) = self.open.remove(&oldest)
         {
-            self.open.remove(&oldest);
+            self.release(oldest, closed);
         }
         self.open.insert(at, region);
     }
 
-    fn write_column(
+    fn release(&mut self, at: RegionPos, region: RegionFile) {
+        if region.has_failed_records() {
+            self.held.insert(at, region.into_held());
+        }
+    }
+
+    fn reopen(&mut self, at: RegionPos) -> Option<Result<RegionFile, AnvilError>> {
+        let reopened = self.held.get(&at)?.reopen();
+        if reopened.is_ok() {
+            self.held.remove(&at);
+        }
+        Some(reopened)
+    }
+
+    fn write_columns<'a>(
         &mut self,
-        key: ColumnPos,
-        payload: &RecordPayload,
+        at: RegionPos,
+        records: impl Iterator<Item = BatchRecord<'a, ColumnPos, RecordPayload>> + Clone,
     ) -> Result<(), RegionDiskError> {
-        let at = RegionPos::from(key);
         std::fs::create_dir_all(&self.dir).map_err(|source| AnvilError {
             path: self.dir.clone(),
             kind: ErrorKind::Io(source),
         })?;
         if !self.open.contains_key(&at) {
             let path = self.path(at);
-            let region = if path.is_file() {
+            let region = if let Some(reopened) = self.reopen(at) {
+                reopened?
+            } else if path.is_file() {
                 match RegionFile::open(&path) {
                     Ok(region) => region,
                     Err(_) if self.copied.contains(&at) => RegionFile::create(at, &path),
@@ -392,31 +427,32 @@ impl RegionDisk {
             .open
             .get_mut(&at)
             .ok_or(RegionDiskError::NoRegion(at))?;
-        let unforced = match region.write_record(key, payload, self.sync) {
-            Ok(unforced) => unforced,
-            Err(error) => {
-                self.open.remove(&at);
-                return Err(error.into());
-            }
-        };
-        self.note_unforced(at, key, unforced);
+        let written = region.write_batch(
+            records.clone().map(|record| RegionRecord {
+                pos: record.key,
+                payload: record.encoded,
+            }),
+            self.sync,
+        )?;
+        for error in &written.failed_deletes {
+            tracing::warn!(%error, "a stale external column file was not deleted, a later record write of its column deletes it");
+        }
+        let unforced = written.unforced;
+        for record in records {
+            let external = unforced.external_file && record.encoded.is_external();
+            self.note_unforced(ForceTarget::External(record.key), external);
+        }
+        self.note_unforced(ForceTarget::Region(at), unforced.region_file);
+        self.note_unforced(ForceTarget::Directory, unforced.directory);
         Ok(())
     }
 
-    fn note_unforced(&mut self, at: RegionPos, key: ColumnPos, unforced: Unforced) {
-        if !unforced.external_file {
-            self.unforced
-                .retain(|target| *target != ForceTarget::External(key));
-        }
-        let targets = [
-            (unforced.region_file, ForceTarget::Region(at)),
-            (unforced.external_file, ForceTarget::External(key)),
-            (unforced.directory, ForceTarget::Directory),
-        ];
-        for (pending, target) in targets {
-            if pending && !self.unforced.contains(&target) {
-                self.unforced.push(target);
-            }
+    fn note_unforced(&mut self, target: ForceTarget, pending: bool) {
+        let listed = self.unforced.contains(&target);
+        if pending && !listed {
+            self.unforced.push(target);
+        } else if !pending && listed && matches!(target, ForceTarget::External(_)) {
+            self.unforced.retain(|listed| *listed != target);
         }
     }
 
@@ -893,7 +929,11 @@ mod tests {
             return Ok(());
         }
         let payload = disk.encoder().encode(key, &chunk.chunk)?;
-        disk.write_record(key, chunk.version, &payload)
+        disk.write_batch([BatchRecord {
+            key,
+            version: chunk.version,
+            encoded: &payload,
+        }])
     }
 
     fn read_back(disk: &mut RegionDisk, key: ColumnPos) -> StoredColumn {
@@ -1441,6 +1481,63 @@ mod tests {
         assert_eq!(
             read.sections[0].blocks.get_cell(0, 0, 0),
             Some(test_corpus().0.default_state_of(Block::Dirt.id()))
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_reopened_region_keeps_the_sectors_of_a_failed_batch_over_its_file_header() {
+        let dir = temp_dir("held_header");
+        let _ = std::fs::remove_dir_all(&dir);
+        let new_disk = || {
+            RegionDisk::new(
+                dir.clone(),
+                test_corpus().0.clone(),
+                test_registries().clone(),
+            )
+        };
+        let (failed, later) = (ColumnPos::new(0, 0), ColumnPos::new(1, 0));
+        let path = dir.join("r.0.0.mca");
+        write(
+            &mut new_disk(),
+            failed,
+            versioned(Block::Stone, ChunkStatus::Full),
+        )
+        .unwrap();
+        let mut disk = new_disk();
+        assert!(disk.read(failed).unwrap().chunk().is_some());
+        let mut bytes = std::fs::read(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        assert!(write(&mut disk, failed, versioned(Block::Dirt, ChunkStatus::Full)).is_err());
+        std::fs::remove_dir(&path).unwrap();
+        bytes[..4].copy_from_slice(&((3u32 << 8) | 1).to_be_bytes());
+        std::fs::write(&path, bytes).unwrap();
+        let region = RegionPos::new(0, 0);
+        for x in 1..32 {
+            if !disk.open.contains_key(&region) {
+                break;
+            }
+            write(
+                &mut disk,
+                ColumnPos::new(x * 32, 0),
+                versioned(Block::Stone, ChunkStatus::Full),
+            )
+            .unwrap();
+        }
+        assert!(!disk.open.contains_key(&region));
+
+        write(&mut disk, later, versioned(Block::Stone, ChunkStatus::Full)).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        let first_sector = |slot: usize| {
+            u32::from_be_bytes(bytes[slot * 4..slot * 4 + 4].try_into().unwrap()) >> 8
+        };
+        assert_eq!([first_sector(0), first_sector(1)], [2, 4]);
+        assert_eq!(
+            read_back(&mut new_disk(), failed).sections[0]
+                .blocks
+                .get_cell(0, 0, 0),
+            Some(test_corpus().0.default_state_of(Block::Stone.id()))
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

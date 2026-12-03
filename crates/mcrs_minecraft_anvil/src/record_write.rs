@@ -1,5 +1,6 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Seek, SeekFrom, Write};
+use std::mem;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -7,26 +8,28 @@ use mcrs_minecraft_core::RegionPos;
 use mcrs_voxel::ColumnPos;
 
 use crate::atomic::temp_path;
+use crate::directory_entry::DirectoryEntry;
 use crate::force_directory::force_directory;
 use crate::record_payload::RecordPayload;
 use crate::region::{
     CHUNK_HEADER_BYTES, EXTERNAL_STREAM_FLAG, HEADER_SECTORS, Handle, Record, RegionFile,
     SECTOR_BYTES, put_be, slot_index,
 };
+use crate::region_record::RegionRecord;
 use crate::synchronous_writes::SynchronousWrites;
 use crate::unforced::Unforced;
+use crate::written_batch::WrittenBatch;
 use crate::{AnvilError, ErrorKind};
 
-const MAX_RECORD_SECTORS: usize = 255;
 const MAX_FIRST_SECTOR: u32 = (1 << 24) - 1;
 const SLOTS: usize = 1024;
 const PADDING: [u8; SECTOR_BYTES] = [0; SECTOR_BYTES];
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PlacedRecord {
-    slot: usize,
+    pub(crate) slot: usize,
     pos: ColumnPos,
-    record: Record,
+    pub(crate) record: Record,
     stored: Stored,
 }
 
@@ -42,148 +45,195 @@ impl RegionFile {
         pos: ColumnPos,
         payload: &RecordPayload,
         sync: SynchronousWrites,
-    ) -> Result<Unforced, AnvilError> {
-        let placed = self.write_data(pos, payload, sync)?;
-        self.commit(placed, sync)
+    ) -> Result<WrittenBatch, AnvilError> {
+        self.write_batch([RegionRecord { pos, payload }], sync)
     }
 
-    pub(crate) fn write_data(
+    pub fn write_batch<'a>(
         &mut self,
-        pos: ColumnPos,
-        payload: &RecordPayload,
+        records: impl IntoIterator<Item = RegionRecord<'a>, IntoIter: Clone>,
         sync: SynchronousWrites,
-    ) -> Result<PlacedRecord, AnvilError> {
-        let region = RegionPos::from(pos);
-        if region != self.pos {
-            return Err(self.error(ErrorKind::WrongRegion {
-                x: pos.x,
-                z: pos.z,
-                chunk_region_x: region.x,
-                chunk_region_z: region.z,
-                region_x: self.pos.x,
-                region_z: self.pos.z,
-            }));
+    ) -> Result<WrittenBatch, AnvilError> {
+        self.write_batch_data(records, sync)?;
+        self.commit_batch(sync)
+    }
+
+    #[must_use]
+    pub fn has_failed_records(&self) -> bool {
+        !self.failed.is_empty()
+    }
+
+    pub(crate) fn write_batch_data<'a>(
+        &mut self,
+        records: impl IntoIterator<Item = RegionRecord<'a>, IntoIter: Clone>,
+        sync: SynchronousWrites,
+    ) -> Result<(), AnvilError> {
+        let records = records.into_iter();
+        if let Err(error) = self.place_batch(records.clone()) {
+            self.placed.clear();
+            return Err(error);
         }
-        self.place(pos, payload, sync)
+        let written = self.write_placed(records, sync);
+        if written.is_err() {
+            self.keep_failed();
+        }
+        written
     }
 
-    fn place(
+    pub(crate) fn commit_batch(
         &mut self,
-        pos: ColumnPos,
-        payload: &RecordPayload,
         sync: SynchronousWrites,
-    ) -> Result<PlacedRecord, AnvilError> {
-        let compression = payload.compression.id();
-        let payload = payload.bytes.as_slice();
-        let sectors = (CHUNK_HEADER_BYTES + payload.len()).div_ceil(SECTOR_BYTES);
-        let stored = if sectors > MAX_RECORD_SECTORS {
-            Stored::External
-        } else {
-            Stored::InRegion
-        };
-        let (count, length, body): (usize, usize, &[u8]) = match stored {
-            Stored::External => (1, 1, &[]),
-            Stored::InRegion => (sectors, payload.len() + 1, payload),
-        };
-        let (Ok(count), Ok(length)) = (u32::try_from(count), i32::try_from(length)) else {
-            return Err(self.error(ErrorKind::Io(region_full())));
-        };
-        let sector = self
-            .first_fit(count)
-            .ok_or_else(|| self.error(ErrorKind::Io(region_full())))?;
-        if stored == Stored::External {
-            self.write_external(pos, payload, sync)?;
+    ) -> Result<WrittenBatch, AnvilError> {
+        let committed = self.commit_placed(sync);
+        if committed.is_err() {
+            self.keep_failed();
+        }
+        committed
+    }
+
+    fn keep_failed(&mut self) {
+        self.failed.append(&mut self.placed);
+    }
+
+    fn place_batch<'a>(
+        &mut self,
+        records: impl Iterator<Item = RegionRecord<'a>>,
+    ) -> Result<(), AnvilError> {
+        self.placed.clear();
+        self.collect_used();
+        for RegionRecord { pos, payload } in records {
+            let region = RegionPos::from(pos);
+            if region != self.pos {
+                return Err(self.error(ErrorKind::WrongRegion {
+                    x: pos.x,
+                    z: pos.z,
+                    chunk_region_x: region.x,
+                    chunk_region_z: region.z,
+                    region_x: self.pos.x,
+                    region_z: self.pos.z,
+                }));
+            }
+            let (stored, count) = if payload.is_external() {
+                (Stored::External, 1)
+            } else {
+                (Stored::InRegion, payload.sectors())
+            };
+            let record = u32::try_from(count)
+                .ok()
+                .and_then(|count| {
+                    let sector = first_fit(&self.used, count)?;
+                    Some(Record { sector, count })
+                })
+                .ok_or_else(|| self.error(ErrorKind::Io(region_full())))?;
+            let at = self
+                .used
+                .partition_point(|used| used.sector < record.sector);
+            self.used.insert(at, record);
+            self.placed.push(PlacedRecord {
+                slot: slot_index(pos),
+                pos,
+                record,
+                stored,
+            });
+        }
+        Ok(())
+    }
+
+    fn write_placed<'a>(
+        &mut self,
+        records: impl Iterator<Item = RegionRecord<'a>> + Clone,
+        sync: SynchronousWrites,
+    ) -> Result<(), AnvilError> {
+        for (record, placed) in records.clone().zip(&self.placed) {
+            if placed.stored == Stored::External {
+                self.write_external(record.pos, &record.payload.bytes, sync)?;
+            }
         }
         self.writable()
             .map_err(|source| self.error(ErrorKind::Io(source)))?;
-        let mut head = [0; CHUNK_HEADER_BYTES];
-        if let Some(bytes) = head.first_chunk_mut::<4>() {
-            *bytes = length.to_be_bytes();
-        }
-        if let Some(version) = head.get_mut(4) {
-            *version = match stored {
-                Stored::External => compression | EXTERNAL_STREAM_FLAG,
-                Stored::InRegion => compression,
-            };
-        }
-        let start = u64::from(sector) * SECTOR_BYTES as u64;
-        let end = start + u64::from(count) * SECTOR_BYTES as u64;
+        let mut end = self.len;
         let written = self.handle.file().map_or_else(
             || Err(no_handle()),
-            |file| write_record_bytes(file, start, end, &head, body, sync),
+            |file| {
+                for (record, placed) in records.zip(&self.placed) {
+                    let record_end = write_record_bytes(file, record.payload, placed)?;
+                    end = end.max(record_end);
+                }
+                if sync == SynchronousWrites::On {
+                    file.sync_all()?;
+                }
+                Ok(())
+            },
         );
-        if written.is_ok() {
-            self.len = self.len.max(end);
-        }
-        written.map_err(|source| self.error(ErrorKind::Io(source)))?;
-        Ok(PlacedRecord {
-            slot: slot_index(pos),
-            pos,
-            record: Record { sector, count },
-            stored,
-        })
+        self.len = end;
+        written.map_err(|source| self.error(ErrorKind::Io(source)))
     }
 
-    pub(crate) fn commit(
-        &mut self,
-        placed: PlacedRecord,
-        sync: SynchronousWrites,
-    ) -> Result<Unforced, AnvilError> {
-        let entry = (placed.record.sector << 8) | placed.record.count;
+    fn commit_placed(&mut self, sync: SynchronousWrites) -> Result<WrittenBatch, AnvilError> {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map_or(0, |duration| duration.as_secs() as u32);
-        let created = matches!(self.handle, Handle::Created(_));
-        self.damaged.retain(|&slot| slot != placed.slot);
+            .map_or(0, |duration| {
+                u32::try_from(duration.as_secs()).unwrap_or(u32::MAX)
+            });
+        let created = self.directory_entry == DirectoryEntry::Unforced;
+        self.next_header.clone_from(&self.bytes);
+        for &slot in &self.damaged {
+            put_be(&mut self.next_header, slot * 4, 0);
+        }
+        for placed in &self.placed {
+            let entry = (placed.record.sector << 8) | placed.record.count;
+            put_be(&mut self.next_header, placed.slot * 4, entry);
+            put_be(&mut self.next_header, SECTOR_BYTES + placed.slot * 4, now);
+        }
         let header = self.handle.file().map_or_else(
             || Err(no_handle()),
             |file| {
-                for &slot in &self.damaged {
-                    write_at(file, slot * 4, &[0; 4])?;
+                write_at(file, 0, &self.next_header)?;
+                if sync == SynchronousWrites::On {
+                    file.sync_all()?;
+                    if created {
+                        force_directory(self.directory())?;
+                    }
                 }
-                write_at(file, placed.slot * 4, &entry.to_be_bytes())?;
-                write_at(file, SECTOR_BYTES + placed.slot * 4, &now.to_be_bytes())
+                Ok(())
             },
         );
         header.map_err(|source| self.error(ErrorKind::Io(source)))?;
-        for &slot in &self.damaged {
-            put_be(&mut self.bytes, slot * 4, 0);
-        }
+        mem::swap(&mut self.bytes, &mut self.next_header);
         self.damaged.clear();
-        put_be(&mut self.bytes, placed.slot * 4, entry);
-        put_be(&mut self.bytes, SECTOR_BYTES + placed.slot * 4, now);
-        if sync == SynchronousWrites::On {
-            let forced = self
-                .handle
-                .file()
-                .map_or_else(|| Err(no_handle()), File::sync_all)
-                .and_then(|()| {
-                    if created {
-                        force_directory(self.directory())
-                    } else {
-                        Ok(())
+        let placed = mem::take(&mut self.placed);
+        self.failed
+            .retain(|failed| placed.iter().all(|placed| placed.slot != failed.slot));
+        self.directory_entry = DirectoryEntry::Forced;
+        let mut removed = false;
+        let mut external = false;
+        let mut failed_deletes = Vec::new();
+        for placed in &placed {
+            match placed.stored {
+                Stored::External => external = true,
+                Stored::InRegion => {
+                    let path = self.external_path(placed.pos);
+                    match fs::remove_file(&path) {
+                        Ok(()) => removed = true,
+                        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                        Err(source) => failed_deletes.push(AnvilError {
+                            path,
+                            kind: ErrorKind::Io(source),
+                        }),
                     }
-                });
-            forced.map_err(|source| self.error(ErrorKind::Io(source)))?;
+                }
+            }
         }
-        self.handle = match std::mem::replace(&mut self.handle, Handle::New) {
-            Handle::Created(file) => Handle::ReadWrite(file),
-            handle => handle,
-        };
-        let removed = match placed.stored {
-            Stored::External => false,
-            Stored::InRegion => match fs::remove_file(self.external_path(placed.pos)) {
-                Ok(()) => true,
-                Err(error) if error.kind() == io::ErrorKind::NotFound => false,
-                Err(error) => return Err(self.error(ErrorKind::Io(error))),
-            },
-        };
+        self.placed = placed;
+        self.placed.clear();
         let deferred = sync == SynchronousWrites::Off;
-        let external = placed.stored == Stored::External;
-        Ok(Unforced {
-            region_file: deferred,
-            external_file: deferred && external,
-            directory: removed || (deferred && (external || created)),
+        Ok(WrittenBatch {
+            unforced: Unforced {
+                region_file: deferred,
+                external_file: deferred && external,
+                directory: removed || (deferred && (external || created)),
+            },
+            failed_deletes,
         })
     }
 
@@ -237,7 +287,7 @@ impl RegionFile {
     }
 
     fn writable(&mut self) -> io::Result<()> {
-        let handle = std::mem::replace(&mut self.handle, Handle::New);
+        let handle = mem::replace(&mut self.handle, Handle::New);
         self.handle = match handle {
             Handle::New => {
                 let mut file = OpenOptions::new()
@@ -247,7 +297,7 @@ impl RegionFile {
                     .truncate(false)
                     .open(&self.path)?;
                 file.write_all(&self.bytes)?;
-                Handle::Created(file)
+                Handle::ReadWrite(file)
             }
             Handle::Read(file) => {
                 match OpenOptions::new().read(true).write(true).open(&self.path) {
@@ -263,7 +313,7 @@ impl RegionFile {
         Ok(())
     }
 
-    fn first_fit(&mut self, count: u32) -> Option<u32> {
+    fn collect_used(&mut self) {
         let file_sectors = self.len.div_ceil(SECTOR_BYTES as u64);
         self.used.clear();
         self.damaged.clear();
@@ -285,16 +335,21 @@ impl RegionFile {
             }
             self.used.push(record);
         }
+        self.used
+            .extend(self.failed.iter().map(|failed| failed.record));
         self.used.sort_unstable_by_key(|record| record.sector);
-        let mut candidate = HEADER_SECTORS;
-        for record in &self.used {
-            if record.sector >= candidate.saturating_add(count) {
-                break;
-            }
-            candidate = candidate.max(record.sector.saturating_add(record.count));
-        }
-        (candidate <= MAX_FIRST_SECTOR).then_some(candidate)
     }
+}
+
+fn first_fit(used: &[Record], count: u32) -> Option<u32> {
+    let mut candidate = HEADER_SECTORS;
+    for record in used {
+        if record.sector >= candidate.saturating_add(count) {
+            break;
+        }
+        candidate = candidate.max(record.sector.saturating_add(record.count));
+    }
+    (candidate <= MAX_FIRST_SECTOR).then_some(candidate)
 }
 
 fn region_full() -> io::Error {
@@ -315,20 +370,29 @@ fn write_at(mut file: &File, offset: usize, bytes: &[u8]) -> io::Result<()> {
 
 fn write_record_bytes(
     mut file: &File,
-    start: u64,
-    end: u64,
-    head: &[u8],
-    body: &[u8],
-    sync: SynchronousWrites,
-) -> io::Result<()> {
+    payload: &RecordPayload,
+    placed: &PlacedRecord,
+) -> io::Result<u64> {
+    let compression = payload.compression.id();
+    let (version, body): (u8, &[u8]) = match placed.stored {
+        Stored::External => (compression | EXTERNAL_STREAM_FLAG, &[]),
+        Stored::InRegion => (compression, &payload.bytes),
+    };
+    let length = i32::try_from(body.len() + 1).map_err(|_| region_full())?;
+    let mut head = [0; CHUNK_HEADER_BYTES];
+    if let Some(bytes) = head.first_chunk_mut::<4>() {
+        *bytes = length.to_be_bytes();
+    }
+    if let Some(byte) = head.get_mut(4) {
+        *byte = version;
+    }
+    let start = u64::from(placed.record.sector) * SECTOR_BYTES as u64;
+    let end = start + u64::from(placed.record.count) * SECTOR_BYTES as u64;
     let used = (head.len() + body.len()) as u64;
     let padding = usize::try_from(end.saturating_sub(start).saturating_sub(used)).unwrap_or(0);
     file.seek(SeekFrom::Start(start))?;
-    file.write_all(head)?;
+    file.write_all(&head)?;
     file.write_all(body)?;
     file.write_all(PADDING.get(..padding).unwrap_or(&[]))?;
-    if sync == SynchronousWrites::On {
-        file.sync_all()?;
-    }
-    Ok(())
+    Ok(end)
 }

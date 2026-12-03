@@ -14,8 +14,8 @@ use bevy_tasks::AsyncComputeTaskPool;
 use bevy_tasks::block_on;
 use mcrs_engine_cell::{BoxPartition, CellId, CellIndex, Cells, Placement, Tick};
 use mcrs_engine_store::{
-    ChunkVersion, DiskRead, DiskStore, EncodeEnd, Encoding, ForceOutcome, MemoryDisk,
-    RecordDecision, VersionedChunk,
+    BatchRecord, DiskRead, DiskStore, EncodeEnd, Encoding, ForceOutcome, MemoryDisk,
+    RecordDecision, RecordSize, VersionedChunk,
 };
 use mcrs_engine_store::{SharedStore, StoreInput};
 use mcrs_minecraft_core::{RegionPos, Versioned};
@@ -174,21 +174,50 @@ impl DiskStore for ColumnDisk {
         }
     }
 
-    fn write_record(
-        &mut self,
-        key: ColumnPos,
-        version: ChunkVersion,
-        encoded: &ColumnRecord,
-    ) -> Result<(), RegionDiskError> {
+    fn record_size(&self, encoded: &ColumnRecord) -> RecordSize {
         match (self, encoded) {
-            (Self::Memory(disk), ColumnRecord::Memory(chunk)) => {
-                disk.write_record(key, version, chunk)
-            }
-            (Self::Region(disk), ColumnRecord::Region(payload)) => {
-                disk.write_record(key, version, payload)
-            }
+            (Self::Memory(disk), ColumnRecord::Memory(chunk)) => disk.record_size(chunk),
+            (Self::Region(disk), ColumnRecord::Region(payload)) => disk.record_size(payload),
             (Self::Memory(_), ColumnRecord::Region(_))
-            | (Self::Region(_), ColumnRecord::Memory(_)) => Err(RegionDiskError::OtherDisk),
+            | (Self::Region(_), ColumnRecord::Memory(_)) => RecordSize::Alone,
+        }
+    }
+
+    fn write_batch<'a>(
+        &mut self,
+        records: impl IntoIterator<Item = BatchRecord<'a, ColumnPos, ColumnRecord>, IntoIter: Clone>,
+    ) -> Result<(), RegionDiskError> {
+        let records = records.into_iter();
+        let total = records.clone().count();
+        match self {
+            Self::Memory(disk) => {
+                let memory = records.filter_map(|record| match record.encoded {
+                    ColumnRecord::Memory(chunk) => Some(BatchRecord {
+                        key: record.key,
+                        version: record.version,
+                        encoded: &**chunk,
+                    }),
+                    ColumnRecord::Region(_) => None,
+                });
+                if memory.clone().count() != total {
+                    return Err(RegionDiskError::OtherDisk);
+                }
+                disk.write_batch(memory)
+            }
+            Self::Region(disk) => {
+                let region = records.filter_map(|record| match record.encoded {
+                    ColumnRecord::Region(payload) => Some(BatchRecord {
+                        key: record.key,
+                        version: record.version,
+                        encoded: payload,
+                    }),
+                    ColumnRecord::Memory(_) => None,
+                });
+                if region.clone().count() != total {
+                    return Err(RegionDiskError::OtherDisk);
+                }
+                disk.write_batch(region)
+            }
         }
     }
 

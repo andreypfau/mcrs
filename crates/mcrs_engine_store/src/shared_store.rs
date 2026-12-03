@@ -73,6 +73,7 @@ impl<D: DiskStore, R: Copy> SharedStore<D, R> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::batch_record::BatchRecord;
     use crate::chunk_version::ChunkVersion;
     use crate::disk_read::DiskRead;
     use crate::encode_end::EncodeEnd;
@@ -148,11 +149,9 @@ mod tests {
             ) -> Encoding<&'static str, Self::Error> {
                 Encoding::Done(Ok(chunk))
             }
-            fn write_record(
+            fn write_batch<'a>(
                 &mut self,
-                _: u32,
-                _: ChunkVersion,
-                _: &&'static str,
+                _: impl IntoIterator<Item = BatchRecord<'a, u32, &'static str>, IntoIter: Clone>,
             ) -> Result<(), Self::Error> {
                 Err(std::io::Error::other("full"))
             }

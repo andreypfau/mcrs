@@ -5,61 +5,29 @@ use mcrs_engine_link::{Stage, Step, TaskId, TaskOutcome};
 use rustc_hash::FxHashMap;
 use tracing::error;
 
+use crate::batch_record::BatchRecord;
+use crate::dirty::{Attempt, Dirty, EncodeState};
 use crate::disk_read::DiskRead;
 use crate::disk_store::DiskStore;
 use crate::encode_end::EncodeEnd;
 use crate::encoding::Encoding;
 use crate::force_outcome::ForceOutcome;
 use crate::record_decision::RecordDecision;
+use crate::record_size::RecordSize;
 use crate::store_input::StoreInput;
 use crate::store_output::StoreOutput;
 use crate::versioned_chunk::VersionedChunk;
+use crate::write_order::{WriteOrder, WritePlace};
 
-const ENCODES_AHEAD: usize = 16;
+const ENCODES_AHEAD: usize = 32;
+const BATCH_RECORDS: usize = 32;
+const SCAN_ENTRIES: usize = 256;
+const BATCH_BYTES: u64 = 1 << 20;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum StageOutput<K, C> {
     Answer(StoreOutput<K, C>),
     Flushed { ok: bool },
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct WritePlace(u64);
-
-struct Dirty<C, E> {
-    chunk: VersionedChunk<C>,
-    place: WritePlace,
-    encode: EncodeState<E>,
-}
-
-enum EncodeState<E> {
-    Due,
-    Running(TaskId),
-    Ready(E),
-}
-
-struct Queued<K> {
-    key: K,
-    place: WritePlace,
-}
-
-struct WriteOrder<K> {
-    queue: VecDeque<Queued<K>>,
-    next_place: WritePlace,
-}
-
-impl<K> WriteOrder<K> {
-    fn take_place(&mut self) -> WritePlace {
-        let place = self.next_place;
-        self.next_place = WritePlace(place.0.saturating_add(1));
-        place
-    }
-
-    fn push(&mut self, key: K) -> WritePlace {
-        let place = self.take_place();
-        self.queue.push_back(Queued { key, place });
-        place
-    }
 }
 
 struct PendingFlush {
@@ -82,6 +50,7 @@ pub(crate) struct StoreStage<D: DiskStore> {
     held: FxHashMap<D::Region, Vec<D::Key>>,
     spare_keys: Vec<Vec<D::Key>>,
     order: WriteOrder<D::Key>,
+    batch: Vec<D::Key>,
     flushes: VecDeque<PendingFlush>,
     encoding: FxHashMap<TaskId, D::Key>,
     work_left: bool,
@@ -95,10 +64,8 @@ impl<D: DiskStore> StoreStage<D> {
             dirty: FxHashMap::default(),
             held: FxHashMap::default(),
             spare_keys: Vec::new(),
-            order: WriteOrder {
-                queue: VecDeque::new(),
-                next_place: WritePlace(0),
-            },
+            order: WriteOrder::new(),
+            batch: Vec::with_capacity(BATCH_RECORDS),
             flushes: VecDeque::new(),
             encoding: FxHashMap::default(),
             work_left: false,
@@ -117,14 +84,7 @@ impl<D: DiskStore> StoreStage<D> {
             return;
         }
         let place = self.order.push(key);
-        self.dirty.insert(
-            key,
-            Dirty {
-                chunk,
-                place,
-                encode: EncodeState::Due,
-            },
-        );
+        self.dirty.insert(key, Dirty::new(chunk, place));
     }
 
     fn requeue(&mut self, mut keys: Vec<D::Key>) {
@@ -159,14 +119,7 @@ impl<D: DiskStore> StoreStage<D> {
             Ok(DiskRead::Found(chunk)) => StoreOutput::Found { key, chunk },
             Ok(DiskRead::Recovered(chunk)) => {
                 let place = self.order.push(key);
-                self.dirty.insert(
-                    key,
-                    Dirty {
-                        chunk: chunk.clone(),
-                        place,
-                        encode: EncodeState::Due,
-                    },
-                );
+                self.dirty.insert(key, Dirty::new(chunk.clone(), place));
                 StoreOutput::Found { key, chunk }
             }
             Ok(DiskRead::Missing) => StoreOutput::Missing { key },
@@ -177,33 +130,27 @@ impl<D: DiskStore> StoreStage<D> {
         }
     }
 
-    fn current(&self, queued: &Queued<D::Key>) -> Option<&Dirty<D::Chunk, D::Encoded>> {
-        self.dirty
-            .get(&queued.key)
-            .filter(|dirty| dirty.place == queued.place)
-    }
-
     fn start_encodes(&mut self, step: &mut Step<'_, Self>) {
-        let mut ahead = 0;
+        let mut scanned = 0;
         let mut index = 0;
-        while ahead < ENCODES_AHEAD && self.encoding.len() < ENCODES_AHEAD {
+        while scanned < SCAN_ENTRIES && self.encoding.len() < ENCODES_AHEAD {
             let Some(queued) = self.order.queue.get(index) else {
                 return;
             };
             index += 1;
             let key = queued.key;
-            let Some(dirty) = self.current(queued) else {
+            let Some(dirty) = WriteOrder::current(&self.dirty, queued) else {
                 continue;
             };
             if !matches!(dirty.encode, EncodeState::Due) {
-                ahead += 1;
+                scanned += 1;
                 continue;
             }
             if self.disk.record_decision(key, &dirty.chunk) == RecordDecision::Skip {
                 self.dirty.remove(&key);
                 continue;
             }
-            ahead += 1;
+            scanned += 1;
             self.start_encode(key, step);
         }
     }
@@ -247,29 +194,86 @@ impl<D: DiskStore> StoreStage<D> {
         }
     }
 
-    fn write_next_record(&mut self) {
-        self.drop_stale_from_order();
-        let Some(key) = self.first_ready() else {
-            return;
-        };
-        let Some(Dirty {
-            chunk,
-            encode: EncodeState::Ready(encoded),
+    fn select_batch(&mut self) {
+        let Self {
+            disk,
+            dirty,
+            order,
+            batch,
             ..
-        }) = self.dirty.get(&key)
-        else {
+        } = self;
+        batch.clear();
+        let mut region = None;
+        let mut bytes = 0;
+        for (key, held) in order.window(dirty, SCAN_ENTRIES) {
+            let EncodeState::Ready(encoded) = &held.encode else {
+                continue;
+            };
+            let size = match (held.attempt, disk.record_size(encoded)) {
+                (Attempt::First, RecordSize::Bytes(size)) => Some(size),
+                (Attempt::Retry, _) | (_, RecordSize::Alone) => None,
+            };
+            let Some(first) = region else {
+                region = Some(D::region_of(key));
+                batch.push(key);
+                match size {
+                    Some(size) => bytes = size,
+                    None => return,
+                }
+                continue;
+            };
+            if D::region_of(key) != first {
+                continue;
+            }
+            let Some(next) = size
+                .and_then(|size| bytes.checked_add(size))
+                .filter(|&next| next <= BATCH_BYTES && batch.len() < BATCH_RECORDS)
+            else {
+                return;
+            };
+            bytes = next;
+            batch.push(key);
+        }
+    }
+
+    fn write_next_batch(&mut self) {
+        self.order.drop_stale(&self.dirty);
+        self.select_batch();
+        if self.batch.is_empty() {
             return;
-        };
-        match self.disk.write_record(key, chunk.version, encoded) {
+        }
+        let Self {
+            disk, dirty, batch, ..
+        } = self;
+        let records = batch.iter().filter_map(|&key| {
+            let held = dirty.get(&key)?;
+            let EncodeState::Ready(encoded) = &held.encode else {
+                return None;
+            };
+            Some(BatchRecord {
+                key,
+                version: held.chunk.version,
+                encoded,
+            })
+        });
+        let written = disk.write_batch(records);
+        let mut batch = mem::take(&mut self.batch);
+        match written {
             Ok(()) => {
-                self.dirty.remove(&key);
+                for key in &batch {
+                    self.dirty.remove(key);
+                }
             }
             Err(err) => {
-                error!(%err, "a record write failed, its chunk stays unwritten until a flush or a new write in its region");
-                self.hold(key);
+                error!(%err, records = batch.len(), "a batch of record writes failed, its chunks stay unwritten until a flush or a new write in their region");
+                for &key in &batch {
+                    self.hold(key);
+                }
             }
         }
-        self.drop_stale_from_order();
+        batch.clear();
+        self.batch = batch;
+        self.order.drop_stale(&self.dirty);
     }
 
     fn hold(&mut self, key: D::Key) {
@@ -282,6 +286,7 @@ impl<D: DiskStore> StoreStage<D> {
             }
         }
         dirty.place = self.order.take_place();
+        dirty.attempt = Attempt::Retry;
         let spare_keys = &mut self.spare_keys;
         self.held
             .entry(D::region_of(key))
@@ -289,17 +294,8 @@ impl<D: DiskStore> StoreStage<D> {
             .push(key);
     }
 
-    fn drop_stale_from_order(&mut self) {
-        while let Some(queued) = self.order.queue.front() {
-            if self.current(queued).is_some() {
-                return;
-            }
-            self.order.queue.pop_front();
-        }
-    }
-
     fn finish_flushes(&mut self, step: &mut Step<'_, Self>) -> StepWork {
-        self.drop_stale_from_order();
+        self.order.drop_stale(&self.dirty);
         let oldest = self.order.queue.front().map(|queued| queued.place);
         while let Some(flush) = self.flushes.front_mut() {
             if oldest.is_some_and(|oldest| oldest < flush.before) {
@@ -321,22 +317,8 @@ impl<D: DiskStore> StoreStage<D> {
         StepWork::RecordWrite
     }
 
-    fn window(&self) -> impl Iterator<Item = (D::Key, &Dirty<D::Chunk, D::Encoded>)> {
-        self.order
-            .queue
-            .iter()
-            .filter_map(|queued| Some((queued.key, self.current(queued)?)))
-            .take(ENCODES_AHEAD)
-    }
-
-    fn first_ready(&self) -> Option<D::Key> {
-        self.window()
-            .find(|(_, dirty)| matches!(dirty.encode, EncodeState::Ready(_)))
-            .map(|(key, _)| key)
-    }
-
     fn has_step_work(&self) -> bool {
-        for (_, dirty) in self.window() {
+        for (_, dirty) in self.order.window(&self.dirty, SCAN_ENTRIES) {
             match dirty.encode {
                 EncodeState::Ready(_) => return true,
                 EncodeState::Due => return self.encoding.len() < ENCODES_AHEAD,
@@ -399,7 +381,7 @@ impl<D: DiskStore> Stage for StoreStage<D> {
         }
         self.start_encodes(step);
         if self.finish_flushes(step) == StepWork::RecordWrite {
-            self.write_next_record();
+            self.write_next_batch();
         }
         self.work_left = self.has_step_work();
     }
@@ -433,6 +415,8 @@ mod tests {
         encoded: Vec<u32>,
         reads: usize,
         record_writes: Vec<u32>,
+        batches: Vec<Vec<u32>>,
+        sizes: Vec<(&'static str, RecordSize)>,
         unforced: Vec<u32>,
         forced: Vec<u32>,
     }
@@ -466,7 +450,11 @@ mod tests {
         type Region = u32;
 
         fn region_of(key: u32) -> u32 {
-            key / 32
+            if key >= INTERLEAVED {
+                INTERLEAVED + key % 2
+            } else {
+                key / 32
+            }
         }
 
         fn read(&mut self, key: u32) -> Result<DiskRead<&'static str>, Failure> {
@@ -507,26 +495,36 @@ mod tests {
             }
         }
 
-        fn write_record(
+        fn record_size(&self, encoded: &&'static str) -> RecordSize {
+            self.sizes
+                .iter()
+                .find(|(chunk, _)| chunk == encoded)
+                .map_or(RecordSize::Bytes(1), |(_, size)| *size)
+        }
+
+        fn write_batch<'a>(
             &mut self,
-            key: u32,
-            version: ChunkVersion,
-            encoded: &&'static str,
+            records: impl IntoIterator<Item = BatchRecord<'a, u32, &'static str>, IntoIter: Clone>,
         ) -> Result<(), Failure> {
-            self.record_writes.push(key);
-            if self.failing_region == Some(Self::region_of(key)) {
-                return Err(Failure);
-            }
-            keep_latest(
-                &mut self.chunks,
-                key,
-                VersionedChunk {
-                    version,
-                    chunk: encoded,
-                },
-            );
-            if !self.unforced.contains(&Self::region_of(key)) {
-                self.unforced.push(Self::region_of(key));
+            let records = records.into_iter();
+            let keys: Vec<u32> = records.clone().map(|record| record.key).collect();
+            self.record_writes.extend(&keys);
+            self.batches.push(keys);
+            for record in records {
+                if self.failing_region == Some(Self::region_of(record.key)) {
+                    return Err(Failure);
+                }
+                keep_latest(
+                    &mut self.chunks,
+                    record.key,
+                    VersionedChunk {
+                        version: record.version,
+                        chunk: record.encoded,
+                    },
+                );
+                if !self.unforced.contains(&Self::region_of(record.key)) {
+                    self.unforced.push(Self::region_of(record.key));
+                }
             }
             Ok(())
         }
@@ -542,6 +540,8 @@ mod tests {
             ForceOutcome::Forced
         }
     }
+
+    const INTERLEAVED: u32 = 1000;
 
     fn version(number: u64, chunk: &'static str) -> VersionedChunk<&'static str> {
         VersionedChunk {
@@ -647,7 +647,7 @@ mod tests {
     }
 
     #[test]
-    fn a_step_answers_every_waiting_get_and_then_writes_one_record() {
+    fn a_step_answers_every_waiting_get_and_then_writes_one_batch() {
         let mut end = InlineEnd::new(StoreStage::new(MapDisk::default()));
         for key in 0..10 {
             end.receive(put(key, 1, "cold"));
@@ -657,7 +657,7 @@ mod tests {
         let batch: Vec<_> = end.step().collect();
         assert_eq!(batch, [found(1, 1, "cold")]);
         assert_eq!(end.stage().disk.reads, 0);
-        assert_eq!(end.stage().disk.record_writes, [0]);
+        assert_eq!(end.stage().disk.batches, [Vec::from_iter(0..10)]);
 
         end.receive(StoreInput::Get { key: 70 });
         end.receive(StoreInput::Get { key: 71 });
@@ -669,7 +669,85 @@ mod tests {
                 StageOutput::Answer(StoreOutput::Missing { key: 71 }),
             ]
         );
-        assert_eq!(end.stage().disk.record_writes, [0, 1]);
+        assert_eq!(end.stage().disk.batches, [Vec::from_iter(0..10), vec![40]]);
+    }
+
+    #[test]
+    fn a_batch_takes_the_ready_columns_of_the_first_region_until_a_limit() {
+        let half = RecordSize::Bytes(BATCH_BYTES / 2);
+        let sizes = vec![
+            ("half", half),
+            ("more than half", RecordSize::Bytes(BATCH_BYTES / 2 + 1)),
+            ("past the limit", RecordSize::Bytes(BATCH_BYTES * 2)),
+            ("alone", RecordSize::Alone),
+        ];
+        let cases: [(&[(u32, &'static str)], &[&[u32]]); 5] = [
+            (&[(1, "half"), (2, "half"), (3, "half")], &[&[1, 2], &[3]]),
+            (&[(1, "past the limit"), (2, "small")], &[&[1], &[2]]),
+            (
+                &[(1, "half"), (2, "more than half"), (3, "small")],
+                &[&[1], &[2, 3]],
+            ),
+            (
+                &[(1, "small"), (2, "alone"), (3, "small")],
+                &[&[1], &[2], &[3]],
+            ),
+            (
+                &[(1, "small"), (40, "small"), (2, "small")],
+                &[&[1, 2], &[40]],
+            ),
+        ];
+        for (puts, expected) in cases {
+            let disk = MapDisk {
+                sizes: sizes.clone(),
+                ..MapDisk::default()
+            };
+            let mut end = InlineEnd::new(StoreStage::new(disk));
+            for &(key, chunk) in puts {
+                end.receive(put(key, 1, chunk));
+            }
+            assert!(settle(&mut end).is_empty());
+            assert_eq!(end.stage().disk.batches, expected, "{puts:?}");
+        }
+    }
+
+    #[test]
+    fn a_batch_takes_32_ready_columns_of_its_region_past_the_columns_of_another_region() {
+        let mut end = InlineEnd::new(StoreStage::new(MapDisk::default()));
+        let keys = INTERLEAVED..INTERLEAVED + 80;
+        for key in keys.clone() {
+            end.receive(put(key, 1, "interleaved"));
+        }
+        assert!(settle(&mut end).is_empty());
+        let (even, odd): (Vec<u32>, Vec<u32>) = keys.partition(|key| key % 2 == 0);
+        assert_eq!(
+            end.stage().disk.batches,
+            [&even[..32], &odd[..32], &even[32..], &odd[32..]]
+        );
+    }
+
+    #[test]
+    fn a_batch_passes_over_a_column_whose_encode_runs() {
+        let disk = MapDisk {
+            encodes: EncodeMode::Deferred,
+            ..MapDisk::default()
+        };
+        let mut end = InlineEnd::new(StoreStage::new(disk));
+        for key in [1, 2, 40, 3] {
+            end.receive(put(key, 1, "cold"));
+        }
+        assert!(settle(&mut end).is_empty());
+        let mut started = mem::take(&mut end.stage_mut().disk.started);
+        let first = started.remove(0);
+        for started in started {
+            started.end.finish(Ok(started.chunk));
+        }
+        assert!(settle(&mut end).is_empty());
+        assert_eq!(end.stage().disk.batches, [vec![2, 3], vec![40]]);
+
+        first.end.finish(Ok(first.chunk));
+        assert!(settle(&mut end).is_empty());
+        assert_eq!(end.stage().disk.batches, [vec![2, 3], vec![40], vec![1]]);
     }
 
     #[test]
@@ -746,7 +824,10 @@ mod tests {
 
         end.receive(put(2, 1, "same damaged region"));
         assert!(settle(&mut end).is_empty());
-        assert_eq!(end.stage().disk.record_writes, [1, 40, 41, 1, 2]);
+        assert_eq!(
+            end.stage().disk.batches,
+            [vec![1], vec![40], vec![41], vec![1], vec![2]]
+        );
 
         end.receive(StoreInput::Flush);
         assert_eq!(settle(&mut end), [StageOutput::Flushed { ok: false }]);

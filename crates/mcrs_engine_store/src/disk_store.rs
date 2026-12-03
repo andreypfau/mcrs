@@ -1,12 +1,13 @@
 use core::fmt::Display;
 use core::hash::Hash;
 
-use crate::chunk_version::ChunkVersion;
+use crate::batch_record::BatchRecord;
 use crate::disk_read::DiskRead;
 use crate::encode_end::EncodeEnd;
 use crate::encoding::Encoding;
 use crate::force_outcome::ForceOutcome;
 use crate::record_decision::RecordDecision;
+use crate::record_size::RecordSize;
 use crate::versioned_chunk::VersionedChunk;
 
 pub trait DiskStore: Send + 'static {
@@ -36,11 +37,14 @@ pub trait DiskStore: Send + 'static {
         begin: impl FnOnce() -> EncodeEnd<Self::Encoded, Self::Error>,
     ) -> Encoding<Self::Encoded, Self::Error>;
 
-    fn write_record(
+    fn record_size(&self, encoded: &Self::Encoded) -> RecordSize {
+        let _ = encoded;
+        RecordSize::Bytes(0)
+    }
+
+    fn write_batch<'a>(
         &mut self,
-        key: Self::Key,
-        version: ChunkVersion,
-        encoded: &Self::Encoded,
+        records: impl IntoIterator<Item = BatchRecord<'a, Self::Key, Self::Encoded>, IntoIter: Clone>,
     ) -> Result<(), Self::Error>;
 
     fn force_next(&mut self) -> ForceOutcome<Self::Error> {

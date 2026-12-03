@@ -5,7 +5,7 @@ use core::marker::PhantomData;
 
 use rustc_hash::FxHashMap;
 
-use crate::chunk_version::ChunkVersion;
+use crate::batch_record::BatchRecord;
 use crate::disk_read::DiskRead;
 use crate::disk_store::DiskStore;
 use crate::encode_end::EncodeEnd;
@@ -60,15 +60,20 @@ where
         Encoding::Done(Ok(chunk.clone()))
     }
 
-    fn write_record(&mut self, key: K, version: ChunkVersion, encoded: &C) -> Result<(), E> {
-        keep_latest(
-            &mut self.chunks,
-            key,
-            VersionedChunk {
-                version,
-                chunk: encoded.clone(),
-            },
-        );
+    fn write_batch<'a>(
+        &mut self,
+        records: impl IntoIterator<Item = BatchRecord<'a, K, C>, IntoIter: Clone>,
+    ) -> Result<(), E> {
+        for record in records {
+            keep_latest(
+                &mut self.chunks,
+                record.key,
+                VersionedChunk {
+                    version: record.version,
+                    chunk: record.encoded.clone(),
+                },
+            );
+        }
         Ok(())
     }
 }

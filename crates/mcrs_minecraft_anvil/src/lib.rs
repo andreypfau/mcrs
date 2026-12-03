@@ -1,9 +1,11 @@
 mod atomic;
 mod chunk;
 mod chunk_read;
+mod directory_entry;
 #[cfg(any(test, feature = "bench-helpers"))]
 pub mod fixture;
 mod force_directory;
+mod held_header;
 mod method_recovery;
 mod palette;
 pub mod piece;
@@ -15,6 +17,7 @@ mod record_method;
 mod record_payload;
 mod record_write;
 mod region;
+mod region_record;
 mod retrogen;
 #[rustfmt::skip]
 pub mod structure_piece_keys;
@@ -23,6 +26,7 @@ mod synchronous_writes;
 mod ticks;
 mod unforced;
 mod write;
+mod written_batch;
 
 #[cfg(test)]
 mod tests;
@@ -33,6 +37,7 @@ pub use atomic::write_atomic;
 pub use chunk::{Chunk, ChunkDecodeReport, LIGHT_BYTES, Light, Section, parse as parse_chunk};
 pub use chunk_read::ChunkRead;
 pub use force_directory::force_directory;
+pub use held_header::HeldHeader;
 pub use mcrs_minecraft_chunk::chunk_status_keys::ChunkStatus;
 pub use method_recovery::MethodRecovery;
 pub use palette::{PaletteLookup, Properties};
@@ -42,12 +47,14 @@ pub use record_compression::RecordCompression;
 pub use record_method::RecordMethod;
 pub use record_payload::RecordPayload;
 pub use region::{REGION_SIDE, RegionFile, SECTOR_BYTES};
+pub use region_record::RegionRecord;
 pub use retrogen::RetroGen;
 pub use structures::{ChunkStructures, DroppedStructure, StructureStart};
 pub use synchronous_writes::SynchronousWrites;
 pub use ticks::{SavedBlockTick, SavedFluidTick, SavedTick};
 pub use unforced::Unforced;
 pub use write::{PaletteId, PaletteNames, write_chunk};
+pub use written_batch::WrittenBatch;
 
 use std::path::PathBuf;
 

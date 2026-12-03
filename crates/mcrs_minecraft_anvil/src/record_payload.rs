@@ -5,6 +5,7 @@ use flate2::write::ZlibEncoder;
 use lz4_java_wrc::{Context, Lz4BlockOutput};
 
 use crate::record_compression::RecordCompression;
+use crate::region::{CHUNK_HEADER_BYTES, MAX_RECORD_SECTORS, SECTOR_BYTES};
 
 const ZLIB_LEVEL: u32 = 6;
 const LZ4_BLOCK_BYTES: usize = 1 << 16;
@@ -45,6 +46,20 @@ impl RecordPayload {
     #[must_use]
     pub fn compression(&self) -> RecordCompression {
         self.compression
+    }
+
+    #[must_use]
+    pub fn record_bytes(&self) -> u64 {
+        (CHUNK_HEADER_BYTES + self.bytes.len()) as u64
+    }
+
+    #[must_use]
+    pub fn is_external(&self) -> bool {
+        self.sectors() > MAX_RECORD_SECTORS
+    }
+
+    pub(crate) fn sectors(&self) -> usize {
+        (CHUNK_HEADER_BYTES + self.bytes.len()).div_ceil(SECTOR_BYTES)
     }
 }
 

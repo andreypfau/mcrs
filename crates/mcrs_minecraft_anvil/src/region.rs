@@ -7,9 +7,11 @@ use lz4_java_wrc::Lz4BlockInput;
 
 use crate::chunk;
 use crate::chunk_read::ChunkRead;
+use crate::directory_entry::DirectoryEntry;
 use crate::method_recovery::MethodRecovery;
 use crate::palette::PaletteLookup;
 use crate::record_method::RecordMethod;
+use crate::record_write::PlacedRecord;
 use crate::{AnvilError, ErrorKind};
 use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_core::RegionPos;
@@ -22,6 +24,7 @@ pub(crate) const HEADER_SECTORS: u32 = 2;
 pub(crate) const HEADER_BYTES: usize = HEADER_SECTORS as usize * SECTOR_BYTES;
 pub(crate) const CHUNK_HEADER_BYTES: usize = 5;
 pub(crate) const EXTERNAL_STREAM_FLAG: u8 = 128;
+pub(crate) const MAX_RECORD_SECTORS: usize = 255;
 
 impl std::fmt::Debug for RegionFile {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -41,12 +44,15 @@ pub struct RegionFile {
     pub(crate) handle: Handle,
     pub(crate) used: Vec<Record>,
     pub(crate) damaged: Vec<usize>,
+    pub(crate) placed: Vec<PlacedRecord>,
+    pub(crate) failed: Vec<PlacedRecord>,
+    pub(crate) next_header: Vec<u8>,
+    pub(crate) directory_entry: DirectoryEntry,
 }
 
 pub(crate) enum Handle {
     New,
     Read(File),
-    Created(File),
     ReadWrite(File),
 }
 
@@ -54,7 +60,7 @@ impl Handle {
     pub(crate) fn file(&self) -> Option<&File> {
         match self {
             Self::New => None,
-            Self::Read(file) | Self::Created(file) | Self::ReadWrite(file) => Some(file),
+            Self::Read(file) | Self::ReadWrite(file) => Some(file),
         }
     }
 }
@@ -92,6 +98,10 @@ impl RegionFile {
             handle: Handle::Read(file),
             used: Vec::new(),
             damaged: Vec::new(),
+            placed: Vec::new(),
+            failed: Vec::new(),
+            next_header: Vec::new(),
+            directory_entry: DirectoryEntry::Forced,
         })
     }
 
@@ -104,6 +114,10 @@ impl RegionFile {
             handle: Handle::New,
             used: Vec::new(),
             damaged: Vec::new(),
+            placed: Vec::new(),
+            failed: Vec::new(),
+            next_header: Vec::new(),
+            directory_entry: DirectoryEntry::Unforced,
         }
     }
 
@@ -426,7 +440,7 @@ pub(crate) fn decompress(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{RecordPayload, SynchronousWrites};
+    use crate::{RecordPayload, RegionRecord, SynchronousWrites};
 
     fn deflated(nbt: &[u8]) -> RecordPayload {
         RecordPayload::compress(nbt, crate::RecordCompression::Zlib).unwrap()
@@ -611,6 +625,49 @@ mod tests {
     }
 
     #[test]
+    fn a_record_of_a_batch_never_takes_the_sectors_that_another_record_of_it_frees() {
+        let dir = temp_dir("batch-sectors");
+        let path = dir.join("r.0.0.mca");
+        let [a, b, c, d] = [0, 1, 2, 3].map(|x| ColumnPos::new(x, 0));
+        let mut region = RegionFile::create(RegionPos::new(0, 0), &path);
+        for pos in [a, b] {
+            region
+                .write_record(pos, &deflated(b"first"), SynchronousWrites::Off)
+                .unwrap();
+        }
+        let (newer, added) = (deflated(b"newer"), deflated(b"added"));
+        region
+            .write_batch(
+                [
+                    RegionRecord {
+                        pos: a,
+                        payload: &newer,
+                    },
+                    RegionRecord {
+                        pos: c,
+                        payload: &added,
+                    },
+                ],
+                SynchronousWrites::On,
+            )
+            .unwrap();
+        assert_eq!(
+            [a, c].map(|pos| entry(&region, pos).sector),
+            [HEADER_SECTORS + 2, HEADER_SECTORS + 3]
+        );
+        region
+            .write_record(d, &deflated(b"later"), SynchronousWrites::Off)
+            .unwrap();
+        assert_eq!(entry(&region, d).sector, HEADER_SECTORS);
+
+        let reopened = RegionFile::open(&path).unwrap();
+        assert_eq!(reopened.read_nbt(a).unwrap(), Some(b"newer".to_vec()));
+        assert_eq!(reopened.read_nbt(b).unwrap(), Some(b"first".to_vec()));
+        assert_eq!(reopened.read_nbt(c).unwrap(), Some(b"added".to_vec()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_slot_reads_its_old_record_until_the_header_of_its_write() {
         let dir = temp_dir("interrupted");
         let path = dir.join("r.0.0.mca");
@@ -620,33 +677,52 @@ mod tests {
             .write_record(pos, &deflated(b"old"), SynchronousWrites::On)
             .unwrap();
 
-        let placed = region
-            .write_data(pos, &deflated(&noise(9_000, 1)), SynchronousWrites::On)
+        let payload = deflated(&noise(9_000, 1));
+        region
+            .write_batch_data(
+                [RegionRecord {
+                    pos,
+                    payload: &payload,
+                }],
+                SynchronousWrites::On,
+            )
             .unwrap();
         assert_eq!(region.read_nbt(pos).unwrap(), Some(b"old".to_vec()));
         let crashed = RegionFile::open(&path).unwrap();
         assert_eq!(crashed.read_nbt(pos).unwrap(), Some(b"old".to_vec()));
 
-        region.commit(placed, SynchronousWrites::On).unwrap();
+        region.commit_batch(SynchronousWrites::On).unwrap();
         let reopened = RegionFile::open(&path).unwrap();
         assert_eq!(reopened.read_nbt(pos).unwrap(), Some(noise(9_000, 1)));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn a_failed_header_write_keeps_the_sectors_of_the_old_record() {
+    fn a_failed_header_write_keeps_the_old_and_the_new_sectors_until_the_slot_is_written_again() {
         let dir = temp_dir("failed-header");
         let path = dir.join("r.0.0.mca");
-        let (kept, other) = (ColumnPos::new(0, 0), ColumnPos::new(1, 0));
+        let (kept, other, last) = (
+            ColumnPos::new(0, 0),
+            ColumnPos::new(1, 0),
+            ColumnPos::new(2, 0),
+        );
         let mut region = RegionFile::create(RegionPos::new(0, 0), &path);
         region
             .write_record(kept, &deflated(b"old"), SynchronousWrites::Off)
             .unwrap();
-        let placed = region
-            .write_data(kept, &deflated(b"new"), SynchronousWrites::Off)
+        let new = deflated(b"new");
+        region
+            .write_batch_data(
+                [RegionRecord {
+                    pos: kept,
+                    payload: &new,
+                }],
+                SynchronousWrites::Off,
+            )
             .unwrap();
         region.handle = Handle::Read(File::open(&path).unwrap());
-        assert!(region.commit(placed, SynchronousWrites::Off).is_err());
+        assert!(region.commit_batch(SynchronousWrites::Off).is_err());
+        assert!(region.has_failed_records());
 
         region.handle = Handle::ReadWrite(
             std::fs::OpenOptions::new()
@@ -662,10 +738,18 @@ mod tests {
         let reopened = RegionFile::open(&path).unwrap();
         assert_eq!(reopened.read_nbt(kept).unwrap(), Some(b"old".to_vec()));
         assert_eq!(reopened.read_nbt(other).unwrap(), Some(b"other".to_vec()));
-        assert_ne!(
-            entry(&reopened, other).sector,
-            entry(&reopened, kept).sector
-        );
+        assert_eq!(entry(&reopened, kept).sector, HEADER_SECTORS);
+        assert_eq!(entry(&reopened, other).sector, HEADER_SECTORS + 2);
+
+        region
+            .write_record(kept, &deflated(b"newer"), SynchronousWrites::Off)
+            .unwrap();
+        assert_eq!(entry(&region, kept).sector, HEADER_SECTORS + 3);
+        assert!(!region.has_failed_records());
+        region
+            .write_record(last, &deflated(b"last"), SynchronousWrites::Off)
+            .unwrap();
+        assert_eq!(entry(&region, last).sector, HEADER_SECTORS);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -732,7 +816,8 @@ mod tests {
         let fits = noise(255 * SECTOR_BYTES - 1_000, 0);
         let unforced = region
             .write_record(pos, &deflated(&fits), SynchronousWrites::Off)
-            .unwrap();
+            .unwrap()
+            .unforced;
         assert_eq!(entry(&region, pos).count, 255);
         assert!(!mcc.exists());
         assert!(unforced.region_file && !unforced.external_file);
@@ -740,7 +825,8 @@ mod tests {
         let past = noise(255 * SECTOR_BYTES, 1);
         let unforced = region
             .write_record(pos, &deflated(&past), SynchronousWrites::Off)
-            .unwrap();
+            .unwrap()
+            .unforced;
         assert_eq!(entry(&region, pos).count, 1);
         assert!(mcc.is_file());
         assert!(unforced.external_file && unforced.directory);
@@ -748,7 +834,8 @@ mod tests {
 
         let unforced = region
             .write_record(pos, &deflated(b"small"), SynchronousWrites::On)
-            .unwrap();
+            .unwrap()
+            .unforced;
         assert!(!mcc.exists());
         assert_eq!(
             unforced,
@@ -759,6 +846,64 @@ mod tests {
             }
         );
         assert_eq!(region.read_nbt(pos).unwrap(), Some(b"small".to_vec()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_delete_of_an_external_file_does_not_fail_its_batch_and_a_later_write_retries_it() {
+        let dir = temp_dir("failed-delete");
+        let path = dir.join("r.0.0.mca");
+        let pos = ColumnPos::new(1, 2);
+        let mut region = RegionFile::create(RegionPos::new(0, 0), &path);
+        let mcc = region.external_path(pos);
+        std::fs::create_dir_all(mcc.join("blocker")).unwrap();
+
+        let written = region
+            .write_record(pos, &deflated(b"first"), SynchronousWrites::Off)
+            .unwrap();
+        assert_eq!(written.failed_deletes.len(), 1);
+        assert_eq!(written.failed_deletes[0].path, mcc);
+        assert_eq!(region.read_nbt(pos).unwrap(), Some(b"first".to_vec()));
+
+        std::fs::remove_dir_all(&mcc).unwrap();
+        std::fs::write(&mcc, b"stale").unwrap();
+        let written = region
+            .write_record(pos, &deflated(b"second"), SynchronousWrites::Off)
+            .unwrap();
+        assert!(written.failed_deletes.is_empty());
+        assert!(written.unforced.directory);
+        assert!(!mcc.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_region_file_that_a_failed_batch_made_keeps_its_directory_unforced_after_a_reopen() {
+        let dir = temp_dir("made-by-failed-batch");
+        let path = dir.join("r.0.0.mca");
+        let pos = ColumnPos::new(0, 0);
+        let mut region = RegionFile::create(RegionPos::new(0, 0), &path);
+        let first = deflated(b"first");
+        region
+            .write_batch_data(
+                [RegionRecord {
+                    pos,
+                    payload: &first,
+                }],
+                SynchronousWrites::Off,
+            )
+            .unwrap();
+        region.handle = Handle::Read(File::open(&path).unwrap());
+        assert!(region.commit_batch(SynchronousWrites::Off).is_err());
+
+        let mut reopened = region.into_held().reopen().unwrap();
+        let written = reopened
+            .write_record(pos, &deflated(b"second"), SynchronousWrites::Off)
+            .unwrap();
+        assert!(written.unforced.directory);
+        let written = reopened
+            .write_record(pos, &deflated(b"third"), SynchronousWrites::Off)
+            .unwrap();
+        assert!(!written.unforced.directory);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
