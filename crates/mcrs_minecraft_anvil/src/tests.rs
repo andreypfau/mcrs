@@ -407,6 +407,8 @@ fn an_external_record_whose_file_has_another_method_reads_with_the_method_of_its
         (NONE | EXTERNAL, GZIP, Recovered(GZIP)),
         (ZLIB | EXTERNAL, NONE, Unreadable),
         (ZLIB, LZ4, Unreadable),
+        (127 | EXTERNAL, LZ4, Unreadable),
+        (5 | EXTERNAL, LZ4, Unreadable),
     ];
     for (stub, method, expect) in cases {
         let payload = compress(method, &nbt);
