@@ -20,10 +20,20 @@ The label `design` marks a rule that states a choice of mcrs where the game stat
   is found, missing or unreadable.
 - **Write request**: a request that gives one stored column to the data layer. The column is then a
   dirty column.
-- **Region write**: one replacement of one region file that puts the dirty columns of that region
-  into the file (SAVE-REGION-002).
-- **Flush**: the region writes of all dirty columns. A flush request asks the data layer for a
-  flush, and its answer comes when the flush is complete (SAVE-IO-005).
+- **Flush**: the record writes of all dirty columns, and then the forces of SAVE-REGION-007. A
+  flush request asks the data layer for a flush, and its answer comes when the flush is complete
+  (SAVE-IO-005).
+- **Sector**: a block of 4096 bytes of a region file, at a byte offset that is a multiple of 4096.
+- **Slot**: the place of one column in the header of a region file (SAVE-REGION-001).
+- **Record**: the bytes of one column in a region file, from its length field to the end of its
+  payload.
+- **Force**: to make the operating system put the written bytes of a file on the storage device
+  before the operation continues. A force is one such operation on one file or one directory.
+- **Record write**: the write of one dirty column into its region file (SAVE-REGION-005). It
+  writes the record, its external file when it has one, and the entry and the timestamp of its
+  slot. When synchronous writes are on, it also forces these files and their directory.
+- **Synchronous writes**: the setting that makes the writer force the files of each record write
+  (SAVE-REGION-007).
 - **Saved data file**: a gzip NBT file below `data/`, with the layout of SAVE-DATA-001.
 - **Unknown field**: a field in a save file that the field set of this document does not list.
 
@@ -489,47 +499,231 @@ region at each load makes copies on disk and helps no one.
 
 ## SAVE-REGION-001: Region format
 
-A region file has two 4096-byte header sectors. The first sector holds one 32-bit entry for each of
-the 1024 columns. The high 24 bits are the first sector of the record. The low 8 bits are the length
-of the record in sectors. The second sector holds one timestamp for each column, in seconds since the
-epoch. A record is `[length: i32][compression: u8][payload]`. The `length` counts the compression
-byte and the payload. Each record starts at a sector border.
+A region file is a sequence of sectors. Sector `n` starts at byte `4096 * n`. Sectors `0` and `1`
+are the header.
 
-The writer uses zlib (compression `2`). The reader accepts gzip (`1`), zlib (`2`), uncompressed
-(`3`) and LZ4 block (`4`). The reader rejects compression `127` and every other id. The game accepts
-`127` as a custom format, so the reader is stricter than the game.
+Sector `0` holds one big-endian 32-bit entry for each of the 1024 slots. The high 24 bits of an
+entry are the first sector of the record. The low 8 bits are the length of the record in sectors.
+The entry `0` means that the slot has no record. Sector `1` holds one big-endian 32-bit timestamp
+for each slot, in whole seconds since the Unix epoch.
 
-A record of 256 sectors or more goes to the file `c.<x>.<z>.mcc` beside the region, where `x` and `z`
-are the column coordinates. The region entry then has one sector. The compression byte of that
-record has the flag `128`, and the record holds only the length and the compression byte. The `.mcc`
-file holds the compressed payload. The reader reads external records and the quarantine copies them.
+A record is `[length: i32][compression: u8][payload]`, big-endian. The `length` counts the
+compression byte and the payload. Each record starts at a sector border. The length of a record in
+sectors is `ceil((5 + payload length) / 4096)`. The bytes after the end of a record, up to the next
+sector border, have no meaning.
+
+The compression byte has these values:
+
+| Value | Payload |
+|-------|---------|
+| `1` | gzip (RFC 1952). The game reads it and never writes it. |
+| `2` | zlib (RFC 1950), with the name `deflate`. |
+| `3` | No compression, with the name `none`. |
+| `4` | The block stream of the lz4-java library, with the name `lz4`. Each block starts with the magic bytes `LZ4Block`. This is not the LZ4 frame format. |
+| `127` | A custom format. The payload starts with a string id. The game does not know any id, so the record does not load. |
+
+The reader accepts `1`, `2`, `3` and `4`. The reader rejects `127` and every other value.
+
+A record of 256 sectors or more is an external record. This is a record whose `5 + payload length`
+is more than `255 * 4096 = 1044480` bytes. Its payload goes to the file `c.<x>.<z>.mcc` in the
+directory of the region, where `x` and `z` are the column coordinates.
+
+The region holds a stub of one sector for an external record. The stub is `length = 1`, then the
+compression byte with the flag `128` added. The `.mcc` file holds only the compressed payload, with
+no length and no compression byte. The reader reads external records, and the quarantine copies
+them.
+
+When the writer closes a region file, the file length is a multiple of `4096`. While the file is
+open, the last record can end inside its last sector. A reader must accept a file whose last sector
+is short.
 
 The region covers the columns `32 * region_x` through `32 * region_x + 31`, and the same range on the
 z axis. The slot of a column is `(x & 31) + (z & 31) * 32`. The arithmetic uses floor division, so
 negative coordinates follow the same rule.
 
-Provenance: `source_suggested`. Kind: file format. Confidence: high.
+Provenance: `source_suggested`. Experiment E6 agrees with the header layout, the first record at
+sector `2`, the compression byte `2` and the padding at close. Kind: file format. Confidence: high.
 
-## SAVE-REGION-002: Streaming and replacement
+## SAVE-REGION-002: Streaming and record writes
 
 The server keeps only the two header sectors of a region in memory. It reads a record when a column
 is requested. The data layer keeps at most four region files open.
 
-A flush groups all dirty columns by region. The server writes each affected region once. The data
-layer also starts region writes with no flush request (SAVE-IO-004). A record that is not dirty is
-copied unchanged from the source region, so a region write does not lose other columns. The server
-writes the new region to a temporary file and renames it over the target. If a write or the rename
-fails, the server keeps the dirty columns and writes each of them again in a later region write
-(SAVE-IO-004). One layer owns this retry. A failed region does not stop the write of the other regions.
+A record write writes the record of one column in place, as SAVE-REGION-003 to SAVE-REGION-005
+state. The server does not write a second region file, does not copy the records of other columns,
+and does not rename the region file. Each other record of the file keeps its sectors, its bytes,
+its entry and its timestamp.
 
-A column with an external payload follows this order. The server writes each new `.mcc` file to a
-temporary file and renames it over the old `.mcc` file. Then the server renames the new region
-file over the target. The format has no way to commit both in one step. If the region rename fails,
-the old record still refers to the `.mcc` file, and that file holds the new payload. A read in
-this state returns the new payload of the same column, or, when its decode fails, follows
-SAVE-QUARANTINE-001. The column stays dirty, and a later region write repairs the state.
+If a record write fails, its column stays dirty. A later record write writes it again
+(SAVE-IO-004). One layer owns this retry. A failed record write does not stop the record writes of
+other columns. A slot whose record write failed reads its old record or its new record
+(SAVE-REGION-005).
 
-Provenance: `design`. Kind: durability. Confidence: high.
+Provenance: `source_suggested` for the write in place. `design` for the retry. The game drops a
+record whose write fails (SAVE-DEV-012). Kind: deviation. Confidence: high.
+
+## SAVE-REGION-003: The sectors of a new record
+
+The writer gives each new record new sectors. It never writes a record over the sectors of the old
+record of the same slot, also when the new record fits in them. The writer selects the sectors in
+this way:
+
+1. It computes the length `n` of the record in sectors (SAVE-REGION-001). An external record has
+   `n = 1`.
+2. It searches from sector `2` upward for the first run of `n` free sectors.
+3. A sector is free when no entry of the header refers to it. The old record of the slot under
+   write counts as used until step 9 of SAVE-REGION-005. A damaged entry (SAVE-REGION-009) refers
+   to no sector.
+4. The run that starts after the last used sector has no end. Thus the search always finds a run,
+   and the file grows when the run goes past the end of the file.
+
+The writer never moves another record, never compacts the file and never makes the file shorter.
+The sectors that a replaced record frees keep their old bytes until a later record uses them.
+
+Provenance: `source_suggested`. Experiment E7 agrees with the moves and with the reuse of freed
+sectors. Kind: semantic. Confidence: high.
+
+## SAVE-REGION-004: The header of a write
+
+A write sets the entry of the slot to the first sector and the length of the new record. It sets
+the timestamp of the slot to the time of the write, in whole seconds since the Unix epoch, rounded
+down. A write does not change the entry or the timestamp of another slot.
+
+Provenance: `source_suggested`. Kind: file format. Confidence: high.
+
+## SAVE-REGION-005: The steps of a record write
+
+A record write follows these steps. Steps 1 to 4 apply only to an external record.
+
+1. Write the payload to a temporary file in the directory of the region.
+2. When synchronous writes are on, force the temporary file.
+3. Rename the temporary file over `c.<x>.<z>.mcc`.
+4. When synchronous writes are on, force the directory of the region.
+5. Write the record, or the stub of an external record, into its new sectors (SAVE-REGION-003).
+6. When synchronous writes are on, force the region file.
+7. Write the entry and the timestamp of the slot into the header (SAVE-REGION-004).
+8. When synchronous writes are on, force the region file. If this record write made the region
+   file, also force the directory of the region.
+9. Make the sectors of the old record free.
+10. If the new record is not external, delete the `.mcc` file of the column.
+
+The order gives this result. After a crash of the process at any step, the slot reads its old
+record or its new record. When synchronous writes are on, this is also true for a crash of the
+operating system or a power loss. When synchronous writes are off, a power loss can damage the slot
+of a record write after the last forces of SAVE-REGION-007.
+
+A column whose old record and new record are both external has a state between steps 3 and 7. In
+this state, the old stub refers to the `.mcc` file, and that file holds the new payload. A read
+in this state returns the new payload of the same column. When its decode fails, the read follows
+SAVE-QUARANTINE-001. The column stays dirty, and a later record write of the column repairs the
+state.
+
+This rule replaces the inherited requirements "Atomic file write" and "Failed write" for a region
+file. A reader sees the old record or the new record of each slot, never a part of a record. Each
+record write changes one slot, so a reader can see new records in some slots and old records in
+others. A failed record write keeps the old record of its slot. The other sectors of the file can
+change.
+
+Provenance: `source_suggested` for steps 5 to 10. `design` for steps 1 to 4 and for the force of the
+directory in step 8. The game writes the header before it renames the `.mcc` file and does not
+force that file (SAVE-DEV-011). The owner decided the difference from the inherited requirements.
+Kind: deviation. Confidence: high.
+
+## SAVE-REGION-006: Durability in the game
+
+The game has one setting for synchronous writes for each server:
+
+- The dedicated server reads the property `sync-chunk-writes` of `server.properties`. The default
+  is `true`.
+- The integrated server of a singleplayer world reads the option `syncChunkWrites` of the file
+  `options.txt` of the client. The default is `true` on Windows and `false` on every other system.
+
+When the setting is on, each write of a record or of the header ends only after the data is on
+the storage device. When the setting is off, the game does not force a single write.
+
+The game forces each open region file in these cases, also when the setting is off:
+
+- at the end of `save-all flush`;
+- at the end of the save that the server does after the start of the world;
+- at the end of the shutdown save;
+- when it closes a region file, at the shutdown and when its cache of `256` open region files
+  releases a file.
+
+These saves put the records into the write queue and do not force a file: the autosave, the
+command `save-all` with no argument, and the save when a singleplayer world pauses. The game never
+forces a temporary `.mcc` file or a directory.
+
+Provenance: `source_suggested`. Experiment E6 agrees with the default of `sync-chunk-writes`.
+Kind: durability. Confidence: high.
+
+## SAVE-REGION-007: Durability in mcrs
+
+The plugin of the data layer has the setting for synchronous writes. The default is on, as in the
+dedicated server of the game. In a local world, the client plugin sets it off. When the setting is
+on, each record write forces its files as SAVE-REGION-005 states.
+
+At the end of each flush request, the data layer forces files, also when the setting is off. It
+forces these files before it answers the flush request (SAVE-IO-005):
+
+- each region file and each `.mcc` file that a record write changed after the last successful
+  force of that file;
+- each directory in which a record write made, renamed or deleted a file after the last successful
+  force of that directory.
+
+The command `save-all flush` and the shutdown send a flush request (SAVE-IO-006). Thus their
+columns are on the storage device before the message of success and before the exit. The periodic
+write of SAVE-COLUMN-002 and the command `save-all` with no argument send no flush request. When
+the setting is off, they force no file. The data layer does not force a file when it closes it.
+
+A step of SAVE-IO-002 starts at most one of these forces, in place of a record write. Thus a read
+request during these forces also waits for at most two record writes or forces. This applies only
+to the forces at the end of a flush request. The forces of a record write are part of that record
+write.
+
+Provenance: `design` for the plugin setting and its default. `source_suggested` for the forces at
+the end of `save-all flush` and of the shutdown. The other cases differ from the game
+(SAVE-DEV-014). Kind: deviation. Confidence: high.
+
+## SAVE-REGION-008: Compression of a written record
+
+The game writes each record with `deflate` (compression `2`) by default. The zlib level is `6`, the
+default level of zlib, so each payload starts with the bytes `78 9C`. The dedicated server reads the
+property `region-file-compression` of `server.properties`, with the default `deflate`. The values are
+`deflate`, `lz4` and `none`. For another value, the server logs an error and keeps `deflate`. The
+integrated server always uses `deflate`. No setting changes the zlib level.
+
+The writer of mcrs uses the same default: `deflate` at level `6`. The plugin of the data layer can
+select `deflate`, `lz4` or `none`. A record that the writer writes again uses the current method,
+not the method of the old record. One exception applies: an external record whose old record is
+also external keeps the method of the old stub. Thus a crash between steps 3 and 7 of
+SAVE-REGION-005 leaves a `.mcc` file that the old stub can decode.
+
+Provenance: `source_suggested` for the game. `design` for the plugin setting. Experiment E6 agrees
+with the default property value and with the bytes `78 9C`. Kind: file format. Confidence: high.
+
+## SAVE-REGION-009: A slot with no record and a region with no file
+
+A read gives no record in these cases:
+
+- The entry of the slot is `0`. This is a slot that was never written.
+- The region file does not exist.
+- The file is shorter than `8192` bytes, and the entry of the slot is not in the file. The bytes of
+  the header that the file does not hold read as `0`.
+
+A column with no record is a column that was never saved. The world can generate it. A read never
+creates a region file or its directory. The first write to a region creates the directory and the
+file.
+
+An entry is damaged when one of these conditions is true:
+
+- Its first sector is `0` or `1`.
+- Its length is `0`.
+- Its first sector starts at or after the end of the file.
+
+A read of a damaged entry is a column that cannot be decoded (SAVE-QUARANTINE-001).
+
+Provenance: `source_suggested` for the slot with entry `0` and for the region with no file. `design`
+for the damaged entry (SAVE-DEV-013). Kind: file format. Confidence: high.
 
 ## SAVE-CHUNK-001: The layout of a column record
 
@@ -966,7 +1160,7 @@ decision #388 (SAVE-FILE-002). Kind: semantic. Confidence: high.
 ## SAVE-COLUMN-004: Write order
 
 A cold column is put into the data layer while its sections still hold their blocks. The data layer
-keeps it until its region write (SAVE-IO-004). A read request sees the dirty column before the column
+keeps it until its record write (SAVE-IO-004). A read request sees the dirty column before the column
 on disk (SAVE-IO-001). Thus a column that cooled and loads again in the same run does not read the
 older region record.
 
@@ -988,47 +1182,50 @@ The order of arrival is the order in which a dimension gives its requests to the
 order includes the read requests and the write requests of one position. The data layer keeps it.
 
 The answer to a read request is the stored column of the last write request of that position that
-arrived before the read request. This is also true when no region write of that column has run. A
+arrived before the read request. This is also true when no record write of that column has run. A
 write request that arrives after the read request does not change the answer of that read request.
 
 A read request of a dirty column gets the dirty column from memory. The data layer does not read the
-region file for this answer, and the answer needs no region write of the column. The only wait is
-the bound of SAVE-IO-002. A column stays dirty until its region write is complete. Thus a read
-request during that region write also gets the dirty column.
+region file for this answer, and the answer needs no record write of the column. The only wait is
+the bound of SAVE-IO-002. A column stays dirty until its record write is complete. Thus a read
+request during that record write also gets the dirty column.
 
-A write request can arrive during the region write of the same column. The column then stays dirty
-with the new stored column, and a later region write puts the new stored column into the file.
+A write request can arrive during the record write of the same column. The column then stays dirty
+with the new stored column, and a later record write puts the new stored column into the file.
 
 Example: the owner unloads column C after a block change in C, and C loads again in the next tick.
-The answer holds C with the change, also when no region write of C has started.
+The answer holds C with the change, also when no record write of C has started.
 
 Provenance: `design`. Reason: a player who comes back to a column must find each change that he
 made there. The game gives the same answer. Kind: semantic. Confidence: high.
 
-## SAVE-IO-002: Read requests before region writes
+## SAVE-IO-002: Read requests before record writes
 
 The data layer works in steps. A step first answers each read request that waits. Then the step
-starts at most one region write, when a dirty column exists. The answers of a step leave the data
-layer when the step ends.
+starts at most one record write, when a dirty column exists. That record write puts one column into
+its region file. The other dirty columns of that region wait for later steps. The answers of a step
+leave the data layer when the step ends.
 
-Thus a read request waits for at most two region writes. The first is the region write that runs
-when the read request arrives. The second is the region write of the step that answers it. The time
+Thus a read request waits for at most two record writes. The first is the record write that runs
+when the read request arrives. The second is the record write of the step that answers it. The time
 to answer a read request does not increase with the number of dirty columns. It also does not
 increase with the write requests that arrived first.
 
 The data layer gives each answer at the end of the step that makes the answer. It must not keep an
 answer until a later step, a flush or the requests that arrive later are complete. A flush request
-does not give region writes a higher priority than read requests (SAVE-IO-005).
+does not give record writes a higher priority than read requests (SAVE-IO-005).
 
 All read requests have the same priority in the data layer. The order in which it answers two read
 requests is unspecified. The server can put read requests in order before it sends them, for
 example the columns nearest to a player first.
 
-A constant stream of read requests does not stop the region writes. Each step starts a region write
-when a dirty column exists. A dirty column stays in memory until its region write (SAVE-IO-007).
+A constant stream of read requests does not stop the record writes. Each step starts a record write
+when a dirty column exists. One exception applies: a step that starts a force at the end of a flush
+request starts no record write (SAVE-REGION-007). A dirty column stays in memory until its record
+write (SAVE-IO-007).
 
 Provenance: `design`. Reason: the server reads a column before the world generator makes it
-(SAVE-OWNERSHIP-001). A player who moves fast must not wait for the region writes of the columns
+(SAVE-OWNERSHIP-001). A player who moves fast must not wait for the record writes of the columns
 that he left. The game gives read requests the same priority over its disk work. Kind:
 unspecified, with the bound above. Confidence: high.
 
@@ -1044,48 +1241,55 @@ column revision is the same or higher. A write request with a lower column revis
 the dirty column.
 
 Example: the periodic write of SAVE-COLUMN-002 puts column C into the data layer, and C unloads
-before its region write. The region file then gets only the stored column of the unload.
+before its record write. The region file then gets only the stored column of the unload.
 
 Provenance: `design`. Reason: the disk work follows the number of dirty positions, not the number
 of write requests. The game also keeps one pending column for each position. Kind: semantic.
 Confidence: high.
 
-## SAVE-IO-004: Region writes with no flush request
+## SAVE-IO-004: Record writes with no flush request
 
-When a dirty column exists, each step of the data layer starts the next region write after the read
+When a dirty column exists, each step of the data layer starts the next record write after the read
 requests of the step (SAVE-IO-002). The data layer does not wait for a flush request, for a timer or
 for a number of dirty columns.
 
-The write order is the order in which the positions became dirty. The next region write is the
-region of the first dirty column in this order. That region write puts all the dirty columns of the
-region into the file, also the columns that became dirty later. One region write changes one region
-file and the external files of its records (SAVE-REGION-001).
+The write order is the order in which the positions became dirty. The next record write is the
+record write of the first dirty column in this order. The other dirty columns of the same region
+keep their places in the write order. One record write changes one region file and the external
+file of its record (SAVE-REGION-001).
 
-When a region write fails, its columns stay dirty (SAVE-REGION-002). The data layer tries that
-region again only when a flush request arrives, or when a write request of a column in that region
+When a record write fails, its column stays dirty (SAVE-REGION-002). The data layer tries a failed
+column again only when a flush request arrives, or when a write request of a column in its region
 arrives. A read request or a write request of another region does not start a new attempt. For the
-new attempt, the region goes to the end of the write order. Thus a damaged region does not block the
+new attempt, the column goes to the end of the write order. Thus a damaged region does not block the
 other regions, and a failed disk does not get a loop of attempts.
 
-A failed region write with no flush request has no caller. The data layer reports it in a message
+A failed column does not stop the record writes of the other dirty columns of its region. Each of
+these columns gets its attempt at its place in the write order. A write request of the failed column
+itself also starts a new attempt. The column then goes to the end of the write order, and the place
+rule of SAVE-IO-003 does not apply.
+
+A failed record write with no flush request has no caller. The data layer reports it in a message
 that a user can see, for example the log of the server. The answer of the next flush request also
-reports it when the region write fails again (SAVE-IO-005).
+reports it when the record write fails again (SAVE-IO-005).
 
 Provenance: `design`. Reason: a change that waits in memory is lost at a crash, so the oldest
-change goes to the disk first. The game also writes in the order of the first pending column, but
-one column at a time. Kind: unspecified, with the bound "the oldest dirty column first".
+change goes to the disk first. The game also writes in the order of the first pending column. Kind:
+unspecified, with the bound "the oldest dirty column first".
 Confidence: high.
 
 ## SAVE-IO-005: Flush request
 
 A flush request is complete when each column that was dirty at its arrival is in its region file.
-A column whose region write failed after that arrival also counts. The answer states whether all of
-these region writes succeeded. When a write request replaces such a column before its region write,
-the flush puts the new stored column into the file. A write request of another position that
-arrives later does not delay the answer.
+The forces of SAVE-REGION-007 must also be complete. A column whose record write failed after that
+arrival also counts. The answer states whether all of these record writes and forces succeeded.
+When a write request replaces such a column before its record write, the flush puts the new stored
+column into the file. A write request of another position that arrives later does not delay the
+answer.
 
 During a flush, read requests keep the priority of SAVE-IO-002. A flush request does not change the
-write order of SAVE-IO-004.
+write order of SAVE-IO-004. The only exception is a failed column, which goes to the end of the
+write order for its new attempt (SAVE-IO-004).
 
 Provenance: `design`. Reason: a save-all and the shutdown need a point after which each change
 before that point is on disk. The game gives such a point in the same way. Kind: semantic.
@@ -1096,7 +1300,7 @@ Confidence: high.
 The server gives a column to the data layer with a write request at these moments:
 
 1. At the unload of the column, when SAVE-COLUMN-002 selects the column. The owner releases the
-   column at once and does not wait for its region write. The region file changes later
+   column at once and does not wait for its record write. The region file changes later
    (SAVE-IO-004).
 2. At the periodic write of SAVE-COLUMN-002, every 6000 host ticks. The server sends no flush
    request, and the tick does not wait for the data layer.
@@ -1115,8 +1319,8 @@ the tick free for the players. Kind: semantic. Confidence: high.
 
 The number of dirty columns has no limit. The data layer does not drop a write request, and a write
 request does not fail because of the number of requests that wait. The tick does not wait for a
-region write. Only the shutdown waits (SAVE-SHUTDOWN-001, step 3). When the data layer falls behind,
-the dirty columns stay in memory until their region writes. A read request of such a column follows
+record write. Only the shutdown waits (SAVE-SHUTDOWN-001, step 3). When the data layer falls behind,
+the dirty columns stay in memory until their record writes. A read request of such a column follows
 SAVE-IO-001.
 
 Provenance: `design`. Reason: a wait stops the world for each player, and a drop loses changes.
@@ -1130,7 +1334,7 @@ missing when the header entry of the column is zero. For this answer, the data l
 record. It makes no file and no directory, and it writes nothing. It reads at most the two header
 sectors of the region, and only when it does not hold them already (SAVE-REGION-002).
 
-The data layer can remember that a region file does not exist. It must forget this when a region
+The data layer can remember that a region file does not exist. It must forget this when a record
 write makes that file. The data layer has no separate request that tests whether a column exists.
 A read request gives this answer. A dirty column never reads as missing (SAVE-IO-001).
 
@@ -1153,7 +1357,8 @@ does not exist reads as missing with no quarantine. A region is quarantined at m
 run. After a successful replacement write, the server clears the in-memory quarantine mark.
 
 If the original region cannot be opened at all, the replacement starts a new region file after the
-copy. If it can be opened, the replacement rewrites the damaged record and keeps the other records.
+copy. If it can be opened, the replacement writes a new record for the damaged slot
+(SAVE-REGION-003) and keeps the other records.
 
 Provenance: `design`. Kind: durability. Confidence: high.
 
@@ -1405,8 +1610,8 @@ a column can ask the owner or the data layer for it. It can keep a copy for its 
 
 A hot column lives in a cell. When the server unloads it, the owner writes it to the data layer and
 the cell releases its sections. A later load takes the column from the data layer before the world
-generator runs. The data layer keeps a dirty column until its region write makes it durable
-(SAVE-IO-004). The number of open region files is bounded. A file that no read and no region write
+generator runs. The data layer keeps a dirty column until its record write makes it durable
+(SAVE-IO-004). The number of open region files is bounded. A file that no read and no record write
 uses is released.
 
 Provenance: `design`. Kind: architecture. Confidence: high.
@@ -1442,6 +1647,8 @@ and `flock` attempts of E2 ran by hand with a script, and the fixture does not h
 | E3 | SAVE-LOCK-001 | Let the game test a directory with no `session.lock`, and a directory whose `session.lock` the process cannot open for write. | The first directory is not locked. The second directory is locked. |
 | E4 | SAVE-LOCK-001 | Let the game hold the lock. In the same process, read `session.lock` through a second handle and close it. Then try the lock from a second process. | The second process sees no lock. The close of the second handle released the POSIX record lock of the game (SAVE-LOCK-002, step 4). |
 | E5 | SAVE-LEVEL-002 | Make a save directory with only `level.dat_old`. Let the game open it and read the world data. | The game reads the values of `level.dat_old`. Then the directory holds `level.dat` and `session.lock`, and no `level.dat_old`. |
+| E6 | SAVE-REGION-001, SAVE-REGION-006, SAVE-REGION-008 | Start the server with `tools/vanilla-server/run.sh serve`. Read the properties file that the server writes again. Read each region file of the overworld while the server runs. Stop the server with `SIGTERM` and read the files again. | The properties file holds `sync-chunk-writes=true` and `region-file-compression=deflate`. In each file, the first record starts at sector `2`, no two slots share a sector, each compression byte is `2`, and each payload starts with `78 9C`. While the server runs, the file length is not a multiple of `4096`. After the stop, it is. |
+| E7 | SAVE-REGION-003 | Keep the world of E6. Start the server jar that `tools/vanilla-server/run.sh fetch` gets, with commands on its standard input. Force-load three columns of `r.0.0.mca`. Fill parts of two of them with other blocks. Run `save-all flush` two times, and stop the server. Compare the header of `r.0.0.mca` with the header after E6. | Each slot that the game wrote again has a new first sector. No rewritten record stays in its old sectors. The record of one slot takes sectors `2` and `3`, which the record of another slot held after E6. The file is longer than after E6. |
 
 ## Unresolved
 
@@ -1575,7 +1782,7 @@ and `flock` attempts of E2 ran by hand with a script, and the fixture does not h
   writes them only while the tick has time left and fewer than 128 of its column writes wait.
 - **Reason:** SAVE-COLUMN-002 writes the changed loaded columns at fixed points, so the disk work
   does not depend on the time that is left in a tick. A crash loses the changes that no completed
-  region write holds.
+  record write holds.
 - **Visible to the client:** no. After a crash, the save of mcrs can lack changes that the game
   has written already.
 - **Bug reference:** `none`.
@@ -1592,3 +1799,53 @@ and `flock` attempts of E2 ran by hand with a script, and the fixture does not h
   player, and the world of mcrs keeps running.
 - **Bug reference:** `none`.
 - **Test:** a differential test does not compare the tick times during `save-all flush`.
+
+### SAVE-DEV-011: The `.mcc` file is renamed and forced before the header
+
+- **Rule:** SAVE-REGION-005, steps 1 to 8.
+- **Reference:** the game writes the stub and the header first, and then renames the temporary
+  file over the `.mcc` file. It never forces the temporary file or the directory.
+- **Reason:** after a crash between the header and the rename, the header of the game refers to a
+  missing or old `.mcc` file. The column is then lost, or it reads as an old payload. The order of
+  mcrs keeps the old record or the new record.
+- **Visible to the client:** no. A difference shows only in a save after a crash.
+- **Bug reference:** `none`.
+- **Test:** a differential test does not compare the order of file operations.
+
+### SAVE-DEV-012: A failed write stays dirty
+
+- **Rule:** SAVE-REGION-002, paragraph 3.
+- **Reference:** the game logs a record whose write fails and drops it. The game does not write
+  it again, unless the column changes again.
+- **Reason:** a dropped record loses the changes of a player in silence (inherited requirement
+  "Failed write").
+- **Visible to the client:** no. The save after a later record write holds the column.
+- **Bug reference:** `none`.
+- **Test:** a differential test does not inject a write error.
+
+### SAVE-DEV-013: A damaged entry is quarantined
+
+- **Rule:** SAVE-REGION-009, paragraph 3.
+- **Reference:** the game reads a damaged entry as a slot with no record. It writes `0` for that
+  entry at its next write of the header, and the world generates the column again.
+- **Reason:** a damaged entry shows a damaged region. The quarantine keeps the bytes of the region
+  before the server writes over them (SAVE-QUARANTINE-001).
+- **Visible to the client:** yes. The game generates a new column at that position. mcrs also
+  generates a new column, and it keeps a copy of the region in `quarantine/`.
+- **Bug reference:** `none`.
+- **Test:** a differential test does not use a region with a damaged entry.
+
+### SAVE-DEV-014: Files are forced only for a flush request
+
+- **Rule:** SAVE-REGION-007.
+- **Reference:** also when synchronous writes are off, the game forces a region file when it
+  closes the file. It also forces the region files at the end of the save after the start of a
+  world (SAVE-REGION-006). The default of a singleplayer world is on under Windows. The game never
+  forces a directory.
+- **Reason:** the data layer keeps at most four region files open, so a force at each close forces
+  files often in normal play. A local world uses the same setting on each system. A force of the
+  directory keeps a new or renamed file after a power loss.
+- **Visible to the client:** no. A difference shows only in a save after a crash of the operating
+  system or a power loss.
+- **Bug reference:** `none`.
+- **Test:** a differential test does not compare the forces.
