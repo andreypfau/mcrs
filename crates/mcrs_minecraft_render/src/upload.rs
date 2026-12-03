@@ -14,7 +14,7 @@ use mcrs_minecraft_mesh::{Draw, Group};
 use super::arenas::Arenas;
 use super::stats::FrameCounts;
 use super::terrain::Terrain;
-use super::texture::write_tint_square;
+use super::texture::stage_tint_square;
 use super::words::{Staged, TexelStaging, Words};
 use super::{SectionDesc, SpriteUpload, TerrainBudget};
 
@@ -217,7 +217,7 @@ pub(super) fn apply_uploads(params: &mut UploadParams, encoder: &mut CommandEnco
                 None => break,
                 Some(Upload::Tints { origin, size, data }) => {
                     let _writing = info_span!("upload tints").entered();
-                    write_tint_square(&terrain.sprites.tints, queue, origin, size, &data);
+                    stage_tint_square(&terrain.sprites.tints, origin, size, &data, &mut staged);
                     budget = budget.saturating_sub(data.len());
                     continue;
                 }

@@ -5,6 +5,7 @@ use bevy::render::renderer::{RenderDevice, RenderQueue};
 use crate::SkyUniform;
 use mcrs_minecraft_mesh::tint::BIOME_TINTS;
 
+use super::words::Staged;
 use super::{AtlasUpdate, Budget};
 
 const TINT_LAYERS: u32 = BIOME_TINTS.len() as u32;
@@ -251,39 +252,59 @@ pub(super) fn create_tints(budget: &Budget, device: &RenderDevice) -> (Texture, 
     (texture, sampler)
 }
 
-pub(super) fn write_tint_square(
+pub(super) fn stage_tint_square(
     tints: &Texture,
-    queue: &RenderQueue,
     origin: [u32; 2],
     size: u32,
     data: &[u8],
+    staged: &mut Staged,
 ) {
-    let layer = (size * size * 4) as usize;
-    for (kind, data) in (0..TINT_LAYERS).zip(data.chunks_exact(layer)) {
-        queue.write_texture(
-            TexelCopyTextureInfo {
-                texture: tints,
-                mip_level: 0,
-                origin: Origin3d {
-                    x: origin[0],
-                    y: origin[1],
-                    z: kind,
-                },
-                aspect: TextureAspect::All,
-            },
-            data,
-            TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(size * 4),
+    let row = (size * 4) as usize;
+    let pitch = pitch(size);
+    let image = pitch as usize * size as usize;
+    let layers = data
+        .chunks_exact(row * size as usize)
+        .take(TINT_LAYERS as usize);
+    let count = layers.len();
+    let Some(bytes) = BufferSize::new((image * count) as u64) else {
+        return;
+    };
+    let (buffer, offset) = staged.texels.place(bytes.get(), staged.device);
+    let mut view = staged
+        .belt
+        .write_buffer(staged.encoder, buffer, offset, bytes);
+    for (layer, src) in layers.enumerate() {
+        for (y, src) in src.chunks_exact(row).enumerate() {
+            let at = layer * image + y * pitch as usize;
+            view.slice(at..at + row).copy_from_slice(src);
+        }
+    }
+    drop(view);
+    staged.encoder.copy_buffer_to_texture(
+        TexelCopyBufferInfo {
+            buffer,
+            layout: TexelCopyBufferLayout {
+                offset,
+                bytes_per_row: Some(pitch),
                 rows_per_image: Some(size),
             },
-            Extent3d {
-                width: size,
-                height: size,
-                depth_or_array_layers: 1,
+        },
+        TexelCopyTextureInfo {
+            texture: tints,
+            mip_level: 0,
+            origin: Origin3d {
+                x: origin[0],
+                y: origin[1],
+                z: 0,
             },
-        );
-    }
+            aspect: TextureAspect::All,
+        },
+        Extent3d {
+            width: size,
+            height: size,
+            depth_or_array_layers: count as u32,
+        },
+    );
 }
 
 pub(super) fn create_lightmap(device: &RenderDevice) -> (Texture, Sampler) {
