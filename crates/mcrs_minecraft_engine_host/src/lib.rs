@@ -41,6 +41,7 @@ pub use dim_tick::{TickDimensions, TickDimensionsSet};
 pub use game_pause_host_plugin::GamePauseHostPlugin;
 pub use held_joins::HeldJoins;
 pub use join::place_joining_players;
+pub use mcrs_minecraft_region_disk::SynchronousWrites;
 pub use op_list_host_plugin::OpListHostPlugin;
 pub use player_roster::ForeignPlayers;
 pub use server_state_host_plugin::{ServerStateHostPlugin, announce_tick_state};

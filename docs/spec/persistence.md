@@ -573,23 +573,25 @@ this way:
 2. It searches from sector `2` upward for the first run of `n` free sectors.
 3. A sector is free when no entry of the header refers to it. The old record of the slot under
    write counts as used until step 9 of SAVE-REGION-005. A damaged entry (SAVE-REGION-009) refers
-   to no sector.
+   to no sector. The writer uses the file length before the record write to find damaged entries.
 4. The run that starts after the last used sector has no end. Thus the search always finds a run,
    and the file grows when the run goes past the end of the file.
 
 The writer never moves another record, never compacts the file and never makes the file shorter.
 The sectors that a replaced record frees keep their old bytes until a later record uses them.
 
-Provenance: `source_suggested`. Experiment E7 agrees with the moves and with the reuse of freed
-sectors. Kind: semantic. Confidence: high.
+Provenance: `source_suggested`. `design` for the file length that finds damaged entries. Experiment
+E7 agrees with the moves and with the reuse of freed sectors. Kind: semantic. Confidence: high.
 
 ## SAVE-REGION-004: The header of a write
 
 A write sets the entry of the slot to the first sector and the length of the new record. It sets
 the timestamp of the slot to the time of the write, in whole seconds since the Unix epoch, rounded
-down. A write does not change the entry or the timestamp of another slot.
+down. A write also sets each damaged entry (SAVE-REGION-009) to `0`, and it keeps the timestamp
+of that slot. A write does not change the entry or the timestamp of any other slot.
 
-Provenance: `source_suggested`. Kind: file format. Confidence: high.
+Provenance: `source_suggested`. `design` for the timestamp of a damaged entry. Kind: file format.
+Confidence: high.
 
 ## SAVE-REGION-005: The steps of a record write
 
@@ -601,7 +603,8 @@ A record write follows these steps. Steps 1 to 4 apply only to an external recor
 4. When synchronous writes are on, force the directory of the region.
 5. Write the record, or the stub of an external record, into its new sectors (SAVE-REGION-003).
 6. When synchronous writes are on, force the region file.
-7. Write the entry and the timestamp of the slot into the header (SAVE-REGION-004).
+7. Write the entry and the timestamp of the slot, and `0` for each damaged entry, into the header
+   (SAVE-REGION-004).
 8. When synchronous writes are on, force the region file. If this record write made the region
    file, also force the directory of the region.
 9. Make the sectors of the old record free.
@@ -611,6 +614,10 @@ The order gives this result. After a crash of the process at any step, the slot 
 record or its new record. When synchronous writes are on, this is also true for a crash of the
 operating system or a power loss. When synchronous writes are off, a power loss can damage the slot
 of a record write after the last forces of SAVE-REGION-007.
+
+On Windows, steps 4 and 8 do not force the directory (SAVE-DEV-015). After a power loss, a region
+file that a record write made can be missing. The rename of step 3 can also be missing. Then the
+stub of the slot refers to the old `.mcc` file or to no file.
 
 A column whose old record and new record are both external has a state between steps 3 and 7. In
 this state, the old stub refers to the `.mcc` file, and that file holds the new payload. A read
@@ -668,7 +675,7 @@ forces these files before it answers the flush request (SAVE-IO-005):
 - each region file and each `.mcc` file that a record write changed after the last successful
   force of that file;
 - each directory in which a record write made, renamed or deleted a file after the last successful
-  force of that directory.
+  force of that directory. On Windows, the data layer does not force a directory (SAVE-DEV-015).
 
 The command `save-all flush` and the shutdown send a flush request (SAVE-IO-006). Thus their
 columns are on the storage device before the message of success and before the exit. The periodic
@@ -692,13 +699,14 @@ property `region-file-compression` of `server.properties`, with the default `def
 `deflate`, `lz4` and `none`. For another value, the server logs an error and keeps `deflate`. The
 integrated server always uses `deflate`. No setting changes the zlib level.
 
-The writer of mcrs uses the same default: `deflate` at level `6`. The plugin of the data layer can
-select `deflate`, `lz4` or `none`. A record that the writer writes again uses the current method,
-not the method of the old record. One exception applies: an external record whose old record is
-also external keeps the method of the old stub. Thus a crash between steps 3 and 7 of
-SAVE-REGION-005 leaves a `.mcc` file that the old stub can decode.
+The writer of mcrs writes each record and each external record with `deflate` at level `6`. It does
+not use the method of the old record of the slot. The reader reads each method of SAVE-REGION-001.
 
-Provenance: `source_suggested` for the game. `design` for the plugin setting. Experiment E6 agrees
+An old stub with another method can refer to a new `.mcc` file between steps 3 and 7 of
+SAVE-REGION-005. The decode of that column then fails. The read follows SAVE-REGION-005 for a
+column whose old record and new record are both external.
+
+Provenance: `source_suggested` for the game. `design` for the writer of mcrs. Experiment E6 agrees
 with the default property value and with the bytes `78 9C`. Kind: file format. Confidence: high.
 
 ## SAVE-REGION-009: A slot with no record and a region with no file
@@ -720,7 +728,8 @@ An entry is damaged when one of these conditions is true:
 - Its length is `0`.
 - Its first sector starts at or after the end of the file.
 
-A read of a damaged entry is a column that cannot be decoded (SAVE-QUARANTINE-001).
+A read of a damaged entry is a column that cannot be decoded (SAVE-QUARANTINE-001). The next
+record write in the region sets each damaged entry to `0` (SAVE-REGION-004).
 
 Provenance: `source_suggested` for the slot with entry `0` and for the region with no file. `design`
 for the damaged entry (SAVE-DEV-013). Kind: file format. Confidence: high.
@@ -1829,7 +1838,8 @@ and `flock` attempts of E2 ran by hand with a script, and the fixture does not h
 - **Reference:** the game reads a damaged entry as a slot with no record. It writes `0` for that
   entry at its next write of the header, and the world generates the column again.
 - **Reason:** a damaged entry shows a damaged region. The quarantine keeps the bytes of the region
-  before the server writes over them (SAVE-QUARANTINE-001).
+  before the server writes over them (SAVE-QUARANTINE-001). After the copy, mcrs also writes `0`
+  for the entry at its next record write in the region (SAVE-REGION-004).
 - **Visible to the client:** yes. The game generates a new column at that position. mcrs also
   generates a new column, and it keeps a copy of the region in `quarantine/`.
 - **Bug reference:** `none`.
@@ -1844,8 +1854,22 @@ and `flock` attempts of E2 ran by hand with a script, and the fixture does not h
   forces a directory.
 - **Reason:** the data layer keeps at most four region files open, so a force at each close forces
   files often in normal play. A local world uses the same setting on each system. A force of the
-  directory keeps a new or renamed file after a power loss.
+  directory keeps a new or renamed file after a power loss. On Windows, mcrs does not force a
+  directory (SAVE-DEV-015).
 - **Visible to the client:** no. A difference shows only in a save after a crash of the operating
   system or a power loss.
+- **Bug reference:** `none`.
+- **Test:** a differential test does not compare the forces.
+
+### SAVE-DEV-015: A directory is not forced on Windows
+
+- **Rule:** SAVE-REGION-005, steps 4 and 8, and SAVE-REGION-007.
+- **Reference:** the game never forces a directory (SAVE-REGION-006).
+- **Reason:** the owner decided to keep the force of a directory out of the writer on Windows. On
+  every other system, mcrs forces the directory as SAVE-REGION-005 and SAVE-REGION-007 state.
+- **Visible to the client:** no. On Windows, a region file that a record write made, or the rename
+  of a `.mcc` file, can be missing after a power loss. A column with no region file reads as
+  SAVE-REGION-009 states. A column whose stub refers to a missing `.mcc` file cannot be decoded
+  (SAVE-QUARANTINE-001).
 - **Bug reference:** `none`.
 - **Test:** a differential test does not compare the forces.

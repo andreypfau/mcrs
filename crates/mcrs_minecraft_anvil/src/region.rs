@@ -37,6 +37,7 @@ pub struct RegionFile {
     pub(crate) len: u64,
     pub(crate) handle: Handle,
     pub(crate) used: Vec<Record>,
+    pub(crate) damaged: Vec<usize>,
     pub(crate) payload: Vec<u8>,
 }
 
@@ -75,14 +76,12 @@ impl RegionFile {
             .metadata()
             .map_err(|source| at(ErrorKind::Io(source)))?
             .len();
-        if len < HEADER_BYTES as u64 {
-            return Err(at(ErrorKind::ShortHeader {
-                len: usize::try_from(len).unwrap_or(usize::MAX),
-            }));
-        }
-        let mut bytes = vec![0; HEADER_BYTES];
-        file.read_exact(&mut bytes)
+        let mut bytes = Vec::with_capacity(HEADER_BYTES);
+        Read::by_ref(&mut file)
+            .take(HEADER_BYTES as u64)
+            .read_to_end(&mut bytes)
             .map_err(|source| at(ErrorKind::Io(source)))?;
+        bytes.resize(HEADER_BYTES, 0);
         Ok(Self {
             path: path.to_path_buf(),
             pos,
@@ -90,6 +89,7 @@ impl RegionFile {
             len,
             handle: Handle::Read(file),
             used: Vec::new(),
+            damaged: Vec::new(),
             payload: Vec::new(),
         })
     }
@@ -102,6 +102,7 @@ impl RegionFile {
             len: HEADER_BYTES as u64,
             handle: Handle::New,
             used: Vec::new(),
+            damaged: Vec::new(),
             payload: Vec::new(),
         }
     }
@@ -276,11 +277,12 @@ impl Record {
 }
 
 fn read_sectors(mut file: &File, record: Record) -> std::io::Result<Vec<u8>> {
-    let mut bytes = vec![0; record.count as usize * SECTOR_BYTES];
+    let len = u64::from(record.count) * SECTOR_BYTES as u64;
+    let mut bytes = Vec::with_capacity(usize::try_from(len).unwrap_or(0));
     file.seek(SeekFrom::Start(
         u64::from(record.sector) * SECTOR_BYTES as u64,
     ))?;
-    file.read_exact(&mut bytes)?;
+    file.take(len).read_to_end(&mut bytes)?;
     Ok(bytes)
 }
 
@@ -391,6 +393,7 @@ mod tests {
         assert_eq!(region.read_nbt(kept).unwrap(), Some(vec![7]));
         assert_eq!(region.read_nbt(replaced).unwrap(), Some(vec![1]));
         assert_eq!(entry(&region, replaced).sector, HEADER_SECTORS + 1);
+        assert_eq!(region.header_entry(slot_index(broken)), 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -529,6 +532,94 @@ mod tests {
         region.commit(placed, SynchronousWrites::On).unwrap();
         let reopened = RegionFile::open(&path).unwrap();
         assert_eq!(reopened.read_nbt(pos).unwrap(), Some(noise(9_000, 1)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_header_write_keeps_the_sectors_of_the_old_record() {
+        let dir = temp_dir("failed-header");
+        let path = dir.join("r.0.0.mca");
+        let (kept, other) = (ColumnPos::new(0, 0), ColumnPos::new(1, 0));
+        let mut region = RegionFile::create(RegionPos::new(0, 0), &path);
+        region
+            .write_record(kept, b"old", SynchronousWrites::Off)
+            .unwrap();
+        let placed = region
+            .write_data(kept, b"new", SynchronousWrites::Off)
+            .unwrap();
+        region.handle = Handle::Read(File::open(&path).unwrap());
+        assert!(region.commit(placed, SynchronousWrites::Off).is_err());
+
+        region.handle = Handle::ReadWrite(
+            std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(&path)
+                .unwrap(),
+        );
+        region
+            .write_record(other, b"other", SynchronousWrites::Off)
+            .unwrap();
+
+        let reopened = RegionFile::open(&path).unwrap();
+        assert_eq!(reopened.read_nbt(kept).unwrap(), Some(b"old".to_vec()));
+        assert_eq!(reopened.read_nbt(other).unwrap(), Some(b"other".to_vec()));
+        assert_ne!(
+            entry(&reopened, other).sector,
+            entry(&reopened, kept).sector
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_shorter_than_the_header_opens_with_no_records_and_takes_a_write() {
+        let dir = temp_dir("short-header");
+        let path = dir.join("r.0.0.mca");
+        let pos = ColumnPos::new(3, 4);
+        for len in [0, 100, SECTOR_BYTES, HEADER_BYTES - 1] {
+            std::fs::write(&path, vec![0u8; len]).unwrap();
+            let mut region = RegionFile::open(&path).unwrap();
+            assert_eq!(region.present().count(), 0, "{len} bytes");
+            assert_eq!(region.read_nbt(pos).unwrap(), None, "{len} bytes");
+
+            region
+                .write_record(pos, b"column", SynchronousWrites::Off)
+                .unwrap();
+
+            let reopened = RegionFile::open(&path).unwrap();
+            assert_eq!(
+                reopened.read_nbt(pos).unwrap(),
+                Some(b"column".to_vec()),
+                "{len} bytes"
+            );
+            assert_eq!(entry(&reopened, pos).sector, HEADER_SECTORS, "{len} bytes");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_short_last_sector_reads_up_to_the_record_length() {
+        let dir = temp_dir("short-sector");
+        let path = dir.join("r.0.0.mca");
+        let pos = ColumnPos::new(0, 0);
+        let payload = noise(100, 3);
+        let mut bytes = vec![0u8; HEADER_BYTES];
+        put_be(&mut bytes, 0, (HEADER_SECTORS << 8) | 1);
+        bytes.extend_from_slice(&(payload.len() as i32 + 1).to_be_bytes());
+        bytes.push(3);
+        bytes.extend_from_slice(&payload);
+        let record_end = bytes.len();
+        for (len, read) in [(record_end, Some(payload.clone())), (record_end - 1, None)] {
+            std::fs::write(&path, &bytes[..len]).unwrap();
+            let result = RegionFile::open(&path).unwrap().read_nbt(pos);
+            match read {
+                Some(payload) => assert_eq!(result.unwrap(), Some(payload), "{len} bytes"),
+                None => assert!(
+                    matches!(result, Err(ErrorKind::PayloadLength { .. })),
+                    "{len} bytes: {result:?}"
+                ),
+            }
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

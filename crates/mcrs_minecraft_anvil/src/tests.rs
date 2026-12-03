@@ -1708,18 +1708,6 @@ fn a_record_of_no_sectors_is_a_damaged_slot() {
 }
 
 #[test]
-fn a_truncated_header_is_rejected_at_open() {
-    let fixture = Fixture::new("short_header");
-    let path = fixture.dir.join("r.0.0.mca");
-    std::fs::write(&path, vec![0u8; 100]).unwrap();
-    let err = RegionFile::open(&path).unwrap_err();
-    assert!(
-        matches!(err.kind, ErrorKind::ShortHeader { len: 100 }),
-        "{err}"
-    );
-}
-
-#[test]
 fn the_index_formulas_match_the_reference() {
     assert_eq!(Blocks::index(0, 0, 0), 0);
     assert_eq!(Blocks::index(1, 0, 0), 1);

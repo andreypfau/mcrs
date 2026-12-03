@@ -2,10 +2,9 @@ use std::path::PathBuf;
 
 use bevy_app::{App, AppExit, Plugin, PreStartup};
 use bevy_math::DVec3;
-use mcrs_minecraft_anvil::SynchronousWrites;
 use mcrs_minecraft_engine::EnginePlugin;
 use mcrs_minecraft_engine_columns::HeightmapPredicatesPlugin;
-use mcrs_minecraft_engine_host::SynchronousChunkWrites;
+use mcrs_minecraft_engine_host::{SynchronousChunkWrites, SynchronousWrites};
 use mcrs_minecraft_engine_shared::{
     DefaultGameMode, DefaultOpLevel, OpList, PlayerOpLevel, SpawnOverride,
 };

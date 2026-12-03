@@ -6,10 +6,11 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use mcrs_engine_store::{ChunkVersion, DiskStore, ForceOutcome, VersionedChunk};
+pub use mcrs_minecraft_anvil::SynchronousWrites;
+
 use mcrs_minecraft_anvil::{
     AnvilError, Chunk, ErrorKind, Heightmaps, PaletteLookup, PaletteNames, Properties, RegionFile,
-    SavedBlockTick, SavedFluidTick, Section, SynchronousWrites, Unforced, force_directory,
-    write_chunk,
+    SavedBlockTick, SavedFluidTick, Section, Unforced, force_directory, write_chunk,
 };
 use mcrs_minecraft_biome_file::BiomeFile;
 use mcrs_minecraft_block::block_keys::Block;
@@ -358,7 +359,13 @@ impl RegionDisk {
             .open
             .get_mut(&at)
             .ok_or(RegionDiskError::NoRegion(at))?;
-        let unforced = region.write_record(key, &nbt, self.sync)?;
+        let unforced = match region.write_record(key, &nbt, self.sync) {
+            Ok(unforced) => unforced,
+            Err(error) => {
+                self.open.remove(&at);
+                return Err(error.into());
+            }
+        };
         self.note_unforced(at, key, unforced);
         Ok(())
     }
@@ -1388,7 +1395,7 @@ mod tests {
     }
 
     #[test]
-    fn a_region_that_cannot_be_opened_is_replaced_after_its_copy() {
+    fn a_region_shorter_than_its_header_reads_as_no_record_and_takes_a_write() {
         let dir = temp_dir("short_header");
         let _ = std::fs::remove_dir_all(&dir);
         let pos = ColumnPos::new(0, 0);
@@ -1396,7 +1403,7 @@ mod tests {
         std::fs::write(dir.join("region/r.0.0.mca"), [0u8; 2]).unwrap();
         let mut disk = disk_with_quarantine(&dir);
         assert!(disk.read(pos).unwrap().is_none());
-        assert!(dir.join("quarantine/r.0.0/attempt-1/r.0.0.mca").is_file());
+        assert!(!dir.join("quarantine").exists());
 
         write(
             &mut disk,
@@ -1412,29 +1419,6 @@ mod tests {
             read.sections[0].blocks.get_cell(0, 0, 0),
             Some(test_corpus().0.default_state_of(Block::Dirt.id()))
         );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn a_flush_copies_a_region_that_fails_to_open_before_replacing_it() {
-        let dir = temp_dir("flush_short_header");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("region")).unwrap();
-        std::fs::write(dir.join("region/r.0.0.mca"), [0u8; 2]).unwrap();
-        std::fs::write(dir.join("region/c.5.5.mcc"), b"external").unwrap();
-        let mut disk = disk_with_quarantine(&dir);
-        write(
-            &mut disk,
-            ColumnPos::new(0, 0),
-            VersionedChunk {
-                version: ChunkVersion::default(),
-                chunk: column(Block::Dirt, biome(), ChunkStatus::Full),
-            },
-        )
-        .unwrap();
-        let attempt = dir.join("quarantine/r.0.0/attempt-1");
-        assert!(attempt.join("r.0.0.mca").is_file());
-        assert!(attempt.join("c.5.5.mcc").is_file());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

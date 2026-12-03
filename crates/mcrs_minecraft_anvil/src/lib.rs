@@ -54,8 +54,6 @@ pub enum ErrorKind {
     Io(#[from] std::io::Error),
     #[error("file name is not `r.<x>.<z>.mca`")]
     FileName,
-    #[error("{len} bytes, shorter than the 8192-byte header")]
-    ShortHeader { len: usize },
     #[error(
         "chunk {x},{z} belongs to region {chunk_region_x},{chunk_region_z}, not {region_x},{region_z}"
     )]

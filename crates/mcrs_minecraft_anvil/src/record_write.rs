@@ -4,8 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use flate2::Compression;
-use flate2::write::{GzEncoder, ZlibEncoder};
-use lz4_java_wrc::Lz4BlockOutput;
+use flate2::write::ZlibEncoder;
 use mcrs_minecraft_core::RegionPos;
 use mcrs_voxel::ColumnPos;
 
@@ -19,10 +18,7 @@ use crate::synchronous_writes::SynchronousWrites;
 use crate::unforced::Unforced;
 use crate::{AnvilError, ErrorKind};
 
-const GZIP: u8 = 1;
 const ZLIB: u8 = 2;
-const NO_COMPRESSION: u8 = 3;
-const LZ4: u8 = 4;
 const ZLIB_LEVEL: u32 = 6;
 const MAX_RECORD_SECTORS: usize = 255;
 const MAX_FIRST_SECTOR: u32 = (1 << 24) - 1;
@@ -71,9 +67,8 @@ impl RegionFile {
                 region_z: self.pos.z,
             }));
         }
-        let old_method = self.external_method(pos);
         let mut payload = std::mem::take(&mut self.payload);
-        let written = self.place(pos, nbt, old_method, &mut payload, sync);
+        let written = self.place(pos, nbt, &mut payload, sync);
         self.payload = payload;
         written
     }
@@ -82,25 +77,16 @@ impl RegionFile {
         &mut self,
         pos: ColumnPos,
         nbt: &[u8],
-        old_method: Option<u8>,
         payload: &mut Vec<u8>,
         sync: SynchronousWrites,
     ) -> Result<PlacedRecord, AnvilError> {
-        compress(ZLIB, nbt, payload).map_err(|source| self.error(ErrorKind::Io(source)))?;
-        let mut method = ZLIB;
+        compress(nbt, payload).map_err(|source| self.error(ErrorKind::Io(source)))?;
         let sectors = (CHUNK_HEADER_BYTES + payload.len()).div_ceil(SECTOR_BYTES);
         let stored = if sectors > MAX_RECORD_SECTORS {
             Stored::External
         } else {
             Stored::InRegion
         };
-        if stored == Stored::External
-            && let Some(old) = old_method
-            && old != ZLIB
-        {
-            method = old;
-            compress(method, nbt, payload).map_err(|source| self.error(ErrorKind::Io(source)))?;
-        }
         let (count, length, body): (usize, usize, &[u8]) = match stored {
             Stored::External => (1, 1, &[]),
             Stored::InRegion => (sectors, payload.len() + 1, payload),
@@ -122,8 +108,8 @@ impl RegionFile {
         }
         if let Some(version) = head.get_mut(4) {
             *version = match stored {
-                Stored::External => method | EXTERNAL_STREAM_FLAG,
-                Stored::InRegion => method,
+                Stored::External => ZLIB | EXTERNAL_STREAM_FLAG,
+                Stored::InRegion => ZLIB,
             };
         }
         let start = u64::from(sector) * SECTOR_BYTES as u64;
@@ -154,16 +140,24 @@ impl RegionFile {
             .duration_since(UNIX_EPOCH)
             .map_or(0, |duration| duration.as_secs() as u32);
         let created = matches!(self.handle, Handle::Created(_));
+        self.damaged.retain(|&slot| slot != placed.slot);
         let header = self.handle.file().map_or_else(
             || Err(no_handle()),
             |file| {
+                for &slot in &self.damaged {
+                    write_at(file, slot * 4, &[0; 4])?;
+                }
                 write_at(file, placed.slot * 4, &entry.to_be_bytes())?;
                 write_at(file, SECTOR_BYTES + placed.slot * 4, &now.to_be_bytes())
             },
         );
+        header.map_err(|source| self.error(ErrorKind::Io(source)))?;
+        for &slot in &self.damaged {
+            put_be(&mut self.bytes, slot * 4, 0);
+        }
+        self.damaged.clear();
         put_be(&mut self.bytes, placed.slot * 4, entry);
         put_be(&mut self.bytes, SECTOR_BYTES + placed.slot * 4, now);
-        header.map_err(|source| self.error(ErrorKind::Io(source)))?;
         if sync == SynchronousWrites::On {
             let forced = self
                 .handle
@@ -217,12 +211,6 @@ impl RegionFile {
         }
     }
 
-    fn external_method(&self, pos: ColumnPos) -> Option<u8> {
-        let record = self.record(pos).ok().flatten()?;
-        let version = record.read_version(self.handle.file()?)?;
-        (version & EXTERNAL_STREAM_FLAG != 0).then_some(version & !EXTERNAL_STREAM_FLAG)
-    }
-
     fn write_external(
         &self,
         pos: ColumnPos,
@@ -262,7 +250,7 @@ impl RegionFile {
                     .read(true)
                     .write(true)
                     .create(true)
-                    .truncate(true)
+                    .truncate(false)
                     .open(&self.path)?;
                 file.write_all(&self.bytes)?;
                 Handle::Created(file)
@@ -284,17 +272,21 @@ impl RegionFile {
     fn first_fit(&mut self, count: u32) -> Option<u32> {
         let file_sectors = self.len.div_ceil(SECTOR_BYTES as u64);
         self.used.clear();
+        self.damaged.clear();
         for slot in 0..SLOTS {
             let entry = self.header_entry(slot) as u32;
             let record = Record {
                 sector: entry >> 8,
                 count: entry & 0xff,
             };
-            if entry == 0
-                || record.sector < HEADER_SECTORS
+            if entry == 0 {
+                continue;
+            }
+            if record.sector < HEADER_SECTORS
                 || record.count == 0
                 || u64::from(record.sector) >= file_sectors
             {
+                self.damaged.push(slot);
                 continue;
             }
             self.used.push(record);
@@ -347,31 +339,9 @@ fn write_record_bytes(
     Ok(())
 }
 
-fn compress(method: u8, nbt: &[u8], out: &mut Vec<u8>) -> io::Result<()> {
+fn compress(nbt: &[u8], out: &mut Vec<u8>) -> io::Result<()> {
     out.clear();
-    match method {
-        GZIP => {
-            let mut encoder = GzEncoder::new(out, Compression::new(ZLIB_LEVEL));
-            encoder.write_all(nbt)?;
-            encoder.finish().map(drop)
-        }
-        ZLIB => {
-            let mut encoder = ZlibEncoder::new(out, Compression::new(ZLIB_LEVEL));
-            encoder.write_all(nbt)?;
-            encoder.finish().map(drop)
-        }
-        NO_COMPRESSION => {
-            out.extend_from_slice(nbt);
-            Ok(())
-        }
-        LZ4 => {
-            let mut encoder = Lz4BlockOutput::new(out);
-            encoder.write_all(nbt)?;
-            encoder.flush()
-        }
-        _ => Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "the old external record has a compression with no writer",
-        )),
-    }
+    let mut encoder = ZlibEncoder::new(out, Compression::new(ZLIB_LEVEL));
+    encoder.write_all(nbt)?;
+    encoder.finish().map(drop)
 }
