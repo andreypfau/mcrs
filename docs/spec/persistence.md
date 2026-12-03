@@ -1629,8 +1629,9 @@ also after a dirty column arrived. The data layer forgets the position when a la
 succeeds.
 
 A batch and a flush write only dirty columns. A provisional column never becomes ready and never
-goes into a batch (SAVE-IO-004). A save-all writes the loaded columns of the world (SAVE-COLUMN-004), and no
-provisional column. At shutdown, the provisional columns go away with no write.
+goes into a batch (SAVE-IO-004). A save-all writes the loaded columns of the world
+(SAVE-COLUMN-004), and no provisional column. At shutdown, the provisional columns go away with no
+write.
 
 Results:
 
@@ -1660,10 +1661,11 @@ A provisional column ends in one of these ways:
 4. The data layer answered a read of the position as unreadable, because the quarantine copy
    failed (SAVE-QUARANTINE-001). The column can become a dirty column as item 1 or item 2 state.
    No write of that column changes the region file. A flush, an unload and a save-all leave the
-   record at that position as it is (SAVE-QUARANTINE-001). A flush drops a dirty column at that
-   position, and the region file does not change. The next read of the position in interest makes
-   the world generator generate the column again. Thus the world generator makes the column one
-   time after each flush while the column stays in interest.
+   record at that position as it is (SAVE-QUARANTINE-001). The data layer drops a dirty column at
+   that position with no record write (SAVE-IO-010, case 2), and the region file does not change.
+   The next read of the position in interest makes the world generator generate the column again.
+   Thus the world generator makes the column one time after each such drop while the column stays
+   in interest.
 
 Provenance: `design`. Kind: semantic. Confidence: high.
 
