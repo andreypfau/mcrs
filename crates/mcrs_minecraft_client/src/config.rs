@@ -28,6 +28,9 @@ const MODEL_MB_PER_FILE: usize = 208;
 #[cfg(target_family = "wasm")]
 const FACE_MB_PER_FILE: usize = 80;
 
+#[cfg(not(target_family = "wasm"))]
+const UPLOAD_MB: usize = 16;
+#[cfg(target_family = "wasm")]
 const UPLOAD_MB: usize = 4;
 
 #[cfg(not(target_family = "wasm"))]
