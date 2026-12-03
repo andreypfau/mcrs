@@ -5,20 +5,14 @@ use mcrs_engine_link::{Stage, Step, TaskId, TaskOutcome};
 use rustc_hash::{FxHashMap, FxHashSet};
 use tracing::error;
 
-use crate::batch_record::BatchRecord;
+use crate::BatchRecord;
 use crate::chunk_version::ChunkVersion;
-use crate::dirty::{Attempt, Dirty, EncodeState};
-use crate::disk_read::DiskRead;
-use crate::disk_store::DiskStore;
-use crate::encode_end::EncodeEnd;
-use crate::encoding::Encoding;
-use crate::force_outcome::ForceOutcome;
-use crate::record_decision::RecordDecision;
-use crate::record_size::RecordSize;
 use crate::store_input::StoreInput;
 use crate::store_output::StoreOutput;
 use crate::versioned_chunk::VersionedChunk;
-use crate::write_order::{WriteOrder, WritePlace};
+use crate::write::{Attempt, Dirty, EncodeState};
+use crate::write::{WriteOrder, WritePlace};
+use crate::{DiskRead, DiskStore, EncodeEnd, Encoding, ForceOutcome, RecordDecision, RecordSize};
 
 const ENCODES_AHEAD: usize = 32;
 const BATCH_RECORDS: usize = 32;
@@ -971,15 +965,21 @@ mod tests {
         StoreInput::PutProvisional { key, chunk }
     }
 
-    #[test]
-    fn a_provisional_chunk_answers_reads_until_a_written_one_or_its_last_holder_ends_it() {
+    type ProvisionalCase = (
+        &'static str,
+        Vec<u32>,
+        Vec<StoreInput<u32, &'static str>>,
+        Vec<StageOutput<u32, &'static str>>,
+    );
+
+    fn provisional_cases() -> Vec<ProvisionalCase> {
         use StageOutput::Answer;
         use StoreInput::{Flush, Get, Release};
         let held = |chunk| Answer(StoreOutput::Provisional { key: 1, chunk });
         let missing = Answer(StoreOutput::Missing { key: 1 });
         let unreadable = Answer(StoreOutput::Unreadable { key: 1 });
         let settled = |chunk| StoreInput::Settle { key: 1, chunk };
-        let cases: Vec<(&str, Vec<u32>, Vec<StoreInput<u32, &'static str>>, Vec<_>)> = vec![
+        vec![
             (
                 "a flush keeps it and writes nothing",
                 vec![],
@@ -1065,8 +1065,12 @@ mod tests {
                 ],
                 vec![held("gen"), held("gen"), missing],
             ),
-        ];
-        for (name, unreadable, inputs, expected) in cases {
+        ]
+    }
+
+    #[test]
+    fn a_provisional_chunk_answers_reads_until_a_written_one_or_its_last_holder_ends_it() {
+        for (name, unreadable, inputs, expected) in provisional_cases() {
             let disk = MapDisk {
                 unreadable,
                 ..MapDisk::default()

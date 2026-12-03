@@ -10,21 +10,18 @@ use crate::chunk_read::ChunkRead;
 use crate::directory_entry::DirectoryEntry;
 use crate::method_recovery::MethodRecovery;
 use crate::palette::PaletteLookup;
+use crate::placed_record::PlacedRecord;
 use crate::record_method::RecordMethod;
-use crate::record_write::PlacedRecord;
+use crate::region_layout::{
+    CHUNK_HEADER_BYTES, EXTERNAL_STREAM_FLAG, HEADER_BYTES, HEADER_SECTORS, SECTOR_BYTES,
+};
+use crate::sector_record::Record;
 use crate::{AnvilError, ErrorKind};
 use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_core::RegionPos;
 use mcrs_voxel::ColumnPos;
 
-pub const SECTOR_BYTES: usize = 4096;
 pub const REGION_SIDE: i32 = 32;
-
-pub(crate) const HEADER_SECTORS: u32 = 2;
-pub(crate) const HEADER_BYTES: usize = HEADER_SECTORS as usize * SECTOR_BYTES;
-pub(crate) const CHUNK_HEADER_BYTES: usize = 5;
-pub(crate) const EXTERNAL_STREAM_FLAG: u8 = 128;
-pub(crate) const MAX_RECORD_SECTORS: usize = 255;
 
 impl std::fmt::Debug for RegionFile {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -63,12 +60,6 @@ impl Handle {
             Self::Read(file) | Self::ReadWrite(file) => Some(file),
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Record {
-    pub(crate) sector: u32,
-    pub(crate) count: u32,
 }
 
 impl RegionFile {
@@ -372,16 +363,6 @@ fn record_method(id: u8, x: i32, z: i32) -> Result<RecordMethod, ErrorKind> {
     }
 }
 
-impl Record {
-    pub(crate) fn read_version(self, mut file: &File) -> Option<u8> {
-        let offset = u64::from(self.sector) * SECTOR_BYTES as u64 + 4;
-        file.seek(SeekFrom::Start(offset)).ok()?;
-        let mut version = [0];
-        file.read_exact(&mut version).ok()?;
-        Some(version[0])
-    }
-}
-
 fn read_sectors(mut file: &File, record: Record) -> std::io::Result<Vec<u8>> {
     let len = u64::from(record.count) * SECTOR_BYTES as u64;
     let mut bytes = Vec::with_capacity(usize::try_from(len).unwrap_or(0));
@@ -440,7 +421,7 @@ pub(crate) fn decompress(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{RecordPayload, RegionRecord, SynchronousWrites};
+    use crate::{HeldHeader, RecordPayload, RegionRecord, SynchronousWrites};
 
     fn deflated(nbt: &[u8]) -> RecordPayload {
         RecordPayload::compress(nbt, crate::RecordCompression::Zlib).unwrap()
@@ -895,7 +876,7 @@ mod tests {
         region.handle = Handle::Read(File::open(&path).unwrap());
         assert!(region.commit_batch(SynchronousWrites::Off).is_err());
 
-        let mut reopened = region.into_held().reopen().unwrap();
+        let mut reopened = HeldHeader::from(region).reopen().unwrap();
         let written = reopened
             .write_record(pos, &deflated(b"second"), SynchronousWrites::Off)
             .unwrap();

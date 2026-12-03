@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::mem;
+use std::pin::pin;
 
 use bevy_app::{App, Last, MainScheduleOrder, Plugin, SubApp};
 use bevy_ecs::change_detection::DetectChanges;
@@ -12,6 +13,7 @@ use bevy_math::DVec3;
 use bevy_platform::cell::SyncCell;
 use bevy_tasks::AsyncComputeTaskPool;
 use bevy_tasks::block_on;
+use bevy_tasks::futures::check_ready;
 use mcrs_engine_cell::{BoxPartition, CellId, CellIndex, Cells, Placement, Tick};
 use mcrs_engine_store::{
     BatchRecord, DiskRead, DiskStore, EncodeEnd, Encoding, ForceOutcome, MemoryDisk,
@@ -84,6 +86,7 @@ impl Plugin for DimCellsPlugin {
 pub struct DimCells {
     worlds: SyncCell<Worlds>,
     dims: BTreeMap<Entity, Dim>,
+    closing: Vec<ClosingStore>,
     cells: BTreeMap<CellId, Cell>,
     sessions: FxHashMap<PlayerSession, CellId>,
     tick: Tick,
@@ -103,6 +106,11 @@ enum SavePhase {
 pub struct ReportedView {
     pub label: Entity,
     pub view: PlayerView,
+}
+
+struct ClosingStore {
+    label: Entity,
+    store: SharedStore<ColumnDisk, CellId>,
 }
 
 struct Dim {
@@ -242,6 +250,7 @@ impl Default for DimCells {
         Self {
             worlds: SyncCell::new(Worlds::default()),
             dims: BTreeMap::new(),
+            closing: Vec::new(),
             cells: BTreeMap::new(),
             sessions: FxHashMap::default(),
             tick: Tick::default(),
@@ -335,6 +344,7 @@ impl DimCells {
     }
 
     pub(crate) fn set_disk(&mut self, label: Entity, disk: ColumnDisk) {
+        self.finish_all_closing();
         if let Some(dim) = self.dims.get_mut(&label) {
             dim.store = SharedStore::new(disk, Placement::Thread);
         }
@@ -354,13 +364,39 @@ impl DimCells {
         let cells = &self.cells;
         self.sessions.retain(|_, cell| cells.contains_key(cell));
         dim.store.request_flush();
-        if !block_on(dim.store.flushed()) {
-            tracing::error!(
-                ?label,
-                "the columns of a closed dimension were not all written"
-            );
-        }
+        self.closing.push(ClosingStore {
+            label,
+            store: dim.store,
+        });
         true
+    }
+
+    fn finish_all_closing(&mut self) {
+        for mut closing in mem::take(&mut self.closing) {
+            if !block_on(closing.store.flushed()) {
+                tracing::error!(
+                    label = ?closing.label,
+                    "the columns of a closed dimension were not all written"
+                );
+            }
+        }
+    }
+
+    fn settle_closing(&mut self) {
+        self.closing.retain_mut(
+            |closing| match check_ready(&mut pin!(closing.store.flushed())) {
+                None => true,
+                Some(written) => {
+                    if !written {
+                        tracing::error!(
+                            label = ?closing.label,
+                            "the columns of a closed dimension were not all written"
+                        );
+                    }
+                    false
+                }
+            },
+        );
     }
 
     #[cfg(feature = "world-access")]
@@ -687,6 +723,7 @@ impl DimCells {
         autosave: bool,
         mut input: impl FnMut(CellId, Option<SaveRequest>) -> DimInput,
     ) {
+        self.settle_closing();
         let save_all = self.save == SavePhase::Requested;
         let request = if save_all {
             Some(SaveRequest::All)
@@ -751,6 +788,10 @@ impl DimCells {
         for dim in self.dims.values_mut() {
             ok &= block_on(dim.store.flushed());
         }
+        for closing in &mut self.closing {
+            ok &= block_on(closing.store.flushed());
+        }
+        self.closing.clear();
         self.save = SavePhase::Complete;
         self.save_failed |= !ok;
     }

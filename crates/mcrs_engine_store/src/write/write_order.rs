@@ -3,10 +3,8 @@ use std::collections::VecDeque;
 
 use rustc_hash::FxHashMap;
 
-use crate::dirty::Dirty;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct WritePlace(u64);
+use super::dirty::Dirty;
+use super::write_place::WritePlace;
 
 pub(crate) struct Queued<K> {
     pub(crate) key: K,
@@ -22,13 +20,13 @@ impl<K: Copy + Eq + Hash> WriteOrder<K> {
     pub(crate) fn new() -> Self {
         Self {
             queue: VecDeque::new(),
-            next_place: WritePlace(0),
+            next_place: WritePlace::FIRST,
         }
     }
 
     pub(crate) fn take_place(&mut self) -> WritePlace {
         let place = self.next_place;
-        self.next_place = WritePlace(place.0.saturating_add(1));
+        self.next_place = place.following();
         place
     }
 

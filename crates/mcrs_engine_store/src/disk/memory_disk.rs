@@ -5,12 +5,8 @@ use core::marker::PhantomData;
 
 use rustc_hash::FxHashMap;
 
-use crate::batch_record::BatchRecord;
-use crate::disk_read::DiskRead;
-use crate::disk_store::DiskStore;
-use crate::encode_end::EncodeEnd;
-use crate::encoding::Encoding;
 use crate::versioned_chunk::{VersionedChunk, keep_latest};
+use crate::{BatchRecord, DiskRead, DiskStore, EncodeEnd, Encoding};
 
 #[derive(Debug)]
 pub struct MemoryDisk<K, C, E = Infallible> {
