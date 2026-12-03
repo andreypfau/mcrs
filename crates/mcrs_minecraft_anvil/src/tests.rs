@@ -75,6 +75,10 @@ fn build_region(slots: &[(i32, i32, u8, Vec<u8>)]) -> Vec<u8> {
     header
 }
 
+fn deflated(nbt: &[u8]) -> crate::RecordPayload {
+    crate::RecordPayload::deflate(nbt).unwrap()
+}
+
 fn compress(version: u8, nbt: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     match version {
@@ -1978,7 +1982,7 @@ pub(crate) mod write {
         std::fs::copy(region.path(), &out).unwrap();
         let mut copy = RegionFile::open(&out).unwrap();
         for (pos, nbt) in replaced {
-            copy.write_record(*pos, nbt, SynchronousWrites::Off)
+            copy.write_record(*pos, &deflated(nbt), SynchronousWrites::Off)
                 .unwrap();
         }
         RegionFile::open(out).unwrap()
@@ -2308,7 +2312,7 @@ pub(crate) mod write {
 
         for (pos, nbt) in &replaced {
             region
-                .write_record(*pos, nbt, SynchronousWrites::On)
+                .write_record(*pos, &deflated(nbt), SynchronousWrites::On)
                 .unwrap();
         }
         assert_eq!(region.bytes_held(), 2 * SECTOR_BYTES);
@@ -2335,7 +2339,7 @@ pub(crate) mod write {
         for x in [0, 1] {
             let nbt = nbt_bytes(&chunk_nbt(x, 0, Vec::new()));
             region
-                .write_record(ColumnPos::new(x, 0), &nbt, SynchronousWrites::On)
+                .write_record(ColumnPos::new(x, 0), &deflated(&nbt), SynchronousWrites::On)
                 .unwrap();
         }
 
@@ -2391,7 +2395,7 @@ pub(crate) mod write {
         let before = std::fs::read(region.path()).unwrap();
 
         region
-            .write_record(pos, &nbt, SynchronousWrites::Off)
+            .write_record(pos, &deflated(&nbt), SynchronousWrites::Off)
             .unwrap();
 
         let after = std::fs::read(region.path()).unwrap();

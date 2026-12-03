@@ -3,13 +3,12 @@ use std::io::{self, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use flate2::Compression;
-use flate2::write::ZlibEncoder;
 use mcrs_minecraft_core::RegionPos;
 use mcrs_voxel::ColumnPos;
 
 use crate::atomic::temp_path;
 use crate::force_directory::force_directory;
+use crate::record_payload::RecordPayload;
 use crate::region::{
     CHUNK_HEADER_BYTES, EXTERNAL_STREAM_FLAG, HEADER_SECTORS, Handle, Record, RegionFile,
     SECTOR_BYTES, put_be, slot_index,
@@ -18,8 +17,6 @@ use crate::synchronous_writes::SynchronousWrites;
 use crate::unforced::Unforced;
 use crate::{AnvilError, ErrorKind};
 
-const ZLIB: u8 = 2;
-const ZLIB_LEVEL: u32 = 6;
 const MAX_RECORD_SECTORS: usize = 255;
 const MAX_FIRST_SECTOR: u32 = (1 << 24) - 1;
 const SLOTS: usize = 1024;
@@ -43,17 +40,17 @@ impl RegionFile {
     pub fn write_record(
         &mut self,
         pos: ColumnPos,
-        nbt: &[u8],
+        payload: &RecordPayload,
         sync: SynchronousWrites,
     ) -> Result<Unforced, AnvilError> {
-        let placed = self.write_data(pos, nbt, sync)?;
+        let placed = self.write_data(pos, payload, sync)?;
         self.commit(placed, sync)
     }
 
     pub(crate) fn write_data(
         &mut self,
         pos: ColumnPos,
-        nbt: &[u8],
+        payload: &RecordPayload,
         sync: SynchronousWrites,
     ) -> Result<PlacedRecord, AnvilError> {
         let region = RegionPos::from(pos);
@@ -67,20 +64,17 @@ impl RegionFile {
                 region_z: self.pos.z,
             }));
         }
-        let mut payload = std::mem::take(&mut self.payload);
-        let written = self.place(pos, nbt, &mut payload, sync);
-        self.payload = payload;
-        written
+        self.place(pos, payload, sync)
     }
 
     fn place(
         &mut self,
         pos: ColumnPos,
-        nbt: &[u8],
-        payload: &mut Vec<u8>,
+        payload: &RecordPayload,
         sync: SynchronousWrites,
     ) -> Result<PlacedRecord, AnvilError> {
-        compress(nbt, payload).map_err(|source| self.error(ErrorKind::Io(source)))?;
+        let compression = payload.compression.id();
+        let payload = payload.bytes.as_slice();
         let sectors = (CHUNK_HEADER_BYTES + payload.len()).div_ceil(SECTOR_BYTES);
         let stored = if sectors > MAX_RECORD_SECTORS {
             Stored::External
@@ -108,8 +102,8 @@ impl RegionFile {
         }
         if let Some(version) = head.get_mut(4) {
             *version = match stored {
-                Stored::External => ZLIB | EXTERNAL_STREAM_FLAG,
-                Stored::InRegion => ZLIB,
+                Stored::External => compression | EXTERNAL_STREAM_FLAG,
+                Stored::InRegion => compression,
             };
         }
         let start = u64::from(sector) * SECTOR_BYTES as u64;
@@ -337,11 +331,4 @@ fn write_record_bytes(
         file.sync_all()?;
     }
     Ok(())
-}
-
-fn compress(nbt: &[u8], out: &mut Vec<u8>) -> io::Result<()> {
-    out.clear();
-    let mut encoder = ZlibEncoder::new(out, Compression::new(ZLIB_LEVEL));
-    encoder.write_all(nbt)?;
-    encoder.finish().map(drop)
 }

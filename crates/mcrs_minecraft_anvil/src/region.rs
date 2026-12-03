@@ -38,7 +38,6 @@ pub struct RegionFile {
     pub(crate) handle: Handle,
     pub(crate) used: Vec<Record>,
     pub(crate) damaged: Vec<usize>,
-    pub(crate) payload: Vec<u8>,
 }
 
 pub(crate) enum Handle {
@@ -90,7 +89,6 @@ impl RegionFile {
             handle: Handle::Read(file),
             used: Vec::new(),
             damaged: Vec::new(),
-            payload: Vec::new(),
         })
     }
 
@@ -103,7 +101,6 @@ impl RegionFile {
             handle: Handle::New,
             used: Vec::new(),
             damaged: Vec::new(),
-            payload: Vec::new(),
         }
     }
 
@@ -336,7 +333,11 @@ pub(crate) fn decompress(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::SynchronousWrites;
+    use crate::{RecordPayload, SynchronousWrites};
+
+    fn deflated(nbt: &[u8]) -> RecordPayload {
+        RecordPayload::deflate(nbt).unwrap()
+    }
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("mcrs-anvil-{name}-{}", std::process::id()));
@@ -386,7 +387,7 @@ mod tests {
 
         RegionFile::open(&path)
             .unwrap()
-            .write_record(replaced, &[1], SynchronousWrites::Off)
+            .write_record(replaced, &deflated(&[1]), SynchronousWrites::Off)
             .unwrap();
 
         let region = RegionFile::open(&path).unwrap();
@@ -404,14 +405,14 @@ mod tests {
         let (first, second) = (ColumnPos::new(0, 0), ColumnPos::new(1, 0));
         let mut region = RegionFile::create(RegionPos::new(0, 0), &path);
         region
-            .write_record(first, &[1], SynchronousWrites::Off)
+            .write_record(first, &deflated(&[1]), SynchronousWrites::Off)
             .unwrap();
         region
-            .write_record(second, &[2], SynchronousWrites::Off)
+            .write_record(second, &deflated(&[2]), SynchronousWrites::Off)
             .unwrap();
 
         region
-            .write_record(first, &noise(20_000, 0), SynchronousWrites::Off)
+            .write_record(first, &deflated(&noise(20_000, 0)), SynchronousWrites::Off)
             .unwrap();
 
         assert_eq!(region.read_nbt(second).unwrap(), Some(vec![2]));
@@ -479,7 +480,11 @@ mod tests {
         let mut region = RegionFile::create(RegionPos::new(0, 0), &path);
         for (step, (pos, len, expected)) in steps.into_iter().enumerate() {
             region
-                .write_record(pos, &noise(len, step as u64), SynchronousWrites::Off)
+                .write_record(
+                    pos,
+                    &deflated(&noise(len, step as u64)),
+                    SynchronousWrites::Off,
+                )
                 .unwrap();
             assert_eq!(entry(&region, pos), expected, "step {step}");
         }
@@ -519,11 +524,11 @@ mod tests {
         let pos = ColumnPos::new(4, 7);
         let mut region = RegionFile::create(RegionPos::new(0, 0), &path);
         region
-            .write_record(pos, b"old", SynchronousWrites::On)
+            .write_record(pos, &deflated(b"old"), SynchronousWrites::On)
             .unwrap();
 
         let placed = region
-            .write_data(pos, &noise(9_000, 1), SynchronousWrites::On)
+            .write_data(pos, &deflated(&noise(9_000, 1)), SynchronousWrites::On)
             .unwrap();
         assert_eq!(region.read_nbt(pos).unwrap(), Some(b"old".to_vec()));
         let crashed = RegionFile::open(&path).unwrap();
@@ -542,10 +547,10 @@ mod tests {
         let (kept, other) = (ColumnPos::new(0, 0), ColumnPos::new(1, 0));
         let mut region = RegionFile::create(RegionPos::new(0, 0), &path);
         region
-            .write_record(kept, b"old", SynchronousWrites::Off)
+            .write_record(kept, &deflated(b"old"), SynchronousWrites::Off)
             .unwrap();
         let placed = region
-            .write_data(kept, b"new", SynchronousWrites::Off)
+            .write_data(kept, &deflated(b"new"), SynchronousWrites::Off)
             .unwrap();
         region.handle = Handle::Read(File::open(&path).unwrap());
         assert!(region.commit(placed, SynchronousWrites::Off).is_err());
@@ -558,7 +563,7 @@ mod tests {
                 .unwrap(),
         );
         region
-            .write_record(other, b"other", SynchronousWrites::Off)
+            .write_record(other, &deflated(b"other"), SynchronousWrites::Off)
             .unwrap();
 
         let reopened = RegionFile::open(&path).unwrap();
@@ -583,7 +588,7 @@ mod tests {
             assert_eq!(region.read_nbt(pos).unwrap(), None, "{len} bytes");
 
             region
-                .write_record(pos, b"column", SynchronousWrites::Off)
+                .write_record(pos, &deflated(b"column"), SynchronousWrites::Off)
                 .unwrap();
 
             let reopened = RegionFile::open(&path).unwrap();
@@ -633,7 +638,7 @@ mod tests {
 
         let fits = noise(255 * SECTOR_BYTES - 1_000, 0);
         let unforced = region
-            .write_record(pos, &fits, SynchronousWrites::Off)
+            .write_record(pos, &deflated(&fits), SynchronousWrites::Off)
             .unwrap();
         assert_eq!(entry(&region, pos).count, 255);
         assert!(!mcc.exists());
@@ -641,7 +646,7 @@ mod tests {
 
         let past = noise(255 * SECTOR_BYTES, 1);
         let unforced = region
-            .write_record(pos, &past, SynchronousWrites::Off)
+            .write_record(pos, &deflated(&past), SynchronousWrites::Off)
             .unwrap();
         assert_eq!(entry(&region, pos).count, 1);
         assert!(mcc.is_file());
@@ -649,7 +654,7 @@ mod tests {
         assert_eq!(region.read_nbt(pos).unwrap(), Some(past));
 
         let unforced = region
-            .write_record(pos, b"small", SynchronousWrites::On)
+            .write_record(pos, &deflated(b"small"), SynchronousWrites::On)
             .unwrap();
         assert!(!mcc.exists());
         assert_eq!(

@@ -8,6 +8,8 @@ pub mod piece;
 #[rustfmt::skip]
 pub mod registry_keys;
 mod record;
+mod record_compression;
+mod record_payload;
 mod record_write;
 mod region;
 mod retrogen;
@@ -31,6 +33,8 @@ pub use mcrs_minecraft_chunk::chunk_status_keys::ChunkStatus;
 pub use palette::{PaletteLookup, Properties};
 pub use piece::SavedPiece;
 pub use record::{BlendingData, Heightmaps, UpgradeData};
+pub use record_compression::RecordCompression;
+pub use record_payload::RecordPayload;
 pub use region::{REGION_SIDE, RegionFile, SECTOR_BYTES};
 pub use retrogen::RetroGen;
 pub use structures::{ChunkStructures, DroppedStructure, StructureStart};

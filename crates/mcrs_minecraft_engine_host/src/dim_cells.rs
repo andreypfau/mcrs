@@ -10,9 +10,13 @@ use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::world::World;
 use bevy_math::DVec3;
 use bevy_platform::cell::SyncCell;
+use bevy_tasks::AsyncComputeTaskPool;
 use bevy_tasks::block_on;
 use mcrs_engine_cell::{BoxPartition, CellId, CellIndex, Cells, Placement, Tick};
-use mcrs_engine_store::{DiskStore, ForceOutcome, MemoryDisk, VersionedChunk};
+use mcrs_engine_store::{
+    ChunkVersion, DiskStore, EncodeEnd, Encoding, ForceOutcome, MemoryDisk, RecordDecision,
+    VersionedChunk,
+};
 use mcrs_engine_store::{SharedStore, StoreInput};
 use mcrs_minecraft_core::{RegionPos, Versioned};
 use mcrs_minecraft_engine_registries::RegistrySnapshot;
@@ -112,9 +116,15 @@ pub(crate) enum ColumnDisk {
     Region(Box<RegionDisk>),
 }
 
+pub(crate) enum ColumnRecord {
+    Memory(Box<StoredColumn>),
+    Region(<RegionDisk as DiskStore>::Encoded),
+}
+
 impl DiskStore for ColumnDisk {
     type Key = ColumnPos;
     type Chunk = StoredColumn;
+    type Encoded = ColumnRecord;
     type Error = RegionDiskError;
     type Region = RegionPos;
 
@@ -132,14 +142,56 @@ impl DiskStore for ColumnDisk {
         }
     }
 
+    fn record_decision(
+        &self,
+        key: ColumnPos,
+        chunk: &VersionedChunk<StoredColumn>,
+    ) -> RecordDecision {
+        match self {
+            Self::Memory(disk) => disk.record_decision(key, chunk),
+            Self::Region(disk) => disk.record_decision(key, chunk),
+        }
+    }
+
+    fn encode(
+        &mut self,
+        key: ColumnPos,
+        chunk: &StoredColumn,
+        begin: impl FnOnce() -> EncodeEnd<ColumnRecord, RegionDiskError>,
+    ) -> Encoding<ColumnRecord, RegionDiskError> {
+        match self {
+            Self::Memory(_) => Encoding::Done(Ok(ColumnRecord::Memory(Box::new(chunk.clone())))),
+            Self::Region(disk) => {
+                let encoder = disk.encoder();
+                let Some(pool) = AsyncComputeTaskPool::try_get() else {
+                    return Encoding::Done(encoder.encode(key, chunk).map(ColumnRecord::Region));
+                };
+                let chunk = chunk.clone();
+                let end = begin();
+                pool.spawn(async move {
+                    end.finish(encoder.encode(key, &chunk).map(ColumnRecord::Region));
+                })
+                .detach();
+                Encoding::Started
+            }
+        }
+    }
+
     fn write_record(
         &mut self,
         key: ColumnPos,
-        chunk: &VersionedChunk<StoredColumn>,
+        version: ChunkVersion,
+        encoded: &ColumnRecord,
     ) -> Result<(), RegionDiskError> {
-        match self {
-            Self::Memory(disk) => disk.write_record(key, chunk),
-            Self::Region(disk) => disk.write_record(key, chunk),
+        match (self, encoded) {
+            (Self::Memory(disk), ColumnRecord::Memory(chunk)) => {
+                disk.write_record(key, version, chunk)
+            }
+            (Self::Region(disk), ColumnRecord::Region(payload)) => {
+                disk.write_record(key, version, payload)
+            }
+            (Self::Memory(_), ColumnRecord::Region(_))
+            | (Self::Region(_), ColumnRecord::Memory(_)) => Err(RegionDiskError::OtherDisk),
         }
     }
 

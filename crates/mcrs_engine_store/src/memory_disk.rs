@@ -5,7 +5,10 @@ use core::marker::PhantomData;
 
 use rustc_hash::FxHashMap;
 
+use crate::chunk_version::ChunkVersion;
 use crate::disk_store::DiskStore;
+use crate::encode_end::EncodeEnd;
+use crate::encoding::Encoding;
 use crate::versioned_chunk::{VersionedChunk, keep_latest};
 
 #[derive(Debug)]
@@ -38,6 +41,7 @@ where
 {
     type Key = K;
     type Chunk = C;
+    type Encoded = C;
     type Error = E;
     type Region = ();
 
@@ -47,8 +51,19 @@ where
         Ok(self.chunks.get(&key).cloned())
     }
 
-    fn write_record(&mut self, key: K, chunk: &VersionedChunk<C>) -> Result<(), E> {
-        keep_latest(&mut self.chunks, key, chunk.clone());
+    fn encode(&mut self, _: K, chunk: &C, _: impl FnOnce() -> EncodeEnd<C, E>) -> Encoding<C, E> {
+        Encoding::Done(Ok(chunk.clone()))
+    }
+
+    fn write_record(&mut self, key: K, version: ChunkVersion, encoded: &C) -> Result<(), E> {
+        keep_latest(
+            &mut self.chunks,
+            key,
+            VersionedChunk {
+                version,
+                chunk: encoded.clone(),
+            },
+        );
         Ok(())
     }
 }

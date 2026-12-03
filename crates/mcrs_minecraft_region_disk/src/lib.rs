@@ -1,3 +1,4 @@
+mod column_encoder;
 pub mod column_ticks;
 mod quarantine;
 pub mod stored_column;
@@ -5,12 +6,15 @@ pub mod stored_column;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use mcrs_engine_store::{ChunkVersion, DiskStore, ForceOutcome, VersionedChunk};
+pub use column_encoder::ColumnEncoder;
+use mcrs_engine_store::{
+    ChunkVersion, DiskStore, EncodeEnd, Encoding, ForceOutcome, RecordDecision, VersionedChunk,
+};
 pub use mcrs_minecraft_anvil::SynchronousWrites;
 
 use mcrs_minecraft_anvil::{
-    AnvilError, Chunk, ErrorKind, Heightmaps, PaletteLookup, PaletteNames, Properties, RegionFile,
-    SavedBlockTick, SavedFluidTick, Section, Unforced, force_directory, write_chunk,
+    AnvilError, Chunk, ErrorKind, Heightmaps, PaletteLookup, PaletteNames, Properties,
+    RecordPayload, RegionFile, SavedBlockTick, SavedFluidTick, Section, Unforced, force_directory,
 };
 use mcrs_minecraft_biome_file::BiomeFile;
 use mcrs_minecraft_block::block_keys::Block;
@@ -124,6 +128,13 @@ impl RegionDisk {
         self
     }
 
+    pub fn encoder(&self) -> ColumnEncoder {
+        ColumnEncoder {
+            blocks: self.blocks.clone(),
+            registries: self.registries.clone(),
+        }
+    }
+
     fn path(&self, region: RegionPos) -> PathBuf {
         self.dir.join(format!("r.{}.{}.mca", region.x, region.z))
     }
@@ -132,6 +143,7 @@ impl RegionDisk {
 impl DiskStore for RegionDisk {
     type Key = ColumnPos;
     type Chunk = StoredColumn;
+    type Encoded = RecordPayload;
     type Error = RegionDiskError;
     type Region = RegionPos;
 
@@ -190,17 +202,17 @@ impl DiskStore for RegionDisk {
         }
     }
 
-    fn write_record(
-        &mut self,
+    fn record_decision(
+        &self,
         key: ColumnPos,
         column: &VersionedChunk<StoredColumn>,
-    ) -> Result<(), Self::Error> {
+    ) -> RecordDecision {
         if self
             .durable
             .get(&key)
             .is_some_and(|durable| *durable > column.version)
         {
-            return Ok(());
+            return RecordDecision::Skip;
         }
         match self.fates.get(&key) {
             Some(ColumnFate::Unreadable) => {
@@ -208,16 +220,33 @@ impl DiskStore for RegionDisk {
                     ?key,
                     "a column over an unreadable region is dropped, the region stays as it is"
                 );
-                return Ok(());
+                RecordDecision::Skip
             }
             Some(ColumnFate::BelowFull) if column.chunk.status != ChunkStatus::Full => {
-                return Ok(());
+                RecordDecision::Skip
             }
-            _ => {}
+            _ => RecordDecision::Write,
         }
-        self.write_column(key, &column.chunk)?;
+    }
+
+    fn encode(
+        &mut self,
+        key: ColumnPos,
+        column: &StoredColumn,
+        _: impl FnOnce() -> EncodeEnd<RecordPayload, RegionDiskError>,
+    ) -> Encoding<RecordPayload, RegionDiskError> {
+        Encoding::Done(self.encoder().encode(key, column))
+    }
+
+    fn write_record(
+        &mut self,
+        key: ColumnPos,
+        version: ChunkVersion,
+        payload: &RecordPayload,
+    ) -> Result<(), Self::Error> {
+        self.write_column(key, payload)?;
         self.fates.remove(&key);
-        self.durable.insert(key, column.version);
+        self.durable.insert(key, version);
         Ok(())
     }
 
@@ -308,7 +337,7 @@ impl RegionDisk {
     fn write_column(
         &mut self,
         key: ColumnPos,
-        chunk: &StoredColumn,
+        payload: &RecordPayload,
     ) -> Result<(), RegionDiskError> {
         let at = RegionPos::from(key);
         std::fs::create_dir_all(&self.dir).map_err(|source| AnvilError {
@@ -343,23 +372,11 @@ impl RegionDisk {
             }
             self.open.insert(at, region);
         }
-        let block_names = PaletteNames::<VoxelId>::new();
-        let biome_names = PaletteNames::<u8>::new();
-        let mut block_map = FxHashMap::default();
-        let mut biome_map = FxHashMap::default();
-        intern_blocks(chunk, &self.blocks, &block_names, &mut block_map)?;
-        intern_biomes(chunk, &self.registries, &biome_names, &mut biome_map)?;
-        let nbt = write_chunk(
-            &chunk_of(key, chunk, &block_map, &biome_map)?,
-            chunk.min_section_y,
-            &block_names,
-            &biome_names,
-        )?;
         let region = self
             .open
             .get_mut(&at)
             .ok_or(RegionDiskError::NoRegion(at))?;
-        let unforced = match region.write_record(key, &nbt, self.sync) {
+        let unforced = match region.write_record(key, payload, self.sync) {
             Ok(unforced) => unforced,
             Err(error) => {
                 self.open.remove(&at);
@@ -439,6 +456,8 @@ pub enum RegionDiskError {
     UnknownBiome(u8),
     #[error("block entity {0} cannot be written")]
     BlockEntity(#[from] mcrs_minecraft_nbt::Error),
+    #[error("the record was encoded for another disk")]
+    OtherDisk,
     #[error("region {0:?} is not open")]
     NoRegion(RegionPos),
     #[error("column {0:?} is unreadable and the copy of its region failed")]
@@ -854,7 +873,11 @@ mod tests {
         key: ColumnPos,
         chunk: VersionedChunk<StoredColumn>,
     ) -> Result<(), RegionDiskError> {
-        disk.write_record(key, &chunk)
+        if disk.record_decision(key, &chunk) == RecordDecision::Skip {
+            return Ok(());
+        }
+        let payload = disk.encoder().encode(key, &chunk.chunk)?;
+        disk.write_record(key, chunk.version, &payload)
     }
 
     fn full_maps() -> ColumnHeightmapSet {
@@ -923,8 +946,8 @@ mod tests {
             version: ChunkVersion::default(),
             chunk: column(Block::Dirt, biome, ChunkStatus::Full),
         };
-        disk.write_record(first, &stone).unwrap();
-        disk.write_record(second, &dirt).unwrap();
+        write(&mut disk, first, stone).unwrap();
+        write(&mut disk, second, dirt).unwrap();
 
         assert!(dir.join("r.-1.-1.mca").is_file());
         let mut disk = RegionDisk::new(dir.clone(), blocks, registries);
@@ -1275,7 +1298,11 @@ mod tests {
         std::fs::create_dir_all(&region_dir).unwrap();
         let path = region_dir.join("r.0.0.mca");
         RegionFile::create(RegionPos::new(0, 0), &path)
-            .write_record(pos, &bytes, SynchronousWrites::Off)
+            .write_record(
+                pos,
+                &RecordPayload::deflate(&bytes).unwrap(),
+                SynchronousWrites::Off,
+            )
             .unwrap();
 
         let mut disk = disk_with_quarantine(&dir);
@@ -1341,7 +1368,11 @@ mod tests {
         let damaged = Nbt::new(String::new(), root).write().unwrap();
         RegionFile::open(&path)
             .unwrap()
-            .write_record(bad, &damaged, SynchronousWrites::Off)
+            .write_record(
+                bad,
+                &RecordPayload::deflate(&damaged).unwrap(),
+                SynchronousWrites::Off,
+            )
             .unwrap();
 
         let mut disk = disk_with_quarantine(&dir);

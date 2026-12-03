@@ -9,7 +9,7 @@ use bevy_ecs::query::With;
 use bevy_ecs::world::World;
 use bevy_ecs::world::WorldId;
 use bevy_math::DVec3;
-use mcrs_engine_store::{DiskStore, VersionedChunk};
+use mcrs_engine_store::DiskStore;
 use mcrs_minecraft_anvil::piece::{GridTag, MonumentBuildingTag};
 use mcrs_minecraft_anvil::{SavedPiece, StructureStart};
 use mcrs_minecraft_block::definition::Blocks;
@@ -505,11 +505,9 @@ fn a_saved_monument_without_rooms_is_saved_again_with_its_rebuilt_room_graph() {
             })],
         },
     );
-    let rewritten = VersionedChunk {
-        version: Default::default(),
-        chunk: stored.chunk,
-    };
-    disk.write_record(column, &rewritten).unwrap();
+    let payload = disk.encoder().encode(column, &stored.chunk).unwrap();
+    disk.write_record(column, Default::default(), &payload)
+        .unwrap();
     drop(disk);
 
     let mut second = WorldServer {

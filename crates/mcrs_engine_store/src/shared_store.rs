@@ -74,6 +74,8 @@ impl<D: DiskStore, R: Copy> SharedStore<D, R> {
 mod tests {
     use super::*;
     use crate::chunk_version::ChunkVersion;
+    use crate::encode_end::EncodeEnd;
+    use crate::encoding::Encoding;
     use crate::memory_disk::MemoryDisk;
     use crate::store_output::StoreOutput;
     use crate::versioned_chunk::VersionedChunk;
@@ -130,6 +132,7 @@ mod tests {
         impl DiskStore for Broken {
             type Key = u32;
             type Chunk = &'static str;
+            type Encoded = &'static str;
             type Error = std::io::Error;
             type Region = ();
             fn region_of(_: u32) {}
@@ -139,10 +142,19 @@ mod tests {
             ) -> Result<Option<VersionedChunk<&'static str>>, Self::Error> {
                 Ok(None)
             }
+            fn encode(
+                &mut self,
+                _: u32,
+                chunk: &&'static str,
+                _: impl FnOnce() -> EncodeEnd<&'static str, Self::Error>,
+            ) -> Encoding<&'static str, Self::Error> {
+                Encoding::Done(Ok(chunk))
+            }
             fn write_record(
                 &mut self,
                 _: u32,
-                _: &VersionedChunk<&'static str>,
+                _: ChunkVersion,
+                _: &&'static str,
             ) -> Result<(), Self::Error> {
                 Err(std::io::Error::other("full"))
             }

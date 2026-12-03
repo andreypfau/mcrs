@@ -1,12 +1,17 @@
 use core::fmt::Display;
 use core::hash::Hash;
 
+use crate::chunk_version::ChunkVersion;
+use crate::encode_end::EncodeEnd;
+use crate::encoding::Encoding;
 use crate::force_outcome::ForceOutcome;
+use crate::record_decision::RecordDecision;
 use crate::versioned_chunk::VersionedChunk;
 
 pub trait DiskStore: Send + 'static {
     type Key: Copy + Eq + Hash + Send + 'static;
     type Chunk: Clone + Send + 'static;
+    type Encoded: Send + 'static;
     type Error: Display + Send + 'static;
     type Region: Copy + Eq + Hash + Send + 'static;
 
@@ -14,10 +19,27 @@ pub trait DiskStore: Send + 'static {
 
     fn read(&mut self, key: Self::Key) -> Result<Option<VersionedChunk<Self::Chunk>>, Self::Error>;
 
+    fn record_decision(
+        &self,
+        key: Self::Key,
+        chunk: &VersionedChunk<Self::Chunk>,
+    ) -> RecordDecision {
+        let _ = (key, chunk);
+        RecordDecision::Write
+    }
+
+    fn encode(
+        &mut self,
+        key: Self::Key,
+        chunk: &Self::Chunk,
+        begin: impl FnOnce() -> EncodeEnd<Self::Encoded, Self::Error>,
+    ) -> Encoding<Self::Encoded, Self::Error>;
+
     fn write_record(
         &mut self,
         key: Self::Key,
-        chunk: &VersionedChunk<Self::Chunk>,
+        version: ChunkVersion,
+        encoded: &Self::Encoded,
     ) -> Result<(), Self::Error>;
 
     fn force_next(&mut self) -> ForceOutcome<Self::Error> {
