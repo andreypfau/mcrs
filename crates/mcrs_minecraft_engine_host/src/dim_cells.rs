@@ -344,6 +344,7 @@ impl DimCells {
     }
 
     pub(crate) fn set_disk(&mut self, label: Entity, disk: ColumnDisk) {
+        self.finish_closing(label);
         if let Some(dim) = self.dims.get_mut(&label) {
             dim.store = SharedStore::new(disk, Placement::Thread);
         }
@@ -370,9 +371,25 @@ impl DimCells {
         true
     }
 
+    fn finish_closing(&mut self, label: Entity) {
+        while let Some(index) = self
+            .closing
+            .iter()
+            .position(|closing| closing.label == label)
+        {
+            let mut closing = self.closing.swap_remove(index);
+            if !block_on(closing.store.flushed()) {
+                tracing::error!(
+                    label = ?closing.label,
+                    "the columns of a closed dimension were not all written"
+                );
+            }
+        }
+    }
+
     fn settle_closing(&mut self) {
-        self.closing.retain_mut(|closing| {
-            match check_ready(&mut pin!(closing.store.flushed())) {
+        self.closing.retain_mut(
+            |closing| match check_ready(&mut pin!(closing.store.flushed())) {
                 None => true,
                 Some(written) => {
                     if !written {
@@ -383,8 +400,8 @@ impl DimCells {
                     }
                     false
                 }
-            }
-        });
+            },
+        );
     }
 
     #[cfg(feature = "world-access")]
