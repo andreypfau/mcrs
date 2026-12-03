@@ -8,8 +8,9 @@ use mcrs_voxel::ColumnPos;
 
 pub const USAGE: &str = "usage: mcrs_minecraft_worldgen_preview \
     --assets <dir> --vanilla <dir> [--pack <dir>]... --seed <n> [--dimension <id>] \
-    --from <chunk x>,<chunk z> --to <chunk x>,<chunk z> --out <dir> [--slice x=<n>|z=<n>]... \
-    [--world <dir>] [--climate <file> [--climate-step <blocks>]]";
+    --from <chunk x>,<chunk z> --to <chunk x>,<chunk z> [--out <dir> [--slice x=<n>|z=<n>]...] \
+    [--world <dir>] [--climate <file> [--climate-step <blocks>]]\n\
+    at least one of --out, --world and --climate";
 
 #[derive(Clone, Copy)]
 pub enum Slice {
