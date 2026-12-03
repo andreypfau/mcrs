@@ -1035,9 +1035,9 @@ A provisional column ends in one of these ways:
    generator gives the same blocks and block entities from the seed. That copy is a new
    provisional column.
 4. The data layer answered a read of the position as unreadable, because the quarantine copy
-   failed (SAVE-QUARANTINE-001). The provisional column never becomes a dirty column, also when
-   its light settles. An unload and a save-all do not write the column either. The provisional
-   column ends as item 3 states.
+   failed (SAVE-QUARANTINE-001). The column can become a dirty column as item 1 or item 2 state.
+   No write of that column changes the region file. A flush, an unload and a save-all leave the
+   record at that position as it is (SAVE-QUARANTINE-001).
 
 Provenance: `design`. Kind: semantic. Confidence: high.
 
@@ -1051,10 +1051,12 @@ that the records use. The file `report.txt` holds the reason. The attempt number
 unused directory is found.
 
 If the copy succeeds, the column reads as missing and the world can generate a replacement. If the
-copy fails, the read returns an unreadable answer and the column is never written over. A generated
-column at that position stays a provisional column (SAVE-COLUMN-006, item 4). A region that
-does not exist reads as missing with no quarantine. A region is quarantined at most one time in a
-run. After a successful replacement write, the server clears the in-memory quarantine mark.
+copy fails, the read returns an unreadable answer and the column is never written over. A write to
+a position whose read gave an unreadable answer does not change the region file. The flush counts
+that column as complete, so it does not keep the column for a retry (SAVE-REGION-002). A generated
+column at that position follows SAVE-COLUMN-006, item 4. A region that does not exist reads as
+missing with no quarantine. A region is quarantined at most one time in a run. After a successful
+replacement write, the server clears the in-memory quarantine mark.
 
 If the original region cannot be opened at all, the replacement starts a new region file after the
 copy. If it can be opened, the replacement rewrites the damaged record and keeps the other records.
