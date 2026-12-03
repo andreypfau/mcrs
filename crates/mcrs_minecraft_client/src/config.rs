@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 #[cfg(all(feature = "singleplayer", not(target_family = "wasm")))]
 use std::net::{Ipv4Addr, SocketAddr};
@@ -27,6 +28,8 @@ const QUAD_MB_PER_FILE: usize = 32;
 const MODEL_MB_PER_FILE: usize = 208;
 #[cfg(target_family = "wasm")]
 const FACE_MB_PER_FILE: usize = 80;
+
+const UPLOAD_TIME: Duration = Duration::from_millis(2);
 
 #[cfg(not(target_family = "wasm"))]
 const UPLOAD_MB: usize = 16;
@@ -396,6 +399,7 @@ impl Knobs {
             groups: limits.groups,
             sections: limits.sections,
             upload: self.upload_budget(),
+            upload_time: UPLOAD_TIME,
             tint_size: [limits.tint_span; 2],
         });
 

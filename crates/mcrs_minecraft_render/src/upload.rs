@@ -3,6 +3,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use bevy::ecs::system::SystemParam;
+use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::render::render_resource::*;
 use bevy::render::renderer::{RenderDevice, RenderQueue};
@@ -208,9 +209,11 @@ pub(super) fn apply_uploads(params: &mut UploadParams, encoder: &mut CommandEnco
         device,
     };
     let limit = budget.upload;
+    let deadline = Instant::now().checked_add(budget.upload_time);
+    let late = || deadline.is_some_and(|deadline| Instant::now() >= deadline);
     let mut budget = limit;
 
-    while budget > 0 {
+    while budget > 0 && !late() {
         let mut pending = match terrain.arenas.pending.take() {
             Some(pending) => pending,
             None => match uploads.pop() {
@@ -279,6 +282,9 @@ pub(super) fn apply_uploads(params: &mut UploadParams, encoder: &mut CommandEnco
             if pending.done == data.len() {
                 pending.part += 1;
                 pending.done = 0;
+            }
+            if late() {
+                break;
             }
         }
         drop(copying);

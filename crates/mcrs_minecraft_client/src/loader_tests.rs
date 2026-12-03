@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use bevy::platform::collections::HashMap;
 use bevy::tasks::AsyncComputeTaskPool;
@@ -19,6 +20,7 @@ fn budget() -> Budget {
         groups: 1 << 12,
         sections: 1 << 8,
         upload: 0,
+        upload_time: Duration::ZERO,
         tint_size: [512; 2],
     }
 }
@@ -296,6 +298,7 @@ fn buckets_growing_together_reach_every_record_the_arena_has_room_for() {
         groups: 1 << 13,
         sections: 1 << 10,
         upload: 0,
+        upload_time: Duration::ZERO,
         tint_size: [512; 2],
     });
     let mut drawn = Messages::<SectionDrawn>::default();
@@ -448,6 +451,7 @@ fn relit_fixture(meshes: usize) -> (Loader, ColumnStore) {
         groups: 1 << 12,
         sections: 1 << 8,
         upload: 0,
+        upload_time: Duration::ZERO,
         tint_size: [512; 2],
     });
     (loader, store)
@@ -1019,6 +1023,7 @@ mod exhaustive {
             groups: 1 << 12,
             sections: 1 << 13,
             upload: 0,
+            upload_time: Duration::ZERO,
             tint_size: [512; 2],
         });
         let mut drawn = Messages::<SectionDrawn>::default();
