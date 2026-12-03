@@ -363,11 +363,20 @@ The Muxer, the cells and the stages reach the data layer only through a link, by
 version. The move to a service changes only the placement of that link.
 
 `mcrs_engine_store` is the data layer. A `StoreStage` holds a `ChunkCache` over a `DiskStore`
-that the game supplies. It takes three inputs:
+that the game supplies. It takes six inputs:
 
-- `Put`: keep this version of the key. The cache keeps a later version that it already holds.
-- `Get`: answer with the last version of the key, or with `Missing`.
-- `Flush`: write to the disk each version that the disk does not hold yet.
+- `Put`: keep this version of the key as a dirty chunk. The cache keeps a later version that it
+  already holds. A dirty chunk replaces a provisional chunk of the key.
+- `PutProvisional`: keep this chunk as a provisional chunk, for one holder. The stage ignores it
+  when the key got a `Put` in this run, unless the disk could not read the key.
+- `Settle`: keep the lit copy of a provisional chunk as a dirty chunk at version zero. The stage
+  ignores it when it holds no provisional chunk of the key or when the key got a `Put` in this run.
+- `Release`: one holder of the provisional chunk lets it go. The stage drops the chunk when its
+  last holder lets it go.
+- `Get`: answer with the last dirty version of the key, then with the provisional chunk
+  (`Provisional`, which adds one holder), then with the disk, or with `Missing`.
+- `Flush`: write to the disk each dirty version that the disk does not hold yet. A provisional
+  chunk is never written and does not count toward the bound of dirty chunks.
 
 The stage answers in the order of the inputs, so a `Get` after a `Put` sees that `Put`.
 
@@ -385,11 +394,10 @@ A cell reads a column of another cell from the owner of the column when the owne
 The owner may hold changes that it did not write yet. The owner answers at the end of its next
 tick with the blocks of the column. The changes of that tick also go to the halo of the other
 cells, so the column misses none of them. A cell reads a column that is cold in its owner from
-the data layer when a cell wrote it, and from the generation of the world otherwise. Each cell
-tells the other cells when a column that they can read becomes hot in it, goes cold or is
-written. A cell thus knows where each read goes in the tick that needs the column, with no round
-trip to the data layer before generation. An owner that lets the column go before it answers
-says so, and the cell asks the data layer or generation.
+the data layer. The data layer answers with a dirty column, a provisional column or the disk, and
+a column that it does not hold goes on to generation. Each cell tells the other cells when a
+column that they can read becomes hot in it, goes cold or is written. An owner that lets the
+column go before it answers says so, and the cell asks the data layer.
 
 The rules of a dimension world with a data layer:
 
@@ -400,7 +408,7 @@ The rules of a dimension world with a data layer:
   version without light, because the light of the dimension can lag the last change. The data
   layer lights the column again before a view gets it. The world does not write a column that
   came from the data layer and did not change. It does not write a generated column whose light
-  did not settle, because the data layer generates the same column again.
+  did not settle. A section from a provisional column counts as a generated section.
 - The world never writes a column whose version the disk did not read (`Unreadable`). A section
   that a ticket loads plays a generated column in its place, and the data layer makes a
   generated column for a view, but neither replaces the version on the disk.
@@ -432,9 +440,16 @@ The rules of a dimension world with a data layer:
   column near a view. A block change in a column that it holds goes to it too. The data layer
   takes the light of a column when the light of the column and of the eight columns around it
   has settled. Thus the light of a cold column is final and has no seam.
-- The data layer keeps a generated column at version zero. It keeps the new light of a column
-  that the world wrote at the version of that write. A later version that the world writes
-  replaces both.
+- A cell that lands an answer of generation gives a copy to the data layer as a provisional
+  column. Each later read of the column gets that copy, with its block entities, so generation
+  makes the column one time while the column is in interest. A cell holds each provisional column
+  that it landed or read while a section of the column is loaded or waits, a view reaches the
+  column or one of the eight columns around it, or a read of the column waits. Then it releases
+  the column. A provisional column has version zero and does not change the version that the
+  cell wrote.
+- The data layer keeps the settled light of a generated column as a dirty column at version zero.
+  That copy replaces the provisional column. It keeps the new light of a column that the world
+  wrote at the version of that write. A later version that the world writes replaces both.
 - The data layer makes a column again when the world wrote the column, when the dimension
   loaded the column, or when a block of the column changed since the data layer took it from
   the dimension. A change after the publish goes to the Muxer as a change of the column.
