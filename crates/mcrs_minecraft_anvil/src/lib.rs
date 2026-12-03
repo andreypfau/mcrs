@@ -9,6 +9,7 @@ mod held_header;
 mod method_recovery;
 mod palette;
 pub mod piece;
+mod placed_record;
 #[rustfmt::skip]
 pub mod registry_keys;
 mod record;
@@ -17,8 +18,10 @@ mod record_method;
 mod record_payload;
 mod record_write;
 mod region;
+mod region_layout;
 mod region_record;
 mod retrogen;
+mod sector_record;
 #[rustfmt::skip]
 pub mod structure_piece_keys;
 mod structures;
@@ -46,7 +49,8 @@ pub use record::{BlendingData, Heightmaps, UpgradeData};
 pub use record_compression::RecordCompression;
 pub use record_method::RecordMethod;
 pub use record_payload::RecordPayload;
-pub use region::{REGION_SIDE, RegionFile, SECTOR_BYTES};
+pub use region::{REGION_SIDE, RegionFile};
+pub use region_layout::SECTOR_BYTES;
 pub use region_record::RegionRecord;
 pub use retrogen::RetroGen;
 pub use structures::{ChunkStructures, DroppedStructure, StructureStart};

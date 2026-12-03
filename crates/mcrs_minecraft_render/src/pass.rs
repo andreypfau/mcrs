@@ -202,6 +202,10 @@ impl DeferredParams<'_> {
         .then_some(Transparency { targets, pipelines })
     }
 
+    fn render_timestamps(&self, slot: PassSlot) -> Option<RenderPassTimestampWrites<'_>> {
+        self.timestamps.render(slot)
+    }
+
     fn display(&self) -> Display {
         let display = self.views.display(*self.selected);
         match display.lighting {
@@ -330,7 +334,7 @@ pub(crate) fn draw_gbuffer(
         label: Some("sky"),
         color_attachments: &color_attachments,
         depth_stencil_attachment: Some(depth.get_attachment(StoreOp::Store)),
-        timestamp_writes: params.timestamps.render(PassSlot::Sky),
+        timestamp_writes: params.render_timestamps(PassSlot::Sky),
         occlusion_query_set: None,
         multiview_mask: None,
     });
@@ -355,7 +359,7 @@ pub(crate) fn draw_gbuffer(
                 }),
                 stencil_ops: None,
             }),
-            timestamp_writes: params.timestamps.render(PassSlot::CloudImage),
+            timestamp_writes: params.render_timestamps(PassSlot::CloudImage),
             occlusion_query_set: None,
             multiview_mask: None,
         });
@@ -370,7 +374,7 @@ pub(crate) fn draw_gbuffer(
         frame,
         depth,
         true,
-        params.timestamps.render(PassSlot::Gbuffer),
+        params.render_timestamps(PassSlot::Gbuffer),
     );
     if let Some(terrain) = params.terrain.as_deref() {
         params.draw_opaque(&mut pass, terrain, DrawArgRow::FirstPassDraws);
@@ -395,7 +399,7 @@ pub(crate) fn draw_gbuffer_second(
         frame,
         depth,
         false,
-        params.timestamps.render(PassSlot::GbufferSecond),
+        params.render_timestamps(PassSlot::GbufferSecond),
     );
     params.draw_opaque(&mut pass, terrain, DrawArgRow::SecondPassDraws);
     drop(pass);
@@ -454,7 +458,7 @@ pub(crate) fn draw_lighting(
         label: Some("lighting"),
         color_attachments: &color_attachments,
         depth_stencil_attachment: None,
-        timestamp_writes: params.timestamps.render(PassSlot::Lighting),
+        timestamp_writes: params.render_timestamps(PassSlot::Lighting),
         occlusion_query_set: None,
         multiview_mask: None,
     });
@@ -506,7 +510,7 @@ pub(crate) fn draw_forward_deferred(
         label: Some("forward"),
         color_attachments: &color_attachments,
         depth_stencil_attachment: Some(depth.get_attachment(StoreOp::Discard)),
-        timestamp_writes: params.timestamps.render(PassSlot::Forward),
+        timestamp_writes: params.render_timestamps(PassSlot::Forward),
         occlusion_query_set: None,
         multiview_mask: None,
     });

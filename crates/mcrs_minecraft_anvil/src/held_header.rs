@@ -4,7 +4,7 @@ use mcrs_minecraft_core::RegionPos;
 
 use crate::AnvilError;
 use crate::directory_entry::DirectoryEntry;
-use crate::record_write::PlacedRecord;
+use crate::placed_record::PlacedRecord;
 use crate::region::RegionFile;
 
 #[derive(Debug)]
@@ -16,15 +16,14 @@ pub struct HeldHeader {
     directory_entry: DirectoryEntry,
 }
 
-impl RegionFile {
-    #[must_use]
-    pub fn into_held(self) -> HeldHeader {
-        HeldHeader {
-            path: self.path,
-            pos: self.pos,
-            bytes: self.bytes,
-            failed: self.failed,
-            directory_entry: self.directory_entry,
+impl From<RegionFile> for HeldHeader {
+    fn from(region: RegionFile) -> Self {
+        Self {
+            path: region.path,
+            pos: region.pos,
+            bytes: region.bytes,
+            failed: region.failed,
+            directory_entry: region.directory_entry,
         }
     }
 }

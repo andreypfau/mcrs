@@ -1,14 +1,8 @@
 use core::fmt::Display;
 use core::hash::Hash;
 
-use crate::batch_record::BatchRecord;
-use crate::disk_read::DiskRead;
-use crate::encode_end::EncodeEnd;
-use crate::encoding::Encoding;
-use crate::force_outcome::ForceOutcome;
-use crate::record_decision::RecordDecision;
-use crate::record_size::RecordSize;
 use crate::versioned_chunk::VersionedChunk;
+use crate::{BatchRecord, DiskRead, EncodeEnd, Encoding, ForceOutcome, RecordDecision, RecordSize};
 
 pub trait DiskStore: Send + 'static {
     type Key: Copy + Eq + Hash + Send + 'static;

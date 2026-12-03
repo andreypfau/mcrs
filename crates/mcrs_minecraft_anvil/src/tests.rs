@@ -8,7 +8,7 @@ use mcrs_minecraft_nbt::tag::NbtTag;
 use mcrs_voxel::ColumnPos;
 
 use crate::chunk::LIGHT_BYTES;
-use crate::region::SECTOR_BYTES;
+use crate::region_layout::SECTOR_BYTES;
 use mcrs_minecraft_chunk::PalettedContainer::Homogeneous;
 use mcrs_minecraft_chunk::section::{Biomes, Blocks, NoiseBiomes};
 use mcrs_minecraft_chunk::{SectionKind, VoxelId};

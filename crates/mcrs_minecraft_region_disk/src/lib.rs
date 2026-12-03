@@ -372,7 +372,7 @@ impl RegionDisk {
 
     fn release(&mut self, at: RegionPos, region: RegionFile) {
         if region.has_failed_records() {
-            self.held.insert(at, region.into_held());
+            self.held.insert(at, HeldHeader::from(region));
         }
     }
 

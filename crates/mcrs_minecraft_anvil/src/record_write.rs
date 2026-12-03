@@ -10,12 +10,14 @@ use mcrs_voxel::ColumnPos;
 use crate::atomic::temp_path;
 use crate::directory_entry::DirectoryEntry;
 use crate::force_directory::force_directory;
+use crate::placed_record::{PlacedRecord, Stored};
 use crate::record_payload::RecordPayload;
-use crate::region::{
-    CHUNK_HEADER_BYTES, EXTERNAL_STREAM_FLAG, HEADER_SECTORS, Handle, Record, RegionFile,
-    SECTOR_BYTES, put_be, slot_index,
+use crate::region::{Handle, RegionFile, put_be, slot_index};
+use crate::region_layout::{
+    CHUNK_HEADER_BYTES, EXTERNAL_STREAM_FLAG, HEADER_SECTORS, SECTOR_BYTES,
 };
 use crate::region_record::RegionRecord;
+use crate::sector_record::Record;
 use crate::synchronous_writes::SynchronousWrites;
 use crate::unforced::Unforced;
 use crate::written_batch::WrittenBatch;
@@ -24,20 +26,6 @@ use crate::{AnvilError, ErrorKind};
 const MAX_FIRST_SECTOR: u32 = (1 << 24) - 1;
 const SLOTS: usize = 1024;
 const PADDING: [u8; SECTOR_BYTES] = [0; SECTOR_BYTES];
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct PlacedRecord {
-    pub(crate) slot: usize,
-    pos: ColumnPos,
-    pub(crate) record: Record,
-    stored: Stored,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Stored {
-    InRegion,
-    External,
-}
 
 impl RegionFile {
     pub fn write_record(

@@ -1,7 +1,7 @@
 use mcrs_engine_link::TaskId;
 
+use super::write_place::WritePlace;
 use crate::versioned_chunk::VersionedChunk;
-use crate::write_order::WritePlace;
 
 pub(crate) struct Dirty<C, E> {
     pub(crate) chunk: VersionedChunk<C>,
