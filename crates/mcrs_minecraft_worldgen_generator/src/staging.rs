@@ -172,7 +172,6 @@ struct ColumnEntry {
     filled: Option<Arc<FilledSnapshot>>,
     staged: Vec<Option<Arc<FilledSnapshot>>>,
     out: Vec<[Option<Arc<ColumnDelta>>; 9]>,
-    block_entities_taken: bool,
     entities_taken: bool,
 }
 
@@ -283,15 +282,11 @@ impl StagingStore {
         }
     }
 
-    pub fn take_block_entities(&mut self, col: ColumnPos) -> Vec<GeneratedBlockEntity> {
-        let Some(entry) = self.columns.get_mut(&col) else {
-            return Vec::new();
-        };
-        if std::mem::replace(&mut entry.block_entities_taken, true) {
-            return Vec::new();
-        }
-        entry
-            .top()
+    #[must_use]
+    pub fn block_entities(&self, col: ColumnPos) -> Vec<GeneratedBlockEntity> {
+        self.columns
+            .get(&col)
+            .and_then(ColumnEntry::top)
             .map(|snapshot| snapshot.block_entities.clone())
             .unwrap_or_default()
     }
@@ -528,7 +523,7 @@ mod tests {
     }
 
     #[test]
-    fn a_second_delivery_of_one_column_drops_nothing_twice() {
+    fn a_second_delivery_of_one_column_carries_its_block_entities_again() {
         let col = ColumnPos::new(3, -4);
         let mut store = StagingStore::default();
         let mut merged = bare(col);
@@ -540,10 +535,12 @@ mod tests {
         }];
         store.insert_staged(col, 0, Arc::new(merged));
 
-        assert_eq!(store.take_block_entities(col).len(), 1);
-        assert!(
-            store.take_block_entities(col).is_empty(),
-            "the second delivery of the same column has nothing left to spawn"
+        let first = store.block_entities(col);
+        assert_eq!(first.len(), 1);
+        assert_eq!(
+            store.block_entities(col),
+            first,
+            "a second delivery replaces the stored column, so it must carry the same block entities"
         );
     }
 
@@ -565,7 +562,7 @@ mod tests {
         store.retain(|_, _| false);
 
         assert!(
-            store.take_block_entities(col).is_empty(),
+            store.block_entities(col).is_empty(),
             "eviction left a halo column's saved block entities behind"
         );
     }

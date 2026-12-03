@@ -474,7 +474,7 @@ impl GenerationStage {
         self.fresh.remove(&key);
         self.store.set_stage(col, Stage::Delivered);
         self.store.take_entities(col);
-        let block_entities = self.store.take_block_entities(col);
+        let block_entities = self.store.block_entities(col);
         let stored = match sections.zip(heightmaps) {
             Some((sections, heightmaps)) => Some(StoredColumn {
                 status: mcrs_minecraft_region_disk::stored_column::ChunkStatus::Full,
