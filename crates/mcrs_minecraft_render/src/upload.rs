@@ -38,26 +38,60 @@ pub struct Placement {
     pub draws: Option<Vec<Draw>>,
 }
 
+impl Upload {
+    fn bytes(&self) -> usize {
+        match self {
+            Self::Tints { data, .. } => data.len(),
+            Self::Sprites(upload) => {
+                let texels: usize = upload
+                    .atlases
+                    .iter()
+                    .flat_map(|atlas| &atlas.mips)
+                    .map(Vec::len)
+                    .sum();
+                texels
+                    + size_of_val(upload.table.as_slice())
+                    + size_of_val(upload.animations.as_slice())
+            }
+            Self::Geometry(placement) => placement.bytes(),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Queue {
+    entries: VecDeque<Upload>,
+    bytes: usize,
+}
+
 #[derive(Resource, Clone, Default)]
-pub struct Uploads(Arc<Mutex<VecDeque<Upload>>>);
+pub struct Uploads(Arc<Mutex<Queue>>);
 
 impl Uploads {
     pub fn push(&self, upload: Upload) {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push_back(upload);
+        let mut queue = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        queue.bytes = queue.bytes.saturating_add(upload.bytes());
+        queue.entries.push_back(upload);
     }
 
     pub fn pop(&self) -> Option<Upload> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .pop_front()
+        let mut queue = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let upload = queue.entries.pop_front()?;
+        queue.bytes = queue.bytes.saturating_sub(upload.bytes());
+        Some(upload)
     }
 
     pub fn waiting(&self) -> usize {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).len()
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entries
+            .len()
+    }
+
+    #[must_use]
+    pub fn waiting_bytes(&self) -> usize {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).bytes
     }
 }
 
@@ -87,6 +121,19 @@ pub(super) struct Pending {
 }
 
 impl Placement {
+    fn bytes(&self) -> usize {
+        let groups: usize = self
+            .groups
+            .iter()
+            .map(|(_, records)| size_of_val(records.as_slice()))
+            .sum();
+        size_of_val(self.quads.1.as_slice())
+            + size_of_val(self.vertices.1.as_slice())
+            + size_of_val(self.faces.1.as_slice())
+            + size_of_val(self.sections.1.as_slice())
+            + groups
+    }
+
     fn parts<'a>(&'a self, arenas: &'a Arenas) -> Vec<(&'a Words, u64, &'a [u8])> {
         let mut parts = vec![
             (

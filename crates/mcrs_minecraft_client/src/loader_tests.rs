@@ -975,6 +975,38 @@ fn a_section_held_back_by_the_slots_or_the_pacing_is_admitted_in_the_frame_room_
     }
 }
 
+#[test]
+fn a_section_waits_while_the_upload_backlog_passes_four_frames_of_budget() {
+    let budget = Budget {
+        upload: 16,
+        ..budget()
+    };
+    let mut app = stream_app(budget, ONE_AT_A_TIME);
+    app.world().resource::<Uploads>().push(Upload::Tints {
+        origin: [0, 0],
+        size: 1,
+        data: vec![0; 65],
+    });
+    insert_columns(&mut app, around_origin(), 1);
+    catch_up_catalog(&mut app);
+    app.update();
+    let held = status(&mut app);
+    assert_eq!(
+        [held.meshing, held.queued],
+        [0, 1],
+        "65 bytes wait against a limit of 64, so nothing is admitted"
+    );
+
+    let drained = app.world().resource::<Uploads>().pop();
+    assert!(drained.is_some(), "the tint upload is still waiting");
+    app.update();
+    assert_eq!(
+        status(&mut app).meshing,
+        1,
+        "the frame after the backlog drains admits the section"
+    );
+}
+
 mod exhaustive {
     use super::*;
 
