@@ -43,6 +43,8 @@ The label `design` marks a rule that states a choice of mcrs where the game stat
   a failed record write is not ready (SAVE-IO-004).
 - **Synchronous writes**: the setting that makes the writer force the files of each batch
   (SAVE-REGION-007).
+- **Record compression**: the setting that selects the compression method of each record that the
+  writer writes: `deflate`, `lz4` or `none` (SAVE-REGION-008).
 - **Saved data file**: a gzip NBT file below `data/`, with the layout of SAVE-DATA-001.
 - **Unknown field**: a field in a save file that the field set of this document does not list.
 
@@ -528,10 +530,34 @@ The compression byte has these values:
 | `1` | gzip (RFC 1952). The game reads it and never writes it. |
 | `2` | zlib (RFC 1950), with the name `deflate`. |
 | `3` | No compression, with the name `none`. |
-| `4` | The block stream of the lz4-java library, with the name `lz4`. Each block starts with the magic bytes `LZ4Block`. This is not the LZ4 frame format. |
+| `4` | The block stream of the lz4-java library, with the name `lz4`. This is not the LZ4 frame format. The table below states the stream. |
 | `127` | A custom format. The payload starts with a string id. The game does not know any id, so the record does not load. |
 
 The reader accepts `1`, `2`, `3` and `4`. The reader rejects `127` and every other value.
+
+An `lz4` payload is a sequence of blocks. Each block is a header of 21 bytes and then the block data:
+
+| Bytes | Field |
+|-------|-------|
+| 0 to 7 | The magic bytes `LZ4Block`. |
+| 8 | The token. The high 4 bits are the block type: `0x10` for raw data, `0x20` for an LZ4 block (the LZ4 block format, with no frame). The low 4 bits are the size exponent `e`. |
+| 9 to 12 | The length of the block data, little-endian i32. |
+| 13 to 16 | The length of the original bytes, little-endian i32. |
+| 17 to 20 | The checksum, little-endian i32: the XXHash32 of the original bytes with the seed `0x9747b28c`, with only the low 28 bits kept. |
+
+A block holds at most `2^(10 + e)` original bytes. A raw block has the same length for its data and
+its original bytes. The payload ends with an end block. An end block is a raw block in which both
+lengths and the checksum are `0`. The reader of the game rejects a block in these cases:
+
+- The magic bytes or the block type are wrong.
+- The checksum is wrong.
+- A length breaks the rules above.
+
+For such a block, the decode of the record fails, and the read follows SAVE-QUARANTINE-001.
+
+The game writes `e = 6`, so each block holds at most `65536` original bytes. It writes a block as raw
+data when LZ4 does not make the block smaller. Thus its token is `0x26` or `0x16`, and its end block
+has the token `0x16`.
 
 A record of 256 sectors or more is an external record. This is a record whose `5 + payload length`
 is more than `255 * 4096 = 1044480` bytes. Its payload goes to the file `c.<x>.<z>.mcc` in the
@@ -759,15 +785,34 @@ property `region-file-compression` of `server.properties`, with the default `def
 `deflate`, `lz4` and `none`. For another value, the server logs an error and keeps `deflate`. The
 integrated server always uses `deflate`. No setting changes the zlib level.
 
-The writer of mcrs writes each record and each external record with `deflate` at level `6`. It does
-not use the method of the old record of the slot. The reader reads each method of SAVE-REGION-001.
+The property selects only the method of a write. The dedicated server and the integrated server
+both read each method of SAVE-REGION-001, whatever the property holds.
 
-An old stub with another method can refer to a new `.mcc` file between steps 3 and 7 of
-SAVE-REGION-005. The decode of that column then fails. The read follows SAVE-REGION-005 for a
-column whose old record and new record are both external.
+The plugin of the data layer has the setting for record compression. The values are `deflate`, `lz4`
+and `none`. The default is `lz4`, for a dedicated server and for a local world. The writer of mcrs
+writes each record and each external record with the method of this setting:
 
-Provenance: `source_suggested` for the game. `design` for the writer of mcrs. Experiment E6 agrees
-with the default property value and with the bytes `78 9C`. Kind: file format. Confidence: high.
+- `deflate`: compression `2`, a zlib stream at level `6`.
+- `lz4`: compression `4`, the block stream of SAVE-REGION-001 with `e = 6`, and an end block.
+- `none`: compression `3`, the bytes of the NBT with no compression.
+
+The writer does not use the method of the old record of the slot. The reader reads each method of
+SAVE-REGION-001, whatever the setting holds. Thus a record that the game or an earlier run wrote with
+another method stays readable. The next record write of that column uses the setting. A region file
+can hold records with different methods.
+
+A record of the writer must decode with the reader of the game to the NBT that the writer encoded.
+The compressed bytes are a choice of the writer. Two writers can make different bytes for the same
+NBT.
+
+The old stub of an external record can have another method than the new `.mcc` file. Between steps 3
+and 7 of SAVE-REGION-005, that old stub refers to the new `.mcc` file. A read of that column in this
+state decodes the new payload with the old method. The decode then fails, and the read follows
+SAVE-QUARANTINE-001, as SAVE-REGION-005 states.
+
+Provenance: `source_suggested` for the game. `design` for the setting of mcrs and its default
+(SAVE-DEV-017). Experiment E6 agrees with the default property value and with the bytes `78 9C`.
+Kind: deviation. Confidence: high.
 
 ## SAVE-REGION-009: A slot with no record and a region with no file
 
@@ -1467,6 +1512,8 @@ A read request of a dirty column gets the stored column from memory (SAVE-IO-001
 for an encode. A flush request waits for the encodes of the columns that it puts into the file
 (SAVE-IO-005).
 
+The encode compresses the NBT with the method of the record compression (SAVE-REGION-008).
+
 When an encode fails, the record write of that column fails (SAVE-IO-004). The column does not go
 into a batch, and the failure does not make another record write fail. The new attempt encodes the
 column again. When that encode is complete, the column is ready, and its batch holds it alone
@@ -2043,3 +2090,17 @@ and `flock` attempts of E2 ran by hand with a script, and the fixture does not h
 - **Bug reference:** `none`.
 - **Test:** a differential test does not compare the first sectors of records, the length of a
   region file or the header timestamps.
+
+### SAVE-DEV-017: Records are written with `lz4` by default
+
+- **Rule:** SAVE-REGION-008.
+- **Reference:** the game writes each record with `deflate` by default. Only the property of the
+  dedicated server selects another method. The integrated server always writes `deflate`.
+- **Reason:** an `lz4` compression takes much less processor time than a zlib compression at level
+  `6`. The record write of a column then waits less for its encode. The game reads `lz4` records in
+  each server type, so the game reads the region files that mcrs writes.
+- **Visible to the client:** no. A region file is larger than with `deflate`. A tool that reads only
+  `gzip` and `deflate` records cannot read the region files.
+- **Bug reference:** `none`.
+- **Test:** a differential test compares the decoded NBT of a record. It does not compare the
+  compression byte, the payload, the length of a record or the sectors of a record.
