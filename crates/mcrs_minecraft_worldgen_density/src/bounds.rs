@@ -12,10 +12,6 @@ pub enum Bounds {
     Cell { min: IVec3, max: IVec3 },
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one arm per node kind, in the node's declaration order"
-)]
 pub fn node_bounds(node: &Node, mode: Bounds, at: impl Fn(NodeId) -> Interval) -> Option<Interval> {
     Some(match node {
         Node::Constant(value) if value.is_nan() => Interval::NAI,
@@ -25,34 +21,13 @@ pub fn node_bounds(node: &Node, mode: Bounds, at: impl Fn(NodeId) -> Interval) -
             input,
             scale,
             offset,
-        } => {
-            let input = at(*input);
-            Interval::encapsulating(
-                mul_add(input.min(), *scale, *offset),
-                mul_add(input.max(), *scale, *offset),
-            )
-        }
+        } => affine_bounds(at(*input), *scale, *offset),
         Node::PiecewiseAffine {
             input,
             neg_scale,
             pos_scale,
             offset,
-        } => {
-            let apply = |v: f32| {
-                if v < 0.0 {
-                    mul_add(v, *neg_scale, *offset)
-                } else {
-                    mul_add(v, *pos_scale, *offset)
-                }
-            };
-            let input = at(*input);
-            let hull = Interval::encapsulating(apply(input.min()), apply(input.max()));
-            if input.min() < 0.0 && input.max() >= 0.0 {
-                hull.union_value(*offset)
-            } else {
-                hull
-            }
-        }
+        } => piecewise_affine_bounds(at(*input), *neg_scale, *pos_scale, *offset),
         Node::Unary { op, input } => unary_bounds(*op, at(*input)),
         Node::Clamp { input, min, max } => at(*input).clamped(*min, *max),
         Node::ConstBinary {
@@ -60,15 +35,7 @@ pub fn node_bounds(node: &Node, mode: Bounds, at: impl Fn(NodeId) -> Interval) -
             input,
             value,
             swapped,
-        } => {
-            let (input, value) = (at(*input), Interval::exact(*value));
-            let (a, b) = if *swapped {
-                (value, input)
-            } else {
-                (input, value)
-            };
-            binary_bounds(*op, a, b)
-        }
+        } => const_binary_bounds(*op, at(*input), *value, *swapped),
         Node::IntegerMultipleRound {
             input,
             multiple,
@@ -125,25 +92,7 @@ pub fn node_bounds(node: &Node, mode: Bounds, at: impl Fn(NodeId) -> Interval) -
             input,
             thresholds,
             arms,
-        } => {
-            let reachable = match mode {
-                Bounds::Declared => 0..=arms.len() - 1,
-                Bounds::Cell { .. } => {
-                    let input = at(*input);
-                    let position = |bound: f32| {
-                        thresholds
-                            .iter()
-                            .position(|&t| bound < t)
-                            .unwrap_or(arms.len() - 1)
-                    };
-                    position(input.min())..=position(input.max())
-                }
-            };
-            arms.get(reachable)
-                .unwrap_or_default()
-                .iter()
-                .fold(Interval::NAI, |acc, &arm| acc.union(at(arm)))
-        }
+        } => interval_select_bounds(mode, *input, thresholds, arms, &at),
 
         Node::Interpolated { input, .. } => match mode {
             Bounds::Declared => at(*input),
@@ -167,6 +116,70 @@ pub fn node_bounds(node: &Node, mode: Bounds, at: impl Fn(NodeId) -> Interval) -
             Bounds::Cell { .. } => return None,
         },
     })
+}
+
+fn affine_bounds(input: Interval, scale: f32, offset: f32) -> Interval {
+    Interval::encapsulating(
+        mul_add(input.min(), scale, offset),
+        mul_add(input.max(), scale, offset),
+    )
+}
+
+fn const_binary_bounds(op: BinaryOp, input: Interval, value: f32, swapped: bool) -> Interval {
+    let value = Interval::exact(value);
+    let (a, b) = if swapped {
+        (value, input)
+    } else {
+        (input, value)
+    };
+    binary_bounds(op, a, b)
+}
+
+fn piecewise_affine_bounds(
+    input: Interval,
+    neg_scale: f32,
+    pos_scale: f32,
+    offset: f32,
+) -> Interval {
+    let apply = |v: f32| {
+        if v < 0.0 {
+            mul_add(v, neg_scale, offset)
+        } else {
+            mul_add(v, pos_scale, offset)
+        }
+    };
+    let hull = Interval::encapsulating(apply(input.min()), apply(input.max()));
+    if input.min() < 0.0 && input.max() >= 0.0 {
+        hull.union_value(offset)
+    } else {
+        hull
+    }
+}
+
+fn interval_select_bounds(
+    mode: Bounds,
+    input: NodeId,
+    thresholds: &[f32],
+    arms: &[NodeId],
+    at: impl Fn(NodeId) -> Interval,
+) -> Interval {
+    let reachable = match mode {
+        Bounds::Declared => 0..=arms.len() - 1,
+        Bounds::Cell { .. } => {
+            let input = at(input);
+            let position = |bound: f32| {
+                thresholds
+                    .iter()
+                    .position(|&t| bound < t)
+                    .unwrap_or(arms.len() - 1)
+            };
+            position(input.min())..=position(input.max())
+        }
+    };
+    arms.get(reachable)
+        .unwrap_or_default()
+        .iter()
+        .fold(Interval::NAI, |acc, &arm| acc.union(at(arm)))
 }
 
 fn declared_leaf(node: &Node, at: impl Fn(NodeId) -> Interval) -> Option<Interval> {

@@ -1,10 +1,9 @@
 use crate::ColumnBiomes;
-use crate::probe_lattice::ProbeLattice;
+use crate::ColumnCaches;
+use crate::HeightProbe;
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
-use mcrs_minecraft_worldgen_density::program::Workspace;
 
 use crate::stages::build_terrain_heightmaps;
-use crate::task::CancellationToken;
 use crate::{ColumnBlocks, base_height, fill_column_dense_any};
 use mcrs_minecraft_heightmap::{HeightmapKinds, heightmap_predicates};
 
@@ -20,8 +19,7 @@ fn base_height_matches_a_descent_of_the_raw_fill() {
     let predicates = heightmap_predicates(blocks(), block_tags());
     let y_sections: Vec<i32> = (-4..20).collect();
     let mut column = ColumnBlocks::new(&y_sections);
-    let mut ws = Workspace::new();
-    let mut lattice = ProbeLattice::default();
+    let mut probe = HeightProbe::default();
     for (chunk_x, chunk_z) in [(3, -7), (-12, 5), (0, 0), (40, 0)] {
         let mut cells = AquiferCells::default();
         fill_column_dense_any(
@@ -34,16 +32,14 @@ fn base_height_matches_a_descent_of_the_raw_fill() {
             &ColumnBiomes::None,
             None,
             None,
-            &CancellationToken::new(),
-        )
-        .expect("the column is not cancelled");
+            &mut ColumnCaches::default(),
+        );
         let maps = build_terrain_heightmaps(&column, &predicates).expect("a dense column");
         for (lx, lz) in COLUMNS {
             let (x, z) = (chunk_x * 16 + lx, chunk_z * 16 + lz);
             let surface = base_height(
                 &router,
-                &mut ws,
-                &mut lattice,
+                &mut probe,
                 &predicates,
                 HeightmapKinds::SURFACE,
                 x,
@@ -53,8 +49,7 @@ fn base_height_matches_a_descent_of_the_raw_fill() {
             );
             let solid = base_height(
                 &router,
-                &mut ws,
-                &mut lattice,
+                &mut probe,
                 &predicates,
                 HeightmapKinds::SOLID,
                 x,
@@ -85,8 +80,7 @@ fn base_height_matches_a_descent_of_the_raw_fill() {
 
     let above_the_noise = base_height(
         &router,
-        &mut ws,
-        &mut lattice,
+        &mut probe,
         &predicates,
         HeightmapKinds::SURFACE,
         0,

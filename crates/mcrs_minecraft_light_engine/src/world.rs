@@ -8,6 +8,7 @@ use mcrs_voxel::{BlockPos, BlockStateId, ColumnPos, SectionPos};
 use crate::SectionBlocks;
 use crate::block::LightRegistry;
 use crate::level::{BlockColumn, LightBounds, LightLevel, SECTION_WIDTH};
+use crate::region::Influence;
 use mcrs_minecraft_chunk::LightLayer;
 use mcrs_minecraft_chunk::LightStorage;
 use mcrs_minecraft_core::BoundingBox;
@@ -99,6 +100,11 @@ pub enum Edit {
         entity: u64,
         blocks: Arc<SectionBlocks>,
     },
+    ReplaceSection {
+        pos: SectionPos,
+        entity: u64,
+        blocks: Arc<SectionBlocks>,
+    },
     UnloadSection {
         pos: SectionPos,
     },
@@ -112,7 +118,9 @@ impl Edit {
     pub fn column(&self) -> ColumnPos {
         match self {
             Edit::SetBlock { pos, .. } => ColumnPos::from(*pos),
-            Edit::LoadSection { pos, .. } | Edit::UnloadSection { pos } => ColumnPos::from(*pos),
+            Edit::LoadSection { pos, .. }
+            | Edit::ReplaceSection { pos, .. }
+            | Edit::UnloadSection { pos } => ColumnPos::from(*pos),
             Edit::SetColumnSurface { column, .. } => *column,
         }
     }
@@ -176,14 +184,16 @@ impl LightWorld {
         self.sections.iter()
     }
 
-    pub(crate) fn insert_section(&mut self, pos: SectionPos, section: Section) {
+    pub(crate) fn insert_section(&mut self, pos: SectionPos, section: Section) -> bool {
         self.forget_column_surface(ColumnPos::from(pos));
-        if self.sections.insert(pos, section).is_none() {
+        let replaced = self.sections.insert(pos, section).is_some();
+        if !replaced {
             *self
                 .loaded_per_column
                 .entry(ColumnPos::from(pos))
                 .or_default() += 1;
         }
+        replaced
     }
 
     pub(crate) fn remove_section(&mut self, pos: SectionPos) -> Option<Section> {
@@ -275,7 +285,7 @@ impl LightWorld {
         (previous, floor)
     }
 
-    pub(crate) fn rescan_column(&mut self, section_column: ColumnPos) -> Option<BoundingBox> {
+    pub(crate) fn rescan_column(&mut self, section_column: ColumnPos) -> Option<Influence> {
         if !self.sky {
             return None;
         }
@@ -285,6 +295,7 @@ impl LightWorld {
         let published = self.sky_floors.get(&section_column);
         let mut floors = SkyFloor::new(self.bounds.min_light_y());
         let mut moved: Option<(i32, i32)> = None;
+        let mut lowered_only = true;
         for column in Self::block_columns_of(section_column) {
             let (local_x, local_z) = (local_x_of(column), local_z_of(column));
             let floor = self.scan_sky_floor(
@@ -296,6 +307,7 @@ impl LightWorld {
             );
             floors.set(column, floor);
             let previous = published.map_or(Self::NO_SKY_SOURCES, |f| f.get(column));
+            lowered_only &= floor <= previous;
             if let Some((low, high)) = self.bounds.sky_flip_span(previous, floor) {
                 moved = Some(match moved {
                     Some((lo, hi)) => (lo.min(low), hi.max(high)),
@@ -309,9 +321,14 @@ impl LightWorld {
                 section_column.x * SECTION_WIDTH,
                 section_column.z * SECTION_WIDTH,
             );
-            BoundingBox {
+            let core = BoundingBox {
                 min: BlockPos::new(x, low, z),
                 max: BlockPos::new(x + SECTION_WIDTH - 1, high, z + SECTION_WIDTH - 1),
+            };
+            if lowered_only {
+                Influence::raised(core)
+            } else {
+                Influence::new(core)
             }
         })
     }

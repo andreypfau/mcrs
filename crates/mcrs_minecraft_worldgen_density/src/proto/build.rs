@@ -194,7 +194,7 @@ impl DensityFunctionHolder {
         top: (i32, i32, f32),
         bottom: (i32, i32, f32),
     ) -> Self {
-        let top_y = bounds.min_y + bounds.height as i32;
+        let top_y = bounds.min_y + bounds.height.get() as i32;
         let top_factor = Self::y_gradient(top_y - top.0, top_y - top.1, 1.0, 0.0);
         let bottom_factor =
             Self::y_gradient(bounds.min_y + bottom.0, bounds.min_y + bottom.1, 0.0, 1.0);

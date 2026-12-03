@@ -14,6 +14,7 @@ use mcrs_minecraft_registries::{Diagnostics, IdSet, Namer, Registries, Tags};
 use mcrs_minecraft_resource::ResourceLocationBuf;
 use mcrs_minecraft_worldgen_carver::config::CarverConfig;
 use mcrs_minecraft_worldgen_density::router::{NoiseGeneratorSettings, NoiseRouter};
+use mcrs_minecraft_worldgen_density::router_key::RouterBuild;
 use mcrs_minecraft_worldgen_feature::compile::build_feature_steps;
 use mcrs_minecraft_worldgen_feature::proto::FeatureStepList;
 use mcrs_minecraft_worldgen_structure::frozen::DimensionStructureTables;
@@ -59,6 +60,7 @@ struct PlanInputs<'a> {
     registries: &'a Registries,
     blocks: &'a Blocks,
     seed: u64,
+    build: RouterBuild,
 }
 
 struct GeneratorParts {
@@ -74,6 +76,7 @@ impl DimensionPlan {
         registries: &Registries,
         blocks: &Blocks,
         seed: u64,
+        build: RouterBuild,
         dimension: &ResourceLocationBuf,
         generator: &ChunkGenerator,
     ) -> Result<Self, PlanError> {
@@ -82,6 +85,7 @@ impl DimensionPlan {
             registries,
             blocks,
             seed,
+            build,
         };
         let blocks = &blocks.0;
         let (parts, biome_source) = match generator {
@@ -212,9 +216,21 @@ fn noise_parts(
             structures,
         )?;
     }
-    let (router, material) =
-        build_router(inputs.registries, settings, inputs.seed, &inputs.blocks.0)
-            .map_err(PlanError::RouterCompile)?;
+    let (router, material) = build_router(
+        inputs.registries,
+        settings,
+        inputs.seed,
+        inputs.build,
+        &inputs.blocks.0,
+    )
+    .map_err(PlanError::RouterCompile)?;
+    #[cfg(feature = "jit")]
+    let router = {
+        let mut router = router;
+        let kernels = router.compile_jit();
+        tracing::info!(%dimension, ?kernels, "compiled the density kernels");
+        router
+    };
     tracing::info!(%dimension, seed = inputs.seed, "compiled the dimension noise router");
     Ok(GeneratorParts {
         generator: PlannedGenerator::Noise {

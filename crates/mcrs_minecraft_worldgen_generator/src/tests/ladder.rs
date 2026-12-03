@@ -108,25 +108,25 @@ pub(super) fn structure_dimension(structure: &str, biome_id: &str) -> Dimension 
     Dimension { ctx, centre }
 }
 
+fn feature_dimension(ctx: FillContext) -> Dimension {
+    Dimension {
+        ctx,
+        centre: ColumnPos::new(0, 0),
+    }
+}
+
 pub fn fill_context(consumer: Consumer) -> Dimension {
-    if let Consumer::Structure { id, biome } = consumer {
-        return structure_dimension(id, biome);
-    }
-    if let Consumer::Tree | Consumer::Corpus = consumer {
-        let (ctx, _) = if consumer == Consumer::Tree {
-            super::trees::tree_dimension(TREE_BIOME, TREE_FEATURE, TREE_SEED)
-        } else {
-            let tables = Arc::new(super::corpus_generators::every_placed_feature());
-            super::trees::dimension_over(CORPUS_BIOME, tables, CORPUS_SEED)
-        };
-        return Dimension {
-            ctx,
-            centre: ColumnPos::new(0, 0),
-        };
-    }
-    let router = Arc::new(build_beta_router());
-    let y_sections = dimension_y_sections(&router, -64, 24);
     let (source, registry, tables) = match consumer {
+        Consumer::Structure { id, biome } => return structure_dimension(id, biome),
+        Consumer::Tree => {
+            let (ctx, _) = super::trees::tree_dimension(TREE_BIOME, TREE_FEATURE, TREE_SEED);
+            return feature_dimension(ctx);
+        }
+        Consumer::Corpus => {
+            let tables = Arc::new(super::corpus_generators::every_placed_feature());
+            let (ctx, _) = super::trees::dimension_over(CORPUS_BIOME, tables, CORPUS_SEED);
+            return feature_dimension(ctx);
+        }
         Consumer::BetaOre => {
             let (source, registry) = super::beta_surface::build_beta_biome_source();
             (Some(Arc::new(source)), registry, None)
@@ -135,10 +135,9 @@ pub fn fill_context(consumer: Consumer) -> Dimension {
             let (tables, _) = ore_tables();
             (None, one_biome_registry(), Some(Arc::new(tables)))
         }
-        Consumer::Tree | Consumer::Corpus | Consumer::Structure { .. } => {
-            unreachable!("the feature and structure dimensions returned above")
-        }
     };
+    let router = Arc::new(build_beta_router());
+    let y_sections = dimension_y_sections(&router, -64, 24);
     let program = match consumer {
         Consumer::BetaOre => ColumnProgram {
             generator: ColumnGenerator::Beta(Arc::new(BetaCaveBlockIds::resolve(&blocks().0))),

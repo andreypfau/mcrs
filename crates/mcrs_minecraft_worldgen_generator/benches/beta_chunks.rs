@@ -9,6 +9,7 @@
 mod common;
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
 use mcrs_minecraft_worldgen_generator::ColumnBiomes;
+use mcrs_minecraft_worldgen_generator::ColumnCaches;
 use std::sync::{Arc, Barrier};
 use std::time::Instant;
 
@@ -18,13 +19,16 @@ use mcrs_minecraft_worldgen_carver::config::CarverConfig;
 use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_density::router::NoiseRouter;
 use mcrs_minecraft_worldgen_generator::ColumnBlocks;
-use mcrs_minecraft_worldgen_generator::modern_carvers::CarverBiomeTable;
+use mcrs_minecraft_worldgen_generator::generation_planner::{
+    ColumnCarving, GenerationPlanner, PlanCarving, PlanInputs,
+};
+use mcrs_minecraft_worldgen_generator::modern_carvers::{CarverBiomeTable, SourceWindow};
 use mcrs_minecraft_worldgen_generator::stages::extent;
-use mcrs_minecraft_worldgen_generator::task::CancellationToken;
 use mcrs_minecraft_worldgen_generator::{
     BetaCaveBlockIds, apply_beta_carvers, apply_beta_surface, beta_surface_rng,
     fill_column_dense_any,
 };
+use mcrs_voxel::ColumnPos;
 
 use common::support::{build_settings_router, corpus};
 
@@ -43,6 +47,33 @@ fn build_beta_biome_source() -> BiomeSource {
             Id::checked(number as u16, names.len()).expect("an id of the eleven")
         }),
         lookup: Arc::new(build_beta_lookup_table()),
+    }
+}
+
+fn window_of(
+    router: &NoiseRouter,
+    world_seed: i64,
+    table: &CarverBiomeTable,
+    chunk_x: i32,
+    chunk_z: i32,
+) -> SourceWindow {
+    let inputs = PlanInputs {
+        router,
+        world_seed,
+        height: extent(router),
+        carving: PlanCarving::Windows(table),
+        structures: None,
+    };
+    match GenerationPlanner::default()
+        .plan_now(
+            &inputs,
+            ColumnPos::new(chunk_x, chunk_z),
+            &mut Workspace::new(),
+        )
+        .map(|plan| plan.carving)
+    {
+        Some(ColumnCarving::Window(window)) => window,
+        _ => SourceWindow::default(),
     }
 }
 
@@ -74,7 +105,6 @@ fn generate_chunk(
     router: &NoiseRouter,
     biome_source: &BiomeSource,
     carvers: &CarverBiomeTable,
-    cancel: &CancellationToken,
 ) -> (f64, Stages) {
     let world_seed = router.world_seed as i64;
     let mut stages = Stages::default();
@@ -92,9 +122,8 @@ fn generate_chunk(
         &ColumnBiomes::new(Some(biome_source), None, None).unwrap(),
         None,
         None,
-        cancel,
+        &mut ColumnCaches::default(),
     )
-    .expect("the column is not cancelled")
     .biomes;
     stages.terrain = t.elapsed().as_secs_f64() * 1000.0;
 
@@ -111,15 +140,15 @@ fn generate_chunk(
     );
     stages.surface = t.elapsed().as_secs_f64() * 1000.0;
 
+    let window = window_of(router, world_seed, carvers, chunk_x, chunk_z);
     let t = Instant::now();
     apply_beta_carvers(
         column,
         chunk_x,
         chunk_z,
         world_seed,
-        router,
-        &mut Workspace::new(),
         carvers,
+        &window,
         extent(router),
         &BetaCaveBlockIds::resolve(corpus()),
     );
@@ -144,7 +173,6 @@ fn generate_range(
     let router = build_settings_router("beta", seed);
     let biome_source = build_beta_biome_source();
     let carvers = beta_carvers(&biome_source);
-    let cancel = CancellationToken::new();
     let mut times = Vec::with_capacity((to - from).max(0) as usize * side.max(0) as usize);
     let mut stages = Stages::default();
     let mut column = ColumnBlocks::new(y_sections);
@@ -161,7 +189,6 @@ fn generate_range(
                 &router,
                 &biome_source,
                 &carvers,
-                &cancel,
             );
             times.push(ms);
             stages.add(s);
@@ -173,7 +200,6 @@ fn generate_range(
 fn report_content(y_sections: &[i32], seed: u64) {
     let router = build_settings_router("beta", seed);
     let biome_source = build_beta_biome_source();
-    let cancel = CancellationToken::new();
     let mut column = ColumnBlocks::new(y_sections);
     let mut cells = AquiferCells::default();
     let _ = fill_column_dense_any(
@@ -186,20 +212,27 @@ fn report_content(y_sections: &[i32], seed: u64) {
         &ColumnBiomes::new(Some(&biome_source), None, None).unwrap(),
         None,
         None,
-        &cancel,
-    )
-    .expect("column");
+        &mut ColumnCaches::default(),
+    );
     let mut rng = beta_surface_rng(0, 0);
-    apply_beta_surface(&column, 0, 0, &router, &biome_source, corpus(), &mut rng);
+    apply_beta_surface(
+        &mut column,
+        0,
+        0,
+        &router,
+        &biome_source,
+        corpus(),
+        &mut rng,
+    );
     let world_seed = router.world_seed as i64;
+    let carvers = beta_carvers(&biome_source);
     apply_beta_carvers(
-        &column,
+        &mut column,
         0,
         0,
         world_seed,
-        &router,
-        &mut Workspace::new(),
-        &beta_carvers(&biome_source),
+        &carvers,
+        &window_of(&router, world_seed, &carvers, 0, 0),
         extent(&router),
         &BetaCaveBlockIds::resolve(corpus()),
     );
@@ -209,7 +242,7 @@ fn report_content(y_sections: &[i32], seed: u64) {
     for (section, &section_y) in y_sections.iter().enumerate() {
         let mut count = 0u32;
         for cell in column.section_cells(section) {
-            if cell.get() != mcrs_minecraft_chunk::VoxelId::default() {
+            if *cell != mcrs_minecraft_chunk::VoxelId::default() {
                 count += 1;
             }
         }

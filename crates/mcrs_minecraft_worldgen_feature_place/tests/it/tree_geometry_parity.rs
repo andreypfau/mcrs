@@ -136,29 +136,29 @@ impl Blocks {
         id
     }
 
-    fn get(&self, name: &str) -> VoxelId {
-        *self
-            .ids
+    fn get(&self, name: &str) -> Result<VoxelId, String> {
+        self.ids
             .get(name)
-            .unwrap_or_else(|| panic!("{name} is not modelled by this test's block table"))
+            .copied()
+            .ok_or_else(|| format!("{name} is not modelled by this test's block table"))
     }
 
-    fn states(&self) -> TreeStates {
+    fn states(&self) -> Result<TreeStates, String> {
         let mut axis = rustc_hash::FxHashMap::default();
         for by_axis in self.logs.chunks(3) {
-            let by_axis: [VoxelId; 3] = by_axis.try_into().unwrap();
+            let by_axis: [VoxelId; 3] = by_axis.try_into().map_err(|e| format!("{e}"))?;
             for state in by_axis {
                 axis.insert(state.0, by_axis);
             }
         }
-        TreeStates {
+        Ok(TreeStates {
             valid_tree_pos: mask_of(std::iter::once(self.air).chain(self.leaves.iter().copied())),
             logs: mask_of(self.logs.iter().copied()),
             air_or_leaves: mask_of(std::iter::once(self.air).chain(self.leaves.iter().copied())),
             persistent: StateMask::default(),
             axis,
             waterlogged: rustc_hash::FxHashMap::default(),
-        }
+        })
     }
 
     fn world(&self) -> WorldStates {
@@ -171,28 +171,28 @@ impl Blocks {
         }
     }
 
-    fn palette(&self) -> TreePalette {
-        TreePalette {
+    fn palette(&self) -> Result<TreePalette, String> {
+        Ok(TreePalette {
             vines: StateMask::default(),
             shelf_mushrooms: StateMask::default(),
             vine_side: [self.air; 4],
-            bee_nest: self.get("minecraft:bee_nest[facing=south,honey_level=0]"),
+            bee_nest: self.get("minecraft:bee_nest[facing=south,honey_level=0]")?,
             cocoa: [[self.air; 4]; 3],
             shelf_mushroom: [[self.air; 4]; 2],
             pale_hanging_moss: [self.air; 2],
             creaking_heart: self.air,
-        }
+        })
     }
 
-    fn leaf_distances(&self) -> LeafDistances {
+    fn leaf_distances(&self) -> Result<LeafDistances, String> {
         let mut distances = LeafDistances::default();
         for by_distance in self.leaves.chunks(7) {
-            let by_distance: [VoxelId; 7] = by_distance.try_into().unwrap();
+            let by_distance: [VoxelId; 7] = by_distance.try_into().map_err(|e| format!("{e}"))?;
             for (index, state) in by_distance.iter().enumerate() {
                 distances.insert(*state, index as u8 + 1, by_distance);
             }
         }
-        distances
+        Ok(distances)
     }
 
     fn below_trunk(&self) -> StateProvider {
@@ -259,31 +259,31 @@ pub(crate) fn compiled(
     feature: &str,
     b: &Blocks,
     corpus: &[(String, Feature)],
-) -> Option<CompiledTree> {
+) -> Result<Option<CompiledTree>, String> {
     if !COVERED.contains(&feature) {
-        return None;
+        return Ok(None);
     }
     let Some((_, Feature::Tree(config))) = corpus.iter().find(|(id, _)| id == feature) else {
-        panic!("{feature} is not a tree of the corpus");
+        return Err(format!("{feature} is not a tree of the corpus"));
     };
     let simple = |provider: &BlockStateProvider<Named>| match provider {
         Ref::Inline(direct) => match &**direct {
-            DirectBlockStateProvider::State(state) => state.name.to_string(),
+            DirectBlockStateProvider::State(state) => Ok(state.name.to_string()),
             DirectBlockStateProvider::Typed(TypedBlockStateProvider::Simple { state }) => {
-                state.name.to_string()
+                Ok(state.name.to_string())
             }
-            other => panic!("{feature}: {other:?} is not a simple provider"),
+            other => Err(format!("{feature}: {other:?} is not a simple provider")),
         },
-        other => panic!("{feature}: {other:?} is not a simple provider"),
+        other => Err(format!("{feature}: {other:?} is not a simple provider")),
     };
-    Some(CompiledTree {
+    Ok(Some(CompiledTree {
         trunk_provider: StateProvider::Simple(
-            b.get(&format!("{}[axis=y]", simple(&config.trunk_provider))),
+            b.get(&format!("{}[axis=y]", simple(&config.trunk_provider)?))?,
         ),
         foliage_provider: StateProvider::Simple(b.get(&format!(
             "{}[distance=7,persistent=false,waterlogged=false]",
-            simple(&config.foliage_provider)
-        ))),
+            simple(&config.foliage_provider)?
+        ))?),
         below_trunk_provider: b.below_trunk(),
         roots: None,
         trunk: Trunk {
@@ -296,21 +296,20 @@ pub(crate) fn compiled(
             .decorators
             .iter()
             .map(|decorator| {
-                CompiledTreeDecorator(
-                    decorator
-                        .map_provider(|_| Err("the fixture trees carry no provider decorator"))
-                        .unwrap(),
-                )
+                decorator
+                    .map_provider(|_| Err("the fixture trees carry no provider decorator"))
+                    .map(CompiledTreeDecorator)
+                    .map_err(str::to_owned)
             })
-            .collect(),
+            .collect::<Result<_, String>>()?,
         ignore_vines: config.ignore_vines,
         tables: Arc::new(TreeTables {
-            states: b.states(),
-            palette: b.palette(),
-            leaf_distance: b.leaf_distances(),
+            states: b.states()?,
+            palette: b.palette()?,
+            leaf_distance: b.leaf_distances()?,
             survive: Default::default(),
         }),
-    })
+    }))
 }
 
 fn blind_distance(writes: &[([i32; 3], String)]) -> Vec<([i32; 3], String)> {
@@ -348,7 +347,9 @@ mod exhaustive {
         let mut compared = 0usize;
         let mut failures: Vec<String> = Vec::new();
         for case in &cases {
-            let Some(tree) = compiled(&case.feature, &blocks, &corpus) else {
+            let Some(tree) =
+                compiled(&case.feature, &blocks, &corpus).expect("a covered tree compiles")
+            else {
                 continue;
             };
             covered.insert(case.feature.clone());

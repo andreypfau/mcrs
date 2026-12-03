@@ -26,4 +26,4 @@ feature-unification = true
 feature-unification = "workspace"
 
 [alias]
-xtask = "run --quiet --locked -p xtask --target-dir target/xtask --"
+xtask = "run --quiet --locked -p xtask --target-dir target/xtask --config build.rustc-workspace-wrapper='' --"

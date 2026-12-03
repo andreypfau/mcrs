@@ -27,6 +27,11 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+cranelift-codegen = { version = "0.138", optional = true }
+cranelift-frontend = { version = "0.138", optional = true }
+cranelift-jit = { version = "0.138", optional = true }
+cranelift-module = { version = "0.138", optional = true }
+cranelift-native = { version = "0.138", optional = true }
 
 [dev-dependencies]
 mcrs_minecraft_fixtures.workspace = true
@@ -37,4 +42,5 @@ mcrs_minecraft_worldgen_density = { path = ".", default-features = false, featur
 default = ["fast"]
 bevy = ["dep:bevy_asset", "dep:bevy_reflect"]
 eval-count = []
+jit = ["dep:cranelift-codegen", "dep:cranelift-frontend", "dep:cranelift-jit", "dep:cranelift-module", "dep:cranelift-native"]
 fast = ["mcrs_minecraft_noise/fast"]

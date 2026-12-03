@@ -77,10 +77,6 @@ fn inv_sqrt(value: f64) -> f64 {
     1.0 / value.sqrt()
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "layers in the reference's order so the random draws match"
-)]
 pub fn place_geode<W: WorldGenVolume>(
     config: &CompiledGeode,
     volume: &mut W,
@@ -104,39 +100,14 @@ pub fn place_geode<W: WorldGenVolume>(
     );
     let crack = (rng.next_f32() as f64) < config.generate_crack_chance;
 
-    let mut points = Vec::with_capacity(point_count.max(0) as usize);
-    let mut invalid = 0;
-    for _ in 0..point_count {
-        let offset = IVec3::new(
-            config.outer_wall_distance.sample(rng),
-            config.outer_wall_distance.sample(rng),
-            config.outer_wall_distance.sample(rng),
-        );
-        let pos = origin + offset;
-        let state = volume.get(pos).0 as usize;
-        if volume.world().air_states.contains(state) || config.invalid_blocks.contains(state) {
-            invalid += 1;
-            if invalid > config.invalid_blocks_threshold {
-                return false;
-            }
-        }
-        points.push((pos, config.point_offset.sample(rng)));
-    }
-
-    let mut crack_points = Vec::new();
-    if crack {
-        let arm = rng.next_i32_bound(4);
-        let reach = point_count * 2 + 1;
-        let (dx, dz) = match arm {
-            0 => (reach, 0),
-            1 => (0, reach),
-            2 => (reach, reach),
-            _ => (0, 0),
-        };
-        for y in [7, 5, 1] {
-            crack_points.push(origin + IVec3::new(dx, y, dz));
-        }
-    }
+    let Some(points) = sample_points(config, volume, rng, origin, point_count) else {
+        return false;
+    };
+    let crack_points = if crack {
+        crack_points(rng, origin, point_count)
+    } else {
+        Vec::new()
+    };
 
     let mut crystal_spots = Vec::new();
     for z in config.min_gen_offset..=config.max_gen_offset {
@@ -192,6 +163,59 @@ pub fn place_geode<W: WorldGenVolume>(
         }
     }
 
+    grow_crystals(config, volume, rng, crystal_spots);
+    true
+}
+
+fn sample_points<W: WorldGenVolume>(
+    config: &CompiledGeode,
+    volume: &W,
+    rng: &mut WorldgenRandom,
+    origin: BlockPos,
+    point_count: i32,
+) -> Option<Vec<(BlockPos, i32)>> {
+    let mut points = Vec::with_capacity(point_count.max(0) as usize);
+    let mut invalid = 0;
+    for _ in 0..point_count {
+        let offset = IVec3::new(
+            config.outer_wall_distance.sample(rng),
+            config.outer_wall_distance.sample(rng),
+            config.outer_wall_distance.sample(rng),
+        );
+        let pos = origin + offset;
+        let state = volume.get(pos).0 as usize;
+        if volume.world().air_states.contains(state) || config.invalid_blocks.contains(state) {
+            invalid += 1;
+            if invalid > config.invalid_blocks_threshold {
+                return None;
+            }
+        }
+        points.push((pos, config.point_offset.sample(rng)));
+    }
+    Some(points)
+}
+
+fn crack_points(rng: &mut WorldgenRandom, origin: BlockPos, point_count: i32) -> Vec<BlockPos> {
+    let arm = rng.next_i32_bound(4);
+    let reach = point_count * 2 + 1;
+    let (dx, dz) = match arm {
+        0 => (reach, 0),
+        1 => (0, reach),
+        2 => (reach, reach),
+        _ => (0, 0),
+    };
+    [7, 5, 1]
+        .into_iter()
+        .map(|y| origin + IVec3::new(dx, y, dz))
+        .collect()
+}
+
+fn grow_crystals<W: WorldGenVolume>(
+    config: &CompiledGeode,
+    volume: &mut W,
+    rng: &mut WorldgenRandom,
+    crystal_spots: Vec<BlockPos>,
+) {
     for spot in crystal_spots {
         let Some(crystal) = config
             .inner_placements
@@ -214,7 +238,6 @@ pub fn place_geode<W: WorldGenVolume>(
             break;
         }
     }
-    true
 }
 
 #[cfg(test)]

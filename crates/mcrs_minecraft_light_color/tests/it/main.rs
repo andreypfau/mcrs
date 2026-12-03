@@ -6,9 +6,8 @@
 )]
 #![expect(clippy::panic, reason = "a test reports a failure by panicking")]
 #![expect(
-    clippy::disallowed_macros,
     clippy::disallowed_types,
-    reason = "test input is written as JSON"
+    reason = "a round trip compares the JSON value"
 )]
 
 mod common;

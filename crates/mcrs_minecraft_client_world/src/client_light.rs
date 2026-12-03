@@ -143,7 +143,14 @@ pub(crate) fn light_arrived(
 
         let mut loads = Vec::new();
         for &column in &group {
-            loads.extend(load_edits(store, column, &section_ys, &no_changes));
+            for sy in section_ys.clone() {
+                let at = SectionPos::new(column.x, sy, column.z);
+                loads.push(Edit::ReplaceSection {
+                    pos: at,
+                    entity: 0,
+                    blocks: Arc::new(blocks_before(store, at, &no_changes)),
+                });
+            }
         }
         let work = world.apply_edits(loads);
         let Some(job) = world.prepare_batch(work.into_iter().map(|(_, influence)| influence))

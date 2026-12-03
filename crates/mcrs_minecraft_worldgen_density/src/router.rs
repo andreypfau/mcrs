@@ -1,10 +1,19 @@
 use crate::aquifer::{AquiferConfig, GlobalFluid};
 use crate::beta::BetaTerrainNoises;
 use crate::cell::CellBounds;
+#[cfg(feature = "jit")]
+use crate::cell_geometry::CellGeometry;
+use crate::climate_plan::ClimatePlan;
 use crate::column_bound::{ColumnBound, ColumnBoundScratch};
+#[cfg(feature = "jit")]
+use crate::density_jit::{DensityJit, JitKernels};
 use crate::program::{Node, NodeId, Program, Workspace};
 use crate::proto::{DensityFunctionHolder, ValueRange};
-use crate::router_key::{self, RouterKey};
+use crate::router_key::{RouterBuild, RouterKey};
+use crate::row_count_error::RowCountError;
+use core::num::NonZeroU32;
+#[cfg(feature = "jit")]
+use core::num::NonZeroUsize;
 use glam::IVec3;
 use mcrs_minecraft_block_predicate::block_state::BlockState;
 use mcrs_minecraft_chunk::VoxelId;
@@ -13,6 +22,8 @@ use mcrs_minecraft_noise::sample_grid::SampleGrid;
 use mcrs_minecraft_resource::ResourceLocationBuf;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+#[cfg(feature = "jit")]
+use std::mem;
 
 pub const ROOT_NAMES: [&str; 8] = [
     "temperature",
@@ -33,6 +44,8 @@ pub const DEPTH: usize = 4;
 pub const RIDGES: usize = 5;
 pub const CHUNK_SURFACE_LEVEL: usize = 6;
 pub const FINAL_DENSITY: usize = 7;
+
+pub const CLIMATE_ROOTS: [usize; 6] = [TEMPERATURE, VEGETATION, CONTINENTS, EROSION, DEPTH, RIDGES];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -80,11 +93,11 @@ impl RouterFunctions {
 #[serde(deny_unknown_fields)]
 pub struct NoiseSettings {
     pub min_y: i32,
-    pub height: u32,
+    pub height: NonZeroU32,
 }
 
 impl NoiseSettings {
-    pub const fn new(min_y: i32, height: u32) -> Self {
+    pub const fn new(min_y: i32, height: NonZeroU32) -> Self {
         NoiseSettings { min_y, height }
     }
 }
@@ -189,7 +202,10 @@ pub struct NoiseRouter {
     beta: Option<Box<BetaTerrainNoises>>,
     cell_bounds: CellBounds,
     column_bound: Option<ColumnBound>,
-    build: u64,
+    build: RouterBuild,
+    climate: Option<ClimatePlan>,
+    #[cfg(feature = "jit")]
+    jit: DensityJit,
 }
 
 impl NoiseRouter {
@@ -197,6 +213,7 @@ impl NoiseRouter {
         mut program: Program,
         settings: &NoiseGeneratorSettings,
         world_seed: u64,
+        build: RouterBuild,
         blocks: RouterBlocks,
         aquifer: Option<AquiferConfig>,
     ) -> Self {
@@ -204,6 +221,7 @@ impl NoiseRouter {
         let column_bound = cell_bounds
             .chain_input()
             .and_then(|input| ColumnBound::new(&mut program, input, cell_bounds.inputs()));
+        let climate = ClimatePlan::new(&mut program, CLIMATE_ROOTS);
         Self {
             program,
             sea_level: settings.sea_level,
@@ -221,7 +239,10 @@ impl NoiseRouter {
                 .then(|| Box::new(BetaTerrainNoises::new(world_seed))),
             cell_bounds,
             column_bound,
-            build: router_key::next_build(),
+            build,
+            climate,
+            #[cfg(feature = "jit")]
+            jit: DensityJit::default(),
         }
     }
 
@@ -267,20 +288,34 @@ impl NoiseRouter {
         }
     }
 
+    pub fn fill_climate(&self, ws: &mut Workspace, volume: &SampleGrid, out: &mut [f32]) {
+        match self.climate {
+            Some(plan) => plan.fill(&self.program, ws, volume, out),
+            None => self.fill_roots(ws, volume, &CLIMATE_ROOTS, out),
+        }
+    }
+
     pub fn fill_nodes(
         &self,
         ws: &mut Workspace,
         volume: &SampleGrid,
         nodes: &[NodeId],
         out: &mut [f32],
-    ) {
+    ) -> Result<(), RowCountError> {
         let n = volume.len();
-        assert_eq!(out.len(), nodes.len() * n, "one row per node");
+        if nodes.len().checked_mul(n) != Some(out.len()) {
+            return Err(RowCountError {
+                rows: nodes.len(),
+                row: n,
+                actual: out.len(),
+            });
+        }
         for (k, &node) in nodes.iter().enumerate() {
             if let Some(row) = out.get_mut(k * n..(k + 1) * n) {
                 self.program.fill_node(ws, volume, node, row);
             }
         }
+        Ok(())
     }
 
     pub fn fill_cell_inputs(
@@ -289,15 +324,143 @@ impl NoiseRouter {
         volume: &SampleGrid,
         scratch: &ColumnBoundScratch,
         out: &mut [f32],
-    ) {
+    ) -> Result<(), RowCountError> {
+        #[cfg(feature = "jit")]
+        if self.fill_cell_inputs_jit(ws, volume, scratch, out) {
+            return Ok(());
+        }
         let seeded = scratch.serves(self.key())
             && self
                 .column_bound
                 .as_ref()
                 .is_some_and(|bound| bound.fill_inputs(&self.program, ws, volume, scratch, out));
-        if !seeded {
-            self.fill_nodes(ws, volume, self.cell_inputs(), out);
+        if seeded {
+            return Ok(());
         }
+        self.fill_nodes(ws, volume, self.cell_inputs(), out)
+    }
+
+    #[cfg(feature = "jit")]
+    pub fn compile_jit(&mut self) -> JitKernels {
+        let geometry = self
+            .cell_size()
+            .and_then(|cell| CellGeometry::new(cell, self.noise.min_y, self.noise.height.get()));
+        let Some(geometry) = geometry else {
+            return JitKernels::default();
+        };
+        let final_density = self.program.root_node(FINAL_DENSITY);
+        self.jit = DensityJit::compile(
+            &mut self.program,
+            self.cell_bounds.inputs(),
+            final_density,
+            geometry,
+        );
+        self.jit.kernels()
+    }
+
+    pub fn fill_final_density(&self, ws: &mut Workspace, volume: &SampleGrid, out: &mut [f32]) {
+        #[cfg(feature = "jit")]
+        if let Some(block) = self.jit.block() {
+            let mut jit = mem::take(ws.jit_scratch());
+            let filled = block.fill(&self.program, ws, &mut jit, volume, out);
+            *ws.jit_scratch() = jit;
+            if filled {
+                return;
+            }
+        }
+        self.program.fill(ws, volume, FINAL_DENSITY, out);
+    }
+
+    #[cfg(feature = "jit")]
+    fn fill_cell_inputs_jit(
+        &self,
+        ws: &mut Workspace,
+        volume: &SampleGrid,
+        scratch: &ColumnBoundScratch,
+        out: &mut [f32],
+    ) -> bool {
+        let Some(cell) = self.jit.cell().filter(|cell| cell.serves(volume)) else {
+            return false;
+        };
+        let mut jit = mem::take(ws.jit_scratch());
+        let nodes = self.jit.xz().map_or(0, |xz| xz.nodes().len());
+        let size = volume.size();
+        let columns = usize::try_from(size.x * size.z).unwrap_or_default();
+        let xz = jit.xz_inputs(nodes * columns);
+        if self.seed_jit_xz(volume, scratch, xz).is_none() {
+            self.fill_jit_xz(ws, volume, xz);
+        }
+        let filled = cell.fill(&mut jit, volume, out);
+        *ws.jit_scratch() = jit;
+        filled
+    }
+
+    #[cfg(feature = "jit")]
+    fn seed_jit_xz(
+        &self,
+        volume: &SampleGrid,
+        scratch: &ColumnBoundScratch,
+        xz: &mut [f32],
+    ) -> Option<()> {
+        let bound = self.column_bound.as_ref()?;
+        let nodes = self.jit.xz()?.nodes();
+        if !scratch.serves(self.key()) {
+            return None;
+        }
+        let size = volume.size();
+        let count = NonZeroUsize::new(usize::try_from(size.x.checked_mul(size.z)?).ok()?)?;
+        if xz.len() != nodes.len().checked_mul(count.get())? {
+            return None;
+        }
+        for (&node, row) in nodes.iter().zip(xz.chunks_exact_mut(count.get())) {
+            let (plane, values) = bound.seed_of(scratch, node)?;
+            let offset = volume.min_block() - plane.min_block();
+            let step = plane.step_block();
+            if step != volume.step_block()
+                || offset.x.checked_rem(step.x)? != 0
+                || offset.z.checked_rem(step.z)? != 0
+            {
+                return None;
+            }
+            let origin_x = offset.x.checked_div(step.x)?;
+            let origin_z = offset.z.checked_div(step.z)?;
+            let inside = origin_x >= 0
+                && origin_z >= 0
+                && origin_x + size.x <= plane.size().x
+                && origin_z + size.z <= plane.size().z;
+            if !inside {
+                return None;
+            }
+            for z in 0..size.z {
+                for x in 0..size.x {
+                    let index = plane.index_unchecked(origin_x + x, 0, origin_z + z);
+                    let value = *values.get(index)?;
+                    if value.is_nan() {
+                        return None;
+                    }
+                    *row.get_mut(usize::try_from(x + z * size.x).ok()?)? = value;
+                }
+            }
+        }
+        Some(())
+    }
+
+    #[cfg(feature = "jit")]
+    fn fill_jit_xz(&self, ws: &mut Workspace, volume: &SampleGrid, xz: &mut [f32]) {
+        let size = volume.size();
+        let plane = SampleGrid::new(
+            IVec3::new(size.x, 1, size.z),
+            volume.min_block(),
+            volume.step_block(),
+        );
+        let Some(gather) = self.jit.xz() else {
+            return;
+        };
+        if xz.len() != gather.nodes().len() * plane.len() {
+            return;
+        }
+        self.program
+            .fill_gathered(ws, &plane, gather.gather(), gather.nodes(), xz);
     }
 
     pub fn pin_cell_lattice(&self, ws: &mut Workspace, volume: &SampleGrid, values: &[f32]) {
@@ -386,7 +549,7 @@ impl NoiseRouter {
             IVec3::new(block_x, 0, block_z),
             IVec3::ONE,
         );
-        let mut values = vec![0.0f32; 2 * volume.len()];
+        let mut values = [0.0f32; 2 * 256];
         self.fill_roots(ws, &volume, &[TEMPERATURE, VEGETATION], &mut values);
         let mut temperature = [0.0f32; 256];
         let mut vegetation = [0.0f32; 256];
