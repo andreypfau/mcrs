@@ -811,8 +811,12 @@ this state leaves the difference in the save. An inline record cannot have this 
 because its compression byte and its payload are in one record write (SAVE-REGION-005, step 5).
 
 A decode is the decompression of a payload and the parse of its NBT. The reader of an external
-record first decodes the `.mcc` file with the method of the stub. When this decode fails, the
-reader selects a method from the first bytes of the file:
+record first decodes the `.mcc` file with the method of the stub. The selection below applies only
+when the method of the stub is `gzip`, `deflate`, `none` or `lz4`, and this decode fails. A stub
+with compression `127` or with an unknown compression follows SAVE-REGION-001: the reader rejects
+the record, and the read follows SAVE-QUARANTINE-001. The reader does not inspect the first bytes
+of the `.mcc` file in this case. When the decode with a known method fails, the reader selects a
+method from the first bytes of the file:
 
 - The first 8 bytes are `LZ4Block`: the method is `lz4`.
 - The first two bytes, as a big-endian number, divide by `31` with no remainder, and the low 4 bits
@@ -2135,9 +2139,12 @@ and `flock` attempts of E2 ran by hand with a script, and the fixture does not h
 - **Reason:** a crash of the process can leave a new `.mcc` file with an old stub. The writer of
   mcrs can write another method than the method of the old record, so this state is more likely
   than in the game. The selection of a method keeps a column that the payload still holds.
+  The selection applies only when the stub holds `gzip`, `deflate`, `none` or `lz4`. A stub with `127`
+  or an unknown compression is rejected as in the game (SAVE-REGION-001).
 - **Visible to the client:** no. A column that the game does not load, loads in mcrs. The next record
   write of that column makes the stub and the `.mcc` file agree.
 - **Bug reference:** `none`.
 - **Test:** a test writes a region file with a stub of `deflate` and a `.mcc` file of `lz4`. A read
   returns the column and does not quarantine the region. The column is dirty. After its record write,
   the stub and the `.mcc` file have one method.
+  A second test uses a stub of `127` and the same `.mcc` file. The read follows SAVE-QUARANTINE-001.
