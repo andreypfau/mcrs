@@ -3,6 +3,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use bevy::ecs::system::SystemParam;
+use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::render::render_resource::*;
 use bevy::render::renderer::{RenderDevice, RenderQueue};
@@ -14,7 +15,7 @@ use mcrs_minecraft_mesh::{Draw, Group};
 use super::arenas::Arenas;
 use super::stats::FrameCounts;
 use super::terrain::Terrain;
-use super::texture::write_tint_square;
+use super::texture::stage_tint_square;
 use super::words::{Staged, TexelStaging, Words};
 use super::{SectionDesc, SpriteUpload, TerrainBudget};
 
@@ -38,26 +39,60 @@ pub struct Placement {
     pub draws: Option<Vec<Draw>>,
 }
 
+impl Upload {
+    fn bytes(&self) -> usize {
+        match self {
+            Self::Tints { data, .. } => data.len(),
+            Self::Sprites(upload) => {
+                let texels: usize = upload
+                    .atlases
+                    .iter()
+                    .flat_map(|atlas| &atlas.mips)
+                    .map(Vec::len)
+                    .sum();
+                texels
+                    + size_of_val(upload.table.as_slice())
+                    + size_of_val(upload.animations.as_slice())
+            }
+            Self::Geometry(placement) => placement.bytes(),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Queue {
+    entries: VecDeque<Upload>,
+    bytes: usize,
+}
+
 #[derive(Resource, Clone, Default)]
-pub struct Uploads(Arc<Mutex<VecDeque<Upload>>>);
+pub struct Uploads(Arc<Mutex<Queue>>);
 
 impl Uploads {
     pub fn push(&self, upload: Upload) {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push_back(upload);
+        let mut queue = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        queue.bytes = queue.bytes.saturating_add(upload.bytes());
+        queue.entries.push_back(upload);
     }
 
     pub fn pop(&self) -> Option<Upload> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .pop_front()
+        let mut queue = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let upload = queue.entries.pop_front()?;
+        queue.bytes = queue.bytes.saturating_sub(upload.bytes());
+        Some(upload)
     }
 
     pub fn waiting(&self) -> usize {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).len()
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entries
+            .len()
+    }
+
+    #[must_use]
+    pub fn waiting_bytes(&self) -> usize {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).bytes
     }
 }
 
@@ -87,6 +122,19 @@ pub(super) struct Pending {
 }
 
 impl Placement {
+    fn bytes(&self) -> usize {
+        let groups: usize = self
+            .groups
+            .iter()
+            .map(|(_, records)| size_of_val(records.as_slice()))
+            .sum();
+        size_of_val(self.quads.1.as_slice())
+            + size_of_val(self.vertices.1.as_slice())
+            + size_of_val(self.faces.1.as_slice())
+            + size_of_val(self.sections.1.as_slice())
+            + groups
+    }
+
     fn parts<'a>(&'a self, arenas: &'a Arenas) -> Vec<(&'a Words, u64, &'a [u8])> {
         let mut parts = vec![
             (
@@ -161,16 +209,18 @@ pub(super) fn apply_uploads(params: &mut UploadParams, encoder: &mut CommandEnco
         device,
     };
     let limit = budget.upload;
+    let deadline = Instant::now().checked_add(budget.upload_time);
+    let late = || deadline.is_some_and(|deadline| Instant::now() >= deadline);
     let mut budget = limit;
 
-    while budget > 0 {
+    while budget > 0 && !late() {
         let mut pending = match terrain.arenas.pending.take() {
             Some(pending) => pending,
             None => match uploads.pop() {
                 None => break,
                 Some(Upload::Tints { origin, size, data }) => {
                     let _writing = info_span!("upload tints").entered();
-                    write_tint_square(&terrain.sprites.tints, queue, origin, size, &data);
+                    stage_tint_square(&terrain.sprites.tints, origin, size, &data, &mut staged);
                     budget = budget.saturating_sub(data.len());
                     continue;
                 }
@@ -232,6 +282,9 @@ pub(super) fn apply_uploads(params: &mut UploadParams, encoder: &mut CommandEnco
             if pending.done == data.len() {
                 pending.part += 1;
                 pending.done = 0;
+            }
+            if late() {
+                break;
             }
         }
         drop(copying);

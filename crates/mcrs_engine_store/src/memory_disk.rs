@@ -5,7 +5,11 @@ use core::marker::PhantomData;
 
 use rustc_hash::FxHashMap;
 
+use crate::batch_record::BatchRecord;
+use crate::disk_read::DiskRead;
 use crate::disk_store::DiskStore;
+use crate::encode_end::EncodeEnd;
+use crate::encoding::Encoding;
 use crate::versioned_chunk::{VersionedChunk, keep_latest};
 
 #[derive(Debug)]
@@ -38,13 +42,38 @@ where
 {
     type Key = K;
     type Chunk = C;
+    type Encoded = C;
     type Error = E;
+    type Region = ();
 
-    fn read(&mut self, key: K) -> Result<Option<VersionedChunk<C>>, E> {
-        Ok(self.chunks.get(&key).cloned())
+    fn region_of(_: K) {}
+
+    fn read(&mut self, key: K) -> Result<DiskRead<C>, E> {
+        Ok(self
+            .chunks
+            .get(&key)
+            .cloned()
+            .map_or(DiskRead::Missing, DiskRead::Found))
     }
 
-    fn write(&mut self, key: K, chunk: VersionedChunk<C>) {
-        keep_latest(&mut self.chunks, key, chunk);
+    fn encode(&mut self, _: K, chunk: &C, _: impl FnOnce() -> EncodeEnd<C, E>) -> Encoding<C, E> {
+        Encoding::Done(Ok(chunk.clone()))
+    }
+
+    fn write_batch<'a>(
+        &mut self,
+        records: impl IntoIterator<Item = BatchRecord<'a, K, C>, IntoIter: Clone>,
+    ) -> Result<(), E> {
+        for record in records {
+            keep_latest(
+                &mut self.chunks,
+                record.key,
+                VersionedChunk {
+                    version: record.version,
+                    chunk: record.encoded.clone(),
+                },
+            );
+        }
+        Ok(())
     }
 }

@@ -115,6 +115,7 @@ pub fn script_flight(app: &mut App) {
         flying_speed: speed,
         turn_at: knobs.turn_after(),
         turned: false,
+        cruise_height: None,
     })
     .add_systems(
         FixedUpdate,

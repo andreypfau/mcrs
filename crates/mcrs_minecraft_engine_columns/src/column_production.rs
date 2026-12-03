@@ -2,7 +2,7 @@ use std::mem;
 use std::vec;
 
 use bevy_ecs::prelude::Resource;
-use mcrs_engine_store::{ChunkVersion, StoreOutput, VersionedChunk};
+use mcrs_engine_store::{ChunkVersion, VersionedChunk};
 use mcrs_minecraft_engine_world::entity::player::chunk_view::ChunkTrackingView;
 use mcrs_minecraft_engine_world::voxel_update::BlockChange;
 use mcrs_minecraft_engine_world::world::dimension::DimensionTypeConfig;
@@ -15,7 +15,7 @@ use crate::cold_light_edit::ColdLightEdit;
 use crate::column_asks::ColumnOrigin;
 use crate::column_light::ColumnLight;
 use crate::column_snapshot::ColumnSnapshots;
-use crate::column_store::{ColumnStoreLink, Delivery, ReadFrom, ViewedColumn};
+use crate::column_store::{ColumnStoreLink, Delivery, FetchedAnswer, ViewedColumn};
 use crate::wanted_column::{Ask, Changed, Content, Source, Wanted};
 use mcrs_minecraft_region_disk::stored_column::StoredColumn;
 
@@ -131,16 +131,22 @@ impl ColumnProduction {
         }
     }
 
+    pub(crate) fn is_viewed(&self, column: ColumnPos) -> bool {
+        self.views.iter().any(|view| view.reaches(column, 1))
+    }
+
     pub(crate) fn screen(
         &mut self,
         views: &mut Vec<ChunkTrackingView>,
         rows: Option<&DimensionTypeConfig>,
+        store: &mut ColumnStoreLink,
     ) {
         if *views == self.views {
             views.clear();
             return;
         }
         mem::swap(&mut self.views, views);
+        check_left_columns(views, &self.views, store);
         views.clear();
         let views = &self.views;
         self.wanted
@@ -211,19 +217,16 @@ impl ColumnProduction {
                 }
             }
         }
-        let version = match source {
-            Source::DataLayer(version) if relit => Some(version),
-            Source::Generation => Some(ChunkVersion::default()),
-            Source::DataLayer(_) | Source::Dimension => None,
-        };
-        if let Some(version) = version {
-            store.put_lit(
+        match source {
+            Source::Generation => store.settle(column, stored.clone()),
+            Source::DataLayer(version) if relit => store.put_lit(
                 column,
                 VersionedChunk {
                     version,
                     chunk: stored.clone(),
                 },
-            );
+            ),
+            Source::DataLayer(_) | Source::Dimension => {}
         }
         store.viewed.push(ViewedColumn {
             column,
@@ -282,8 +285,8 @@ impl ColumnProduction {
             {
                 continue;
             }
-            match (fetched.answer, fetched.from) {
-                (StoreOutput::Found { chunk, .. }, ReadFrom::Store) => {
+            match fetched.answer {
+                FetchedAnswer::Stored(chunk) => {
                     self.arrive(
                         column,
                         chunk.chunk,
@@ -291,10 +294,10 @@ impl ColumnProduction {
                         lights,
                     );
                 }
-                (StoreOutput::Found { chunk, .. }, ReadFrom::Generation) => {
-                    self.arrive(column, chunk.chunk, Source::Generation, lights);
+                FetchedAnswer::Generated(chunk) => {
+                    self.arrive(column, chunk, Source::Generation, lights);
                 }
-                (StoreOutput::Missing { .. } | StoreOutput::Unreadable { .. }, _) => {
+                FetchedAnswer::Unheld => {
                     self.fetching.remove(&column);
                     self.wanted.remove(&column);
                 }
@@ -392,6 +395,28 @@ impl ColumnProduction {
             if ring_held && let Some(wanted) = self.wanted.get_mut(&column) {
                 wanted.light = Ask::Asked;
                 self.light_awaits.push(column);
+            }
+        }
+    }
+}
+
+fn check_left_columns(
+    old: &[ChunkTrackingView],
+    new: &[ChunkTrackingView],
+    store: &mut ColumnStoreLink,
+) {
+    for view in old {
+        if new.contains(view) {
+            continue;
+        }
+        let reach = i32::from(view.distance).saturating_add(1);
+        let (x, z) = (view.center.x, view.center.z);
+        for x in x.saturating_sub(reach)..=x.saturating_add(reach) {
+            for z in z.saturating_sub(reach)..=z.saturating_add(reach) {
+                let column = ColumnPos::new(x, z);
+                if !new.iter().any(|view| view.reaches(column, 1)) {
+                    store.check_interest(column);
+                }
             }
         }
     }

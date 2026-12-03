@@ -1,19 +1,32 @@
 mod atomic;
 mod chunk;
+mod chunk_read;
+mod directory_entry;
 #[cfg(any(test, feature = "bench-helpers"))]
 pub mod fixture;
+mod force_directory;
+mod held_header;
+mod method_recovery;
 mod palette;
 pub mod piece;
 #[rustfmt::skip]
 pub mod registry_keys;
 mod record;
+mod record_compression;
+mod record_method;
+mod record_payload;
+mod record_write;
 mod region;
+mod region_record;
 mod retrogen;
 #[rustfmt::skip]
 pub mod structure_piece_keys;
 mod structures;
+mod synchronous_writes;
 mod ticks;
+mod unforced;
 mod write;
+mod written_batch;
 
 #[cfg(test)]
 mod tests;
@@ -22,15 +35,26 @@ mod vanilla_files;
 
 pub use atomic::write_atomic;
 pub use chunk::{Chunk, ChunkDecodeReport, LIGHT_BYTES, Light, Section, parse as parse_chunk};
+pub use chunk_read::ChunkRead;
+pub use force_directory::force_directory;
+pub use held_header::HeldHeader;
 pub use mcrs_minecraft_chunk::chunk_status_keys::ChunkStatus;
+pub use method_recovery::MethodRecovery;
 pub use palette::{PaletteLookup, Properties};
 pub use piece::SavedPiece;
 pub use record::{BlendingData, Heightmaps, UpgradeData};
+pub use record_compression::RecordCompression;
+pub use record_method::RecordMethod;
+pub use record_payload::RecordPayload;
 pub use region::{REGION_SIDE, RegionFile, SECTOR_BYTES};
+pub use region_record::RegionRecord;
 pub use retrogen::RetroGen;
 pub use structures::{ChunkStructures, DroppedStructure, StructureStart};
+pub use synchronous_writes::SynchronousWrites;
 pub use ticks::{SavedBlockTick, SavedFluidTick, SavedTick};
+pub use unforced::Unforced;
 pub use write::{PaletteId, PaletteNames, write_chunk};
+pub use written_batch::WrittenBatch;
 
 use std::path::PathBuf;
 
@@ -47,8 +71,6 @@ pub enum ErrorKind {
     Io(#[from] std::io::Error),
     #[error("file name is not `r.<x>.<z>.mca`")]
     FileName,
-    #[error("{len} bytes, shorter than the 8192-byte header")]
-    ShortHeader { len: usize },
     #[error(
         "chunk {x},{z} belongs to region {chunk_region_x},{chunk_region_z}, not {region_x},{region_z}"
     )]
@@ -166,6 +188,4 @@ pub enum ErrorKind {
     NoBlockStates { x: i32, z: i32, section_y: i32 },
     #[error("section {y}: `{field}` holds id {id}, which the palette names never handed out")]
     UnnamedPaletteId { y: i8, field: &'static str, id: u16 },
-    #[error("region {x},{z} cannot be written under another region's file name")]
-    OtherRegionName { x: i32, z: i32 },
 }

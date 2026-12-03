@@ -414,7 +414,8 @@ impl Queries {
 }
 
 const TIMESTAMP_BYTES: u64 = 8;
-const RESOLVE_BYTES: u64 = QUERY_RESOLVE_BUFFER_ALIGNMENT;
+const RESOLVE_BYTES: u64 =
+    (SLOTS as u64 * 2 * TIMESTAMP_BYTES).next_multiple_of(QUERY_RESOLVE_BUFFER_ALIGNMENT);
 
 #[derive(Resource)]
 pub(crate) struct TimePasses(pub bool);

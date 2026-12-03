@@ -77,6 +77,7 @@ mod subapp_lifecycle;
 mod support;
 mod swing;
 mod teleport_confirmation;
+mod thread_budget;
 mod tick_determinism;
 mod tick_freeze;
 mod view_distance;

@@ -13,6 +13,7 @@ use bevy::render::renderer::{RenderContext, RenderDevice, ViewQuery};
 use bevy::render::view::{ExtractedView, ViewDepthStencilTexture, ViewTarget, ViewUniformOffset};
 
 use mcrs_minecraft_mesh::{DrawKind, GROUP_QUADS, Group};
+use wgpu::RenderPassTimestampWrites;
 
 use super::draws::PARAMS_STRIDE;
 use super::gbuffer::DeferredFrame;
@@ -26,7 +27,7 @@ use super::terrain::Terrain;
 use super::transparency_targets::TransparencyTargets;
 use super::upload::{UploadParams, apply_uploads};
 use super::views::{DeferredViews, Display, Lighting, SelectedView};
-use super::{DrawMask, LightTint, Occlusion, PassTimestamps, WorldFog};
+use super::{DrawMask, LightTint, Occlusion, PassSlot, PassTimestamps, WorldFog};
 
 pub(super) fn has_unused_bins(
     opaque: Res<ViewBinnedRenderPhases<Opaque3d>>,
@@ -181,6 +182,7 @@ pub(crate) struct DeferredParams<'w> {
     occlusion: Res<'w, Occlusion>,
     counts: Res<'w, FrameCounts>,
     views: Res<'w, DeferredViews>,
+    timestamps: Res<'w, PassTimestamps>,
     selected: Res<'w, SelectedView>,
     sky: SkyDraws<'w>,
 }
@@ -235,6 +237,7 @@ fn gbuffer_pass<'a>(
     frame: &DeferredFrame,
     depth: &ViewDepthStencilTexture,
     clear: bool,
+    timestamp_writes: Option<RenderPassTimestampWrites<'_>>,
 ) -> TrackedRenderPass<'a> {
     let color_attachments = frame.targets.each_ref().map(|view| {
         Some(RenderPassColorAttachment {
@@ -262,7 +265,7 @@ fn gbuffer_pass<'a>(
             }),
             stencil_ops: None,
         }),
-        timestamp_writes: None,
+        timestamp_writes,
         occlusion_query_set: None,
         multiview_mask: None,
     })
@@ -327,7 +330,7 @@ pub(crate) fn draw_gbuffer(
         label: Some("sky"),
         color_attachments: &color_attachments,
         depth_stencil_attachment: Some(depth.get_attachment(StoreOp::Store)),
-        timestamp_writes: None,
+        timestamp_writes: params.timestamps.render(PassSlot::Sky),
         occlusion_query_set: None,
         multiview_mask: None,
     });
@@ -352,7 +355,7 @@ pub(crate) fn draw_gbuffer(
                 }),
                 stencil_ops: None,
             }),
-            timestamp_writes: None,
+            timestamp_writes: params.timestamps.render(PassSlot::CloudImage),
             occlusion_query_set: None,
             multiview_mask: None,
         });
@@ -361,7 +364,14 @@ pub(crate) fn draw_gbuffer(
             .draw_cloud_image(&mut pass, view_offset.offset, &params.cache);
     }
 
-    let mut pass = gbuffer_pass(&mut ctx, "gbuffer", frame, depth, true);
+    let mut pass = gbuffer_pass(
+        &mut ctx,
+        "gbuffer",
+        frame,
+        depth,
+        true,
+        params.timestamps.render(PassSlot::Gbuffer),
+    );
     if let Some(terrain) = params.terrain.as_deref() {
         params.draw_opaque(&mut pass, terrain, DrawArgRow::FirstPassDraws);
     }
@@ -379,7 +389,14 @@ pub(crate) fn draw_gbuffer_second(
         return;
     }
     let (_, depth, _, _) = view.into_inner();
-    let mut pass = gbuffer_pass(&mut ctx, "gbuffer second", frame, depth, false);
+    let mut pass = gbuffer_pass(
+        &mut ctx,
+        "gbuffer second",
+        frame,
+        depth,
+        false,
+        params.timestamps.render(PassSlot::GbufferSecond),
+    );
     params.draw_opaque(&mut pass, terrain, DrawArgRow::SecondPassDraws);
     drop(pass);
     if let Some(cull) = &terrain.cull {
@@ -437,7 +454,7 @@ pub(crate) fn draw_lighting(
         label: Some("lighting"),
         color_attachments: &color_attachments,
         depth_stencil_attachment: None,
-        timestamp_writes: None,
+        timestamp_writes: params.timestamps.render(PassSlot::Lighting),
         occlusion_query_set: None,
         multiview_mask: None,
     });
@@ -489,7 +506,7 @@ pub(crate) fn draw_forward_deferred(
         label: Some("forward"),
         color_attachments: &color_attachments,
         depth_stencil_attachment: Some(depth.get_attachment(StoreOp::Discard)),
-        timestamp_writes: None,
+        timestamp_writes: params.timestamps.render(PassSlot::Forward),
         occlusion_query_set: None,
         multiview_mask: None,
     });

@@ -20,7 +20,7 @@ use crate::pipeline::descriptor;
 use crate::shared_bindings::{world_text_textures, world_text_view};
 use crate::shared_types::{TEXT_FRAME_SIZE, TextFrame};
 use crate::terrain::Terrain;
-use crate::{DEPTH_COMPARE, WorldPass};
+use crate::{DEPTH_COMPARE, PassSlot, PassTimestamps, WorldPass};
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
@@ -288,6 +288,7 @@ pub(crate) fn draw_world_text(
     frame: Option<Res<DeferredFrame>>,
     pass: Res<TextPass>,
     cache: Res<PipelineCache>,
+    timestamps: Res<PassTimestamps>,
     mut ctx: RenderContext,
 ) {
     let (Some(frame), Some(id), Some(buffer), Some(view_group), Some((_, _, texture_group))) = (
@@ -311,7 +312,7 @@ pub(crate) fn draw_world_text(
         label: Some("world text"),
         color_attachments: &color_attachments,
         depth_stencil_attachment: Some(depth.get_attachment(StoreOp::Store)),
-        timestamp_writes: None,
+        timestamp_writes: timestamps.render(PassSlot::WorldText),
         occlusion_query_set: None,
         multiview_mask: None,
     });
