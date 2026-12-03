@@ -92,7 +92,7 @@ Provenance: `source_suggested_black_box_confirmed` for the ids and their order. 
 |----------|------------|------------|--------------------|
 | `minecraft:structure_starts` | none | none | none |
 | `minecraft:structure_references` | `minecraft:structure_starts` | 8 | none |
-| `minecraft:noise_biomes` | `minecraft:empty` | 8 | none |
+| `minecraft:noise_biomes` | none | none | none |
 | `minecraft:biomes` | `minecraft:noise_biomes` | 1 | none |
 | `minecraft:terrain` | `minecraft:structure_starts` | 8 | 0 |
 | `minecraft:features` | `minecraft:terrain` | 1 | 1 |
@@ -107,6 +107,9 @@ Provenance: `source_suggested_black_box_confirmed` for the ids and their order. 
   writes no blocks.
 - The step `minecraft:features` writes blocks into each column within 1 of `C`. Thus a column at
   `minecraft:terrain` can hold blocks from the step `minecraft:features` of a neighbour.
+- The step `minecraft:noise_biomes` needs no column around it. GEN-DEV-003 records the difference
+  from the game.
+- GEN-STG-009 states which content of a neighbour a step reads.
 - The step `minecraft:light` changes light, not blocks. It can change the light of each column
   within 1 of `C`.
 - The noise biomes of a column stay until its own step `minecraft:features` (BIO-SEC-001). At that
@@ -164,6 +167,46 @@ persistence rules of mcrs. Kind: semantic. Confidence: medium.
   leaves memory.
 
 Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
+
+### GEN-STG-009: The content that a step reads
+
+- **Observer:** a player and a save file. The content of each full column depends only on the
+  seed, the data pack and the position of the column. The order of the steps of two columns does
+  not change it.
+- **Behavior:** a step reads the stage data of a neighbour `N` for the status `S` of its row. That
+  stage data is the content of `N` when `N` reached `S`. It holds no result of a later step.
+- The step `minecraft:features` runs in four phases. A decoration step of the biome field
+  `features`, and a structure by its field `step`, belong to one phase:
+
+| Phase | Decoration steps |
+|-------|------------------|
+| 1 | `raw_generation`, `lakes`, `local_modifications`, `underground_structures`, `surface_structures`, `strongholds` |
+| 2 | `underground_ores`, `underground_decoration`, `fluid_springs` |
+| 3 | `vegetal_decoration` |
+| 4 | `top_layer_modification` |
+
+- **Base content:** the base content of a column for phase 1 is its content at
+  `minecraft:terrain`. For each later phase, it is the content after the merge of the phase before.
+- **Read:** a phase of a column `C` reads a block at the position `p` as follows:
+  1. When the same phase of `C` wrote `p` before, the read gives the last such write.
+  2. Otherwise, the read gives the block of the base content of the column that holds `p`.
+- **Heightmaps:** the heightmaps of `C` follow the writes of the phase of `C`. The heightmaps of
+  another column are those of its base content.
+- **Rank:** the rank of the column `(x, z)` is `(x mod 3) · 3 + (z mod 3)`. Both remainders are
+  Euclidean, from 0 to 2.
+- **Merge:** the merge of a phase for a column `N` starts from the base content of `N`. Then it
+  applies the writes of that phase from each column within 1 of `N`, `N` included. The writes of
+  a column with a lower rank apply first. The writes of one column apply in the order that it
+  made them. When two writes reach one position, the last write stays.
+- The stage data of a column for `minecraft:features` is its content after the merge of phase 4.
+
+Results:
+
+- Two runs generate the same area in two orders, for example along two paths of a player. Each
+  full column has the same content in both runs.
+
+Provenance: `design`. Kind: semantic. Confidence: medium. GEN-DEV-004 records the difference from
+the game.
 
 ## 2. Release of stage data
 
@@ -235,34 +278,45 @@ Confidence: medium.
   - The content of `N` is the same as with no release. The blocks from the first step
     `minecraft:features` of `P` are not placed two times.
   - The content of `P` is the same as the content of `P` from its first generation.
-- How the world generator gets the stage data of `N` back is not decided (U1).
+- GEN-STG-010 states how the world generator gets the stage data of `N` back.
 
 Provenance: `design`. Kind: semantic. Confidence: low. GEN-DEV-002 records the difference from the
 game.
+
+### GEN-STG-010: A step made again
+
+- **Observer:** a user of the library and a player.
+- **Behavior:** the world generator does not store released stage data. When a step needs it
+  again, the world generator makes it again from the seed.
+  - The stage data made again is equal to the released stage data. GEN-STG-009 makes each step a
+    function of the seed, the data pack and the position.
+  - A step of a column `P` that the world generator makes again gives the same result as the first
+    step of `P`. This includes the writes of each phase of `minecraft:features` into other columns.
+- A repeated phase of `P` writes into another column `N` only in this case: `N` has not completed
+  the merge of that phase. Otherwise, the world generator drops each write of that phase of `P`
+  into `N`.
+- Thus a repeated step never writes into a column at `minecraft:full`. Each write into a column
+  applies one time.
+
+Results:
+
+- A column at `minecraft:full` keeps its content when a column within 1 of it is made again.
+- No block of a neighbour is placed two times in a column.
+
+Provenance: `design`. Kind: semantic. Confidence: medium. The game does not make a step again
+(GEN-DEV-002). It thus gives no data for a repeat. The rule keeps the result of the game: each
+write into a column applies one time.
 
 ---
 
 ## Unresolved
 
-- **U1.** GEN-STG-008 does not state how the world generator gets released stage data back. The
-  game stores a column below full at its reached status, and reads it back (GEN-DEV-002).
-  `persistence.md`, SAVE-VERSION-001 and SAVE-IO-010, case 3, forbid that store in mcrs. One choice
-  stores released stage data, and changes those two rules. The other choice makes the stage data
-  again from the seed. That choice needs a rule for the second step `minecraft:features` of `P`.
-  The rule must state that this step gives the same writes into `N` and does not change `N`.
-
-- **U2.** The step `minecraft:noise_biomes` needs the status `minecraft:empty` within 8. It reads
-  there only the blending data of old terrain (`persistence.md`, SAVE-CHUNK-001, key
-  `blending_data`). A saved column of a vanilla save of this version can hold that key. No rule
-  states whether the world generator of mcrs blends new terrain with such a column. Until a rule
-  states it, this row has no observer in mcrs.
-
-- **U3.** GEN-STG-002 does not state which content of a neighbour a step reads. In the game, a step
-  that reads `N` at the status `S` reads the latest content of `N`. That content can hold the
-  results of later steps of `N` or of other columns. Thus in the game, the order of the steps of
-  two columns can change the result where their writes meet. `persistence.md`, SAVE-COLUMN-006,
-  item 3, requires the same content from the seed. A rule must state the content that a step
-  reads, so that the order does not change the result. GEN-STG-006 holds for each answer.
+- **U4.** A column `C` beside a saved column `N` reads the current content of `N`
+  (GEN-STG-005). Its step `minecraft:features` writes into `N`, and the save then holds `N` with
+  these writes. `C` can lose its target status and become demanded again (GEN-STG-007). Then the
+  world generator has no record that `C` wrote into `N`. The read of `N` now holds the first
+  writes of `C`. No rule states whether the second `C` drops its writes into `N`, and how it gets
+  the same content as the first `C`.
 
 ## Intentional deviations
 
@@ -292,3 +346,31 @@ game.
 - **Bug reference:** `none`.
 - **Test:** a differential test of region files does not compare a column below full. It compares
   the content of each full column.
+
+### GEN-DEV-003: No column around a column at `minecraft:noise_biomes`
+
+- **Rule:** GEN-STG-002.
+- **Reference:** the step `minecraft:noise_biomes` needs each column within 8 at
+  `minecraft:empty`. It reads there only the blending data of old terrain (`persistence.md`,
+  SAVE-CHUNK-001, key `blending_data`).
+- **Reason:** the world generator of mcrs does not blend new terrain with old terrain. Thus the
+  step reads nothing around its column.
+- **Visible to the client:** yes, only beside a saved column with `blending_data`. There the
+  new terrain does not blend with the old terrain.
+- **Bug reference:** `none`.
+- **Test:** a differential test does not compare new columns within 8 of a saved column with
+  `blending_data`.
+
+### GEN-DEV-004: A step reads a fixed content of a neighbour
+
+- **Rule:** GEN-STG-009.
+- **Reference:** a step that reads a neighbour at the status `S` reads the latest content of that
+  neighbour. That content can hold results of later steps of the neighbour and of other columns.
+  Thus the order of the steps of two columns can change the result where their writes meet.
+- **Reason:** the content of a column must depend only on the seed, the data pack and the
+  position. `persistence.md`, SAVE-COLUMN-006, item 3, and GEN-STG-010 depend on this.
+- **Visible to the client:** yes, at column borders. Where two features meet, the result can
+  differ from the result of the game. The game itself has no fixed result there.
+- **Bug reference:** `none`.
+- **Test:** a differential test does not compare blocks that the step `minecraft:features` of two
+  or more columns wrote.
