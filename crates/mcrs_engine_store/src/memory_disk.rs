@@ -6,6 +6,7 @@ use core::marker::PhantomData;
 use rustc_hash::FxHashMap;
 
 use crate::chunk_version::ChunkVersion;
+use crate::disk_read::DiskRead;
 use crate::disk_store::DiskStore;
 use crate::encode_end::EncodeEnd;
 use crate::encoding::Encoding;
@@ -47,8 +48,12 @@ where
 
     fn region_of(_: K) {}
 
-    fn read(&mut self, key: K) -> Result<Option<VersionedChunk<C>>, E> {
-        Ok(self.chunks.get(&key).cloned())
+    fn read(&mut self, key: K) -> Result<DiskRead<C>, E> {
+        Ok(self
+            .chunks
+            .get(&key)
+            .cloned()
+            .map_or(DiskRead::Missing, DiskRead::Found))
     }
 
     fn encode(&mut self, _: K, chunk: &C, _: impl FnOnce() -> EncodeEnd<C, E>) -> Encoding<C, E> {

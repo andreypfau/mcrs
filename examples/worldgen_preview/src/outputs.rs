@@ -5,8 +5,8 @@ use std::path::Path;
 use anyhow::{Context, bail};
 use glam::IVec3;
 use mcrs_minecraft_anvil::{
-    Chunk, Heightmaps, PaletteNames, RecordPayload, RegionFile, Section, SynchronousWrites,
-    write_chunk,
+    Chunk, Heightmaps, PaletteNames, RecordCompression, RecordPayload, RegionFile, Section,
+    SynchronousWrites, write_chunk,
 };
 use mcrs_minecraft_chunk::{ColumnHeights, VoxelId};
 use mcrs_minecraft_core::RegionPos;
@@ -224,7 +224,10 @@ pub fn write_world(
                 .with_context(|| format!("column {},{}", pos.x, pos.z))?;
             let bytes = write_chunk(&chunk, rows.start, &names.blocks, &names.biomes)
                 .with_context(|| format!("column {},{}", pos.x, pos.z))?;
-            records.push((pos, RecordPayload::deflate(&bytes)?));
+            records.push((
+                pos,
+                RecordPayload::compress(&bytes, RecordCompression::Zlib)?,
+            ));
         }
         let mut region = if path.is_file() {
             RegionFile::open(&path)?

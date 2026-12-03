@@ -74,6 +74,7 @@ impl<D: DiskStore, R: Copy> SharedStore<D, R> {
 mod tests {
     use super::*;
     use crate::chunk_version::ChunkVersion;
+    use crate::disk_read::DiskRead;
     use crate::encode_end::EncodeEnd;
     use crate::encoding::Encoding;
     use crate::memory_disk::MemoryDisk;
@@ -136,11 +137,8 @@ mod tests {
             type Error = std::io::Error;
             type Region = ();
             fn region_of(_: u32) {}
-            fn read(
-                &mut self,
-                _: u32,
-            ) -> Result<Option<VersionedChunk<&'static str>>, Self::Error> {
-                Ok(None)
+            fn read(&mut self, _: u32) -> Result<DiskRead<&'static str>, Self::Error> {
+                Ok(DiskRead::Missing)
             }
             fn encode(
                 &mut self,

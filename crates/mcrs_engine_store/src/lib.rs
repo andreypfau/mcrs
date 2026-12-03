@@ -1,4 +1,5 @@
 mod chunk_version;
+mod disk_read;
 mod disk_store;
 mod encode_end;
 mod encoding;
@@ -13,6 +14,7 @@ mod store_stage;
 mod versioned_chunk;
 
 pub use chunk_version::ChunkVersion;
+pub use disk_read::DiskRead;
 pub use disk_store::DiskStore;
 pub use encode_end::EncodeEnd;
 pub use encoding::Encoding;

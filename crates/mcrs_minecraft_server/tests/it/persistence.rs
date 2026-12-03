@@ -454,7 +454,11 @@ fn overworld_disk(app: &App, save_dir: &std::path::Path) -> RegionDisk {
 }
 
 fn monument_tag(disk: &mut RegionDisk, column: ColumnPos) -> MonumentBuildingTag {
-    let stored = disk.read(column).unwrap().expect("the column is saved");
+    let stored = disk
+        .read(column)
+        .unwrap()
+        .chunk()
+        .expect("the column is saved");
     let start =
         &stored.chunk.structures.starts[&ResourceLocationBuf::minecraft("monument").unwrap()];
     match &start.pieces[..] {
@@ -482,7 +486,11 @@ fn a_saved_monument_without_rooms_is_saved_again_with_its_rebuilt_room_graph() {
 
     let mut disk = overworld_disk(&first, &save_dir);
     drop(first);
-    let mut stored = disk.read(column).unwrap().expect("the column is saved");
+    let mut stored = disk
+        .read(column)
+        .unwrap()
+        .chunk()
+        .expect("the column is saved");
     stored.chunk.structures.starts.insert(
         ResourceLocationBuf::minecraft("monument").unwrap(),
         StructureStart {

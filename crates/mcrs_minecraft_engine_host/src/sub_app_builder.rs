@@ -10,6 +10,7 @@ use tracing::{error, warn};
 
 use crate::assign_global_entity_id::assign_global_entity_id;
 use crate::cell_mail::CellMailPlugin;
+use crate::chunk_record_compression::ChunkRecordCompression;
 use crate::command_handoff::CommandHandoff;
 use crate::dim::DimSubAppHandle;
 use crate::dim_cells::{ColumnDisk, DimCells};
@@ -494,8 +495,13 @@ fn column_disk(world: &World, request: &DimSpawnRequest) -> Result<ColumnDisk, D
         .get_resource::<SynchronousChunkWrites>()
         .copied()
         .unwrap_or_default();
+    let compression = world
+        .get_resource::<ChunkRecordCompression>()
+        .copied()
+        .unwrap_or_default();
     let mut disk = RegionDisk::new(dir, blocks.clone(), (**registries).clone())
-        .with_synchronous_writes(sync.0);
+        .with_synchronous_writes(sync.0)
+        .with_record_compression(compression.0);
     if let Some(quarantine) = quarantine_dir(&save.0, &request.dimension) {
         disk = disk.with_quarantine(quarantine);
     }

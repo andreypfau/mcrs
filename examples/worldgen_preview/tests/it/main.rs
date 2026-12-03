@@ -115,7 +115,8 @@ fn the_world_flag_writes_the_area_as_a_region_file() {
             &PaletteNames::<u8>::new(),
         )
         .expect("the chunk decodes")
-        .expect("the chunk is stored");
+        .expect("the chunk is stored")
+        .chunk;
     assert!(matches!(chunk.status, ChunkStatus::Full));
     assert_eq!(chunk.sections.len(), 24);
     assert!(chunk.heightmaps.world_surface.is_some());

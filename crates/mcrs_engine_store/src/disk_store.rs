@@ -2,6 +2,7 @@ use core::fmt::Display;
 use core::hash::Hash;
 
 use crate::chunk_version::ChunkVersion;
+use crate::disk_read::DiskRead;
 use crate::encode_end::EncodeEnd;
 use crate::encoding::Encoding;
 use crate::force_outcome::ForceOutcome;
@@ -17,7 +18,7 @@ pub trait DiskStore: Send + 'static {
 
     fn region_of(key: Self::Key) -> Self::Region;
 
-    fn read(&mut self, key: Self::Key) -> Result<Option<VersionedChunk<Self::Chunk>>, Self::Error>;
+    fn read(&mut self, key: Self::Key) -> Result<DiskRead<Self::Chunk>, Self::Error>;
 
     fn record_decision(
         &self,

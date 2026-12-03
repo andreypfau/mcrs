@@ -1,14 +1,17 @@
 mod atomic;
 mod chunk;
+mod chunk_read;
 #[cfg(any(test, feature = "bench-helpers"))]
 pub mod fixture;
 mod force_directory;
+mod method_recovery;
 mod palette;
 pub mod piece;
 #[rustfmt::skip]
 pub mod registry_keys;
 mod record;
 mod record_compression;
+mod record_method;
 mod record_payload;
 mod record_write;
 mod region;
@@ -28,12 +31,15 @@ mod vanilla_files;
 
 pub use atomic::write_atomic;
 pub use chunk::{Chunk, ChunkDecodeReport, LIGHT_BYTES, Light, Section, parse as parse_chunk};
+pub use chunk_read::ChunkRead;
 pub use force_directory::force_directory;
 pub use mcrs_minecraft_chunk::chunk_status_keys::ChunkStatus;
+pub use method_recovery::MethodRecovery;
 pub use palette::{PaletteLookup, Properties};
 pub use piece::SavedPiece;
 pub use record::{BlendingData, Heightmaps, UpgradeData};
 pub use record_compression::RecordCompression;
+pub use record_method::RecordMethod;
 pub use record_payload::RecordPayload;
 pub use region::{REGION_SIDE, RegionFile, SECTOR_BYTES};
 pub use retrogen::RetroGen;

@@ -4,7 +4,9 @@ use bevy_app::{App, AppExit, Plugin, PreStartup};
 use bevy_math::DVec3;
 use mcrs_minecraft_engine::EnginePlugin;
 use mcrs_minecraft_engine_columns::HeightmapPredicatesPlugin;
-use mcrs_minecraft_engine_host::{SynchronousChunkWrites, SynchronousWrites};
+use mcrs_minecraft_engine_host::{
+    ChunkRecordCompression, RecordCompression, SynchronousChunkWrites, SynchronousWrites,
+};
 use mcrs_minecraft_engine_shared::{
     DefaultGameMode, DefaultOpLevel, OpList, PlayerOpLevel, SpawnOverride,
 };
@@ -36,6 +38,7 @@ pub struct DimensionWorldsPlugin {
     pub host: Option<Uuid>,
     pub spawn: Option<[f64; 3]>,
     pub synchronous_writes: SynchronousWrites,
+    pub record_compression: RecordCompression,
 }
 
 impl Default for DimensionWorldsPlugin {
@@ -52,6 +55,7 @@ impl Default for DimensionWorldsPlugin {
             host: None,
             spawn: None,
             synchronous_writes: SynchronousWrites::On,
+            record_compression: RecordCompression::Lz4,
         }
     }
 }
@@ -61,6 +65,7 @@ impl Plugin for DimensionWorldsPlugin {
         require::<Self, ServerCorePlugin>(app);
         app.insert_resource(WorldSeed(self.seed));
         app.insert_resource(SynchronousChunkWrites(self.synchronous_writes));
+        app.insert_resource(ChunkRecordCompression(self.record_compression));
         app.insert_resource(WorldPresetName(self.preset.clone()));
         if let Some(world) = &self.world {
             let handed_in = app

@@ -1,4 +1,6 @@
-use mcrs_minecraft_anvil::{ErrorKind, PaletteNames, RecordPayload, write_chunk};
+use mcrs_minecraft_anvil::{
+    ErrorKind, PaletteNames, RecordCompression, RecordPayload, write_chunk,
+};
 use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_registries::Registries;
@@ -12,6 +14,7 @@ use crate::stored_column::StoredColumn;
 pub struct ColumnEncoder {
     pub(crate) blocks: Blocks,
     pub(crate) registries: Registries,
+    pub(crate) compression: RecordCompression,
 }
 
 impl ColumnEncoder {
@@ -32,6 +35,6 @@ impl ColumnEncoder {
             &block_names,
             &biome_names,
         )?;
-        Ok(RecordPayload::deflate(&nbt).map_err(ErrorKind::Io)?)
+        Ok(RecordPayload::compress(&nbt, self.compression).map_err(ErrorKind::Io)?)
     }
 }

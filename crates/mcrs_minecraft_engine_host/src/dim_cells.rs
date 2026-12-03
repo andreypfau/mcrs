@@ -14,8 +14,8 @@ use bevy_tasks::AsyncComputeTaskPool;
 use bevy_tasks::block_on;
 use mcrs_engine_cell::{BoxPartition, CellId, CellIndex, Cells, Placement, Tick};
 use mcrs_engine_store::{
-    ChunkVersion, DiskStore, EncodeEnd, Encoding, ForceOutcome, MemoryDisk, RecordDecision,
-    VersionedChunk,
+    ChunkVersion, DiskRead, DiskStore, EncodeEnd, Encoding, ForceOutcome, MemoryDisk,
+    RecordDecision, VersionedChunk,
 };
 use mcrs_engine_store::{SharedStore, StoreInput};
 use mcrs_minecraft_core::{RegionPos, Versioned};
@@ -132,10 +132,7 @@ impl DiskStore for ColumnDisk {
         RegionPos::from(key)
     }
 
-    fn read(
-        &mut self,
-        key: ColumnPos,
-    ) -> Result<Option<VersionedChunk<StoredColumn>>, RegionDiskError> {
+    fn read(&mut self, key: ColumnPos) -> Result<DiskRead<StoredColumn>, RegionDiskError> {
         match self {
             Self::Memory(disk) => disk.read(key),
             Self::Region(disk) => disk.read(key),

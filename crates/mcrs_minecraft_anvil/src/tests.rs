@@ -14,7 +14,10 @@ use mcrs_minecraft_chunk::section::{Biomes, Blocks, NoiseBiomes};
 use mcrs_minecraft_chunk::{SectionKind, VoxelId};
 use std::cell::Cell;
 
-use crate::{AnvilError, ChunkStatus, ErrorKind, PaletteLookup, Properties, RegionFile};
+use crate::{
+    AnvilError, ChunkStatus, ErrorKind, MethodRecovery, PaletteLookup, Properties, RecordMethod,
+    RegionFile,
+};
 use mcrs_minecraft_core::VERSION;
 
 const GZIP: u8 = 1;
@@ -76,7 +79,7 @@ fn build_region(slots: &[(i32, i32, u8, Vec<u8>)]) -> Vec<u8> {
 }
 
 fn deflated(nbt: &[u8]) -> crate::RecordPayload {
-    crate::RecordPayload::deflate(nbt).unwrap()
+    crate::RecordPayload::compress(nbt, crate::RecordCompression::Zlib).unwrap()
 }
 
 fn compress(version: u8, nbt: &[u8]) -> Vec<u8> {
@@ -292,7 +295,8 @@ fn read_with(
     let path = fixture.region(0, 0, &single_slot(version, root));
     Ok(RegionFile::open(&path)?
         .read_chunk(ColumnPos::new(0, 0), registry, registry)?
-        .unwrap())
+        .unwrap()
+        .chunk)
 }
 
 #[test]
@@ -362,7 +366,8 @@ fn external_chunks_come_from_the_mcc_file() {
             &TestRegistry::default(),
         )
         .unwrap()
-        .unwrap();
+        .unwrap()
+        .chunk;
     assert_eq!(chunk.pos.x, 33);
     assert_eq!(chunk.sections[0].block_states, Some(Homogeneous(DEEPSLATE)));
 }
@@ -384,6 +389,53 @@ fn a_missing_mcc_file_is_a_loud_error() {
         "{err}"
     );
     assert!(err.to_string().contains("c.0.0.mcc"), "{err}");
+}
+
+#[test]
+fn an_external_record_whose_file_has_another_method_reads_with_the_method_of_its_bytes() {
+    enum Expect {
+        Recovered(u8),
+        Unreadable,
+    }
+    use Expect::*;
+    let fixture = Fixture::new("external_method");
+    let nbt = nbt_bytes(&chunk_nbt(0, 0, Vec::new()));
+    let cases = [
+        (ZLIB | EXTERNAL, LZ4, Recovered(LZ4)),
+        (NONE | EXTERNAL, LZ4, Recovered(LZ4)),
+        (LZ4 | EXTERNAL, ZLIB, Recovered(ZLIB)),
+        (NONE | EXTERNAL, GZIP, Recovered(GZIP)),
+        (ZLIB | EXTERNAL, NONE, Unreadable),
+        (ZLIB, LZ4, Unreadable),
+    ];
+    for (stub, method, expect) in cases {
+        let payload = compress(method, &nbt);
+        let record = if stub & EXTERNAL == 0 {
+            payload
+        } else {
+            fixture.external(0, 0, &payload);
+            Vec::new()
+        };
+        let path = fixture.region(0, 0, &[(0, 0, stub, record)]);
+        let read = RegionFile::open(&path).unwrap().read_chunk(
+            ColumnPos::new(0, 0),
+            &TestRegistry::default(),
+            &TestRegistry::default(),
+        );
+        let case = format!("stub {stub}, file {method}");
+        match (read, expect) {
+            (Ok(Some(read)), Recovered(selected)) => assert_eq!(
+                read.recovery,
+                Some(MethodRecovery {
+                    stub: RecordMethod::from_id(stub & !EXTERNAL).unwrap(),
+                    selected: RecordMethod::from_id(selected).unwrap(),
+                }),
+                "{case}"
+            ),
+            (Err(_), Unreadable) => {}
+            (read, _) => panic!("{case}: {read:?}"),
+        }
+    }
 }
 
 #[test]
@@ -1824,7 +1876,11 @@ pub(crate) mod write {
 
     fn read_named(region: &RegionFile, pos: ColumnPos) -> Named {
         let (blocks, biomes) = (PaletteNames::new(), PaletteNames::new());
-        let chunk = region.read_chunk(pos, &blocks, &biomes).unwrap().unwrap();
+        let chunk = region
+            .read_chunk(pos, &blocks, &biomes)
+            .unwrap()
+            .unwrap()
+            .chunk;
         Named {
             chunk,
             blocks,

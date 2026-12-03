@@ -5,6 +5,7 @@ use mcrs_engine_link::{Stage, Step, TaskId, TaskOutcome};
 use rustc_hash::FxHashMap;
 use tracing::error;
 
+use crate::disk_read::DiskRead;
 use crate::disk_store::DiskStore;
 use crate::encode_end::EncodeEnd;
 use crate::encoding::Encoding;
@@ -155,8 +156,20 @@ impl<D: DiskStore> StoreStage<D> {
             };
         }
         match self.disk.read(key) {
-            Ok(Some(chunk)) => StoreOutput::Found { key, chunk },
-            Ok(None) => StoreOutput::Missing { key },
+            Ok(DiskRead::Found(chunk)) => StoreOutput::Found { key, chunk },
+            Ok(DiskRead::Recovered(chunk)) => {
+                let place = self.order.push(key);
+                self.dirty.insert(
+                    key,
+                    Dirty {
+                        chunk: chunk.clone(),
+                        place,
+                        encode: EncodeState::Due,
+                    },
+                );
+                StoreOutput::Found { key, chunk }
+            }
+            Ok(DiskRead::Missing) => StoreOutput::Missing { key },
             Err(err) => {
                 error!(%err, "the disk store did not read a chunk");
                 StoreOutput::Unreadable { key }
@@ -414,6 +427,7 @@ mod tests {
         failing_region: Option<u32>,
         failing_force: bool,
         skipped: Option<u32>,
+        recovered: Option<u32>,
         encodes: EncodeMode,
         started: Vec<Started>,
         encoded: Vec<u32>,
@@ -455,9 +469,15 @@ mod tests {
             key / 32
         }
 
-        fn read(&mut self, key: u32) -> Result<Option<VersionedChunk<&'static str>>, Failure> {
+        fn read(&mut self, key: u32) -> Result<DiskRead<&'static str>, Failure> {
             self.reads += 1;
-            Ok(self.chunks.get(&key).cloned())
+            let Some(chunk) = self.chunks.get(&key).cloned() else {
+                return Ok(DiskRead::Missing);
+            };
+            if self.recovered == Some(key) {
+                return Ok(DiskRead::Recovered(chunk));
+            }
+            Ok(DiskRead::Found(chunk))
         }
 
         fn record_decision(&self, key: u32, _: &VersionedChunk<&'static str>) -> RecordDecision {
@@ -599,6 +619,17 @@ mod tests {
         disk.chunks.insert(7, version(3, "saved"));
         let outputs = answers(Placement::Inline, disk, vec![StoreInput::Get { key: 7 }]);
         assert_eq!(outputs, [found(7, 3, "saved")]);
+    }
+
+    #[test]
+    fn a_recovered_chunk_is_answered_and_written_again_with_no_put() {
+        let mut disk = MapDisk::default();
+        disk.chunks.insert(7, version(3, "recovered"));
+        disk.recovered = Some(7);
+        let mut end = InlineEnd::new(StoreStage::new(disk));
+        end.receive(StoreInput::Get { key: 7 });
+        assert_eq!(settle(&mut end), [found(7, 3, "recovered")]);
+        assert_eq!(end.stage().disk.record_writes, [7]);
     }
 
     #[test]

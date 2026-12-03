@@ -5,8 +5,11 @@ use std::path::{Path, PathBuf};
 use flate2::read::{GzDecoder, ZlibDecoder};
 use lz4_java_wrc::Lz4BlockInput;
 
-use crate::chunk::{self, Chunk};
+use crate::chunk;
+use crate::chunk_read::ChunkRead;
+use crate::method_recovery::MethodRecovery;
 use crate::palette::PaletteLookup;
+use crate::record_method::RecordMethod;
 use crate::{AnvilError, ErrorKind};
 use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_core::RegionPos;
@@ -147,26 +150,53 @@ impl RegionFile {
         pos: ColumnPos,
         blocks: &impl PaletteLookup<VoxelId>,
         biomes: &impl PaletteLookup<u8>,
-    ) -> Result<Option<Chunk>, AnvilError> {
-        self.read_nbt(pos)
-            .and_then(|nbt| {
-                nbt.map(|nbt| chunk::parse_column(&nbt, blocks, biomes))
-                    .transpose()
-                    .map(Option::flatten)
-            })
-            .and_then(|chunk| match chunk {
-                Some(chunk) if chunk.pos != pos => Err(ErrorKind::WrongPosition {
+    ) -> Result<Option<ChunkRead>, AnvilError> {
+        self.decode_chunk(pos, blocks, biomes)
+            .and_then(|read| match read {
+                Some(read) if read.chunk.pos != pos => Err(ErrorKind::WrongPosition {
                     slot_x: pos.x,
                     slot_z: pos.z,
-                    x: chunk.pos.x,
-                    z: chunk.pos.z,
+                    x: read.chunk.pos.x,
+                    z: read.chunk.pos.z,
                 }),
-                chunk => Ok(chunk),
+                read => Ok(read),
             })
             .map_err(|kind| AnvilError {
                 path: self.path.clone(),
                 kind,
             })
+    }
+
+    fn decode_chunk(
+        &self,
+        pos: ColumnPos,
+        blocks: &impl PaletteLookup<VoxelId>,
+        biomes: &impl PaletteLookup<u8>,
+    ) -> Result<Option<ChunkRead>, ErrorKind> {
+        let ColumnPos { x, z } = pos;
+        let Some(stored) = self.stored_payload(pos)? else {
+            return Ok(None);
+        };
+        let payload = stored.payload();
+        let decode = |method: RecordMethod| {
+            decompress(method, payload, x, z)
+                .and_then(|nbt| chunk::parse_column(&nbt, blocks, biomes))
+        };
+        let stub = record_method(stored.method, x, z)?;
+        let error = match decode(stub) {
+            Ok(chunk) => return Ok(chunk.map(|chunk| ChunkRead::new(chunk, None))),
+            Err(error) => error,
+        };
+        if stored.location == RecordLocation::Inline {
+            return Err(error);
+        }
+        let Some(selected) = select_method(payload).filter(|&method| method != stub) else {
+            return Err(error);
+        };
+        let recovery = MethodRecovery { stub, selected };
+        decode(selected)
+            .map(|chunk| chunk.map(|chunk| ChunkRead::new(chunk, Some(recovery))))
+            .map_err(|_| error)
     }
 
     pub(crate) fn header_entry(&self, slot: usize) -> i32 {
@@ -225,6 +255,14 @@ impl RegionFile {
 
     pub fn read_nbt(&self, pos: ColumnPos) -> Result<Option<Vec<u8>>, ErrorKind> {
         let ColumnPos { x, z } = pos;
+        let Some(stored) = self.stored_payload(pos)? else {
+            return Ok(None);
+        };
+        decompress(record_method(stored.method, x, z)?, stored.payload(), x, z).map(Some)
+    }
+
+    fn stored_payload(&self, pos: ColumnPos) -> Result<Option<StoredPayload>, ErrorKind> {
+        let ColumnPos { x, z } = pos;
         let Some(record) = self.record(pos)? else {
             return Ok(None);
         };
@@ -238,11 +276,12 @@ impl RegionFile {
                 available,
             });
         };
-        let payload = usize::try_from(length)
+        let end = usize::try_from(length)
             .ok()
             .and_then(|length| length.checked_sub(1))
-            .and_then(|stored| span.get(CHUNK_HEADER_BYTES..CHUNK_HEADER_BYTES + stored));
-        let Some(payload) = payload else {
+            .and_then(|stored| stored.checked_add(CHUNK_HEADER_BYTES))
+            .filter(|&end| end <= span.len());
+        let Some(end) = end else {
             return Err(ErrorKind::PayloadLength {
                 x,
                 z,
@@ -254,12 +293,68 @@ impl RegionFile {
         if version & EXTERNAL_STREAM_FLAG != 0 {
             let name = format!("c.{x}.{z}.mcc");
             let external = self.path.with_file_name(&name);
-            let payload =
+            let bytes =
                 std::fs::read(&external).map_err(|_| ErrorKind::MissingExternal { x, z, name })?;
-            return decompress(version & !EXTERNAL_STREAM_FLAG, &payload, x, z).map(Some);
+            return Ok(Some(StoredPayload {
+                method: version & !EXTERNAL_STREAM_FLAG,
+                location: RecordLocation::External,
+                start: 0,
+                end: bytes.len(),
+                bytes,
+            }));
         }
 
-        decompress(version, payload, x, z).map(Some)
+        Ok(Some(StoredPayload {
+            method: version,
+            location: RecordLocation::Inline,
+            start: CHUNK_HEADER_BYTES,
+            end,
+            bytes: span,
+        }))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RecordLocation {
+    Inline,
+    External,
+}
+
+struct StoredPayload {
+    method: u8,
+    location: RecordLocation,
+    bytes: Vec<u8>,
+    start: usize,
+    end: usize,
+}
+
+impl StoredPayload {
+    fn payload(&self) -> &[u8] {
+        self.bytes.get(self.start..self.end).unwrap_or_default()
+    }
+}
+
+fn select_method(payload: &[u8]) -> Option<RecordMethod> {
+    if payload.starts_with(b"LZ4Block") {
+        return Some(RecordMethod::Lz4);
+    }
+    let &[first, second, ..] = payload else {
+        return None;
+    };
+    if u16::from_be_bytes([first, second]) % 31 == 0 && first & 0x0f == 8 {
+        return Some(RecordMethod::Zlib);
+    }
+    if [first, second] == [0x1f, 0x8b] {
+        return Some(RecordMethod::Gzip);
+    }
+    None
+}
+
+fn record_method(id: u8, x: i32, z: i32) -> Result<RecordMethod, ErrorKind> {
+    match (RecordMethod::from_id(id), id) {
+        (Some(method), _) => Ok(method),
+        (None, 127) => Err(ErrorKind::CustomCompression { x, z }),
+        (None, id) => Err(ErrorKind::UnknownCompression { x, z, id }),
     }
 }
 
@@ -310,7 +405,7 @@ fn parse_region_name(path: &Path) -> Option<RegionPos> {
 }
 
 pub(crate) fn decompress(
-    version: u8,
+    method: RecordMethod,
     payload: &[u8],
     x: i32,
     z: i32,
@@ -318,13 +413,11 @@ pub(crate) fn decompress(
     let mut out = Vec::new();
     let read =
         |mut reader: Box<dyn Read + '_>, out: &mut Vec<u8>| reader.read_to_end(out).map(drop);
-    let result = match version {
-        1 => read(Box::new(GzDecoder::new(payload)), &mut out),
-        2 => read(Box::new(ZlibDecoder::new(payload)), &mut out),
-        3 => read(Box::new(payload), &mut out),
-        4 => read(Box::new(Lz4BlockInput::new(payload)), &mut out),
-        127 => return Err(ErrorKind::CustomCompression { x, z }),
-        id => return Err(ErrorKind::UnknownCompression { x, z, id }),
+    let result = match method {
+        RecordMethod::Gzip => read(Box::new(GzDecoder::new(payload)), &mut out),
+        RecordMethod::Zlib => read(Box::new(ZlibDecoder::new(payload)), &mut out),
+        RecordMethod::Uncompressed => read(Box::new(payload), &mut out),
+        RecordMethod::Lz4 => read(Box::new(Lz4BlockInput::new(payload)), &mut out),
     };
     result.map_err(|source| ErrorKind::Decompress { x, z, source })?;
     Ok(out)
@@ -336,7 +429,7 @@ mod tests {
     use crate::{RecordPayload, SynchronousWrites};
 
     fn deflated(nbt: &[u8]) -> RecordPayload {
-        RecordPayload::deflate(nbt).unwrap()
+        RecordPayload::compress(nbt, crate::RecordCompression::Zlib).unwrap()
     }
 
     fn temp_dir(name: &str) -> PathBuf {
