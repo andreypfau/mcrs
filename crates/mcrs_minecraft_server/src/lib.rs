@@ -9,6 +9,8 @@ mod vanilla_death_drops;
 mod vanilla_death_messages;
 mod vanilla_swing;
 
+use std::num::NonZeroUsize;
+
 use bevy_app::{App, Plugin, PluginGroup, PluginGroupBuilder};
 use mcrs_minecraft_chat_server::ChatPlugin;
 use mcrs_minecraft_command_engine::CommandPlugin;
@@ -40,10 +42,14 @@ pub use vanilla_death_drops::VanillaDeathDropsPlugin;
 pub use vanilla_death_messages::VanillaDeathMessagesPlugin;
 pub use vanilla_swing::VanillaSwingPlugin;
 
+const LIGHT_SHARE_OF_BUDGET: usize = 3;
+const LIGHT_STAGES_PER_DIMENSION: usize = 2;
+
 pub struct MinecraftServerPlugins {
     pub core: ServerCorePlugin,
     pub worlds: DimensionWorldsPlugin,
     pub world_gen: WorldGenPlugin,
+    pub lighting: LightingPlugin,
     pub network: ServerNetworkPlugin,
 }
 
@@ -57,6 +63,7 @@ impl Default for MinecraftServerPlugins {
             },
             worlds: DimensionWorldsPlugin::default(),
             world_gen: WorldGenPlugin::default(),
+            lighting: LightingPlugin::default(),
             network: ServerNetworkPlugin::default(),
         }
     }
@@ -66,6 +73,20 @@ impl MinecraftServerPlugins {
     #[must_use]
     pub fn with_local_packs(mut self, extra: impl IntoIterator<Item = String>) -> Self {
         self.core.local_packs.extend(extra);
+        self
+    }
+
+    #[must_use]
+    pub fn with_thread_budget(mut self, threads: NonZeroUsize) -> Self {
+        let per_stage =
+            NonZeroUsize::new(threads.get() / LIGHT_SHARE_OF_BUDGET / LIGHT_STAGES_PER_DIMENSION)
+                .unwrap_or(NonZeroUsize::MIN);
+        let generation = threads
+            .get()
+            .saturating_sub(per_stage.get().saturating_mul(LIGHT_STAGES_PER_DIMENSION));
+        self.world_gen.threads_per_dimension =
+            NonZeroUsize::new(generation).unwrap_or(NonZeroUsize::MIN);
+        self.lighting.threads_per_stage = per_stage;
         self
     }
 
@@ -109,7 +130,7 @@ impl PluginGroup for MinecraftServerPlugins {
             .add(VanillaSwingPlugin)
             .add(VanillaPlayerAttackPlugin)
             .add(self.world_gen)
-            .add(LightingPlugin)
+            .add(self.lighting)
             .add(self.network)
     }
 }
