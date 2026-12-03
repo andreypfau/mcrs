@@ -645,13 +645,17 @@ mod sky_regression {
         serde_json::from_slice(&bytes).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
     }
 
+    #[derive(serde::Deserialize)]
+    struct TimelineTag {
+        values: Vec<String>,
+    }
+
     fn tagged_timelines(tag: &str, out: &mut Vec<Timeline>) {
-        let file: serde_json::Value = read(&format!(
+        let file: TimelineTag = read(&format!(
             "tags/timeline/{}.json",
             tag.trim_start_matches("minecraft:")
         ));
-        for value in file["values"].as_array().unwrap() {
-            let entry = value.as_str().unwrap();
+        for entry in &file.values {
             match entry.strip_prefix('#') {
                 Some(nested) => tagged_timelines(nested, out),
                 None => out.push(test_resolved(read::<Timeline<Named>>(&format!(

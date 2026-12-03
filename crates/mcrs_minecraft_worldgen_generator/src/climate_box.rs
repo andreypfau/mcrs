@@ -5,9 +5,7 @@ use glam::IVec3;
 use mcrs_minecraft_biome::climate::TargetPoint;
 use mcrs_minecraft_noise::sample_grid::SampleGrid;
 use mcrs_minecraft_worldgen_density::program::Workspace;
-use mcrs_minecraft_worldgen_density::router::{
-    CONTINENTS, DEPTH, EROSION, NoiseRouter, RIDGES, TEMPERATURE, VEGETATION,
-};
+use mcrs_minecraft_worldgen_density::router::{CLIMATE_ROOTS, NoiseRouter};
 use mcrs_voxel::ColumnPos;
 
 const QUARTS_PER_COLUMN: i32 = 4;
@@ -40,7 +38,26 @@ struct Roots<'v> {
     rows: [&'v [f32]; 6],
 }
 
-impl Roots<'_> {
+struct FlatColumn<'v> {
+    target: TargetPoint,
+    depths: &'v [f32],
+}
+
+impl<'v> Roots<'v> {
+    fn flat_column(&self, at: usize, height: usize) -> Option<FlatColumn<'v>> {
+        let [temperature, vegetation, continents, erosion, depth, ridges] = self.rows;
+        for row in [temperature, vegetation, continents, erosion, ridges] {
+            let (first, rest) = row.get(at..at + height)?.split_first()?;
+            if rest.iter().any(|value| value.to_bits() != first.to_bits()) {
+                return None;
+            }
+        }
+        Some(FlatColumn {
+            target: self.target(at)?,
+            depths: depth.get(at..at + height)?,
+        })
+    }
+
     fn target(&self, at: usize) -> Option<TargetPoint> {
         let [temperature, vegetation, continents, erosion, depth, ridges] = self.rows;
         Some(TargetPoint::new(
@@ -107,10 +124,9 @@ impl ClimateBox {
             }
         }
 
-        let roots = [TEMPERATURE, VEGETATION, CONTINENTS, EROSION, DEPTH, RIDGES];
         let points = volume.len();
-        let mut values = vec![0.0f32; roots.len() * points];
-        noise_router.fill_roots(&mut Workspace::new(), &volume, &roots, &mut values);
+        let mut values = vec![0.0f32; CLIMATE_ROOTS.len() * points];
+        noise_router.fill_climate(&mut Workspace::new(), &volume, &mut values);
         let mut rows = values.chunks_exact(points);
         let roots = Roots {
             rows: [
@@ -123,22 +139,14 @@ impl ClimateBox {
             ],
         };
 
-        let mut cursor = table.cursor();
         let mut ids = vec![0u8; points];
-        let height = usize::try_from(size.y).ok()?;
-        let quart_columns = ids.chunks_exact_mut(height).zip(&mut quarts);
-        for ((column, quart), at) in quart_columns.zip((0..points).step_by(height)) {
-            if *quart == Quart::Outside {
-                continue;
-            }
-            for (y, id) in column.iter_mut().enumerate() {
-                let Some(&found) = cursor.find_unique_value(roots.target(at + y)?) else {
-                    *quart = Quart::Tied;
-                    break;
-                };
-                *id = found;
-            }
-        }
+        search_shared(
+            table,
+            &roots,
+            usize::try_from(size.y).ok()?,
+            &mut ids,
+            &mut quarts,
+        )?;
         for col in columns {
             let (column_x, column_z) = (col.x - min.x, col.z - min.z);
             let member = members.get_mut(usize::try_from(column_z * columns_x + column_x).ok()?)?;
@@ -191,6 +199,39 @@ impl ClimateBox {
             Member::Alone(ids) => Some(BiomeWindow::new(window, window, 0, 0, ids)),
         }
     }
+}
+
+fn search_shared(
+    table: &MultiNoiseBiomeTable,
+    roots: &Roots<'_>,
+    height: usize,
+    ids: &mut [u8],
+    quarts: &mut [Quart],
+) -> Option<()> {
+    let mut cursor = table.cursor();
+    let quart_columns = ids.chunks_exact_mut(height).zip(quarts);
+    for ((column, quart), at) in quart_columns.zip((0..).step_by(height)) {
+        if *quart == Quart::Outside {
+            continue;
+        }
+        if let Some(flat) = roots.flat_column(at, height) {
+            if cursor
+                .find_unique_values_along_depth(flat.target, flat.depths, column)
+                .is_none()
+            {
+                *quart = Quart::Tied;
+            }
+            continue;
+        }
+        for (y, id) in column.iter_mut().enumerate() {
+            let Some(&found) = cursor.find_unique_value(roots.target(at + y)?) else {
+                *quart = Quart::Tied;
+                break;
+            };
+            *id = found;
+        }
+    }
+    Some(())
 }
 
 fn window_origin(min: i32, max: i32) -> Option<i32> {

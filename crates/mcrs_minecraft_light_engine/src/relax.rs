@@ -2,8 +2,9 @@ use rayon::prelude::*;
 
 use mcrs_minecraft_core::Direction;
 
-use crate::block::LightRegistry;
+use crate::block::{LightRegistry, PACKED_COST_MASK, PACKED_SHAPED};
 use crate::field::{BlockSnapshot, CellIndex, LightField};
+use crate::spread_table::SpreadTable;
 
 const SEQUENTIAL_ROUND_LIMIT: usize = 4096;
 
@@ -11,17 +12,18 @@ const SEQUENTIAL_ROUND_LIMIT: usize = 4096;
 fn spread(
     from: CellIndex,
     field: &LightField,
+    table: &SpreadTable,
     blocks: &BlockSnapshot,
     registry: &LightRegistry,
 ) -> ([CellIndex; 6], usize) {
     let mut raised = [0; 6];
     let mut count = 0;
 
-    let (Some(level), Some(from_block)) = (field.get(from), blocks.get(from)) else {
+    let (Some(level), Some(from_packed)) = (field.get(from), table.packed(from)) else {
         return (raised, count);
     };
     for dir in Direction::all() {
-        let Some(to) = field.layout().step(from, dir) else {
+        let Some(to) = table.step(from, dir) else {
             continue;
         };
 
@@ -32,11 +34,19 @@ fn spread(
             continue;
         }
 
-        let Some(to_block) = blocks.get(to) else {
+        let Some(to_packed) = table.packed(to) else {
             continue;
         };
-        let Some(cost) = registry.attenuation(from_block, to_block, dir) else {
-            continue;
+        let cost = if (from_packed | to_packed) & PACKED_SHAPED == 0 {
+            to_packed & PACKED_COST_MASK
+        } else {
+            let (Some(from_block), Some(to_block)) = (blocks.get(from), blocks.get(to)) else {
+                continue;
+            };
+            let Some(cost) = registry.attenuation(from_block, to_block, dir) else {
+                continue;
+            };
+            cost
         };
         let want = level.saturating_sub(cost);
         if !want.is_zero()
@@ -53,6 +63,7 @@ fn spread(
 
 pub fn relax(
     field: &LightField,
+    table: &SpreadTable,
     blocks: &BlockSnapshot,
     registry: &LightRegistry,
     seeds: Vec<CellIndex>,
@@ -66,12 +77,12 @@ pub fn relax(
         next.clear();
         if frontier.len() < SEQUENTIAL_ROUND_LIMIT {
             for &from in &frontier {
-                let (raised, count) = spread(from, field, blocks, registry);
+                let (raised, count) = spread(from, field, table, blocks, registry);
                 next.extend_from_slice(raised.get(..count).unwrap_or_default());
             }
         } else {
             next.par_extend(frontier.par_iter().flat_map_iter(|&from| {
-                let (raised, count) = spread(from, field, blocks, registry);
+                let (raised, count) = spread(from, field, table, blocks, registry);
                 raised.into_iter().take(count)
             }));
         }

@@ -20,10 +20,6 @@ pub fn light_weight(level: u8) -> f32 {
     f / (4.0 - 3.0 * f)
 }
 
-#[expect(
-    clippy::excessive_nesting,
-    reason = "channel sums inline, lane by lane"
-)]
 pub fn resolve(
     region: &Region,
     lanes: &Lanes,
@@ -44,28 +40,33 @@ pub fn resolve(
         for z in 0..output_size {
             for x in 0..output_size {
                 let cell = region.index(offset.x + x, offset.y + y, offset.z + z);
-                let mut rgb = [0f32; 3];
-                let (mut total, mut default) = (0f32, 0f32);
-                for (lane, colour) in known.iter().enumerate() {
-                    let weight = lanes.level(cell, lane).map_or(0.0, light_weight);
-                    total += weight;
-                    match colour {
-                        Some(colour) => {
-                            for (sum, channel) in rgb.iter_mut().zip(colour) {
-                                *sum += channel * weight;
-                            }
-                        }
-                        None => default += weight,
-                    }
-                }
-                out.push(if total == 0.0 {
-                    [0, 0, 0, 255]
-                } else {
-                    let [r, g, b] = rgb.map(|sum| (sum / total).round() as u8);
-                    [r, g, b, (default * 255.0 / total).round() as u8]
-                });
+                out.push(resolve_cell(&known, lanes, cell));
             }
         }
     }
     out.into_boxed_slice()
+}
+
+#[inline]
+fn resolve_cell(known: &[Option<[f32; 3]>], lanes: &Lanes, cell: usize) -> [u8; 4] {
+    let mut rgb = [0f32; 3];
+    let (mut total, mut default) = (0f32, 0f32);
+    for (lane, colour) in known.iter().enumerate() {
+        let weight = lanes.level(cell, lane).map_or(0.0, light_weight);
+        total += weight;
+        match colour {
+            Some(colour) => {
+                for (sum, channel) in rgb.iter_mut().zip(colour) {
+                    *sum += channel * weight;
+                }
+            }
+            None => default += weight,
+        }
+    }
+    if total == 0.0 {
+        [0, 0, 0, 255]
+    } else {
+        let [r, g, b] = rgb.map(|sum| (sum / total).round() as u8);
+        [r, g, b, (default * 255.0 / total).round() as u8]
+    }
 }

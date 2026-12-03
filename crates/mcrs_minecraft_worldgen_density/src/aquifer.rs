@@ -1,7 +1,7 @@
 use crate::aquifer_cells::AquiferCells;
+use crate::aquifer_memory::AquiferMemory;
 use crate::program::{Program, Workspace};
 use crate::router::NoiseRouter;
-use crate::surface_levels::SurfaceLevels;
 use glam::IVec3;
 use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_noise::sample_grid::SampleGrid;
@@ -164,7 +164,7 @@ pub struct FluidField<'a> {
 impl<'a> FluidField<'a> {
     pub fn new(
         router: &'a NoiseRouter,
-        levels: &mut SurfaceLevels,
+        levels: &mut AquiferMemory,
         cells: &'a mut AquiferCells,
         min: IVec3,
         max: IVec3,
@@ -211,6 +211,7 @@ impl<'a> FluidField<'a> {
             quart_max.1 - quart_min.1 + 1,
         );
         levels.retarget(router);
+        field.cells.recall(levels, min_grid, max_grid);
         let mut surface = Vec::with_capacity((quarts.x * quarts.z) as usize);
         for quart_z in quart_min.1..=quart_max.1 {
             for quart_x in quart_min.0..=quart_max.0 {
@@ -226,10 +227,12 @@ impl<'a> FluidField<'a> {
         field
     }
 
-    pub fn keep_surface_levels(&self, levels: &mut SurfaceLevels) {
+    pub fn keep_memory(&self, levels: &mut AquiferMemory) {
         if !levels.serves(self.router) {
             return;
         }
+        let max_grid = self.min_grid + self.grid_size - IVec3::ONE;
+        self.cells.keep(levels, self.min_grid, max_grid);
         let (min_x, min_z) = self.surface_min_quart;
         let rows = self.surface.chunks(self.surface_quarts_x.max(1) as usize);
         for (row, quart_z) in rows.zip(min_z..) {

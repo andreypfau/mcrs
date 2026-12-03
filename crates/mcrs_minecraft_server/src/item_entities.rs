@@ -59,25 +59,20 @@ fn build_dimension_items(host: &World, _: &DimensionBuild<'_>, sub_app: &mut Sub
         );
 }
 
-#[expect(
-    clippy::type_complexity,
-    reason = "one query reads each part of the player that a collector needs"
-)]
+type CollectorParts<'a> = (
+    Entity,
+    &'a Owner,
+    &'a Transform,
+    PlayerBody,
+    Option<&'a PlayerGameMode>,
+    Option<&'a GameProfile>,
+    Option<&'a Vitals>,
+    Option<&'a mut ItemCollector>,
+);
+
 fn track_collectors(
     mut commands: Commands,
-    mut players: Populated<
-        (
-            Entity,
-            &Owner,
-            &Transform,
-            PlayerBody,
-            Option<&PlayerGameMode>,
-            Option<&GameProfile>,
-            Option<&Vitals>,
-            Option<&mut ItemCollector>,
-        ),
-        With<Player>,
-    >,
+    mut players: Populated<CollectorParts<'static>, With<Player>>,
 ) {
     for (player, owner, transform, body, game_mode, profile, vitals, collector) in &mut players {
         let alive = vitals.is_none_or(Vitals::has_health);

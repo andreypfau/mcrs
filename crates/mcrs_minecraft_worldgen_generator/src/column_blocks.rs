@@ -1,14 +1,12 @@
-use std::cell::Cell;
-
-use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_chunk::palette::{BiomePalette, BlockPalette};
+use mcrs_minecraft_chunk::{PalettedContainer, VoxelId};
 use mcrs_voxel::SectionPos;
 
 pub struct ColumnBlocks {
     y_sections: Vec<i32>,
     first_section_y: i32,
     present_floors: Vec<i32>,
-    cells: Vec<Cell<VoxelId>>,
+    cells: Vec<VoxelId>,
 }
 
 impl ColumnBlocks {
@@ -21,7 +19,7 @@ impl ColumnBlocks {
             y_sections: y_sections.to_vec(),
             first_section_y: y_sections.first().copied().unwrap_or(0),
             present_floors,
-            cells: vec![Cell::new(VoxelId::default()); y_sections.len() * Self::SECTION_VOLUME],
+            cells: vec![VoxelId::default(); y_sections.len() * Self::SECTION_VOLUME],
         }
     }
 
@@ -31,32 +29,35 @@ impl ColumnBlocks {
             self.y_sections.extend_from_slice(y_sections);
             self.first_section_y = y_sections.first().copied().unwrap_or(0);
             fill_present_floors(y_sections, &mut self.present_floors);
-            self.cells.resize(
-                y_sections.len() * Self::SECTION_VOLUME,
-                Cell::new(VoxelId::default()),
-            );
+            self.cells
+                .resize(y_sections.len() * Self::SECTION_VOLUME, VoxelId::default());
         }
-        self.cells.fill(Cell::new(VoxelId::default()));
+        self.cells.fill(VoxelId::default());
     }
 
     pub fn from_sections(
         sections: &[Option<(BlockPalette, BiomePalette)>],
         y_sections: &[i32],
     ) -> Self {
-        let column = Self::new(y_sections);
+        let mut column = Self::new(y_sections);
         column.unpack(sections);
         column
     }
 
-    pub fn unpack(&self, sections: &[Option<(BlockPalette, BiomePalette)>]) {
-        for (index, section) in sections.iter().enumerate() {
+    pub fn unpack(&mut self, sections: &[Option<(BlockPalette, BiomePalette)>]) {
+        let (slices, _) = self.cells.as_chunks_mut::<{ Self::SECTION_VOLUME }>();
+        for (section, cells) in sections.iter().zip(slices) {
             let Some((blocks, _)) = section else { continue };
-            let cells = self.section_cells(index);
-            let mut at = 0usize;
-            blocks.0.for_each(|value| {
-                cells[at].set(value);
-                at += 1;
-            });
+            match &blocks.0 {
+                PalettedContainer::Homogeneous(value) => cells.fill(*value),
+                PalettedContainer::Heterogeneous(data) => {
+                    if let Ok(cube) = <&[VoxelId; Self::SECTION_VOLUME]>::try_from(
+                        data.cube.as_flattened().as_flattened(),
+                    ) {
+                        *cells = *cube;
+                    }
+                }
+            }
         }
     }
 
@@ -64,8 +65,12 @@ impl ColumnBlocks {
         &self.y_sections
     }
 
-    pub fn section_cells(&self, index: usize) -> &[Cell<VoxelId>] {
-        &self.cells[index * Self::SECTION_VOLUME..][..Self::SECTION_VOLUME]
+    #[must_use]
+    pub fn section_cells(&self, index: usize) -> &[VoxelId] {
+        self.cells
+            .get(index * Self::SECTION_VOLUME..)
+            .and_then(|cells| cells.get(..Self::SECTION_VOLUME))
+            .unwrap_or_default()
     }
 
     #[inline]
@@ -74,8 +79,11 @@ impl ColumnBlocks {
     }
 
     #[inline]
-    pub fn set_in_section(&self, index: usize, x: i32, y: i32, z: i32, value: VoxelId) {
-        self.section_cells(index)[(y as usize) * 256 + (z as usize) * 16 + x as usize].set(value);
+    pub fn set_in_section(&mut self, index: usize, x: i32, y: i32, z: i32, value: VoxelId) {
+        let at = index * Self::SECTION_VOLUME + (y as usize) * 256 + (z as usize) * 16 + x as usize;
+        if let Some(cell) = self.cells.get_mut(at) {
+            *cell = value;
+        }
     }
 
     #[cfg_attr(
@@ -86,7 +94,7 @@ impl ColumnBlocks {
         )
     )]
     pub fn fill_box_in_section(
-        &self,
+        &mut self,
         index: usize,
         x0: i32,
         x1: i32,
@@ -96,14 +104,24 @@ impl ColumnBlocks {
         z1: i32,
         value: VoxelId,
     ) {
-        let cells = self.section_cells(index);
+        let Some(cells) = self
+            .cells
+            .get_mut(index * Self::SECTION_VOLUME..)
+            .and_then(|cells| cells.get_mut(..Self::SECTION_VOLUME))
+        else {
+            return;
+        };
         let (x0, x1) = (x0.max(0) as usize, x1.min(16) as usize);
         let (y0, y1) = (y0.max(0) as usize, y1.min(16) as usize);
         let (z0, z1) = (z0.max(0) as usize, z1.min(16) as usize);
         for y in y0..y1 {
             for z in z0..z1 {
-                for x in x0..x1 {
-                    cells[y * 256 + z * 16 + x].set(value);
+                let row = y * 256 + z * 16;
+                if let Some(run) = cells.get_mut(row + x0..row + x1) {
+                    match run.as_mut_array::<4>() {
+                        Some(quad) => *quad = [value; 4],
+                        None => run.fill(value),
+                    }
                 }
             }
         }
@@ -127,29 +145,32 @@ impl ColumnBlocks {
     }
 
     #[inline]
-    fn cell(&self, local_x: i32, world_y: i32, local_z: i32) -> Option<&Cell<VoxelId>> {
+    fn cell_index(&self, local_x: i32, world_y: i32, local_z: i32) -> Option<usize> {
         if !(0..16).contains(&local_x) || !(0..16).contains(&local_z) {
             return None;
         }
         let slot = self.slot(world_y >> 4)?;
         let local_y = world_y & 0xF;
         Some(
-            &self.cells[slot * Self::SECTION_VOLUME
+            slot * Self::SECTION_VOLUME
                 + (local_y as usize) * 256
                 + (local_z as usize) * 16
-                + local_x as usize],
+                + local_x as usize,
         )
     }
 
     #[inline]
     pub fn get(&self, local_x: i32, world_y: i32, local_z: i32) -> Option<VoxelId> {
-        self.cell(local_x, world_y, local_z).map(Cell::get)
+        let at = self.cell_index(local_x, world_y, local_z)?;
+        self.cells.get(at).copied()
     }
 
     #[inline]
-    pub fn set(&self, local_x: i32, world_y: i32, local_z: i32, value: VoxelId) {
-        if let Some(cell) = self.cell(local_x, world_y, local_z) {
-            cell.set(value);
+    pub fn set(&mut self, local_x: i32, world_y: i32, local_z: i32, value: VoxelId) {
+        if let Some(at) = self.cell_index(local_x, world_y, local_z)
+            && let Some(cell) = self.cells.get_mut(at)
+        {
+            *cell = value;
         }
     }
 
@@ -173,7 +194,7 @@ impl ColumnBlocks {
             };
             let section_bottom = (below & !0xF).max(min_y);
             for y in (section_bottom..=below).rev() {
-                if cells.get((y & 0xF) as usize * 256).map(Cell::get) != Some(state) {
+                if cells.get((y & 0xF) as usize * 256) != Some(&state) {
                     return y + 1;
                 }
             }
@@ -198,7 +219,7 @@ impl ColumnBlocks {
                 for y in (section_bottom..=top).rev() {
                     if cells
                         .get((y & 0xF) as usize * 256)
-                        .is_some_and(|cell| matches(cell.get()))
+                        .is_some_and(|&cell| matches(cell))
                     {
                         return Some(y);
                     }
@@ -209,13 +230,20 @@ impl ColumnBlocks {
         None
     }
 
-    fn column_cells(&self, section_y: i32, column: usize) -> Option<&[Cell<VoxelId>]> {
+    fn column_cells(&self, section_y: i32, column: usize) -> Option<&[VoxelId]> {
         let slot = self.slot(section_y)?;
         self.cells
             .get(slot * Self::SECTION_VOLUME + column..(slot + 1) * Self::SECTION_VOLUME)
     }
 
-    pub fn fill_strip(&self, local_x: i32, local_z: i32, bottom: i32, top: i32, value: VoxelId) {
+    pub fn fill_strip(
+        &mut self,
+        local_x: i32,
+        local_z: i32,
+        bottom: i32,
+        top: i32,
+        value: VoxelId,
+    ) {
         if !(0..16).contains(&local_x) || !(0..16).contains(&local_z) {
             return;
         }
@@ -226,8 +254,8 @@ impl ColumnBlocks {
             if let Some(slot) = self.slot(y >> 4) {
                 let base = slot * Self::SECTION_VOLUME + column;
                 for local_y in (y & 0xF)..=(section_top & 0xF) {
-                    if let Some(cell) = self.cells.get(base + (local_y as usize) * 256) {
-                        cell.set(value);
+                    if let Some(cell) = self.cells.get_mut(base + (local_y as usize) * 256) {
+                        *cell = value;
                     }
                 }
             }
@@ -239,25 +267,25 @@ impl ColumnBlocks {
     }
 
     pub fn block_palettes(&self) -> Vec<BlockPalette> {
-        self.y_sections
+        self.cells
+            .as_chunks::<{ Self::SECTION_VOLUME }>()
+            .0
             .iter()
-            .enumerate()
-            .map(|(index, _)| {
-                let cells = self.section_cells(index);
-                let first = cells[0].get();
-                if cells.iter().all(|cell| cell.get() == first) {
+            .map(|cells| {
+                let first = cells.first().copied().unwrap_or_default();
+                if cells.iter().all(|&cell| cell == first) {
                     return BlockPalette::homogeneous(first);
                 }
                 let mut cube = Box::new(
                     [[[VoxelId::default(); SectionPos::SIZE]; SectionPos::SIZE]; SectionPos::SIZE],
                 );
-                for (slot, cell) in cube
+                for (slot, &cell) in cube
                     .as_flattened_mut()
                     .as_flattened_mut()
                     .iter_mut()
                     .zip(cells)
                 {
-                    *slot = cell.get();
+                    *slot = cell;
                 }
                 BlockPalette::from_cube(cube)
             })

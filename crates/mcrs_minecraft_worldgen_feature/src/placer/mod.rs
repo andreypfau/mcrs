@@ -81,6 +81,16 @@ pub trait WorldGenVolume:
         self.heightmap(kind, x, z).unwrap_or(self.extent().min_y)
     }
 
+    fn any_height_at_least(
+        &self,
+        kind: HeightmapName,
+        xs: Range<i32>,
+        zs: Range<i32>,
+        floor: i32,
+    ) -> bool {
+        scan_height_at_least(self, kind, xs, zs, floor)
+    }
+
     fn biome(&self, p: BlockPos) -> u16 {
         self.biome_at(p).unwrap_or(0)
     }
@@ -88,6 +98,17 @@ pub trait WorldGenVolume:
     fn extent(&self) -> HeightContext;
 
     fn would_survive(&self, state: VoxelId, p: BlockPos) -> bool;
+}
+
+pub fn scan_height_at_least<W: WorldGenVolume + ?Sized>(
+    volume: &W,
+    kind: HeightmapName,
+    xs: Range<i32>,
+    zs: Range<i32>,
+    floor: i32,
+) -> bool {
+    xs.into_iter()
+        .any(|x| zs.clone().any(|z| volume.height(kind, x, z) >= floor))
 }
 
 pub type StateMask = Arc<FixedBitSet>;

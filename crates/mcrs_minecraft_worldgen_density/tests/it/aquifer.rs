@@ -4,12 +4,13 @@ use mcrs_minecraft_noise::sample_grid::SampleGrid;
 use mcrs_minecraft_resource::rl;
 use mcrs_minecraft_worldgen_density::aquifer::{FluidField, point_barrier};
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
+use mcrs_minecraft_worldgen_density::aquifer_memory::AquiferMemory;
 use mcrs_minecraft_worldgen_density::compile::build_router;
 use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_density::router::{
     FINAL_DENSITY, NoiseGeneratorSettings, NoiseRouter, RouterBlocks,
 };
-use mcrs_minecraft_worldgen_density::surface_levels::SurfaceLevels;
+use mcrs_minecraft_worldgen_density::router_key::RouterBuild;
 use mcrs_minecraft_worldgen_testing as corpus;
 
 const BLOCKS: RouterBlocks = RouterBlocks {
@@ -19,7 +20,11 @@ const BLOCKS: RouterBlocks = RouterBlocks {
     lava: VoxelId(3),
 };
 
-fn overworld(seed: u64, edit: impl FnOnce(&mut serde_json::Value)) -> NoiseRouter {
+fn overworld(
+    seed: u64,
+    build: RouterBuild,
+    edit: impl FnOnce(&mut serde_json::Value),
+) -> NoiseRouter {
     let mut raw: serde_json::Value =
         corpus::read("noise_settings", &rl!("minecraft:overworld").to_buf());
     edit(&mut raw);
@@ -29,6 +34,7 @@ fn overworld(seed: u64, edit: impl FnOnce(&mut serde_json::Value)) -> NoiseRoute
         &corpus::registry("density_function"),
         &corpus::registry("noise"),
         seed,
+        build,
         BLOCKS,
     )
     .unwrap()
@@ -38,14 +44,14 @@ const COLUMNS: [(i32, i32); 3] = [(0, 0), (52, 36), (-118, -119)];
 
 fn column_volume(router: &NoiseRouter, chunk_x: i32, chunk_z: i32) -> SampleGrid {
     SampleGrid::dense(
-        IVec3::new(16, router.noise.height as i32, 16),
+        IVec3::new(16, router.noise.height.get() as i32, 16),
         IVec3::new(chunk_x * 16, router.noise.min_y, chunk_z * 16),
     )
 }
 
 #[test]
 fn lemmas_agree_with_the_search_block_for_block() {
-    check_parity(&overworld(42, |_| {}));
+    check_parity(&overworld(42, RouterBuild::default(), |_| {}));
 }
 
 mod exhaustive {
@@ -54,7 +60,7 @@ mod exhaustive {
     #[test]
     fn lemmas_agree_with_the_search_block_for_block() {
         for seed in [42u64, 2] {
-            let router = overworld(seed, |_| {});
+            let router = overworld(seed, RouterBuild::default(), |_| {});
             check_parity(&router);
         }
     }
@@ -62,7 +68,7 @@ mod exhaustive {
 
 #[test]
 fn a_surface_level_does_not_depend_on_the_volume_around_it() {
-    let router = overworld(42, |_| {});
+    let router = overworld(42, RouterBuild::default(), |_| {});
     let root = router.aquifer().unwrap().surface_level;
     let mut ws = Workspace::new();
     let mut compared = 0usize;
@@ -94,10 +100,10 @@ fn a_surface_level_does_not_depend_on_the_volume_around_it() {
 }
 
 #[test]
-fn kept_surface_levels_do_not_change_a_field() {
-    let first = overworld(42, |_| {});
-    let second = overworld(2, |_| {});
-    let mut kept = SurfaceLevels::default();
+fn kept_aquifer_memory_does_not_change_a_field() {
+    let first = overworld(42, RouterBuild::default(), |_| {});
+    let second = overworld(2, RouterBuild::new(1), |_| {});
+    let mut kept = AquiferMemory::default();
     let mut warm_cells = AquiferCells::default();
     warm_cells.cover(
         &first,
@@ -120,7 +126,7 @@ fn kept_surface_levels_do_not_change_a_field() {
         let mut warm = FluidField::new(router, &mut kept, &mut warm_cells, min, max);
         let mut cold = FluidField::new(
             router,
-            &mut SurfaceLevels::default(),
+            &mut AquiferMemory::default(),
             &mut cold_cells,
             min,
             max,
@@ -139,25 +145,25 @@ fn kept_surface_levels_do_not_change_a_field() {
                 }
             }
         }
-        warm.keep_surface_levels(&mut kept);
+        warm.keep_memory(&mut kept);
     }
-    assert_eq!(checked, 7 * 6 * 6 * first.noise.height as usize);
+    assert_eq!(checked, 7 * 6 * 6 * first.noise.height.get() as usize);
 }
 
 #[test]
 fn caches_filled_by_a_replaced_router_are_not_reused() {
-    let mut router = overworld(42, |_| {});
+    let mut router = overworld(42, RouterBuild::default(), |_| {});
     let volume = column_volume(&router, 0, 0);
     let (min, max) = (volume.min_block(), volume.max_block());
-    let mut kept = SurfaceLevels::default();
+    let mut kept = AquiferMemory::default();
     let mut warm_cells = AquiferCells::default();
     let mut ws = Workspace::new();
     let mut warm = FluidField::new(&router, &mut kept, &mut warm_cells, min, max);
     for y in min.y..=max.y {
         warm.substance(0, y, 0, 0.0, &mut point_barrier(&router, &mut ws));
     }
-    warm.keep_surface_levels(&mut kept);
-    router = overworld(42, |raw| {
+    warm.keep_memory(&mut kept);
+    router = overworld(42, RouterBuild::new(1), |raw| {
         let surface = raw["aquifers"]["surface_level"].take();
         raw["aquifers"]["surface_level"] = serde_json::json!({
             "type": "minecraft:mul",
@@ -170,7 +176,7 @@ fn caches_filled_by_a_replaced_router_are_not_reused() {
     let mut warm = FluidField::new(&router, &mut kept, &mut warm_cells, min, max);
     let mut cold = FluidField::new(
         &router,
-        &mut SurfaceLevels::default(),
+        &mut AquiferMemory::default(),
         &mut cold_cells,
         min,
         max,
@@ -185,8 +191,8 @@ fn caches_filled_by_a_replaced_router_are_not_reused() {
 
 #[test]
 fn a_louder_barrier_widens_the_shell_and_stays_exact() {
-    let quiet = overworld(42, |_| {});
-    let loud = overworld(42, |raw| {
+    let quiet = overworld(42, RouterBuild::default(), |_| {});
+    let loud = overworld(42, RouterBuild::new(1), |raw| {
         let barrier = raw["aquifers"]["barrier"].take();
         raw["aquifers"]["barrier"] = serde_json::json!({
             "type": "minecraft:mul",
@@ -203,7 +209,12 @@ fn a_louder_barrier_widens_the_shell_and_stays_exact() {
     check_parity(&loud);
 }
 
-#[expect(clippy::excessive_nesting, reason = "a mismatch names its cell")]
+fn zxy(min: IVec3, max: IVec3) -> impl Iterator<Item = IVec3> {
+    (min.z..=max.z).flat_map(move |z| {
+        (min.x..=max.x).flat_map(move |x| (min.y..=max.y).map(move |y| IVec3::new(x, y, z)))
+    })
+}
+
 fn check_parity(router: &NoiseRouter) {
     let mut ws = Workspace::new();
     let cell = router.cell_size().unwrap();
@@ -218,14 +229,14 @@ fn check_parity(router: &NoiseRouter) {
         let (mut oracle_cells, mut fast_cells) = (AquiferCells::default(), AquiferCells::default());
         let mut oracle = FluidField::new(
             router,
-            &mut SurfaceLevels::default(),
+            &mut AquiferMemory::default(),
             &mut oracle_cells,
             volume.min_block(),
             volume.max_block(),
         );
         let mut fast = FluidField::new(
             router,
-            &mut SurfaceLevels::default(),
+            &mut AquiferMemory::default(),
             &mut fast_cells,
             volume.min_block(),
             volume.max_block(),
@@ -233,61 +244,44 @@ fn check_parity(router: &NoiseRouter) {
         let mut oracle_ws = Workspace::new();
         let mut fast_ws = Workspace::new();
 
-        for z in 0..volume.size().z {
-            for x in 0..volume.size().x {
-                for y in 0..volume.size().y {
-                    let at = IVec3::new(volume.block_x(x), volume.block_y(y), volume.block_z(z));
-                    let d = f64::from(density[volume.index_unchecked(x, y, z)]);
-                    for d in [d.min(0.0), 0.0] {
-                        let want = oracle.substance(
-                            at.x,
-                            at.y,
-                            at.z,
-                            d,
-                            &mut point_barrier(router, &mut oracle_ws),
-                        );
-                        let got = fast.substance_settled(
-                            at.x,
-                            at.y,
-                            at.z,
-                            d,
-                            &mut point_barrier(router, &mut fast_ws),
-                        );
-                        assert_eq!(got, want, "block {at} with d={d}");
-                        checked += 1;
-                    }
-                }
+        for IVec3 { x, y, z } in zxy(IVec3::ZERO, volume.size() - IVec3::ONE) {
+            let at = IVec3::new(volume.block_x(x), volume.block_y(y), volume.block_z(z));
+            let d = f64::from(density[volume.index_unchecked(x, y, z)]);
+            for d in [d.min(0.0), 0.0] {
+                let want = oracle.substance(
+                    at.x,
+                    at.y,
+                    at.z,
+                    d,
+                    &mut point_barrier(router, &mut oracle_ws),
+                );
+                let got = fast.substance_settled(
+                    at.x,
+                    at.y,
+                    at.z,
+                    d,
+                    &mut point_barrier(router, &mut fast_ws),
+                );
+                assert_eq!(got, want, "block {at} with d={d}");
+                checked += 1;
             }
         }
 
-        for cz in 0..volume.size().z / cell.z {
-            for cx in 0..volume.size().x / cell.x {
-                for cy in 0..volume.size().y / cell.y {
-                    let min = volume.min_block() + IVec3::new(cx, cy, cz) * cell;
-                    let max = min + cell - IVec3::ONE;
-                    let Some(settled) = fast.settle(min, max) else {
-                        continue;
-                    };
-                    settled_cells += 1;
-                    for z in min.z..=max.z {
-                        for x in min.x..=max.x {
-                            for y in min.y..=max.y {
-                                let want = oracle.substance(
-                                    x,
-                                    y,
-                                    z,
-                                    0.0,
-                                    &mut point_barrier(router, &mut oracle_ws),
-                                );
-                                assert_eq!(
-                                    Some(settled.at(y)),
-                                    want,
-                                    "cell {min}..{max} settled {settled:?}, block ({x}, {y}, {z})"
-                                );
-                            }
-                        }
-                    }
-                }
+        for cell_pos in zxy(IVec3::ZERO, volume.size() / cell - IVec3::ONE) {
+            let min = volume.min_block() + cell_pos * cell;
+            let max = min + cell - IVec3::ONE;
+            let Some(settled) = fast.settle(min, max) else {
+                continue;
+            };
+            settled_cells += 1;
+            for IVec3 { x, y, z } in zxy(min, max) {
+                let want =
+                    oracle.substance(x, y, z, 0.0, &mut point_barrier(router, &mut oracle_ws));
+                assert_eq!(
+                    Some(settled.at(y)),
+                    want,
+                    "cell {min}..{max} settled {settled:?}, block ({x}, {y}, {z})"
+                );
             }
         }
     }

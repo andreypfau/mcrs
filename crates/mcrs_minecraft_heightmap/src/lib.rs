@@ -8,7 +8,6 @@ use mcrs_minecraft_chunk::{ColumnHeights, PalettedContainer, VoxelId};
 use mcrs_minecraft_registries::Tags;
 use mcrs_minecraft_resource::TagId;
 use mcrs_voxel::{LocalPos, SectionPos};
-use std::cell::Cell;
 use std::sync::Arc;
 
 #[derive(Debug, Clone)]
@@ -165,21 +164,19 @@ pub fn apply_write(
     read: &impl Fn(i32) -> VoxelId,
 ) {
     let floor = surface.min_y();
+    let write = BlockWrite { x, z, y, kinds };
     for (map, kind) in [
         (&mut *surface, HeightmapKinds::SURFACE),
         (&mut *solid, HeightmapKinds::SOLID),
         (&mut *no_leaves, HeightmapKinds::NO_LEAVES),
     ] {
-        apply_edit(map, kind, x, z, y, kinds, floor, predicates, read);
+        apply_edit(map, kind, write, floor, predicates, read);
     }
     let solid_floor = solid.get(x, z);
     apply_edit(
         motion,
         HeightmapKinds::MOTION,
-        x,
-        z,
-        y,
-        kinds,
+        write,
         solid_floor,
         predicates,
         read,
@@ -205,7 +202,7 @@ pub fn build_column_heightmaps(
 pub fn build_dense_heightmaps<'a>(
     y_sections: &[i32],
     wanted: HeightmapKinds,
-    section: impl Fn(usize) -> &'a [Cell<VoxelId>],
+    section: impl Fn(usize) -> &'a [VoxelId],
     predicates: &HeightmapPredicates,
 ) -> Option<ColumnHeightmapSet> {
     if (0..y_sections.len()).any(|index| section(index).len() != SectionPos::VOLUME) {
@@ -219,8 +216,16 @@ pub fn build_dense_heightmaps<'a>(
     )
 }
 
+fn uniform(cells: &[VoxelId]) -> Option<VoxelId> {
+    let first = *cells.first()?;
+    let difference = cells
+        .iter()
+        .fold(0u16, |bits, cell| bits | (cell.0 ^ first.0));
+    (difference == 0).then_some(first)
+}
+
 enum SectionCells<'a> {
-    Dense(&'a [Cell<VoxelId>]),
+    Dense(&'a [VoxelId]),
     Palette(&'a PalettedContainer<VoxelId, { SectionPos::SIZE }>),
 }
 
@@ -228,8 +233,20 @@ impl SectionCells<'_> {
     fn homogeneous(&self) -> Option<VoxelId> {
         match self {
             SectionCells::Palette(PalettedContainer::Homogeneous(id)) => Some(*id),
-            _ => None,
+            SectionCells::Dense(cells) => uniform(cells),
+            SectionCells::Palette(_) => None,
         }
+    }
+
+    fn uniform_row(&self, local_y: usize) -> Option<VoxelId> {
+        let SectionCells::Dense(cells) = self else {
+            return None;
+        };
+        uniform(
+            cells
+                .get(local_y * SectionPos::AREA..)?
+                .get(..SectionPos::AREA)?,
+        )
     }
 
     #[inline]
@@ -237,7 +254,7 @@ impl SectionCells<'_> {
         match self {
             SectionCells::Dense(cells) => cells
                 .get(local_y * SectionPos::AREA + cell)
-                .map(Cell::get)
+                .copied()
                 .unwrap_or_default(),
             SectionCells::Palette(palette) => palette.get_local(LocalPos::new(
                 (cell & SectionPos::MASK) as u8,
@@ -261,8 +278,63 @@ fn descend<'a>(
 
     let mut set = ColumnHeightmapSet::new(height, min_y);
     let mut open = [wanted; SectionPos::AREA];
-    let mut remaining = SectionPos::AREA;
+    scan_down(
+        &mut set,
+        &mut open,
+        SectionPos::AREA,
+        y_sections,
+        section,
+        predicates,
+    );
+    Some(set)
+}
 
+pub fn rebuild_column_heightmaps(
+    maps: &mut ColumnHeightmapSet,
+    sections: &[Option<(BlockPalette, BiomePalette)>],
+    y_sections: &[i32],
+    predicates: &HeightmapPredicates,
+    touched: &[bool; SectionPos::AREA],
+) {
+    let floor = maps.surface.0.min_y();
+    let mut open = [HeightmapKinds::empty(); SectionPos::AREA];
+    let mut remaining = 0;
+    for (cell, (open, _)) in open
+        .iter_mut()
+        .zip(touched)
+        .enumerate()
+        .filter(|(_, (_, touched))| **touched)
+    {
+        maps.set(
+            HeightmapKinds::all(),
+            cell & SectionPos::MASK,
+            cell >> SectionPos::BITS,
+            floor,
+        );
+        *open = HeightmapKinds::all();
+        remaining += 1;
+    }
+    scan_down(
+        maps,
+        &mut open,
+        remaining,
+        y_sections,
+        |index| {
+            let (blocks, _) = sections.get(index)?.as_ref()?;
+            Some(SectionCells::Palette(&blocks.0))
+        },
+        predicates,
+    );
+}
+
+fn scan_down<'a>(
+    set: &mut ColumnHeightmapSet,
+    open: &mut [HeightmapKinds; SectionPos::AREA],
+    mut remaining: usize,
+    y_sections: &[i32],
+    section: impl Fn(usize) -> Option<SectionCells<'a>>,
+    predicates: &HeightmapPredicates,
+) {
     for (index, &section_y) in y_sections.iter().enumerate().rev() {
         if remaining == 0 {
             break;
@@ -277,9 +349,7 @@ fn descend<'a>(
                 continue;
             }
             let top = section_min_y + SectionPos::SIZE as i32;
-            for (cell, open) in open.iter_mut().enumerate() {
-                remaining -= close(&mut set, open, cell, kinds, top) as usize;
-            }
+            remaining -= close_all(set, open, kinds, top);
             continue;
         }
         for local_y in (0..SectionPos::SIZE).rev() {
@@ -287,16 +357,35 @@ fn descend<'a>(
                 break;
             }
             let top = section_min_y + local_y as i32 + 1;
+            if let Some(id) = cells.uniform_row(local_y) {
+                let kinds = predicates.get(id);
+                if kinds.is_empty() {
+                    continue;
+                }
+                remaining -= close_all(set, open, kinds, top);
+                continue;
+            }
             for (cell, open) in open.iter_mut().enumerate() {
                 if open.is_empty() {
                     continue;
                 }
                 let kinds = predicates.get(cells.get(local_y, cell));
-                remaining -= close(&mut set, open, cell, kinds, top) as usize;
+                remaining -= close(set, open, cell, kinds, top) as usize;
             }
         }
     }
-    Some(set)
+}
+
+fn close_all(
+    set: &mut ColumnHeightmapSet,
+    open: &mut [HeightmapKinds; SectionPos::AREA],
+    kinds: HeightmapKinds,
+    top: i32,
+) -> usize {
+    open.iter_mut()
+        .enumerate()
+        .map(|(cell, open)| close(set, open, cell, kinds, top) as usize)
+        .sum()
 }
 
 #[inline]
@@ -321,24 +410,23 @@ fn close(
     open.is_empty()
 }
 
-#[cfg_attr(
-    mcrs_lint,
-    expect(
-        mcrs::too_many_arguments,
-        reason = "independent inputs of one block write"
-    )
-)]
-fn apply_edit(
-    map: &mut ColumnHeights,
-    kind: HeightmapKinds,
+#[derive(Clone, Copy)]
+struct BlockWrite {
     x: usize,
     z: usize,
     y: i32,
     kinds: HeightmapKinds,
+}
+
+fn apply_edit(
+    map: &mut ColumnHeights,
+    kind: HeightmapKinds,
+    write: BlockWrite,
     floor: i32,
     predicates: &HeightmapPredicates,
     read: &impl Fn(i32) -> VoxelId,
 ) {
+    let BlockWrite { x, z, y, kinds } = write;
     let height = map.get(x, z);
     if y < height - 1 {
         return;

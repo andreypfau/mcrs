@@ -1,3 +1,4 @@
+use crate::DecorationScratch;
 use mcrs_minecraft_resource::{ResourceKeyBuf, ResourceLocationBuf};
 use std::sync::Arc;
 
@@ -111,9 +112,10 @@ fn run_tables(tables: FeatureTables, center: ColumnPos) -> Vec<(ColumnPos, Vec<(
     };
 
     let snapshots = region(center, &y_sections);
-    let column = ColumnBlocks::from_sections(&snapshots[4].sections, &y_sections);
-    let mut region = ColumnRegion::new(&snapshots, &column, &ctx);
-    run_column(&ctx, &mut region, 0);
+    let mut column = ColumnBlocks::from_sections(&snapshots[4].sections, &y_sections);
+    let mut cubes = crate::RingCubes::default();
+    let mut region = ColumnRegion::new(&snapshots, &mut column, &ctx, &mut cubes);
+    run_column(&ctx, &mut region, 0, &[], &mut DecorationScratch::default());
     region
         .finish()
         .into_iter()

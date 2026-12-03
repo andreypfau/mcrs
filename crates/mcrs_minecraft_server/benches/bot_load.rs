@@ -1,8 +1,3 @@
-#![expect(
-    clippy::indexing_slicing,
-    reason = "a benchmark has no caller to return an error to"
-)]
-
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::time::{Duration, Instant};
 

@@ -11,9 +11,10 @@ use crate::field::{BlockSnapshot, CellIndex, FieldLayout, LightField, block_in};
 use crate::level::{BlockColumn, LightLevel};
 use crate::region::{ErasePlan, Influence, Regions, SectionErase};
 use crate::relax::relax;
+use crate::spread_table::SpreadTable;
 use crate::world::{Edit, LightWorld, Section, SkyFloor};
 use mcrs_minecraft_chunk::LightStorage;
-use mcrs_minecraft_core::BoundingBox;
+use mcrs_minecraft_core::{BoundingBox, Direction};
 use mcrs_voxel::LocalPos;
 
 #[derive(Clone, Debug)]
@@ -55,7 +56,7 @@ impl SkyFrontier {
     fn of<'a>(
         floors: &SkyFloor,
         section_pos: SectionPos,
-        neighbour: impl Fn(i32, i32) -> Option<&'a SkyFloor>,
+        neighbour: impl Fn(i32, i32) -> Option<Option<&'a SkyFloor>>,
     ) -> Self {
         let sides = [
             (-1, 0, neighbour(-1, 0)),
@@ -77,17 +78,14 @@ impl SkyFrontier {
                 let (nx, nz) = (lx + dx, lz + dz);
                 let inside = (0..SectionPos::SIZE as i32).contains(&nx)
                     && (0..SectionPos::SIZE as i32).contains(&nz);
-                let across = match (inside, side) {
-                    (true, _) => Some(floors),
-                    (false, None) => None,
-                    (false, Some(side)) => Some(*side),
-                };
+                let across = if inside { Some(Some(floors)) } else { *side };
                 let top = match across {
-                    Some(across) => across.get(BlockColumn {
+                    Some(Some(across)) => across.get(BlockColumn {
                         x: x + dx,
                         z: z + dz,
                     }),
-                    None => i32::MAX,
+                    Some(None) => i32::MAX,
+                    None => i32::MIN,
                 };
                 *neighbour_top = (*neighbour_top).max(top);
             }
@@ -178,11 +176,19 @@ impl LightJob {
                     |dx, dz| {
                         layout
                             .column_step(column_index, dx, dz)
-                            .and_then(|neighbour| sky_floors.get(neighbour)?.as_deref())
+                            .map(|neighbour| sky_floors.get(neighbour).and_then(Option::as_deref))
                     },
                 ))
             })
             .collect();
+
+        let new_sections: Vec<bool> = match &erase_plan {
+            ErasePlan::Inserted(_) => layout
+                .sections()
+                .map(|(_, pos)| erase_plan.meets(BoundingBox::of_section(pos)) == SectionErase::All)
+                .collect(),
+            _ => Vec::new(),
+        };
 
         let seed_section = |section_index: usize| {
             let mut block_seeds = Vec::new();
@@ -202,18 +208,97 @@ impl LightJob {
             let sky_frontier = sky_frontiers.get(column_index).and_then(Option::as_ref);
             let erase = erase_plan.meets(BoundingBox::of_section(section_pos));
 
+            if let ErasePlan::Inserted(insertion) = &erase_plan
+                && erase == SectionErase::None
+            {
+                let base_y = section_pos.y << SectionPos::BITS;
+                if let Some(floors) = floors
+                    && insertion.raises(BoundingBox::of_section(section_pos))
+                {
+                    if sky_frontier.is_some_and(|frontier| frontier.clears(base_y)) {
+                        sky_field.set_section(section_index, LightLevel::MAX);
+                    } else {
+                        let base_x = section_pos.x << SectionPos::BITS;
+                        let base_z = section_pos.z << SectionPos::BITS;
+                        for column in 0..SectionPos::AREA {
+                            let floor = floors.get(BlockColumn {
+                                x: base_x + (column & SectionPos::MASK) as i32,
+                                z: base_z + (column >> SectionPos::BITS) as i32,
+                            });
+                            for ly in 0..SectionPos::SIZE {
+                                let y = base_y + ly as i32;
+                                if y < floor {
+                                    continue;
+                                }
+                                let local_index = (ly << (2 * SectionPos::BITS)) | column;
+                                let index = section_base | local_index as u32;
+                                if sky_field.get(index) == Some(LightLevel::MAX) {
+                                    continue;
+                                }
+                                sky_field.set(index, LightLevel::MAX);
+                                if sky_frontier
+                                    .is_none_or(|f| f.holds(LocalPos::from_index(local_index), y))
+                                {
+                                    sky_seeds.push(index);
+                                }
+                            }
+                        }
+                    }
+                }
+                for dir in Direction::all() {
+                    if !layout
+                        .section_neighbour(section_index, dir)
+                        .is_some_and(|next| new_sections.get(next).copied().unwrap_or(false))
+                    {
+                        continue;
+                    }
+                    let fixed = if dir.id() & 1 == 1 {
+                        SectionPos::MASK
+                    } else {
+                        0
+                    };
+                    for a in 0..SectionPos::SIZE {
+                        for b in 0..SectionPos::SIZE {
+                            let local_index = match dir.id() >> 1 {
+                                0 => (fixed << 8) | (a << 4) | b,
+                                1 => (a << 8) | (fixed << 4) | b,
+                                _ => (a << 8) | (b << 4) | fixed,
+                            };
+                            let index = section_base | local_index as u32;
+                            if !dark && block_field.get(index).is_some_and(|level| !level.is_zero())
+                            {
+                                block_seeds.push(index);
+                            }
+                            let y = base_y + (local_index >> 8) as i32;
+                            if sky_field.get(index).is_some_and(|level| !level.is_zero())
+                                && sky_frontier
+                                    .is_none_or(|f| f.holds(LocalPos::from_index(local_index), y))
+                            {
+                                sky_seeds.push(index);
+                            }
+                        }
+                    }
+                }
+                return (block_seeds, sky_seeds);
+            }
+
             if dark
                 && erase == SectionErase::All
                 && sky_frontier
                     .is_some_and(|frontier| frontier.clears(section_pos.y << SectionPos::BITS))
             {
-                for local in LocalPos::all() {
-                    sky_field.set(section_base | local.index() as u32, LightLevel::MAX);
-                }
+                sky_field.set_section(section_index, LightLevel::MAX);
                 return (block_seeds, sky_seeds);
             }
 
             let uniform_emission = source.uniform_block().map(|block| registry.emission(block));
+            let has_emitter = !dark && source.emits_light(&registry);
+            let emission_at = |local: LocalPos| {
+                if !has_emitter {
+                    return LightLevel::ZERO;
+                }
+                uniform_emission.unwrap_or_else(|| registry.emission(source.block_at(local)))
+            };
 
             let boxed = match (&erase_plan, erase) {
                 (_, SectionErase::All) => Some(None),
@@ -237,7 +322,7 @@ impl LightJob {
                     (erased_lo, erased_hi) = (bounds.min.y, bounds.max.y);
                 }
                 let partial = bounds.is_some();
-                let emits = !dark && (partial || source.emits_light(&registry));
+                let emits = !dark && (partial || has_emitter);
                 let mut floor = [i32::MAX; SectionPos::AREA];
                 if let Some(floors) = floors {
                     for (column, floor) in floor.iter_mut().enumerate() {
@@ -248,26 +333,23 @@ impl LightJob {
                     }
                 }
                 if !partial && !dark && !emits && !fresh {
-                    for local in LocalPos::all() {
-                        block_field.set(section_base | local.index() as u32, LightLevel::ZERO);
-                    }
+                    block_field.set_section(section_index, LightLevel::ZERO);
                 }
                 if !partial
                     && floors.is_some()
                     && sky_frontier.is_some_and(|frontier| frontier.clears(base_y))
                 {
-                    for local in LocalPos::all() {
-                        let index = section_base | local.index() as u32;
-                        if emits {
-                            let emission = uniform_emission
-                                .unwrap_or_else(|| registry.emission(source.block_at(local)));
+                    if emits {
+                        for local in LocalPos::all() {
+                            let index = section_base | local.index() as u32;
+                            let emission = emission_at(local);
                             block_field.set(index, emission);
                             if !emission.is_zero() {
                                 block_seeds.push(index);
                             }
                         }
-                        sky_field.set(index, LightLevel::MAX);
                     }
+                    sky_field.set_section(section_index, LightLevel::MAX);
                     return (block_seeds, sky_seeds);
                 }
                 let lowest = floor.iter().copied().min().unwrap_or(i32::MAX);
@@ -288,11 +370,7 @@ impl LightJob {
                         };
                         if erased_y && erased_column {
                             if emits {
-                                let emission = uniform_emission.unwrap_or_else(|| {
-                                    registry.emission(
-                                        source.block_at(LocalPos::from_index(local_index)),
-                                    )
-                                });
+                                let emission = emission_at(LocalPos::from_index(local_index));
                                 block_field.set(index, emission);
                                 if !emission.is_zero() {
                                     block_seeds.push(index);
@@ -339,8 +417,7 @@ impl LightJob {
                 };
                 if erased {
                     if !dark {
-                        let emission = uniform_emission
-                            .unwrap_or_else(|| registry.emission(source.block_at(local)));
+                        let emission = emission_at(local);
                         block_field.set(index, emission);
                         if !emission.is_zero() {
                             block_seeds.push(index);
@@ -388,9 +465,10 @@ impl LightJob {
         drop(seed);
         let relax_span = tracing::info_span!("light_relax").entered();
 
+        let table = SpreadTable::new(&layout, &blocks, &registry);
         let (block_rounds, sky_rounds) = rayon::join(
-            || relax(&block_field, &blocks, &registry, block_seeds),
-            || relax(&sky_field, &blocks, &registry, sky_seeds),
+            || relax(&block_field, &table, &blocks, &registry, block_seeds),
+            || relax(&sky_field, &table, &blocks, &registry, sky_seeds),
         );
 
         drop(relax_span);
@@ -459,6 +537,20 @@ impl LightWorld {
                     blocks,
                 } => {
                     let section = Section::new(self.registry(), entity, blocks);
+                    let replaced = self.insert_section(pos, section);
+                    columns_to_rescan.insert(column);
+                    Some(if replaced {
+                        Influence::new(BoundingBox::of_section(pos))
+                    } else {
+                        Influence::loaded(pos)
+                    })
+                }
+                Edit::ReplaceSection {
+                    pos,
+                    entity,
+                    blocks,
+                } => {
+                    let section = Section::new(self.registry(), entity, blocks);
                     self.insert_section(pos, section);
                     columns_to_rescan.insert(column);
                     Some(Influence::new(BoundingBox::of_section(pos)))
@@ -479,8 +571,8 @@ impl LightWorld {
 
         for column in columns_to_rescan {
             if self.column_is_loaded(column) {
-                if let Some(core) = self.rescan_column(column) {
-                    work.push((column, Influence::new(core)));
+                if let Some(influence) = self.rescan_column(column) {
+                    work.push((column, influence));
                 }
             } else {
                 self.forget_sky_floors(column);

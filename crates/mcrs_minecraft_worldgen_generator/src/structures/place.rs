@@ -62,8 +62,11 @@ pub fn place_structures<W: WorldGenVolume>(
     clip: BoundingBox,
     decoration_seed: i64,
 ) {
-    for group in starts.chunk_by(|(_, a), (_, b)| a.structure == b.structure) {
-        let structure = &frozen.structures[usize::from(group[0].1.structure.0)];
+    for group in starts.chunk_by(same_structure) {
+        let Some((_, first)) = group.first() else {
+            continue;
+        };
+        let structure = &frozen.structures[usize::from(first.structure.0)];
         if structure.step as usize != step {
             continue;
         }
@@ -79,6 +82,10 @@ pub fn place_structures<W: WorldGenVolume>(
             place_start(frozen, program, run, region, start, clip, &mut rng, liquid);
         }
     }
+}
+
+fn same_structure((_, a): &(ColumnPos, Start), (_, b): &(ColumnPos, Start)) -> bool {
+    a.structure == b.structure
 }
 
 fn desert_pyramid_sink(

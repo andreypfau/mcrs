@@ -75,6 +75,46 @@ impl<V: Hash + Eq + Copy, const DIM: usize> HeterogeneousPaletteData<V, DIM> {
         Some(original)
     }
 
+    #[inline(always)]
+    fn fill_cell(
+        &mut self,
+        x: usize,
+        y: usize,
+        z: usize,
+        value: V,
+        orig_memo: &mut Option<(V, usize)>,
+        value_idx: &mut Option<usize>,
+    ) {
+        let Some(cell) = self.cell_mut(x, y, z) else {
+            return;
+        };
+        let original = std::mem::replace(cell, value);
+        if original == value {
+            if let Some(index) = self.palette_index(&original) {
+                self.release(&original, index);
+            }
+            self.acquire(value);
+            *orig_memo = None;
+            *value_idx = None;
+            return;
+        }
+        let original_index = match *orig_memo {
+            Some((o, idx)) if o == original => Some(idx),
+            _ => self.palette_index(&original),
+        };
+        if let Some(original_index) = original_index {
+            *orig_memo = Some((original, original_index));
+            if self.release(&original, original_index) {
+                *orig_memo = None;
+                *value_idx = None;
+            }
+        }
+        match *value_idx {
+            Some(vi) => self.acquire_at(vi),
+            None => *value_idx = Some(self.acquire(value)),
+        }
+    }
+
     fn sole_value(&self) -> Option<V> {
         match self.palette.as_slice() {
             &[only] => Some(only),
@@ -93,12 +133,8 @@ impl<V: Hash + Eq + Copy, const DIM: usize> PalettedContainer<V, DIM> {
     pub const SIZE: usize = DIM;
     pub const VOLUME: usize = DIM * DIM * DIM;
 
-    #[expect(
-        clippy::boxed_local,
-        reason = "callers fill the cube in place on the heap, not on the stack"
-    )]
     fn from_split_cube(
-        cube: Box<AbstractCube<V, DIM>>,
+        cube: &AbstractCube<V, DIM>,
         original: V,
         value: V,
         value_count: usize,
@@ -237,7 +273,8 @@ impl<V: Hash + Eq + Copy, const DIM: usize> PalettedContainer<V, DIM> {
                 }
                 let mut cube = Box::new([[[original; DIM]; DIM]; DIM]);
                 *cube.get_mut(y)?.get_mut(z)?.get_mut(x)? = value;
-                *self = Self::from_split_cube(cube, original, value, 1, x == 0 && y == 0 && z == 0);
+                *self =
+                    Self::from_split_cube(&cube, original, value, 1, x == 0 && y == 0 && z == 0);
                 Some(original)
             }
             Self::Heterogeneous(data) => {
@@ -256,10 +293,6 @@ impl<V: Hash + Eq + Copy, const DIM: usize> PalettedContainer<V, DIM> {
             mcrs::too_many_arguments,
             reason = "the lower and upper bound of the box on each axis, then the value to fill it with"
         )
-    )]
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "the palette bookkeeping of each cell stays inline"
     )]
     pub fn fill_box(
         &mut self,
@@ -295,7 +328,7 @@ impl<V: Hash + Eq + Copy, const DIM: usize> PalettedContainer<V, DIM> {
                     }
                 }
                 *self = Self::from_split_cube(
-                    cube,
+                    &cube,
                     original,
                     value,
                     filled,
@@ -308,34 +341,7 @@ impl<V: Hash + Eq + Copy, const DIM: usize> PalettedContainer<V, DIM> {
                 for y in y0..y1 {
                     for z in z0..z1 {
                         for x in x0..x1 {
-                            let Some(cell) = data.cell_mut(x, y, z) else {
-                                continue;
-                            };
-                            let original = std::mem::replace(cell, value);
-                            if original == value {
-                                if let Some(index) = data.palette_index(&original) {
-                                    data.release(&original, index);
-                                }
-                                data.acquire(value);
-                                orig_memo = None;
-                                value_idx = None;
-                                continue;
-                            }
-                            let original_index = match orig_memo {
-                                Some((o, idx)) if o == original => Some(idx),
-                                _ => data.palette_index(&original),
-                            };
-                            if let Some(original_index) = original_index {
-                                orig_memo = Some((original, original_index));
-                                if data.release(&original, original_index) {
-                                    orig_memo = None;
-                                    value_idx = None;
-                                }
-                            }
-                            match value_idx {
-                                Some(vi) => data.acquire_at(vi),
-                                None => value_idx = Some(data.acquire(value)),
-                            }
+                            data.fill_cell(x, y, z, value, &mut orig_memo, &mut value_idx);
                         }
                     }
                 }

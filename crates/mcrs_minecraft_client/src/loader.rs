@@ -105,6 +105,11 @@ impl Loader {
     }
 
     #[cfg(feature = "dev")]
+    pub(crate) fn has_traces(&self) -> bool {
+        !self.trace.is_empty()
+    }
+
+    #[cfg(feature = "dev")]
     pub(crate) fn clear_traces(&mut self) {
         self.trace.clear();
     }

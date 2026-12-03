@@ -1,8 +1,10 @@
+use std::num::NonZeroUsize;
+
 use fixedbitset::FixedBitSet;
 
 const BITS: usize = usize::BITS as usize;
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct CarvingMask {
     min_y: i32,
     height: i32,
@@ -100,7 +102,13 @@ impl CarvingMask {
     }
 
     fn visit_segment(&self, visit: &mut impl FnMut(i32, i32, i32, i32), start: usize, end: usize) {
-        let height = self.height as usize;
+        let Some(height) = usize::try_from(self.height)
+            .ok()
+            .and_then(NonZeroUsize::new)
+        else {
+            return;
+        };
+        let height = height.get();
         for column in start / height..=end / height {
             let base = column * height;
             let x = column as i32 / Self::WIDTH;

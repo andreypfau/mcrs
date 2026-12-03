@@ -11,6 +11,7 @@ use mcrs_minecraft_random::Random;
 use mcrs_minecraft_registries::{Diagnostics, Registries};
 use mcrs_minecraft_resource::{Id, ResourceKey};
 use mcrs_minecraft_worldgen_density::aquifer::WAY_BELOW_MIN_Y;
+use mcrs_minecraft_worldgen_density::program::Program;
 use mcrs_minecraft_worldgen_density::router::NoiseRouter;
 use mcrs_minecraft_worldgen_surface::compile::MaterialProgram;
 use mcrs_minecraft_worldgen_surface::{
@@ -86,7 +87,7 @@ pub fn spans_dimension(y_sections: &[i32], min_y: i32, height: i32) -> bool {
     reason = "rewrites every strip of the column from the top down in one pass"
 )]
 pub fn apply_material_surface(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     section_x: i32,
     section_z: i32,
     tops: &mut [i32; 256],
@@ -143,6 +144,7 @@ pub fn apply_material_surface(
                     column,
                     tops,
                     program,
+                    router.program(),
                     x,
                     z,
                     bx,
@@ -173,7 +175,7 @@ pub fn apply_material_surface(
                 height,
                 min_y,
                 [fluid, lava],
-                |step| match step {
+                |column, step| match step {
                     Visit::Run {
                         top,
                         bottom,
@@ -212,13 +214,14 @@ pub fn apply_material_surface(
                         }
                         let mut span = None;
                         let mut state = if run < settled.len() && y <= settled[run].1 {
-                            match settled[run].2 {
+                            let (entry, entry_bottom) = match settled[run].2 {
+                                SettledState::Gradient(id) => (eval.draw_gradient(id, y), y),
+                                entry => (entry, settled[run].0),
+                            };
+                            match entry {
                                 SettledState::Block(state) => {
                                     span = Some(
-                                        settled[run]
-                                            .0
-                                            .max(run_bottom)
-                                            .max(column.present_bottom(y)),
+                                        entry_bottom.max(run_bottom).max(column.present_bottom(y)),
                                     );
                                     state
                                 }
@@ -226,6 +229,10 @@ pub fn apply_material_surface(
                                 SettledState::Resume(guard) => {
                                     eval.update_y(depth_above, depth_below, water_level, y);
                                     eval.apply_from(guard)
+                                }
+                                SettledState::Gradient(_) => {
+                                    eval.update_y(depth_above, depth_below, water_level, y);
+                                    eval.apply()
                                 }
                             }
                         } else {
@@ -294,6 +301,7 @@ pub fn apply_material_surface(
                     column,
                     tops,
                     program,
+                    router.program(),
                     eval.min_surface_level(),
                     min_y,
                     x,
@@ -337,13 +345,13 @@ pub(crate) enum Descent {
 }
 
 pub(crate) fn descend_strip(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     x: i32,
     z: i32,
     height: i32,
     min_y: i32,
     fluids: [VoxelId; 2],
-    mut visit: impl FnMut(Visit) -> Descent,
+    mut visit: impl FnMut(&mut ColumnBlocks, Visit) -> Descent,
 ) {
     let air = VoxelId::default();
     let is_fluid = |state: VoxelId| fluids.contains(&state);
@@ -364,35 +372,41 @@ pub(crate) fn descend_strip(
             depth_above = 0;
             water_level = NO_WATER;
             let bottom = column.run_bottom(x, z, y, min_y, old);
-            visit(Visit::OpenRun { top: y, bottom });
+            visit(column, Visit::OpenRun { top: y, bottom });
             y = bottom;
         } else if is_fluid(old) {
             if water_level == NO_WATER {
                 water_level = y + 1;
             }
             let bottom = column.run_bottom(x, z, y, min_y, old);
-            visit(Visit::OpenRun { top: y, bottom });
+            visit(column, Visit::OpenRun { top: y, bottom });
             y = bottom;
         } else {
             if next_ceiling >= y {
                 next_ceiling = column
                     .highest_below(x, z, y, min_y, |state| state == air || is_fluid(state))
                     .map_or(WAY_BELOW_MIN_Y, |floor| floor + 1);
-                visit(Visit::Run {
-                    top: y,
-                    bottom: next_ceiling.max(min_y),
-                    ceiling: next_ceiling,
-                    depth_above: depth_above + 1,
-                    water_level,
-                });
+                visit(
+                    column,
+                    Visit::Run {
+                        top: y,
+                        bottom: next_ceiling.max(min_y),
+                        ceiling: next_ceiling,
+                        depth_above: depth_above + 1,
+                        water_level,
+                    },
+                );
             }
             depth_above += 1;
-            let descent = visit(Visit::Block {
-                y,
-                depth_above,
-                depth_below: y - next_ceiling + 1,
-                water_level,
-            });
+            let descent = visit(
+                column,
+                Visit::Block {
+                    y,
+                    depth_above,
+                    depth_below: y - next_ceiling + 1,
+                    water_level,
+                },
+            );
             if let Descent::Through(bottom) = descent {
                 let bottom = bottom
                     .max(next_ceiling.max(min_y).max(column.present_bottom(y)))
@@ -416,7 +430,7 @@ struct Span {
 }
 
 fn write_span(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     tops: &mut [i32; 256],
     min_y: i32,
     mut carving: Option<&mut TerrainCarving<'_, '_>>,
@@ -460,7 +474,7 @@ fn height_of(tops: &[i32; 256], x: i32, z: i32, min_y: i32) -> i32 {
 }
 
 pub(crate) fn set_block(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     tops: &mut [i32; 256],
     min_y: i32,
     x: i32,
@@ -492,9 +506,10 @@ pub(crate) fn set_block(
     )
 )]
 fn eroded_badlands(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     tops: &mut [i32; 256],
     program: &MaterialProgram,
+    density: &Program,
     x: i32,
     z: i32,
     block_x: i32,
@@ -505,7 +520,7 @@ fn eroded_badlands(
     fluid: VoxelId,
 ) {
     let air = VoxelId::default();
-    let sample = |which, scale: f64| noise_2d(program, which, block_x, block_z, scale);
+    let sample = |which, scale: f64| noise_2d(program, density, which, block_x, block_z, scale);
     let buffer = (f64::from(sample(SurfaceNoise::BadlandsSurface, 1.0)) * 8.25)
         .abs()
         .min(f64::from(sample(SurfaceNoise::BadlandsPillar, 0.2) * 15.0));
@@ -541,9 +556,10 @@ fn eroded_badlands(
     )
 )]
 fn frozen_ocean(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     tops: &mut [i32; 256],
     program: &MaterialProgram,
+    density: &Program,
     min_surface_level: i32,
     min_y: i32,
     x: i32,
@@ -557,15 +573,17 @@ fn frozen_ocean(
     carving: Option<&TerrainCarving<'_, '_>>,
 ) {
     let air = VoxelId::default();
-    let sample = |which, scale: f64| noise_2d(program, which, block_x, block_z, scale);
-    let set_block = |tops: &mut [i32; 256], y: i32, state: VoxelId| {
+    let sample = |which, scale: f64| noise_2d(program, density, which, block_x, block_z, scale);
+    let set_block = |column: &mut ColumnBlocks, tops: &mut [i32; 256], y: i32, state: VoxelId| {
         if !carving.is_some_and(|carving| carving.is_carved(x, y, z)) {
             set_block(column, tops, min_y, x, y, z, state);
         }
     };
-    let iceberg = (f64::from(sample(SurfaceNoise::IcebergSurface, 1.0)) * 8.25)
-        .abs()
-        .min(f64::from(sample(SurfaceNoise::IcebergPillar, 1.28) * 15.0));
+    let surface = (f64::from(sample(SurfaceNoise::IcebergSurface, 1.0)) * 8.25).abs();
+    if surface <= 1.8 {
+        return;
+    }
+    let iceberg = surface.min(f64::from(sample(SurfaceNoise::IcebergPillar, 1.28) * 15.0));
     if iceberg <= 1.8 {
         return;
     }
@@ -588,10 +606,10 @@ fn frozen_ocean(
             || old == fluid && y > bottom as i32 && y < sea_level && random.next_f64() > 0.15
         {
             if snow_depth <= max_snow_depth && y > min_snow_height {
-                set_block(tops, y, states.snow_block);
+                set_block(column, tops, y, states.snow_block);
                 snow_depth += 1;
             } else {
-                set_block(tops, y, states.packed_ice);
+                set_block(column, tops, y, states.packed_ice);
             }
         }
     }
@@ -599,14 +617,15 @@ fn frozen_ocean(
 
 fn noise_2d(
     program: &MaterialProgram,
+    density: &Program,
     which: SurfaceNoise,
     block_x: i32,
     block_z: i32,
     scale: f64,
 ) -> f32 {
-    program.surface_noise_sampler(which).get(
-        f64::from(block_x) * scale,
-        0.0,
-        f64::from(block_z) * scale,
-    )
+    program
+        .surface_noise_sampler(density, which)
+        .map_or(0.0, |noise| {
+            noise.get(f64::from(block_x) * scale, 0.0, f64::from(block_z) * scale)
+        })
 }

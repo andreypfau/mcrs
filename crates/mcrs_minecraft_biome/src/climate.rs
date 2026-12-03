@@ -1,3 +1,4 @@
+use std::num::NonZeroUsize;
 use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
@@ -230,21 +231,28 @@ struct Tree {
     value: Vec<u32>,
     children_start: Vec<u32>,
     children_count: Vec<u32>,
+    reach: i64,
+    farthest_offset: i64,
 }
 
-impl Tree {
-    fn push(&mut self, space: &[Parameter; 7]) {
-        let [.., offset] = space;
-        for ((min, max), parameter) in self.min.iter_mut().zip(&mut self.max).zip(space) {
-            min.push(parameter.min);
-            max.push(parameter.max);
-        }
-        self.offset
-            .push(saturating_add_square(0, offset.distance(0)));
-        self.value.push(0);
-        self.children_start.push(0);
-        self.children_count.push(0);
+fn push_node(tree: &mut Tree, space: &[Parameter; 7]) {
+    let [.., offset] = space;
+    for ((min, max), parameter) in tree.min.iter_mut().zip(&mut tree.max).zip(space) {
+        min.push(parameter.min);
+        max.push(parameter.max);
     }
+    for parameter in space {
+        tree.reach = tree
+            .reach
+            .max(parameter.min.saturating_abs())
+            .max(parameter.max.saturating_abs());
+    }
+    let squared = saturating_add_square(0, offset.distance(0));
+    tree.farthest_offset = tree.farthest_offset.max(squared);
+    tree.offset.push(squared);
+    tree.value.push(0);
+    tree.children_start.push(0);
+    tree.children_count.push(0);
 }
 
 fn flatten<T>(root: Node<T>) -> Tree
@@ -252,7 +260,7 @@ where
     T: Copy + Into<u32>,
 {
     let mut tree = Tree::default();
-    tree.push(root.space());
+    push_node(&mut tree, root.space());
     let mut queue = std::collections::VecDeque::from([(root, 0usize)]);
     while let Some((node, at)) = queue.pop_front() {
         match node {
@@ -271,7 +279,7 @@ where
                     *slot_count = children.len() as u32;
                 }
                 for child in &children {
-                    tree.push(child.space());
+                    push_node(&mut tree, child.space());
                 }
                 for (offset, child) in children.into_iter().enumerate() {
                     queue.push_back((child, start + offset));
@@ -280,6 +288,23 @@ where
         }
     }
     tree
+}
+
+const EXACT_REACH: i64 = 1 << 28;
+const EXACT_OFFSET: i64 = 1 << 62;
+
+fn is_exact_for(tree: &Tree, target: &Coords) -> bool {
+    tree.reach <= EXACT_REACH
+        && tree.farthest_offset <= EXACT_OFFSET
+        && target
+            .iter()
+            .all(|coord| coord.saturating_abs() <= EXACT_REACH)
+}
+
+#[derive(Clone, Copy)]
+enum Arithmetic {
+    Checked,
+    Exact,
 }
 
 struct Children<'t> {
@@ -294,7 +319,7 @@ fn children<'t>(
     tree: &'t Tree,
     at: usize,
     target: &Coords,
-    add_square: impl Fn(i64, i64) -> Option<i64>,
+    add_gap: impl Fn(i64, Parameter, i64) -> Option<i64>,
 ) -> Option<Children<'t>> {
     let start = *tree.children_start.get(at)? as usize;
     let range = start..start + *tree.children_count.get(at)? as usize;
@@ -305,7 +330,7 @@ fn children<'t>(
     for ((min, max), &target) in tree.min.iter().zip(&tree.max).zip(target) {
         let (min, max) = (min.get(range.clone())?, max.get(range.clone())?);
         for ((total, &min), &max) in distances.iter_mut().zip(min).zip(max) {
-            *total = add_square(*total, Parameter { min, max }.distance(target))?;
+            *total = add_gap(*total, Parameter { min, max }, target)?;
         }
     }
     Some(Children {
@@ -316,10 +341,20 @@ fn children<'t>(
     })
 }
 
-fn search(tree: &Tree, at: usize, target: &Coords, best: Option<(u32, i64)>) -> Option<(u32, i64)> {
-    let Some(children) = children(tree, at, target, |total, distance| {
-        Some(saturating_add_square(total, distance))
-    }) else {
+fn search(
+    tree: &Tree,
+    at: usize,
+    target: &Coords,
+    best: Option<(u32, i64)>,
+    arithmetic: Arithmetic,
+) -> Option<(u32, i64)> {
+    let children = match arithmetic {
+        Arithmetic::Checked => children(tree, at, target, |total, parameter, target| {
+            Some(saturating_add_square(total, parameter.distance(target)))
+        }),
+        Arithmetic::Exact => children(tree, at, target, exact_add_gap),
+    };
+    let Some(children) = children else {
         return best;
     };
     let mut best = best;
@@ -337,7 +372,7 @@ fn search(tree: &Tree, at: usize, target: &Coords, best: Option<(u32, i64)>) -> 
         let found = if grandchildren == 0 {
             Some((value, distance))
         } else {
-            search(tree, child, target, best)
+            search(tree, child, target, best, arithmetic)
         };
         if let Some(found) = found
             && best.is_none_or(|(_, nearest)| nearest > found.1)
@@ -373,14 +408,28 @@ fn checked_add_square(total: i64, distance: i64) -> Option<i64> {
     distance.checked_mul(distance)?.checked_add(total)
 }
 
+#[inline]
+fn exact_add_gap(total: i64, parameter: Parameter, target: i64) -> Option<i64> {
+    let gap = (target - parameter.max + 1)
+        .max(parameter.min - target)
+        .max(0);
+    Some(total + gap * gap)
+}
+
 fn search_unique(
     tree: &Tree,
     at: usize,
     target: &Coords,
     best: &mut Option<Nearest>,
     bound: i64,
+    arithmetic: Arithmetic,
 ) -> Option<()> {
-    let children = children(tree, at, target, checked_add_square)?;
+    let children = match arithmetic {
+        Arithmetic::Checked => children(tree, at, target, |total, parameter, target| {
+            checked_add_square(total, parameter.distance(target))
+        })?,
+        Arithmetic::Exact => children(tree, at, target, exact_add_gap)?,
+    };
     for (((child, &distance), &grandchildren), &value) in children
         .range
         .zip(&children.distances)
@@ -402,7 +451,7 @@ fn search_unique(
         }
         let nearest = best.map_or(i64::MAX, Nearest::distance);
         if grandchildren != 0 {
-            search_unique(tree, child, target, best, bound)?;
+            search_unique(tree, child, target, best, bound, arithmetic)?;
         } else if distance < nearest {
             *best = Some(Nearest::Unique {
                 slot: value,
@@ -529,7 +578,19 @@ fn group_nearest<T>(
         let point = seed
             .and_then(|slot| list.values.get(slot as usize))
             .map(|(point, _)| point);
-        search_unique(&group.tree, 0, &coords, best, group.bound(point, &coords))?;
+        let arithmetic = if is_exact_for(&group.tree, &coords) {
+            Arithmetic::Exact
+        } else {
+            Arithmetic::Checked
+        };
+        search_unique(
+            &group.tree,
+            0,
+            &coords,
+            best,
+            group.bound(point, &coords),
+            arithmetic,
+        )?;
         if let Some(Nearest::Unique { slot, .. }) = *best {
             *seed = Some(slot);
         }
@@ -567,15 +628,57 @@ impl<'a, T> ClimateCursor<'a, T> {
         Some(slot)
     }
 
+    pub fn find_planar_value(&mut self, target: TargetPoint) -> Option<&'a T> {
+        let slot = self.list.nearest_from(target, &mut self.last)?;
+        self.list.values.get(slot).map(|(_, value)| value)
+    }
+
     pub fn find_unique_value(&mut self, target: TargetPoint) -> Option<&'a T> {
         let slot = self.grouped_slot(target)?;
         self.last = Some(slot);
         self.list.values.get(slot).map(|(_, value)| value)
     }
 
+    pub fn find_unique_values_along_depth(
+        &mut self,
+        column: TargetPoint,
+        depths: &[f32],
+        out: &mut [T],
+    ) -> Option<()>
+    where
+        T: Copy,
+    {
+        let list = self.list;
+        let nearest = self.column_nearest(column_of(column))?;
+        let mut last = None;
+        let mut found = Some(());
+        for (&depth, out) in depths.iter().zip(out) {
+            let value = depth_slot(list, nearest, quantize_coord(depth))
+                .and_then(|slot| Some((slot, list.values.get(slot)?)));
+            let Some((slot, (_, value))) = value else {
+                found = None;
+                break;
+            };
+            last = Some(slot);
+            *out = *value;
+        }
+        if last.is_some() {
+            self.last = last;
+        }
+        found
+    }
+
     fn grouped_slot(&mut self, target: TargetPoint) -> Option<usize> {
         let list = self.list;
-        let column = column_of(target);
+        let nearest = self.column_nearest(column_of(target))?;
+        depth_slot(list, nearest, target.depth)
+    }
+
+    fn column_nearest(
+        &mut self,
+        column: TargetPoint,
+    ) -> Option<&[Option<Nearest>; MAX_DEPTH_GROUPS]> {
+        let list = self.list;
         if list.depth_groups.is_empty() {
             return None;
         }
@@ -584,26 +687,33 @@ impl<'a, T> ClimateCursor<'a, T> {
             self.nearest = group_nearest(list, column, &mut self.seeds)
                 .map_or(ColumnNearest::Overflowed, ColumnNearest::Grouped);
         }
-        let ColumnNearest::Grouped(nearest) = &self.nearest else {
-            return None;
+        match &self.nearest {
+            ColumnNearest::Grouped(nearest) => Some(nearest),
+            ColumnNearest::Unsearched | ColumnNearest::Overflowed => None,
+        }
+    }
+}
+
+fn depth_slot<T>(
+    list: &ParameterList<T>,
+    nearest: &[Option<Nearest>; MAX_DEPTH_GROUPS],
+    depth: i64,
+) -> Option<usize> {
+    let mut best: Option<Nearest> = None;
+    for (group, nearest) in list.depth_groups.iter().zip(nearest.iter()) {
+        let Some(nearest) = nearest else {
+            continue;
         };
-        let mut best: Option<Nearest> = None;
-        for (group, nearest) in list.depth_groups.iter().zip(nearest.iter()) {
-            let Some(nearest) = nearest else {
-                continue;
-            };
-            let depth = group.depth.distance(target.depth);
-            let distance = checked_add_square(nearest.distance(), depth)?;
-            best = match best {
-                Some(best) if distance > best.distance() => Some(best),
-                Some(best) if distance == best.distance() => Some(Nearest::Tied { distance }),
-                _ => Some(nearest.at_distance(distance)),
-            };
-        }
-        match best? {
-            Nearest::Unique { slot, .. } => Some(slot as usize),
-            Nearest::Tied { .. } => None,
-        }
+        let distance = checked_add_square(nearest.distance(), group.depth.distance(depth))?;
+        best = match best {
+            Some(best) if distance > best.distance() => Some(best),
+            Some(best) if distance == best.distance() => Some(Nearest::Tied { distance }),
+            _ => Some(nearest.at_distance(distance)),
+        };
+    }
+    match best? {
+        Nearest::Unique { slot, .. } => Some(slot as usize),
+        Nearest::Tied { .. } => None,
     }
 }
 
@@ -642,10 +752,10 @@ fn sort_nodes<T>(nodes: &mut [Node<T>], dimension: usize, absolute: bool) {
     nodes.sort_by_cached_key(key);
 }
 
-fn bucket_size(count: usize, children_per_node: usize) -> usize {
-    children_per_node
-        .pow(((count as f64 - 0.01).ln() / (children_per_node as f64).ln()).floor() as u32)
-        .max(1)
+fn bucket_size(count: usize, children_per_node: usize) -> NonZeroUsize {
+    let size = children_per_node
+        .pow(((count as f64 - 0.01).ln() / (children_per_node as f64).ln()).floor() as u32);
+    NonZeroUsize::new(size).unwrap_or(NonZeroUsize::MIN)
 }
 
 fn space_cost(space: &[Parameter; 7]) -> i64 {
@@ -655,9 +765,9 @@ fn space_cost(space: &[Parameter; 7]) -> i64 {
         .sum()
 }
 
-fn bucketed_cost<T>(children: &[Node<T>], per_bucket: usize) -> i64 {
+fn bucketed_cost<T>(children: &[Node<T>], per_bucket: NonZeroUsize) -> i64 {
     children
-        .chunks(per_bucket)
+        .chunks(per_bucket.get())
         .filter_map(union_space)
         .map(|space| space_cost(&space))
         .sum()
@@ -691,7 +801,7 @@ fn build_node<T>(mut children: Vec<Node<T>>, children_per_node: usize) -> Option
     let mut buckets: Vec<Node<T>> = Vec::new();
     let mut rest = children;
     while !rest.is_empty() {
-        let take = per_bucket.min(rest.len());
+        let take = per_bucket.get().min(rest.len());
         let bucket: Vec<Node<T>> = rest.drain(..take).collect();
         buckets.push(Node::SubTree {
             space: union_space(&bucket)?,
@@ -801,7 +911,14 @@ impl<T> ParameterList<T> {
         });
         let slot = match self.tree.children_count.first()? {
             0 => *self.tree.value.first()?,
-            _ => search(&self.tree, 0, &coords, seed)?.0,
+            _ => {
+                let arithmetic = if is_exact_for(&self.tree, &coords) {
+                    Arithmetic::Exact
+                } else {
+                    Arithmetic::Checked
+                };
+                search(&self.tree, 0, &coords, seed, arithmetic)?.0
+            }
         } as usize;
         *last = Some(slot);
         Some(slot)
@@ -970,6 +1087,51 @@ mod tests {
     }
 
     #[test]
+    fn the_planar_search_answers_the_grouped_search_along_a_walk() {
+        let table = crate::overworld_preset::overworld_parameter_list();
+        let mut rng = 0x2545_F491_4F6C_DD1Du64;
+        let mut next = || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            ((rng >> 40) as f32 / (1u64 << 24) as f32) * 2.4 - 1.2
+        };
+        let mut grouped = table.cursor();
+        let mut planar = table.cursor();
+        let mut point = [0.0f32; 6];
+        for step in 0..4000 {
+            for value in &mut point {
+                *value = if step % 7 == 0 {
+                    (next() * 20.0).round() / 20.0
+                } else {
+                    (*value + next() * 0.02).clamp(-1.2, 1.2)
+                };
+            }
+            let [
+                temperature,
+                humidity,
+                continentalness,
+                erosion,
+                depth,
+                weirdness,
+            ] = point;
+            let target = TargetPoint::new(
+                temperature,
+                humidity,
+                continentalness,
+                erosion,
+                depth,
+                weirdness,
+            );
+            assert_eq!(
+                planar.find_planar_value(target),
+                grouped.find_value(target),
+                "step {step}: {target:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_column_cursor_finds_the_slot_of_the_warm_started_search() {
         let table = crate::overworld_preset::overworld_parameter_list();
         assert!(
@@ -1112,6 +1274,49 @@ mod tests {
                     cursor.find_slot(target),
                     table.nearest_from(target, &mut last),
                     "the outlier is pruned by the full search"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn entries_at_the_edge_of_the_exact_range_keep_the_checked_answer() {
+        let edge = EXACT_REACH;
+        let at = |temperature: i64, depth: i64| ParameterPoint {
+            temperature: Parameter {
+                min: temperature,
+                max: temperature,
+            },
+            depth: Parameter {
+                min: depth,
+                max: depth,
+            },
+            erosion: Parameter {
+                min: -edge,
+                max: edge,
+            },
+            ..point(0.0, 0.0)
+        };
+        let mut values: Vec<(ParameterPoint, usize)> = (0..40)
+            .map(|slot| (at(edge - slot as i64 * 3, 0), slot))
+            .collect();
+        values.push((at(-edge, 5), 40));
+        values.push((at(edge + 1, 0), 41));
+        let table = ParameterList::new(values);
+        assert!(!table.depth_groups.is_empty(), "the grouped search is on");
+        let mut cursor = table.cursor();
+        let mut last = None;
+        for temperature in [-edge, -edge + 1, 0, edge - 100, edge, edge + 1] {
+            for erosion in [-edge, 0, edge] {
+                let target = TargetPoint {
+                    temperature,
+                    erosion,
+                    ..TargetPoint::new(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+                };
+                assert_eq!(
+                    cursor.find_slot(target),
+                    table.nearest_from(target, &mut last),
+                    "at temperature {temperature}, erosion {erosion}"
                 );
             }
         }

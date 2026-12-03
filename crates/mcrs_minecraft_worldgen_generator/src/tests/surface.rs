@@ -3,12 +3,14 @@ use super::corpus;
 #[cfg(test)]
 use crate::ColumnBiomes;
 #[cfg(test)]
+use crate::ColumnCaches;
+#[cfg(test)]
+use crate::GenerationScratch;
+#[cfg(test)]
 use crate::modern_carvers::{ModernCarverBlockIds, TerrainCarving};
 use crate::multi_noise_biomes::MultiNoiseBiomeTable;
 #[cfg(test)]
 use crate::surface::{Descent, Visit, descend_strip, set_block};
-#[cfg(test)]
-use crate::task::CancellationToken;
 use crate::{ColumnBlocks, SurfaceStates};
 #[cfg(test)]
 use crate::{
@@ -18,6 +20,8 @@ use crate::{
 use mcrs_minecraft_biome::overworld_preset::overworld_parameter_list;
 #[cfg(test)]
 use mcrs_minecraft_biome::parameter_list::Preset;
+#[cfg(test)]
+use mcrs_minecraft_biome::zoom::FiddleCache;
 use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_registries::Registries;
 #[cfg(test)]
@@ -42,24 +46,32 @@ const STONE: VoxelId = VoxelId(1);
 const WATER: VoxelId = VoxelId(2);
 
 #[cfg(test)]
-fn walk(column: &ColumnBlocks, height: i32, min_y: i32) -> Vec<(i32, i32, i32, i32)> {
+fn walk(column: &mut ColumnBlocks, height: i32, min_y: i32) -> Vec<(i32, i32, i32, i32)> {
     let mut seen = Vec::new();
-    descend_strip(column, 0, 0, height, min_y, [WATER, VoxelId(3)], |step| {
-        if let Visit::Block {
-            y,
-            depth_above,
-            depth_below,
-            water_level,
-        } = step
-        {
-            seen.push((y, depth_above, depth_below, water_level));
-        }
-        Descent::Step
-    });
+    descend_strip(
+        column,
+        0,
+        0,
+        height,
+        min_y,
+        [WATER, VoxelId(3)],
+        |_, step| {
+            if let Visit::Block {
+                y,
+                depth_above,
+                depth_below,
+                water_level,
+            } = step
+            {
+                seen.push((y, depth_above, depth_below, water_level));
+            }
+            Descent::Step
+        },
+    );
     seen
 }
 
-pub fn fill(column: &ColumnBlocks, range: std::ops::RangeInclusive<i32>, state: VoxelId) {
+pub fn fill(column: &mut ColumnBlocks, range: std::ops::RangeInclusive<i32>, state: VoxelId) {
     for y in range {
         column.set(0, y, 0, state);
     }
@@ -67,11 +79,11 @@ pub fn fill(column: &ColumnBlocks, range: std::ops::RangeInclusive<i32>, state: 
 
 #[test]
 fn the_descent_reports_depths_water_and_the_floor_below_a_run() {
-    let column = ColumnBlocks::new(&[0, 1]);
-    fill(&column, 3..=9, STONE);
-    fill(&column, 10..=12, WATER);
+    let mut column = ColumnBlocks::new(&[0, 1]);
+    fill(&mut column, 3..=9, STONE);
+    fill(&mut column, 10..=12, WATER);
 
-    let seen = walk(&column, 13, 0);
+    let seen = walk(&mut column, 13, 0);
 
     let expected: Vec<_> = (3..=9)
         .rev()
@@ -83,10 +95,10 @@ fn the_descent_reports_depths_water_and_the_floor_below_a_run() {
 
 #[test]
 fn a_run_down_to_the_bottom_of_the_dimension_has_no_floor_under_it() {
-    let column = ColumnBlocks::new(&[0, 1]);
-    fill(&column, 0..=31, STONE);
+    let mut column = ColumnBlocks::new(&[0, 1]);
+    fill(&mut column, 0..=31, STONE);
 
-    let seen = walk(&column, 32, 0);
+    let seen = walk(&mut column, 32, 0);
 
     let below = |y: i32| y - WAY_BELOW_MIN_Y + 1;
     assert_eq!(seen.first().copied(), Some((31, 1, below(31), NO_WATER)));
@@ -95,11 +107,11 @@ fn a_run_down_to_the_bottom_of_the_dimension_has_no_floor_under_it() {
 
 #[test]
 fn a_section_this_dispatch_does_not_carry_is_skipped_rather_than_the_bottom() {
-    let column = ColumnBlocks::new(&[0, 2]);
-    fill(&column, 0..=15, STONE);
-    fill(&column, 32..=47, STONE);
+    let mut column = ColumnBlocks::new(&[0, 2]);
+    fill(&mut column, 0..=15, STONE);
+    fill(&mut column, 32..=47, STONE);
 
-    let seen = walk(&column, 48, 0);
+    let seen = walk(&mut column, 48, 0);
 
     let below = |y: i32| y - WAY_BELOW_MIN_Y + 1;
     assert_eq!(seen.first().copied(), Some((47, 1, below(47), NO_WATER)));
@@ -112,23 +124,23 @@ fn a_section_this_dispatch_does_not_carry_is_skipped_rather_than_the_bottom() {
 
 #[test]
 fn writing_air_at_the_top_lowers_the_height_and_writing_a_block_raises_it() {
-    let column = ColumnBlocks::new(&[0, 1]);
-    fill(&column, 0..=9, STONE);
-    fill(&column, 12..=12, STONE);
+    let mut column = ColumnBlocks::new(&[0, 1]);
+    fill(&mut column, 0..=9, STONE);
+    fill(&mut column, 12..=12, STONE);
     let mut tops = [NO_TOP; 256];
     tops[0] = 12;
 
-    set_block(&column, &mut tops, 0, 0, 12, 0, AIR);
+    set_block(&mut column, &mut tops, 0, 0, 12, 0, AIR);
     assert_eq!(tops[0], 9);
-    set_block(&column, &mut tops, 0, 0, 5, 0, AIR);
+    set_block(&mut column, &mut tops, 0, 0, 5, 0, AIR);
     assert_eq!(tops[0], 9, "carving below the top leaves the height alone");
-    set_block(&column, &mut tops, 0, 0, 20, 0, STONE);
+    set_block(&mut column, &mut tops, 0, 0, 20, 0, STONE);
     assert_eq!(tops[0], 20);
 
     for y in (0..=9).rev() {
-        set_block(&column, &mut tops, 0, 0, y, 0, AIR);
+        set_block(&mut column, &mut tops, 0, 0, y, 0, AIR);
     }
-    set_block(&column, &mut tops, 0, 0, 20, 0, AIR);
+    set_block(&mut column, &mut tops, 0, 0, 20, 0, AIR);
     assert_eq!(tops[0], NO_TOP);
 }
 
@@ -182,6 +194,34 @@ pub(super) fn surfaced_column(
     y_sections: &[i32],
     bypass_shortcuts: bool,
 ) -> ColumnBlocks {
+    surfaced_column_with(
+        router,
+        material,
+        ids,
+        (section_x, section_z),
+        y_sections,
+        bypass_shortcuts,
+        Carved::No,
+    )
+}
+
+#[cfg(test)]
+#[derive(Clone, Copy, PartialEq)]
+enum Carved {
+    No,
+    Lattice,
+}
+
+#[cfg(test)]
+fn surfaced_column_with(
+    router: &NoiseRouter,
+    material: &MaterialProgram,
+    ids: &HashMap<String, u16>,
+    (section_x, section_z): (i32, i32),
+    y_sections: &[i32],
+    bypass_shortcuts: bool,
+    carved: Carved,
+) -> ColumnBlocks {
     let table = table_over(ids);
 
     let mut column = ColumnBlocks::new(y_sections);
@@ -196,9 +236,8 @@ pub(super) fn surfaced_column(
         &ColumnBiomes::None,
         None,
         None,
-        &CancellationToken::new(),
-    )
-    .expect("the column fills");
+        &mut ColumnCaches::default(),
+    );
     let biomes = multi_noise_palettes(
         router,
         &table,
@@ -206,12 +245,35 @@ pub(super) fn surfaced_column(
         section_x * 16,
         section_z * 16,
         y_sections,
+        &mut FiddleCache::default(),
+    );
+
+    let mut mask = CarvingMask::new(-63, 319 - 7);
+    if carved == Carved::Lattice {
+        for x in 0..16 {
+            for z in 0..16 {
+                for y in -63..=312 {
+                    if (x * 31 + y * 17 + z * 13_i32).rem_euclid(5) == 0 {
+                        mask.carve(x, y, z);
+                    }
+                }
+            }
+        }
+    }
+    let carver_ids = ModernCarverBlockIds::for_test(Vec::new());
+    let mut carving = TerrainCarving::new(
+        &mask,
+        &carver_ids,
+        &mut filled.fluid,
+        router,
+        section_x,
+        section_z,
     );
 
     let mut scratch = MaterialScratch::default();
     scratch.bypass_shortcuts(bypass_shortcuts);
     apply_material_surface(
-        &column,
+        &mut column,
         section_x,
         section_z,
         &mut filled.tops,
@@ -222,7 +284,7 @@ pub(super) fn surfaced_column(
         &surface_ids(ids),
         &surface_states(),
         &mut scratch,
-        None,
+        (carved == Carved::Lattice).then_some(&mut carving),
     );
     column
 }
@@ -245,10 +307,88 @@ fn only_a_whole_column_is_surfaced() {
 }
 
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "carved and uncarved columns read side by side"
-)]
+fn bypassing_every_shortcut_writes_the_same_blocks_under_carving() {
+    let ids = biome_ids();
+    let (router, material) = overworld_material_router(845, &ids);
+    let y_sections: Vec<i32> = (-4..20).collect();
+    let mut carved_changes = 0;
+    for index in 0..24_i32 {
+        let section_x = (index * 7_919).rem_euclid(4_001) - 2_000;
+        let section_z = (index * 6_271).rem_euclid(4_001) - 2_000;
+        let column = |bypass, carved| {
+            surfaced_column_with(
+                &router,
+                &material,
+                &ids,
+                (section_x, section_z),
+                &y_sections,
+                bypass,
+                carved,
+            )
+        };
+        let memoised = column(false, Carved::Lattice);
+        let bypassed = column(true, Carved::Lattice);
+        let uncarved = column(false, Carved::No);
+        for (section, section_y) in y_sections.iter().enumerate() {
+            let cells = memoised.section_cells(section).iter();
+            let others = bypassed.section_cells(section).iter();
+            let plain = uncarved.section_cells(section).iter();
+            for (at, ((left, right), plain)) in cells.zip(others).zip(plain).enumerate() {
+                assert_eq!(
+                    *left, *right,
+                    "section {section_y} block {at} of {section_x},{section_z} differs under carving"
+                );
+                carved_changes += usize::from(*left != *plain);
+            }
+        }
+    }
+    assert!(carved_changes > 0, "the carving lattice changed no block");
+}
+
+#[cfg(test)]
+struct CarvedTops {
+    mask: CarvingMask,
+    grass_tops: Vec<(i32, i32, i32)>,
+    water_tops: Vec<(i32, i32, i32)>,
+}
+
+#[cfg(test)]
+fn carve_tops(plain: &ColumnBlocks, grass: VoxelId, dirt: VoxelId, fluid: VoxelId) -> CarvedTops {
+    let top_of = |column: &ColumnBlocks, x: i32, z: i32| {
+        (-64..320)
+            .rev()
+            .find(|&y| column.get(x, y, z).is_some_and(|state| state != AIR))
+    };
+
+    let mut mask = CarvingMask::new(-63, 319 - 7);
+    let mut grass_tops = Vec::new();
+    let mut water_tops = Vec::new();
+    for x in 0..16 {
+        for z in 0..16 {
+            let Some(top) = top_of(plain, x, z) else {
+                continue;
+            };
+            match plain.get(x, top, z) {
+                Some(state) if state == grass && plain.get(x, top - 1, z) == Some(dirt) => {
+                    grass_tops.push((x, top, z));
+                    mask.carve(x, top, z);
+                }
+                Some(state) if state == fluid => {
+                    water_tops.push((x, top, z));
+                    mask.carve(x, top, z);
+                }
+                _ => {}
+            }
+        }
+    }
+    CarvedTops {
+        mask,
+        grass_tops,
+        water_tops,
+    }
+}
+
+#[test]
 fn a_carved_top_bares_dirt_that_is_surfaced_again_and_water_is_never_carved() {
     let ids = biome_ids();
     let (router, material) = overworld_material_router(2, &ids);
@@ -265,41 +405,14 @@ fn a_carved_top_bares_dirt_that_is_surfaced_again_and_water_is_never_carved() {
             false,
         );
 
-        let grass = VoxelId::from(
-            corpus()
-                .default_state("minecraft:grass_block")
-                .unwrap()
-                .number(),
-        );
-        let dirt = VoxelId::from(corpus().default_state("minecraft:dirt").unwrap().number());
+        let state = |name| VoxelId::from(corpus().default_state(name).unwrap().number());
+        let (grass, dirt) = (state("minecraft:grass_block"), state("minecraft:dirt"));
         let fluid = router.default_fluid_state;
-        let top_of = |column: &ColumnBlocks, x: i32, z: i32| {
-            (-64..320)
-                .rev()
-                .find(|&y| column.get(x, y, z).is_some_and(|state| state != AIR))
-        };
-
-        let mut mask = CarvingMask::new(-63, 319 - 7);
-        let mut grass_tops = Vec::new();
-        let mut water_tops = Vec::new();
-        for x in 0..16 {
-            for z in 0..16 {
-                let Some(top) = top_of(&plain, x, z) else {
-                    continue;
-                };
-                match plain.get(x, top, z) {
-                    Some(state) if state == grass && plain.get(x, top - 1, z) == Some(dirt) => {
-                        grass_tops.push((x, top, z));
-                        mask.carve(x, top, z);
-                    }
-                    Some(state) if state == fluid => {
-                        water_tops.push((x, top, z));
-                        mask.carve(x, top, z);
-                    }
-                    _ => {}
-                }
-            }
-        }
+        let CarvedTops {
+            mask,
+            grass_tops,
+            water_tops,
+        } = carve_tops(&plain, grass, dirt, fluid);
 
         let table = table_over(&ids);
         let mut column = ColumnBlocks::new(&y_sections);
@@ -314,9 +427,8 @@ fn a_carved_top_bares_dirt_that_is_surfaced_again_and_water_is_never_carved() {
             &ColumnBiomes::None,
             None,
             None,
-            &CancellationToken::new(),
-        )
-        .expect("the column fills");
+            &mut ColumnCaches::default(),
+        );
         let biomes = multi_noise_palettes(
             &router,
             &table,
@@ -324,10 +436,11 @@ fn a_carved_top_bares_dirt_that_is_surfaced_again_and_water_is_never_carved() {
             section_x * 16,
             section_z * 16,
             &y_sections,
+            &mut FiddleCache::default(),
         );
         let carver_ids = ModernCarverBlockIds::for_test(Vec::new());
         apply_material_surface(
-            &column,
+            &mut column,
             section_x,
             section_z,
             &mut filled.tops,
@@ -422,7 +535,7 @@ fn bypassing_every_shortcut_writes_the_same_blocks() {
         for (index, &section_y) in y_sections.iter().enumerate() {
             let (left, right) = (memoised.section_cells(index), bypassed.section_cells(index));
             for (at, (left, right)) in left.iter().zip(right).enumerate() {
-                let (left, right) = (left.get(), right.get());
+                let (left, right) = (*left, *right);
                 assert_eq!(
                     left, right,
                     "section {section_y} block {at} of {section_x},{section_z} differs with the shortcuts bypassed"
@@ -547,8 +660,7 @@ fn a_fixed_biome_source_drives_that_biome_s_material_rules() {
     use mcrs_minecraft_biome::source::BiomeSource;
     use mcrs_voxel::ColumnPos;
 
-    use crate::stages::fill_column;
-    use crate::task::CancellationToken;
+    use crate::stages::{fill_pooled, plan_alone};
 
     let generate = |biome: &str| -> (Vec<VoxelId>, Vec<u8>) {
         let (registry, ids) = overworld_biome_registry();
@@ -561,18 +673,17 @@ fn a_fixed_biome_source_drives_that_biome_s_material_rules() {
             BiomeSource::Fixed { biome: fixed },
         );
 
-        let y_sections = ctx.y_sections.clone();
-        let mut column = ColumnBlocks::new(&y_sections);
+        let mut scratch = GenerationScratch::default();
         let mut cells = AquiferCells::default();
-        let snapshot = fill_column(
+        let snapshot = fill_pooled(
             &ctx,
             ColumnPos::new(3, -7),
-            &mut column,
+            plan_alone(&ctx, ColumnPos::new(3, -7)),
             None,
             &mut cells,
-            &CancellationToken::new(),
+            &mut scratch,
         )
-        .expect("the fill was not cancelled");
+        .expect("the dimension has a noise router");
 
         let mut states = Vec::new();
         let mut biomes = Vec::new();
@@ -655,9 +766,8 @@ fn surfaced_column_fixed(
         &ColumnBiomes::None,
         None,
         None,
-        &CancellationToken::new(),
-    )
-    .expect("the column fills");
+        &mut ColumnCaches::default(),
+    );
 
     let id = u8::try_from(ids[biome]).expect("a biome id the palette can store");
     let biomes = vec![BiomePalette::homogeneous(id); y_sections.len()];
@@ -665,7 +775,7 @@ fn surfaced_column_fixed(
     let mut scratch = MaterialScratch::default();
     scratch.bypass_shortcuts(bypass_shortcuts);
     apply_material_surface(
-        &column,
+        &mut column,
         section_x,
         section_z,
         &mut filled.tops,
@@ -691,6 +801,70 @@ mod exhaustive {
     #[test]
     fn a_settled_badlands_run_writes_the_bands_the_descent_would() {
         super::settled_badlands_runs_write_the_bands_the_descent_would(&[(-22, 38)]);
+    }
+
+    #[test]
+    fn the_shortcuts_write_the_blocks_of_the_full_descent_across_seeds() {
+        super::shortcuts_write_the_blocks_of_the_full_descent(&[2, 845, 1_234_567], 128);
+    }
+}
+
+#[cfg(test)]
+fn shortcuts_write_the_blocks_of_the_full_descent(seeds: &[u64], columns: i32) {
+    let ids = biome_ids();
+    let y_sections: Vec<i32> = (-4..20).collect();
+    let mut seen = std::collections::BTreeSet::new();
+    for &seed in seeds {
+        let (router, material) = overworld_material_router(seed, &ids);
+        for index in 0..columns {
+            let section_x = (index * 7_919).rem_euclid(4_001) - 2_000;
+            let section_z = (index * 6_271).rem_euclid(4_001) - 2_000;
+            let memoised = surfaced_column(
+                &router,
+                &material,
+                &ids,
+                section_x,
+                section_z,
+                &y_sections,
+                false,
+            );
+            let bypassed = surfaced_column(
+                &router,
+                &material,
+                &ids,
+                section_x,
+                section_z,
+                &y_sections,
+                true,
+            );
+            for (section, &section_y) in y_sections.iter().enumerate() {
+                let cells = memoised.section_cells(section).iter();
+                for (at, (left, right)) in cells.zip(bypassed.section_cells(section)).enumerate() {
+                    let (left, right) = (*left, *right);
+                    assert_eq!(
+                        left, right,
+                        "seed {seed}: section {section_y} block {at} of {section_x},{section_z} \
+                         differs with the shortcuts bypassed"
+                    );
+                    seen.insert(left);
+                }
+            }
+        }
+    }
+    for name in [
+        "minecraft:sulfur",
+        "minecraft:calcite",
+        "minecraft:packed_ice",
+        "minecraft:snow_block",
+        "minecraft:orange_terracotta",
+        "minecraft:raw_iron_block",
+        "minecraft:copper_ore",
+    ] {
+        let state = VoxelId::from(corpus().default_state(name).unwrap().number());
+        assert!(
+            seen.contains(&state),
+            "no column wrote {name}, so the rules that place it went untested"
+        );
     }
 }
 
@@ -731,7 +905,7 @@ fn settled_badlands_runs_write_the_bands_the_descent_would(columns: &[(i32, i32)
             for index in 0..y_sections.len() {
                 let (left, right) = (settled.section_cells(index), walked.section_cells(index));
                 for (at, (left, right)) in left.iter().zip(right).enumerate() {
-                    let (left, right) = (left.get(), right.get());
+                    let (left, right) = (*left, *right);
                     assert_eq!(
                         left, right,
                         "{biome} block {at} of section {index} at {section_x},{section_z} \

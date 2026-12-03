@@ -73,9 +73,12 @@ fn assert_lit_correctly(world: &LightWorld) {
     let min = BlockPos::new(0, 0, 0);
     let max = BlockPos::new(15, SECTIONS_Y * 16 - 1, 15);
     let reference = Reference::compute(world, min, max);
-    if let Some(diff) = reference.diff(world) {
-        panic!("engine disagrees with the reference solver: {diff}");
-    }
+    let diff = reference.diff(world);
+    assert!(
+        diff.is_none(),
+        "engine disagrees with the reference solver: {}",
+        diff.unwrap_or_default()
+    );
 }
 
 #[test]

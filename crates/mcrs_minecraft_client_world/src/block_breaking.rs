@@ -271,10 +271,6 @@ impl ClientWorld<'_, '_, '_> {
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "a Bevy system: each resource and query is its own parameter"
-)]
 fn attack(
     mut input: ResMut<AttackInput>,
     mut attack: ResMut<Attack>,

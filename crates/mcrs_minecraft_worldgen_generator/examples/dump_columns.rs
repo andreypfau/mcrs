@@ -5,9 +5,10 @@
     clippy::unwrap_used,
     reason = "an example has no caller to return an error to"
 )]
+use mcrs_minecraft_chunk::palette::BlockPalette;
 use mcrs_minecraft_worldgen_generator::ColumnBiomes;
+use mcrs_minecraft_worldgen_generator::ColumnCaches;
 use mcrs_minecraft_worldgen_generator::generate_column;
-use mcrs_minecraft_worldgen_generator::task::CancellationToken;
 use mcrs_voxel::BlockPos;
 use mcrs_voxel::BlockStateId;
 use mcrs_voxel::LocalPos;
@@ -23,13 +24,27 @@ mod support;
 
 use support::{build_settings_router, corpus};
 
-#[expect(
-    clippy::excessive_nesting,
-    reason = "dumps each column of the chunk cell by cell with a loop per axis, so the output order is the loop order"
-)]
+fn dump_section(blocks: &BlockPalette, ids: &mut Vec<u8>, legend: &mut BTreeMap<u32, String>) {
+    for y in 0..16 {
+        for z in 0..16 {
+            for x in 0..16 {
+                let id = blocks.get(LocalPos::from(BlockPos::new(x, y, z)));
+                ids.extend_from_slice(&(id.0 as u32).to_le_bytes());
+                legend.entry(id.0 as u32).or_insert_with(|| {
+                    corpus()
+                        .owner(
+                            BlockStateId::checked(id.0, corpus().state_count())
+                                .unwrap_or(BlockStateId::AIR),
+                        )
+                        .map_or_else(String::new, |block| block.identifier.to_string())
+                });
+            }
+        }
+    }
+}
+
 fn main() {
     let prefix = std::env::args().nth(1).expect("output prefix");
-    let cancel = CancellationToken::new();
     let y_sections: Vec<i32> = (-4..20).collect();
 
     let (ox, oz) = std::env::args()
@@ -51,25 +66,10 @@ fn main() {
                 &y_sections,
                 &router,
                 &ColumnBiomes::None,
-                &cancel,
+                &mut ColumnCaches::default(),
             );
             for (blocks, _) in results.iter().flatten() {
-                for y in 0..16 {
-                    for z in 0..16 {
-                        for x in 0..16 {
-                            let id = blocks.get(LocalPos::from(BlockPos::new(x, y, z)));
-                            ids.extend_from_slice(&(id.0 as u32).to_le_bytes());
-                            legend.entry(id.0 as u32).or_insert_with(|| {
-                                corpus()
-                                    .owner(
-                                        BlockStateId::checked(id.0, corpus().state_count())
-                                            .unwrap_or(BlockStateId::AIR),
-                                    )
-                                    .map_or_else(String::new, |block| block.identifier.to_string())
-                            });
-                        }
-                    }
-                }
+                dump_section(blocks, &mut ids, &mut legend);
             }
         }
         std::fs::write(format!("{prefix}.{label}.bin"), &ids).unwrap();
