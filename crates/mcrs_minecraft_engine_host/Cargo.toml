@@ -30,6 +30,7 @@ bevy_platform.workspace = true
 mcrs_engine_cell = { workspace = true, features = ["bevy"] }
 mcrs_engine_store.workspace = true
 mcrs_minecraft_region_disk.workspace = true
+mcrs_minecraft_anvil.workspace = true
 mcrs_engine_muxer.workspace = true
 mcrs_minecraft_replication.workspace = true
 mcrs_minecraft_game_mode = { workspace = true, features = ["bevy"] }

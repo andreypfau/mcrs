@@ -19,7 +19,7 @@ use mcrs_minecraft_engine_server::login::SingleplayerProfile;
 use mcrs_minecraft_engine_server::world_options::WorldLock;
 use mcrs_minecraft_engine_server::{
     DataPack, DimensionWorldsPlugin, NetworkCompressionThreshold, ServerCorePlugin,
-    ServerNetworkPlugin, ServerThread, ServerThreadError, WorldOpenError,
+    ServerNetworkPlugin, ServerThread, ServerThreadError, SynchronousWrites, WorldOpenError,
 };
 use mcrs_minecraft_engine_shared::{OpList, OpListEntry, PlayerOpLevel};
 use mcrs_minecraft_engine_world::game_pause::PauseWish;
@@ -310,6 +310,7 @@ fn build_server(
                 default_game_mode: settings.settings.default_game_mode,
                 host: Some(host),
                 spawn: settings.settings.spawn,
+                synchronous_writes: SynchronousWrites::Off,
                 ..Default::default()
             },
             network: ServerNetworkPlugin {

@@ -1,5 +1,4 @@
 use std::collections::VecDeque;
-use std::hash::Hash;
 use std::mem;
 
 use mcrs_engine_link::{Stage, Step};
@@ -7,6 +6,7 @@ use rustc_hash::FxHashMap;
 use tracing::error;
 
 use crate::disk_store::DiskStore;
+use crate::force_outcome::ForceOutcome;
 use crate::store_input::StoreInput;
 use crate::store_output::StoreOutput;
 use crate::versioned_chunk::VersionedChunk;
@@ -49,21 +49,22 @@ impl<K> WriteOrder<K> {
     }
 }
 
-struct RegionColumns<K> {
-    keys: Vec<K>,
-    held: bool,
-}
-
 struct PendingFlush {
     before: WritePlace,
     ok: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StepWork {
+    Force,
+    RecordWrite,
 }
 
 pub(crate) struct StoreStage<D: DiskStore> {
     disk: D,
     inputs: VecDeque<StoreInput<D::Key, D::Chunk>>,
     dirty: FxHashMap<D::Key, Dirty<D::Chunk>>,
-    regions: FxHashMap<D::Region, RegionColumns<D::Key>>,
+    held: FxHashMap<D::Region, Vec<D::Key>>,
     spare_keys: Vec<Vec<D::Key>>,
     order: WriteOrder<D::Key>,
     flushes: VecDeque<PendingFlush>,
@@ -75,7 +76,7 @@ impl<D: DiskStore> StoreStage<D> {
             disk,
             inputs: VecDeque::new(),
             dirty: FxHashMap::default(),
-            regions: FxHashMap::default(),
+            held: FxHashMap::default(),
             spare_keys: Vec::new(),
             order: WriteOrder {
                 queue: VecDeque::new(),
@@ -86,11 +87,8 @@ impl<D: DiskStore> StoreStage<D> {
     }
 
     fn put(&mut self, key: D::Key, chunk: VersionedChunk<D::Chunk>) {
-        let region = D::region_of(key);
-        if let Some(columns) = self.regions.get_mut(&region)
-            && mem::take(&mut columns.held)
-        {
-            requeue(&columns.keys, &mut self.dirty, &mut self.order);
+        if let Some(keys) = self.held.remove(&D::region_of(key)) {
+            self.requeue(keys);
         }
         if let Some(dirty) = self.dirty.get_mut(&key) {
             if dirty.chunk.version <= chunk.version {
@@ -100,22 +98,21 @@ impl<D: DiskStore> StoreStage<D> {
         }
         let place = self.order.push(key);
         self.dirty.insert(key, Dirty { chunk, place });
-        let spare_keys = &mut self.spare_keys;
-        self.regions
-            .entry(region)
-            .or_insert_with(|| RegionColumns {
-                keys: spare_keys.pop().unwrap_or_default(),
-                held: false,
-            })
-            .keys
-            .push(key);
+    }
+
+    fn requeue(&mut self, mut keys: Vec<D::Key>) {
+        for key in keys.drain(..) {
+            if let Some(dirty) = self.dirty.get_mut(&key) {
+                dirty.place = self.order.push(key);
+            }
+        }
+        self.spare_keys.push(keys);
     }
 
     fn request_flush(&mut self) {
-        for columns in self.regions.values_mut() {
-            if mem::take(&mut columns.held) {
-                requeue(&columns.keys, &mut self.dirty, &mut self.order);
-            }
+        let held = mem::take(&mut self.held);
+        for (_, keys) in held {
+            self.requeue(keys);
         }
         self.flushes.push_back(PendingFlush {
             before: self.order.next_place,
@@ -140,56 +137,42 @@ impl<D: DiskStore> StoreStage<D> {
         }
     }
 
-    fn write_next_region(&mut self) {
-        let Some(first) = self.order.queue.front() else {
+    fn write_next_record(&mut self) {
+        self.drop_stale_from_order();
+        let Some(queued) = self.order.queue.pop_front() else {
             return;
         };
-        let region = D::region_of(first.key);
-        let Some(columns) = self.regions.get(&region) else {
-            self.order.queue.pop_front();
+        let key = queued.key;
+        let Some(dirty) = self.dirty.get(&key) else {
             return;
         };
-        let dirty = &self.dirty;
-        let written = self.disk.write_region(
-            region,
-            columns
-                .keys
-                .iter()
-                .filter_map(|key| Some((*key, &dirty.get(key)?.chunk))),
-        );
-        match written {
+        match self.disk.write_record(key, &dirty.chunk) {
             Ok(()) => {
-                if let Some(mut columns) = self.regions.remove(&region) {
-                    for key in columns.keys.drain(..) {
-                        self.dirty.remove(&key);
-                    }
-                    self.spare_keys.push(columns.keys);
-                }
+                self.dirty.remove(&key);
             }
             Err(err) => {
-                error!(%err, "a region write failed, its chunks stay unwritten until a flush or a new write in the region");
-                self.hold(region);
+                error!(%err, "a record write failed, its chunk stays unwritten until a flush or a new write in its region");
+                self.hold(key);
             }
         }
         self.drop_stale_from_order();
     }
 
-    fn hold(&mut self, region: D::Region) {
-        let Some(columns) = self.regions.get_mut(&region) else {
+    fn hold(&mut self, key: D::Key) {
+        let Some(dirty) = self.dirty.get_mut(&key) else {
             return;
         };
-        columns.held = true;
-        for key in &columns.keys {
-            let Some(dirty) = self.dirty.get_mut(key) else {
-                continue;
-            };
-            for flush in &mut self.flushes {
-                if dirty.place < flush.before {
-                    flush.ok = false;
-                }
+        for flush in &mut self.flushes {
+            if dirty.place < flush.before {
+                flush.ok = false;
             }
-            dirty.place = self.order.take_place();
         }
+        dirty.place = self.order.take_place();
+        let spare_keys = &mut self.spare_keys;
+        self.held
+            .entry(D::region_of(key))
+            .or_insert_with(|| spare_keys.pop().unwrap_or_default())
+            .push(key);
     }
 
     fn drop_stale_from_order(&mut self) {
@@ -205,27 +188,27 @@ impl<D: DiskStore> StoreStage<D> {
         }
     }
 
-    fn answer_flushes(&mut self, step: &mut Step<'_, Self>) {
+    fn finish_flushes(&mut self, step: &mut Step<'_, Self>) -> StepWork {
+        self.drop_stale_from_order();
         let oldest = self.order.queue.front().map(|queued| queued.place);
-        while let Some(flush) = self.flushes.front() {
+        while let Some(flush) = self.flushes.front_mut() {
             if oldest.is_some_and(|oldest| oldest < flush.before) {
-                return;
+                return StepWork::RecordWrite;
             }
-            step.emit(StageOutput::Flushed { ok: flush.ok });
-            self.flushes.pop_front();
+            match self.disk.force_next() {
+                ForceOutcome::Forced => return StepWork::Force,
+                ForceOutcome::Failed(err) => {
+                    error!(%err, "a force at the end of a flush failed");
+                    flush.ok = false;
+                    return StepWork::Force;
+                }
+                ForceOutcome::NothingLeft => {
+                    step.emit(StageOutput::Flushed { ok: flush.ok });
+                    self.flushes.pop_front();
+                }
+            }
         }
-    }
-}
-
-fn requeue<K: Copy + Eq + Hash, C>(
-    keys: &[K],
-    dirty: &mut FxHashMap<K, Dirty<C>>,
-    order: &mut WriteOrder<K>,
-) {
-    for key in keys {
-        if let Some(dirty) = dirty.get_mut(key) {
-            dirty.place = order.push(*key);
-        }
+        StepWork::RecordWrite
     }
 }
 
@@ -251,12 +234,13 @@ impl<D: DiskStore> Stage for StoreStage<D> {
                 StoreInput::Flush => self.request_flush(),
             }
         }
-        self.write_next_region();
-        self.answer_flushes(step);
+        if self.finish_flushes(step) == StepWork::RecordWrite {
+            self.write_next_record();
+        }
     }
 
     fn has_work(&self) -> bool {
-        !self.inputs.is_empty() || !self.order.queue.is_empty()
+        !self.inputs.is_empty() || !self.order.queue.is_empty() || !self.flushes.is_empty()
     }
 
     fn is_idle(&self) -> bool {
@@ -276,8 +260,11 @@ mod tests {
     struct MapDisk {
         chunks: FxHashMap<u32, VersionedChunk<&'static str>>,
         failing_region: Option<u32>,
+        failing_force: bool,
         reads: usize,
-        region_writes: Vec<Vec<u32>>,
+        record_writes: Vec<u32>,
+        unforced: Vec<u32>,
+        forced: Vec<u32>,
     }
 
     #[derive(Debug)]
@@ -285,7 +272,7 @@ mod tests {
 
     impl std::fmt::Display for Failure {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            f.write_str("region write")
+            f.write_str("disk failure")
         }
     }
 
@@ -304,23 +291,31 @@ mod tests {
             Ok(self.chunks.get(&key).cloned())
         }
 
-        fn write_region<'a>(
+        fn write_record(
             &mut self,
-            region: u32,
-            columns: impl Iterator<Item = (u32, &'a VersionedChunk<&'static str>)>,
+            key: u32,
+            chunk: &VersionedChunk<&'static str>,
         ) -> Result<(), Failure> {
-            let columns: Vec<(u32, VersionedChunk<&'static str>)> =
-                columns.map(|(key, chunk)| (key, chunk.clone())).collect();
-            let mut keys: Vec<u32> = columns.iter().map(|(key, _)| *key).collect();
-            keys.sort_unstable();
-            self.region_writes.push(keys);
-            if self.failing_region == Some(region) {
+            self.record_writes.push(key);
+            if self.failing_region == Some(Self::region_of(key)) {
                 return Err(Failure);
             }
-            for (key, chunk) in columns {
-                keep_latest(&mut self.chunks, key, chunk);
+            keep_latest(&mut self.chunks, key, chunk.clone());
+            if !self.unforced.contains(&Self::region_of(key)) {
+                self.unforced.push(Self::region_of(key));
             }
             Ok(())
+        }
+
+        fn force_next(&mut self) -> ForceOutcome<Failure> {
+            let Some(region) = self.unforced.pop() else {
+                return ForceOutcome::NothingLeft;
+            };
+            if mem::take(&mut self.failing_force) {
+                return ForceOutcome::Failed(Failure);
+            }
+            self.forced.push(region);
+            ForceOutcome::Forced
         }
     }
 
@@ -417,15 +412,17 @@ mod tests {
     }
 
     #[test]
-    fn a_step_answers_every_waiting_get_and_then_writes_one_region() {
+    fn a_step_answers_every_waiting_get_and_then_writes_one_record() {
         let mut end = InlineEnd::new(StoreStage::new(MapDisk::default()));
-        end.receive(put(1, 1, "cold"));
+        for key in 0..10 {
+            end.receive(put(key, 1, "cold"));
+        }
         end.receive(put(40, 1, "other region"));
         end.receive(StoreInput::Get { key: 1 });
         let batch: Vec<_> = end.step().collect();
         assert_eq!(batch, [found(1, 1, "cold")]);
         assert_eq!(end.stage().disk.reads, 0);
-        assert_eq!(end.stage().disk.region_writes, [vec![1]]);
+        assert_eq!(end.stage().disk.record_writes, [0]);
 
         end.receive(StoreInput::Get { key: 70 });
         end.receive(StoreInput::Get { key: 71 });
@@ -437,11 +434,11 @@ mod tests {
                 StageOutput::Answer(StoreOutput::Missing { key: 71 }),
             ]
         );
-        assert_eq!(end.stage().disk.region_writes, [vec![1], vec![40]]);
+        assert_eq!(end.stage().disk.record_writes, [0, 1]);
     }
 
     #[test]
-    fn an_inline_link_writes_every_dirty_region_with_no_flush() {
+    fn an_inline_link_writes_every_dirty_column_with_no_flush() {
         let mut link = Link::new(StoreStage::new(MapDisk::default()), Placement::Inline);
         link.send(put(1, 1, "a"));
         link.send(put(40, 1, "b"));
@@ -452,7 +449,7 @@ mod tests {
     }
 
     #[test]
-    fn the_oldest_region_is_written_first_with_the_latest_chunk_of_each_key() {
+    fn the_oldest_dirty_column_is_written_first_with_its_latest_chunk() {
         let mut end = InlineEnd::new(StoreStage::new(MapDisk::default()));
         end.receive(put(40, 1, "first"));
         end.receive(put(1, 1, "a"));
@@ -460,24 +457,43 @@ mod tests {
         end.receive(put(2, 1, "b"));
         assert!(settle(&mut end).is_empty());
         let disk = &end.stage().disk;
-        assert_eq!(disk.region_writes, [vec![40], vec![1, 2]]);
+        assert_eq!(disk.record_writes, [40, 1, 2]);
         assert_eq!(disk.chunks.get(&40), Some(&version(2, "second")));
     }
 
     #[test]
-    fn a_flush_is_answered_once_the_chunks_before_it_are_written() {
+    fn a_flush_forces_one_file_per_step_after_its_record_writes_and_then_answers() {
         let mut end = InlineEnd::new(StoreStage::new(MapDisk::default()));
         end.receive(put(4, 1, "cold"));
+        end.receive(put(40, 1, "cold"));
         end.receive(StoreInput::Flush);
-        end.receive(put(40, 1, "after the flush"));
-        let flushed: Vec<_> = end.step().collect();
-        assert_eq!(flushed, [StageOutput::Flushed { ok: true }]);
-        assert_eq!(end.stage().disk.chunks.get(&4), Some(&version(1, "cold")));
-        assert!(!end.stage().disk.chunks.contains_key(&40));
+        end.receive(put(70, 1, "after the flush"));
+
+        let mut steps = Vec::new();
+        for _ in 0..5 {
+            let outputs: Vec<_> = end.step().collect();
+            let disk = &end.stage().disk;
+            steps.push((outputs, disk.record_writes.clone(), disk.forced.clone()));
+        }
+        let flushed = || vec![StageOutput::Flushed { ok: true }];
+        assert_eq!(
+            steps,
+            [
+                (vec![], vec![4], vec![]),
+                (vec![], vec![4, 40], vec![]),
+                (vec![], vec![4, 40], vec![1]),
+                (vec![], vec![4, 40], vec![1, 0]),
+                (flushed(), vec![4, 40, 70], vec![1, 0]),
+            ]
+        );
+
+        end.stage_mut().disk.failing_force = true;
+        end.receive(StoreInput::Flush);
+        assert_eq!(settle(&mut end), [StageOutput::Flushed { ok: false }]);
     }
 
     #[test]
-    fn a_failed_region_is_retried_only_on_a_flush_or_a_put_in_it() {
+    fn a_failed_column_is_retried_only_on_a_flush_or_a_put_in_its_region() {
         let disk = MapDisk {
             failing_region: Some(0),
             ..MapDisk::default()
@@ -486,24 +502,20 @@ mod tests {
         end.receive(put(1, 1, "damaged region"));
         end.receive(put(40, 1, "healthy region"));
         assert!(settle(&mut end).is_empty());
-        assert_eq!(end.stage().disk.region_writes, [vec![1], vec![40]]);
+        assert_eq!(end.stage().disk.record_writes, [1, 40]);
 
         end.receive(StoreInput::Get { key: 1 });
         end.receive(put(41, 1, "another healthy column"));
         assert_eq!(settle(&mut end), [found(1, 1, "damaged region")]);
-        assert_eq!(
-            end.stage().disk.region_writes,
-            [vec![1], vec![40], vec![41]]
-        );
+        assert_eq!(end.stage().disk.record_writes, [1, 40, 41]);
 
         end.receive(put(2, 1, "same damaged region"));
         assert!(settle(&mut end).is_empty());
-        assert_eq!(end.stage().disk.region_writes.len(), 4);
-        assert_eq!(end.stage().disk.region_writes[3], [1, 2]);
+        assert_eq!(end.stage().disk.record_writes, [1, 40, 41, 1, 2]);
 
         end.receive(StoreInput::Flush);
         assert_eq!(settle(&mut end), [StageOutput::Flushed { ok: false }]);
-        assert_eq!(end.stage().disk.region_writes.len(), 5);
+        assert_eq!(end.stage().disk.record_writes, [1, 40, 41, 1, 2, 1, 2]);
 
         end.stage_mut().disk.failing_region = None;
         end.receive(StoreInput::Flush);

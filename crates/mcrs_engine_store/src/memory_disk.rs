@@ -47,17 +47,8 @@ where
         Ok(self.chunks.get(&key).cloned())
     }
 
-    fn write_region<'a>(
-        &mut self,
-        (): (),
-        columns: impl Iterator<Item = (K, &'a VersionedChunk<C>)>,
-    ) -> Result<(), E>
-    where
-        C: 'a,
-    {
-        for (key, chunk) in columns {
-            keep_latest(&mut self.chunks, key, chunk.clone());
-        }
+    fn write_record(&mut self, key: K, chunk: &VersionedChunk<C>) -> Result<(), E> {
+        keep_latest(&mut self.chunks, key, chunk.clone());
         Ok(())
     }
 }

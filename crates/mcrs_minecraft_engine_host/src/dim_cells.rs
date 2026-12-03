@@ -12,7 +12,7 @@ use bevy_math::DVec3;
 use bevy_platform::cell::SyncCell;
 use bevy_tasks::block_on;
 use mcrs_engine_cell::{BoxPartition, CellId, CellIndex, Cells, Placement, Tick};
-use mcrs_engine_store::{DiskStore, MemoryDisk, VersionedChunk};
+use mcrs_engine_store::{DiskStore, ForceOutcome, MemoryDisk, VersionedChunk};
 use mcrs_engine_store::{SharedStore, StoreInput};
 use mcrs_minecraft_core::{RegionPos, Versioned};
 use mcrs_minecraft_engine_registries::RegistrySnapshot;
@@ -132,14 +132,21 @@ impl DiskStore for ColumnDisk {
         }
     }
 
-    fn write_region<'a>(
+    fn write_record(
         &mut self,
-        region: RegionPos,
-        columns: impl Iterator<Item = (ColumnPos, &'a VersionedChunk<StoredColumn>)>,
+        key: ColumnPos,
+        chunk: &VersionedChunk<StoredColumn>,
     ) -> Result<(), RegionDiskError> {
         match self {
-            Self::Memory(disk) => disk.write_region((), columns),
-            Self::Region(disk) => disk.write_region(region, columns),
+            Self::Memory(disk) => disk.write_record(key, chunk),
+            Self::Region(disk) => disk.write_record(key, chunk),
+        }
+    }
+
+    fn force_next(&mut self) -> ForceOutcome<RegionDiskError> {
+        match self {
+            Self::Memory(disk) => disk.force_next(),
+            Self::Region(disk) => disk.force_next(),
         }
     }
 }

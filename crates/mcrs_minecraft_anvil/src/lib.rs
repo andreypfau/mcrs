@@ -2,17 +2,21 @@ mod atomic;
 mod chunk;
 #[cfg(any(test, feature = "bench-helpers"))]
 pub mod fixture;
+mod force_directory;
 mod palette;
 pub mod piece;
 #[rustfmt::skip]
 pub mod registry_keys;
 mod record;
+mod record_write;
 mod region;
 mod retrogen;
 #[rustfmt::skip]
 pub mod structure_piece_keys;
 mod structures;
+mod synchronous_writes;
 mod ticks;
+mod unforced;
 mod write;
 
 #[cfg(test)]
@@ -22,6 +26,7 @@ mod vanilla_files;
 
 pub use atomic::write_atomic;
 pub use chunk::{Chunk, ChunkDecodeReport, LIGHT_BYTES, Light, Section, parse as parse_chunk};
+pub use force_directory::force_directory;
 pub use mcrs_minecraft_chunk::chunk_status_keys::ChunkStatus;
 pub use palette::{PaletteLookup, Properties};
 pub use piece::SavedPiece;
@@ -29,7 +34,9 @@ pub use record::{BlendingData, Heightmaps, UpgradeData};
 pub use region::{REGION_SIDE, RegionFile, SECTOR_BYTES};
 pub use retrogen::RetroGen;
 pub use structures::{ChunkStructures, DroppedStructure, StructureStart};
+pub use synchronous_writes::SynchronousWrites;
 pub use ticks::{SavedBlockTick, SavedFluidTick, SavedTick};
+pub use unforced::Unforced;
 pub use write::{PaletteId, PaletteNames, write_chunk};
 
 use std::path::PathBuf;
@@ -166,6 +173,4 @@ pub enum ErrorKind {
     NoBlockStates { x: i32, z: i32, section_y: i32 },
     #[error("section {y}: `{field}` holds id {id}, which the palette names never handed out")]
     UnnamedPaletteId { y: i8, field: &'static str, id: u16 },
-    #[error("region {x},{z} cannot be written under another region's file name")]
-    OtherRegionName { x: i32, z: i32 },
 }

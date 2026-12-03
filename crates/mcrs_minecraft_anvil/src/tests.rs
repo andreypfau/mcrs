@@ -1822,7 +1822,7 @@ pub(crate) mod write {
 
     use super::*;
     use crate::fixture::{self, region_chunks};
-    use crate::{Chunk, PaletteId, PaletteNames, write_chunk};
+    use crate::{Chunk, PaletteId, PaletteNames, SynchronousWrites, write_chunk};
 
     pub(crate) struct Named {
         pub(crate) chunk: Chunk,
@@ -1987,7 +1987,12 @@ pub(crate) mod write {
         dir: &Path,
     ) -> RegionFile {
         let out = dir.join(region.path().file_name().unwrap());
-        region.write(replaced, &out).unwrap();
+        std::fs::copy(region.path(), &out).unwrap();
+        let mut copy = RegionFile::open(&out).unwrap();
+        for (pos, nbt) in replaced {
+            copy.write_record(*pos, nbt, SynchronousWrites::Off)
+                .unwrap();
+        }
         RegionFile::open(out).unwrap()
     }
 
@@ -2313,8 +2318,11 @@ pub(crate) mod write {
             .unwrap(),
         )];
 
-        let spelled_otherwise = fixture.dir.join(".").join("r.0.0.mca");
-        region.write(&replaced, &spelled_otherwise).unwrap();
+        for (pos, nbt) in &replaced {
+            region
+                .write_record(*pos, nbt, SynchronousWrites::On)
+                .unwrap();
+        }
         assert_eq!(region.bytes_held(), 2 * SECTOR_BYTES);
 
         let reopened = RegionFile::open(region.path()).unwrap();
@@ -2339,7 +2347,7 @@ pub(crate) mod write {
         for x in [0, 1] {
             let nbt = nbt_bytes(&chunk_nbt(x, 0, Vec::new()));
             region
-                .write(&[(ColumnPos::new(x, 0), nbt)], Path::new("r.0.0.mca"))
+                .write_record(ColumnPos::new(x, 0), &nbt, SynchronousWrites::On)
                 .unwrap();
         }
 
@@ -2386,28 +2394,38 @@ pub(crate) mod write {
     }
 
     #[test]
-    fn untouched_chunks_are_copied_byte_for_byte() {
-        let (src, dst) = (Fixture::new("verbatim_src"), Fixture::new("verbatim_dst"));
+    fn a_record_write_keeps_the_sectors_bytes_and_timestamps_of_every_other_slot() {
+        let src = Fixture::new("verbatim_src");
         let mut region = fixture_region(&src, 40);
         let pos = ColumnPos::new(5, 0);
         let n = read_named(&region, pos);
-        let replaced = [(
-            pos,
-            write_chunk(&n.chunk, -4, &n.blocks, &n.biomes).unwrap(),
-        )];
+        let nbt = write_chunk(&n.chunk, -4, &n.blocks, &n.biomes).unwrap();
+        let before = std::fs::read(region.path()).unwrap();
 
-        let written = rewrite(&mut region, &replaced, &dst.dir);
-        let (before, after) = (
-            std::fs::read(region.path()).unwrap(),
-            std::fs::read(written.path()).unwrap(),
-        );
+        region
+            .write_record(pos, &nbt, SynchronousWrites::Off)
+            .unwrap();
+
+        let after = std::fs::read(region.path()).unwrap();
+        assert!(after.len() >= before.len(), "the file never shrinks");
+        let entries = |bytes: &[u8]| -> Vec<u32> {
+            (0..1024)
+                .map(|slot| u32::from_be_bytes(bytes[slot * 4..slot * 4 + 4].try_into().unwrap()))
+                .collect()
+        };
+        let (entries_before, entries_after) = (entries(&before), entries(&after));
         let (before, after) = (records(&before), records(&after));
         assert_eq!(before.len(), 40);
         assert_eq!(after.len(), 40);
         for (slot, record) in &before {
             if *slot == 5 {
+                assert_ne!(
+                    entries_after[5], entries_before[5],
+                    "the new record takes new sectors"
+                );
                 continue;
             }
+            assert_eq!(entries_after[*slot], entries_before[*slot], "slot {slot}");
             assert_eq!(after.get(slot), Some(record), "slot {slot}");
         }
     }

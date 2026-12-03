@@ -23,6 +23,7 @@ pub use dimension_worlds_plugin::DimensionWorldsPlugin;
 pub use login::NetworkCompressionThreshold;
 pub use loopback_ops::ServerProfile;
 pub use mcrs_engine_link::Placement;
+pub use mcrs_minecraft_anvil::SynchronousWrites;
 #[cfg(feature = "client-jar")]
 pub use mcrs_minecraft_client_jar::ClientJar;
 pub use mcrs_minecraft_engine_world::server_loop::spawn_server_thread;

@@ -1,6 +1,7 @@
 use core::fmt::Display;
 use core::hash::Hash;
 
+use crate::force_outcome::ForceOutcome;
 use crate::versioned_chunk::VersionedChunk;
 
 pub trait DiskStore: Send + 'static {
@@ -13,11 +14,13 @@ pub trait DiskStore: Send + 'static {
 
     fn read(&mut self, key: Self::Key) -> Result<Option<VersionedChunk<Self::Chunk>>, Self::Error>;
 
-    fn write_region<'a>(
+    fn write_record(
         &mut self,
-        region: Self::Region,
-        columns: impl Iterator<Item = (Self::Key, &'a VersionedChunk<Self::Chunk>)>,
-    ) -> Result<(), Self::Error>
-    where
-        Self::Chunk: 'a;
+        key: Self::Key,
+        chunk: &VersionedChunk<Self::Chunk>,
+    ) -> Result<(), Self::Error>;
+
+    fn force_next(&mut self) -> ForceOutcome<Self::Error> {
+        ForceOutcome::NothingLeft
+    }
 }

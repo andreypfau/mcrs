@@ -21,6 +21,7 @@ mod player_roster;
 mod roster;
 mod server_state_host_plugin;
 mod sub_app_builder;
+mod synchronous_chunk_writes;
 mod to_coordinator;
 mod to_muxer;
 mod whitelist_host_plugin;
@@ -44,6 +45,7 @@ pub use op_list_host_plugin::OpListHostPlugin;
 pub use player_roster::ForeignPlayers;
 pub use server_state_host_plugin::{ServerStateHostPlugin, announce_tick_state};
 pub use sub_app_builder::drain_dim_spawn_queue;
+pub use synchronous_chunk_writes::SynchronousChunkWrites;
 pub use to_coordinator::{JoinRequested, RoutedInput};
 pub use to_muxer::{
     ClientOutput, Destination, DimClosed, DimDelivered, DimOpened, JoinPlaced, RoutedDeparture,

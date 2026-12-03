@@ -1,11 +1,10 @@
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use flate2::read::{GzDecoder, ZlibDecoder};
 use lz4_java_wrc::Lz4BlockInput;
 
-use crate::atomic::{temp_path, write_atomic};
 use crate::chunk::{self, Chunk};
 use crate::palette::PaletteLookup;
 use crate::{AnvilError, ErrorKind};
@@ -16,12 +15,10 @@ use mcrs_voxel::ColumnPos;
 pub const SECTOR_BYTES: usize = 4096;
 pub const REGION_SIDE: i32 = 32;
 
-const HEADER_SECTORS: u32 = 2;
-const HEADER_BYTES: usize = HEADER_SECTORS as usize * SECTOR_BYTES;
-const CHUNK_HEADER_BYTES: usize = 5;
-const EXTERNAL_STREAM_FLAG: u8 = 128;
-const ZLIB: u8 = 2;
-const EXTERNAL_SECTORS: usize = 256;
+pub(crate) const HEADER_SECTORS: u32 = 2;
+pub(crate) const HEADER_BYTES: usize = HEADER_SECTORS as usize * SECTOR_BYTES;
+pub(crate) const CHUNK_HEADER_BYTES: usize = 5;
+pub(crate) const EXTERNAL_STREAM_FLAG: u8 = 128;
 
 impl std::fmt::Debug for RegionFile {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -34,16 +31,35 @@ impl std::fmt::Debug for RegionFile {
 }
 
 pub struct RegionFile {
-    path: PathBuf,
-    pos: RegionPos,
-    bytes: Vec<u8>,
-    len: u64,
+    pub(crate) path: PathBuf,
+    pub(crate) pos: RegionPos,
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) len: u64,
+    pub(crate) handle: Handle,
+    pub(crate) used: Vec<Record>,
+    pub(crate) payload: Vec<u8>,
 }
 
-#[derive(Clone, Copy, Debug)]
-struct Record {
-    sector: u32,
-    count: u32,
+pub(crate) enum Handle {
+    New,
+    Read(File),
+    Created(File),
+    ReadWrite(File),
+}
+
+impl Handle {
+    pub(crate) fn file(&self) -> Option<&File> {
+        match self {
+            Self::New => None,
+            Self::Read(file) | Self::Created(file) | Self::ReadWrite(file) => Some(file),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Record {
+    pub(crate) sector: u32,
+    pub(crate) count: u32,
 }
 
 impl RegionFile {
@@ -54,7 +70,7 @@ impl RegionFile {
             kind,
         };
         let pos = parse_region_name(path).ok_or_else(|| at(ErrorKind::FileName))?;
-        let mut file = std::fs::File::open(path).map_err(|source| at(ErrorKind::Io(source)))?;
+        let mut file = File::open(path).map_err(|source| at(ErrorKind::Io(source)))?;
         let len = file
             .metadata()
             .map_err(|source| at(ErrorKind::Io(source)))?
@@ -72,6 +88,9 @@ impl RegionFile {
             pos,
             bytes,
             len,
+            handle: Handle::Read(file),
+            used: Vec::new(),
+            payload: Vec::new(),
         })
     }
 
@@ -81,6 +100,9 @@ impl RegionFile {
             pos,
             bytes: vec![0; HEADER_BYTES],
             len: HEADER_BYTES as u64,
+            handle: Handle::New,
+            used: Vec::new(),
+            payload: Vec::new(),
         }
     }
 
@@ -102,7 +124,7 @@ impl RegionFile {
     }
 
     pub fn external_columns(&self) -> Vec<ColumnPos> {
-        let Ok(mut file) = std::fs::File::open(&self.path) else {
+        let Some(file) = self.handle.file() else {
             return Vec::new();
         };
         self.present()
@@ -110,7 +132,7 @@ impl RegionFile {
                 self.record(pos)
                     .ok()
                     .flatten()
-                    .and_then(|record| record.read_version(&mut file))
+                    .and_then(|record| record.read_version(file))
                     .is_some_and(|version| version & EXTERNAL_STREAM_FLAG != 0)
             })
             .collect()
@@ -149,210 +171,11 @@ impl RegionFile {
             })
     }
 
-    fn header_entry(&self, slot: usize) -> i32 {
+    pub(crate) fn header_entry(&self, slot: usize) -> i32 {
         be_i32(&self.bytes, slot * 4).unwrap_or(0)
     }
 
-    pub fn write(
-        &mut self,
-        replaced: &[(ColumnPos, Vec<u8>)],
-        out: &Path,
-    ) -> Result<(), AnvilError> {
-        let at = |kind: ErrorKind| AnvilError {
-            path: out.to_path_buf(),
-            kind,
-        };
-        let io = |source: std::io::Error| at(ErrorKind::Io(source));
-        match parse_region_name(out) {
-            None => return Err(at(ErrorKind::FileName)),
-            Some(pos) if pos != self.pos => {
-                return Err(at(ErrorKind::OtherRegionName {
-                    x: self.pos.x,
-                    z: self.pos.z,
-                }));
-            }
-            Some(_) => {}
-        }
-        let source = absolute(&self.path).unwrap_or_else(|_| self.path.clone());
-        let target = absolute(out).map_err(io)?;
-        let same_dir = source.parent() == target.parent();
-
-        let mut new: Vec<Option<&[u8]>> = vec![None; (REGION_SIDE * REGION_SIDE) as usize];
-        for (pos, nbt) in replaced {
-            let region = RegionPos::from(*pos);
-            if region != self.pos {
-                return Err(at(ErrorKind::WrongRegion {
-                    x: pos.x,
-                    z: pos.z,
-                    chunk_region_x: region.x,
-                    chunk_region_z: region.z,
-                    region_x: self.pos.x,
-                    region_z: self.pos.z,
-                }));
-            }
-            if let Some(slot) = new.get_mut(slot_index(*pos)) {
-                *slot = Some(nbt);
-            }
-        }
-
-        let temp = temp_path(out).map_err(io)?;
-        let result = self.write_layout(&new, out, &temp, &at, &io, same_dir);
-        match result {
-            Ok(stale) => {
-                if source == target {
-                    self.reload_header().map_err(io)?;
-                }
-                for path in stale {
-                    match std::fs::remove_file(&path) {
-                        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                            return Err(io(error));
-                        }
-                        _ => {}
-                    }
-                }
-                Ok(())
-            }
-            Err(error) => {
-                let _ = std::fs::remove_file(&temp);
-                Err(error)
-            }
-        }
-    }
-
-    fn reload_header(&mut self) -> std::io::Result<()> {
-        let mut file = std::fs::File::open(&self.path)?;
-        self.len = file.metadata()?.len();
-        file.read_exact(&mut self.bytes)
-    }
-
-    fn write_layout(
-        &self,
-        new: &[Option<&[u8]>],
-        out: &Path,
-        temp: &Path,
-        at: &impl Fn(ErrorKind) -> AnvilError,
-        io: &impl Fn(std::io::Error) -> AnvilError,
-        same_dir: bool,
-    ) -> Result<Vec<PathBuf>, AnvilError> {
-        let dir = out
-            .parent()
-            .filter(|directory| !directory.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |duration| duration.as_secs() as i32);
-        let mut header = vec![0u8; HEADER_BYTES];
-        let mut externals = Vec::new();
-        let mut stale = Vec::new();
-        let mut sectors = 0u32;
-        let mut source = match std::fs::File::open(&self.path) {
-            Ok(file) => Some(file),
-            Err(error)
-                if error.kind() == std::io::ErrorKind::NotFound
-                    && self
-                        .present()
-                        .all(|pos| new.get(slot_index(pos)).is_some_and(Option::is_some)) =>
-            {
-                None
-            }
-            Err(error) => return Err(io(error)),
-        };
-        let mut file = std::fs::File::create(temp).map_err(io)?;
-        file.write_all(&header).map_err(io)?;
-        for (slot, replacement) in new.iter().enumerate() {
-            let pos = self
-                .pos
-                .column_at(slot as i32 % REGION_SIDE, slot as i32 / REGION_SIDE);
-            let external = || dir.join(format!("c.{}.{}.mcc", pos.x, pos.z));
-            let timestamp;
-            let record = match replacement {
-                Some(nbt) => {
-                    timestamp = now;
-                    let payload = zlib(nbt).map_err(io)?;
-                    let mut record = Vec::with_capacity(CHUNK_HEADER_BYTES + payload.len());
-                    if (CHUNK_HEADER_BYTES + payload.len()).div_ceil(SECTOR_BYTES)
-                        >= EXTERNAL_SECTORS
-                    {
-                        record.extend_from_slice(&1i32.to_be_bytes());
-                        record.push(ZLIB | EXTERNAL_STREAM_FLAG);
-                        externals.push((external(), payload));
-                    } else {
-                        record.extend_from_slice(&(payload.len() as i32 + 1).to_be_bytes());
-                        record.push(ZLIB);
-                        record.extend_from_slice(&payload);
-                        stale.push(external());
-                    }
-                    record.resize(record.len().div_ceil(SECTOR_BYTES) * SECTOR_BYTES, 0);
-                    record
-                }
-                None => {
-                    let (Some(source), Ok(Some(kept))) = (source.as_mut(), self.record(pos)) else {
-                        continue;
-                    };
-                    let (record, external_payload) =
-                        self.kept_record(source, kept, pos, same_dir).map_err(at)?;
-                    timestamp = self.timestamp(slot);
-                    if let Some(payload) = external_payload {
-                        externals.push((external(), payload));
-                    }
-                    record
-                }
-            };
-            let sector = HEADER_SECTORS + sectors;
-            let count = u32::try_from(record.len() / SECTOR_BYTES).map_err(|_| {
-                at(ErrorKind::OtherRegionName {
-                    x: self.pos.x,
-                    z: self.pos.z,
-                })
-            })?;
-            put_be(&mut header, slot * 4, (sector << 8) | count);
-            put_be(&mut header, SECTOR_BYTES + slot * 4, timestamp as u32);
-            file.write_all(&record).map_err(io)?;
-            sectors += count;
-        }
-        file.seek(SeekFrom::Start(0)).map_err(io)?;
-        file.write_all(&header).map_err(io)?;
-        file.sync_all().map_err(io)?;
-        drop(file);
-
-        for (path, payload) in &externals {
-            write_atomic(path, payload).map_err(io)?;
-        }
-        std::fs::rename(temp, out).map_err(io)?;
-        Ok(stale)
-    }
-
-    fn kept_record(
-        &self,
-        source: &mut std::fs::File,
-        record: Record,
-        pos: ColumnPos,
-        same_dir: bool,
-    ) -> Result<(Vec<u8>, Option<Vec<u8>>), ErrorKind> {
-        let bytes = read_sectors(source, record)?;
-        let mut payload = None;
-        if !same_dir
-            && bytes
-                .get(4)
-                .is_some_and(|version| version & EXTERNAL_STREAM_FLAG != 0)
-        {
-            let name = format!("c.{}.{}.mcc", pos.x, pos.z);
-            payload = Some(std::fs::read(self.path.with_file_name(&name)).map_err(|_| {
-                ErrorKind::MissingExternal {
-                    x: pos.x,
-                    z: pos.z,
-                    name,
-                }
-            })?);
-        }
-        Ok((bytes, payload))
-    }
-
-    fn timestamp(&self, slot: usize) -> i32 {
-        be_i32(&self.bytes, SECTOR_BYTES + slot * 4).unwrap_or(0)
-    }
-
-    fn record(&self, pos: ColumnPos) -> Result<Option<Record>, ErrorKind> {
+    pub(crate) fn record(&self, pos: ColumnPos) -> Result<Option<Record>, ErrorKind> {
         let ColumnPos { x, z } = pos;
         let chunk_region = RegionPos::from(pos);
         if chunk_region != self.pos {
@@ -393,8 +216,13 @@ impl RegionFile {
     }
 
     fn read_record(&self, record: Record) -> Result<Vec<u8>, ErrorKind> {
-        let mut file = std::fs::File::open(&self.path)?;
-        Ok(read_sectors(&mut file, record)?)
+        let file = self.handle.file().ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "the region file is not written yet",
+            )
+        })?;
+        Ok(read_sectors(file, record)?)
     }
 
     pub fn read_nbt(&self, pos: ColumnPos) -> Result<Option<Vec<u8>>, ErrorKind> {
@@ -438,7 +266,7 @@ impl RegionFile {
 }
 
 impl Record {
-    fn read_version(self, file: &mut std::fs::File) -> Option<u8> {
+    pub(crate) fn read_version(self, mut file: &File) -> Option<u8> {
         let offset = u64::from(self.sector) * SECTOR_BYTES as u64 + 4;
         file.seek(SeekFrom::Start(offset)).ok()?;
         let mut version = [0];
@@ -447,7 +275,7 @@ impl Record {
     }
 }
 
-fn read_sectors(file: &mut std::fs::File, record: Record) -> std::io::Result<Vec<u8>> {
+fn read_sectors(mut file: &File, record: Record) -> std::io::Result<Vec<u8>> {
     let mut bytes = vec![0; record.count as usize * SECTOR_BYTES];
     file.seek(SeekFrom::Start(
         u64::from(record.sector) * SECTOR_BYTES as u64,
@@ -456,7 +284,7 @@ fn read_sectors(file: &mut std::fs::File, record: Record) -> std::io::Result<Vec
     Ok(bytes)
 }
 
-fn be_i32(bytes: &[u8], at: usize) -> Option<i32> {
+pub(crate) fn be_i32(bytes: &[u8], at: usize) -> Option<i32> {
     bytes
         .get(at..)?
         .first_chunk()
@@ -464,33 +292,13 @@ fn be_i32(bytes: &[u8], at: usize) -> Option<i32> {
         .map(i32::from_be_bytes)
 }
 
-fn put_be(bytes: &mut [u8], at: usize, value: u32) {
+pub(crate) fn put_be(bytes: &mut [u8], at: usize, value: u32) {
     if let Some(slot) = bytes.get_mut(at..).and_then(<[u8]>::first_chunk_mut) {
         *slot = value.to_be_bytes();
     }
 }
 
-fn zlib(nbt: &[u8]) -> std::io::Result<Vec<u8>> {
-    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
-    encoder.write_all(nbt)?;
-    encoder.finish()
-}
-
-fn absolute(path: &Path) -> std::io::Result<PathBuf> {
-    if let Ok(path) = path.canonicalize() {
-        return Ok(path);
-    }
-    let name = path.file_name().ok_or_else(|| {
-        std::io::Error::new(std::io::ErrorKind::InvalidInput, "path has no file name")
-    })?;
-    let dir = path
-        .parent()
-        .filter(|dir| !dir.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    Ok(dir.canonicalize()?.join(name))
-}
-
-fn slot_index(pos: ColumnPos) -> usize {
+pub(crate) fn slot_index(pos: ColumnPos) -> usize {
     (RegionPos::local_z(pos) * REGION_SIDE + RegionPos::local_x(pos)) as usize
 }
 
@@ -502,7 +310,12 @@ fn parse_region_name(path: &Path) -> Option<RegionPos> {
     Some(RegionPos::new(x.parse().ok()?, z.parse().ok()?))
 }
 
-fn decompress(version: u8, payload: &[u8], x: i32, z: i32) -> Result<Vec<u8>, ErrorKind> {
+pub(crate) fn decompress(
+    version: u8,
+    payload: &[u8],
+    x: i32,
+    z: i32,
+) -> Result<Vec<u8>, ErrorKind> {
     let mut out = Vec::new();
     let read =
         |mut reader: Box<dyn Read + '_>, out: &mut Vec<u8>| reader.read_to_end(out).map(drop);
@@ -521,12 +334,38 @@ fn decompress(version: u8, payload: &[u8], x: i32, z: i32) -> Result<Vec<u8>, Er
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::SynchronousWrites;
 
-    #[test]
-    fn an_unreadable_slot_does_not_stop_the_rewrite_of_the_others() {
-        let dir = std::env::temp_dir().join(format!("mcrs-anvil-region-{}", std::process::id()));
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("mcrs-anvil-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn noise(len: usize, seed: u64) -> Vec<u8> {
+        let mut state = 0x9e37_79b9_7f4a_7c15u64 ^ seed;
+        (0..len)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                (state >> 32) as u8
+            })
+            .collect()
+    }
+
+    fn entry(region: &RegionFile, pos: ColumnPos) -> Record {
+        let entry = region.header_entry(slot_index(pos)) as u32;
+        Record {
+            sector: entry >> 8,
+            count: entry & 0xff,
+        }
+    }
+
+    #[test]
+    fn a_damaged_entry_does_not_stop_a_record_write_of_another_slot() {
+        let dir = temp_dir("damaged-entry");
         let path = dir.join("r.0.0.mca");
         let (kept, broken, replaced) = (
             ColumnPos::new(0, 0),
@@ -535,8 +374,8 @@ mod tests {
         );
         let mut bytes = vec![0u8; HEADER_BYTES];
         let mut record = Vec::new();
-        record.extend_from_slice(&1i32.to_be_bytes());
-        record.push(3);
+        record.extend_from_slice(&2i32.to_be_bytes());
+        record.extend_from_slice(&[3, 7]);
         record.resize(SECTOR_BYTES, 0);
         bytes.extend_from_slice(&record);
         put_be(&mut bytes, slot_index(kept) * 4, (HEADER_SECTORS << 8) | 1);
@@ -545,72 +384,192 @@ mod tests {
 
         RegionFile::open(&path)
             .unwrap()
-            .write(&[(replaced, vec![0])], &path)
+            .write_record(replaced, &[1], SynchronousWrites::Off)
             .unwrap();
 
         let region = RegionFile::open(&path).unwrap();
-        let present: Vec<_> = region.present().collect();
-        assert_eq!(present, vec![kept, replaced]);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn a_source_that_cannot_be_read_fails_the_write_and_leaves_no_new_file() {
-        let dir = std::env::temp_dir().join(format!("mcrs-anvil-unread-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("out")).unwrap();
-        std::fs::create_dir_all(dir.join("src")).unwrap();
-        let source = dir.join("src/r.0.0.mca");
-        let kept = ColumnPos::new(0, 0);
-        let mut bytes = vec![0u8; HEADER_BYTES];
-        bytes.resize(HEADER_BYTES + SECTOR_BYTES, 0);
-        put_be(&mut bytes, slot_index(kept) * 4, (HEADER_SECTORS << 8) | 1);
-        std::fs::write(&source, bytes).unwrap();
-        let mut region = RegionFile::open(&source).unwrap();
-        std::fs::remove_file(&source).unwrap();
-        std::fs::create_dir(&source).unwrap();
-
-        let out = dir.join("out/r.0.0.mca");
-        let result = region.write(&[(ColumnPos::new(2, 0), vec![0])], &out);
-        assert!(result.is_err());
-        assert!(!out.exists());
+        assert_eq!(region.read_nbt(kept).unwrap(), Some(vec![7]));
+        assert_eq!(region.read_nbt(replaced).unwrap(), Some(vec![1]));
+        assert_eq!(entry(&region, replaced).sector, HEADER_SECTORS + 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_handle_reads_the_new_layout_after_an_in_place_write() {
-        let dir = std::env::temp_dir().join(format!("mcrs-anvil-inplace-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = temp_dir("inplace");
         let path = dir.join("r.0.0.mca");
         let (first, second) = (ColumnPos::new(0, 0), ColumnPos::new(1, 0));
-        let mut bytes = vec![0u8; HEADER_BYTES];
-        for (n, pos) in [first, second].into_iter().enumerate() {
-            let mut record = 2i32.to_be_bytes().to_vec();
-            record.extend_from_slice(&[3, n as u8 + 1]);
-            record.resize(SECTOR_BYTES, 0);
-            bytes.extend_from_slice(&record);
-            put_be(
-                &mut bytes,
-                slot_index(pos) * 4,
-                ((HEADER_SECTORS + n as u32) << 8) | 1,
-            );
-        }
-        std::fs::write(&path, bytes).unwrap();
+        let mut region = RegionFile::create(RegionPos::new(0, 0), &path);
+        region
+            .write_record(first, &[1], SynchronousWrites::Off)
+            .unwrap();
+        region
+            .write_record(second, &[2], SynchronousWrites::Off)
+            .unwrap();
 
-        let mut region = RegionFile::open(&path).unwrap();
-        let mut state = 0x9e37_79b9_7f4a_7c15u64;
-        let noise: Vec<u8> = (0..20_000)
-            .map(|_| {
-                state ^= state << 13;
-                state ^= state >> 7;
-                state ^= state << 17;
-                (state >> 32) as u8
-            })
-            .collect();
-        region.write(&[(first, noise)], &path).unwrap();
+        region
+            .write_record(first, &noise(20_000, 0), SynchronousWrites::Off)
+            .unwrap();
 
         assert_eq!(region.read_nbt(second).unwrap(), Some(vec![2]));
+        assert_eq!(region.read_nbt(first).unwrap(), Some(noise(20_000, 0)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_record_takes_the_first_free_run_and_reuses_sectors_freed_by_a_header() {
+        let dir = temp_dir("first-fit");
+        let path = dir.join("r.0.0.mca");
+        let [a, b, c, d] = [0, 1, 2, 3].map(|x| ColumnPos::new(x, 0));
+        let small = 10;
+        let two_sectors = 5_000;
+        let steps = [
+            (
+                a,
+                small,
+                Record {
+                    sector: 2,
+                    count: 1,
+                },
+            ),
+            (
+                b,
+                small,
+                Record {
+                    sector: 3,
+                    count: 1,
+                },
+            ),
+            (
+                a,
+                two_sectors,
+                Record {
+                    sector: 4,
+                    count: 2,
+                },
+            ),
+            (
+                c,
+                small,
+                Record {
+                    sector: 2,
+                    count: 1,
+                },
+            ),
+            (
+                b,
+                two_sectors,
+                Record {
+                    sector: 6,
+                    count: 2,
+                },
+            ),
+            (
+                d,
+                small,
+                Record {
+                    sector: 3,
+                    count: 1,
+                },
+            ),
+        ];
+        let mut region = RegionFile::create(RegionPos::new(0, 0), &path);
+        for (step, (pos, len, expected)) in steps.into_iter().enumerate() {
+            region
+                .write_record(pos, &noise(len, step as u64), SynchronousWrites::Off)
+                .unwrap();
+            assert_eq!(entry(&region, pos), expected, "step {step}");
+        }
+
+        let reopened = RegionFile::open(&path).unwrap();
+        let placed: Vec<Record> = [a, b, c, d].map(|pos| entry(&reopened, pos)).to_vec();
+        assert_eq!(
+            placed,
+            [
+                Record {
+                    sector: 4,
+                    count: 2
+                },
+                Record {
+                    sector: 6,
+                    count: 2
+                },
+                Record {
+                    sector: 2,
+                    count: 1
+                },
+                Record {
+                    sector: 3,
+                    count: 1
+                },
+            ]
+        );
+        assert_eq!(reopened.read_nbt(a).unwrap(), Some(noise(two_sectors, 2)));
+        assert_eq!(reopened.read_nbt(d).unwrap(), Some(noise(small, 5)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_slot_reads_its_old_record_until_the_header_of_its_write() {
+        let dir = temp_dir("interrupted");
+        let path = dir.join("r.0.0.mca");
+        let pos = ColumnPos::new(4, 7);
+        let mut region = RegionFile::create(RegionPos::new(0, 0), &path);
+        region
+            .write_record(pos, b"old", SynchronousWrites::On)
+            .unwrap();
+
+        let placed = region
+            .write_data(pos, &noise(9_000, 1), SynchronousWrites::On)
+            .unwrap();
+        assert_eq!(region.read_nbt(pos).unwrap(), Some(b"old".to_vec()));
+        let crashed = RegionFile::open(&path).unwrap();
+        assert_eq!(crashed.read_nbt(pos).unwrap(), Some(b"old".to_vec()));
+
+        region.commit(placed, SynchronousWrites::On).unwrap();
+        let reopened = RegionFile::open(&path).unwrap();
+        assert_eq!(reopened.read_nbt(pos).unwrap(), Some(noise(9_000, 1)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_record_past_255_sectors_moves_to_its_external_file_and_back() {
+        let dir = temp_dir("external");
+        let path = dir.join("r.-1.0.mca");
+        let pos = ColumnPos::new(-3, 5);
+        let mcc = dir.join("c.-3.5.mcc");
+        let mut region = RegionFile::create(RegionPos::new(-1, 0), &path);
+
+        let fits = noise(255 * SECTOR_BYTES - 1_000, 0);
+        let unforced = region
+            .write_record(pos, &fits, SynchronousWrites::Off)
+            .unwrap();
+        assert_eq!(entry(&region, pos).count, 255);
+        assert!(!mcc.exists());
+        assert!(unforced.region_file && !unforced.external_file);
+
+        let past = noise(255 * SECTOR_BYTES, 1);
+        let unforced = region
+            .write_record(pos, &past, SynchronousWrites::Off)
+            .unwrap();
+        assert_eq!(entry(&region, pos).count, 1);
+        assert!(mcc.is_file());
+        assert!(unforced.external_file && unforced.directory);
+        assert_eq!(region.read_nbt(pos).unwrap(), Some(past));
+
+        let unforced = region
+            .write_record(pos, b"small", SynchronousWrites::On)
+            .unwrap();
+        assert!(!mcc.exists());
+        assert_eq!(
+            unforced,
+            crate::Unforced {
+                region_file: false,
+                external_file: false,
+                directory: true,
+            }
+        );
+        assert_eq!(region.read_nbt(pos).unwrap(), Some(b"small".to_vec()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

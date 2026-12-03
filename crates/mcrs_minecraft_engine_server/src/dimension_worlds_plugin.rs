@@ -2,8 +2,10 @@ use std::path::PathBuf;
 
 use bevy_app::{App, AppExit, Plugin, PreStartup};
 use bevy_math::DVec3;
+use mcrs_minecraft_anvil::SynchronousWrites;
 use mcrs_minecraft_engine::EnginePlugin;
 use mcrs_minecraft_engine_columns::HeightmapPredicatesPlugin;
+use mcrs_minecraft_engine_host::SynchronousChunkWrites;
 use mcrs_minecraft_engine_shared::{
     DefaultGameMode, DefaultOpLevel, OpList, PlayerOpLevel, SpawnOverride,
 };
@@ -34,6 +36,7 @@ pub struct DimensionWorldsPlugin {
     pub default_game_mode: GameMode,
     pub host: Option<Uuid>,
     pub spawn: Option<[f64; 3]>,
+    pub synchronous_writes: SynchronousWrites,
 }
 
 impl Default for DimensionWorldsPlugin {
@@ -49,6 +52,7 @@ impl Default for DimensionWorldsPlugin {
             default_game_mode: GameMode::Creative,
             host: None,
             spawn: None,
+            synchronous_writes: SynchronousWrites::On,
         }
     }
 }
@@ -57,6 +61,7 @@ impl Plugin for DimensionWorldsPlugin {
     fn build(&self, app: &mut App) {
         require::<Self, ServerCorePlugin>(app);
         app.insert_resource(WorldSeed(self.seed));
+        app.insert_resource(SynchronousChunkWrites(self.synchronous_writes));
         app.insert_resource(WorldPresetName(self.preset.clone()));
         if let Some(world) = &self.world {
             let handed_in = app

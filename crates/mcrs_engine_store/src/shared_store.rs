@@ -139,10 +139,10 @@ mod tests {
             ) -> Result<Option<VersionedChunk<&'static str>>, Self::Error> {
                 Ok(None)
             }
-            fn write_region<'a>(
+            fn write_record(
                 &mut self,
-                (): (),
-                _: impl Iterator<Item = (u32, &'a VersionedChunk<&'static str>)>,
+                _: u32,
+                _: &VersionedChunk<&'static str>,
             ) -> Result<(), Self::Error> {
                 Err(std::io::Error::other("full"))
             }

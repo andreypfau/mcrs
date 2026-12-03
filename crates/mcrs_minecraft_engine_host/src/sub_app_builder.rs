@@ -17,6 +17,7 @@ use crate::dim_mail::DimMail;
 use crate::dim_tick::{DimInbox, drain_dim_inbox, inbox_holds_messages};
 use crate::entity_id_ranges::EntityIdRanges;
 use crate::player_roster::{ForeignPlayers, OwnPlayers, report_own_players};
+use crate::synchronous_chunk_writes::SynchronousChunkWrites;
 use crate::to_muxer::DimOpened;
 use mcrs_minecraft_engine_player::{DepartureRequests, OrderedPlayer};
 use mcrs_minecraft_engine_shared::{
@@ -489,7 +490,12 @@ fn column_disk(world: &World, request: &DimSpawnRequest) -> Result<ColumnDisk, D
                 dimension_type: request.dimension_type.number(),
             })?;
     let dir = region_dir(&save.0, &request.dimension).ok_or(DimSpawnError::DimensionOutsideSave)?;
-    let mut disk = RegionDisk::new(dir, blocks.clone(), (**registries).clone());
+    let sync = world
+        .get_resource::<SynchronousChunkWrites>()
+        .copied()
+        .unwrap_or_default();
+    let mut disk = RegionDisk::new(dir, blocks.clone(), (**registries).clone())
+        .with_synchronous_writes(sync.0);
     if let Some(quarantine) = quarantine_dir(&save.0, &request.dimension) {
         disk = disk.with_quarantine(quarantine);
     }

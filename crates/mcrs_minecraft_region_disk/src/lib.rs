@@ -5,10 +5,11 @@ pub mod stored_column;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use mcrs_engine_store::{ChunkVersion, DiskStore, VersionedChunk};
+use mcrs_engine_store::{ChunkVersion, DiskStore, ForceOutcome, VersionedChunk};
 use mcrs_minecraft_anvil::{
     AnvilError, Chunk, ErrorKind, Heightmaps, PaletteLookup, PaletteNames, Properties, RegionFile,
-    SavedBlockTick, SavedFluidTick, Section, write_chunk,
+    SavedBlockTick, SavedFluidTick, Section, SynchronousWrites, Unforced, force_directory,
+    write_chunk,
 };
 use mcrs_minecraft_biome_file::BiomeFile;
 use mcrs_minecraft_block::block_keys::Block;
@@ -71,6 +72,16 @@ pub struct RegionDisk {
     quarantine: Option<PathBuf>,
     copied: FxHashSet<RegionPos>,
     fates: FxHashMap<ColumnPos, ColumnFate>,
+    sync: SynchronousWrites,
+    unforced: Vec<ForceTarget>,
+    failed_forces: Vec<ForceTarget>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ForceTarget {
+    Region(RegionPos),
+    External(ColumnPos),
+    Directory,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,7 +102,15 @@ impl RegionDisk {
             quarantine: None,
             copied: FxHashSet::default(),
             fates: FxHashMap::default(),
+            sync: SynchronousWrites::default(),
+            unforced: Vec::new(),
+            failed_forces: Vec::new(),
         }
+    }
+
+    pub fn with_synchronous_writes(mut self, sync: SynchronousWrites) -> Self {
+        self.sync = sync;
+        self
     }
 
     #[cfg(test)]
@@ -135,14 +154,7 @@ impl DiskStore for RegionDisk {
         }
         if !self.open.contains_key(&at) {
             match RegionFile::open(&path) {
-                Ok(region) => {
-                    if self.open.len() >= OPEN_REGIONS
-                        && let Some(oldest) = self.open.keys().next().copied()
-                    {
-                        self.open.remove(&oldest);
-                    }
-                    self.open.insert(at, region);
-                }
+                Ok(region) => self.keep_open(at, region),
                 Err(error) => return self.quarantine(key, &error.to_string()),
             }
         }
@@ -177,38 +189,56 @@ impl DiskStore for RegionDisk {
         }
     }
 
-    fn write_region<'a>(
+    fn write_record(
         &mut self,
-        region: RegionPos,
-        columns: impl Iterator<Item = (ColumnPos, &'a VersionedChunk<StoredColumn>)>,
+        key: ColumnPos,
+        column: &VersionedChunk<StoredColumn>,
     ) -> Result<(), Self::Error> {
-        let mut writable = Vec::new();
-        for (key, column) in columns {
-            if self
-                .durable
-                .get(&key)
-                .is_some_and(|durable| *durable > column.version)
-            {
-                continue;
-            }
-            match self.fates.get(&key) {
-                Some(ColumnFate::Unreadable) => tracing::error!(
-                    ?key,
-                    "a column over an unreadable region is dropped, the region stays as it is"
-                ),
-                Some(ColumnFate::BelowFull) if column.chunk.status != ChunkStatus::Full => {}
-                _ => writable.push((key, column)),
-            }
-        }
-        if writable.is_empty() {
+        if self
+            .durable
+            .get(&key)
+            .is_some_and(|durable| *durable > column.version)
+        {
             return Ok(());
         }
-        self.write_file(region, &writable)?;
-        for (key, column) in &writable {
-            self.fates.remove(key);
-            self.durable.insert(*key, column.version);
+        match self.fates.get(&key) {
+            Some(ColumnFate::Unreadable) => {
+                tracing::error!(
+                    ?key,
+                    "a column over an unreadable region is dropped, the region stays as it is"
+                );
+                return Ok(());
+            }
+            Some(ColumnFate::BelowFull) if column.chunk.status != ChunkStatus::Full => {
+                return Ok(());
+            }
+            _ => {}
         }
+        self.write_column(key, &column.chunk)?;
+        self.fates.remove(&key);
+        self.durable.insert(key, column.version);
         Ok(())
+    }
+
+    fn force_next(&mut self) -> ForceOutcome<Self::Error> {
+        let Some(target) = self.unforced.pop() else {
+            for target in self.failed_forces.drain(..) {
+                if !self.unforced.contains(&target) {
+                    self.unforced.push(target);
+                }
+            }
+            return ForceOutcome::NothingLeft;
+        };
+        match self.force(target) {
+            Ok(()) => ForceOutcome::Forced,
+            Err(source) => {
+                self.failed_forces.push(target);
+                ForceOutcome::Failed(RegionDiskError::Anvil(AnvilError {
+                    path: self.target_path(target),
+                    kind: ErrorKind::Io(source),
+                }))
+            }
+        }
     }
 }
 
@@ -265,54 +295,111 @@ impl RegionDisk {
         }
     }
 
-    fn write_file(
+    fn keep_open(&mut self, at: RegionPos, region: RegionFile) {
+        if self.open.len() >= OPEN_REGIONS
+            && let Some(oldest) = self.open.keys().next().copied()
+        {
+            self.open.remove(&oldest);
+        }
+        self.open.insert(at, region);
+    }
+
+    fn write_column(
         &mut self,
-        at: RegionPos,
-        columns: &[(ColumnPos, &VersionedChunk<StoredColumn>)],
+        key: ColumnPos,
+        chunk: &StoredColumn,
     ) -> Result<(), RegionDiskError> {
+        let at = RegionPos::from(key);
         std::fs::create_dir_all(&self.dir).map_err(|source| AnvilError {
             path: self.dir.clone(),
             kind: ErrorKind::Io(source),
         })?;
-        let path = self.path(at);
-        let mut region = match self.open.remove(&at) {
-            Some(region) => region,
-            None if path.is_file() => match RegionFile::open(&path) {
-                Ok(region) => region,
-                Err(_) if self.copied.contains(&at) => RegionFile::create(at, &path),
-                Err(error) => {
-                    self.quarantine_region(at, None, error.to_string())?;
-                    RegionFile::create(at, &path)
+        if !self.open.contains_key(&at) {
+            let path = self.path(at);
+            let region = if path.is_file() {
+                match RegionFile::open(&path) {
+                    Ok(region) => region,
+                    Err(_) if self.copied.contains(&at) => RegionFile::create(at, &path),
+                    Err(error) => {
+                        self.quarantine_region(at, None, error.to_string())?;
+                        RegionFile::create(at, &path)
+                    }
                 }
-            },
-            None => RegionFile::create(at, &path),
-        };
-        if region.has_damaged_slot() {
-            self.quarantine_region(
-                at,
-                Some(&region),
-                "a slot points outside the region file".to_owned(),
-            )?;
+            } else {
+                RegionFile::create(at, &path)
+            };
+            self.keep_open(at, region);
+        }
+        if !self.copied.contains(&at)
+            && let Some(region) = self.open.remove(&at)
+        {
+            if region.has_damaged_slot() {
+                self.quarantine_region(
+                    at,
+                    Some(&region),
+                    "a slot points outside the region file".to_owned(),
+                )?;
+            }
+            self.open.insert(at, region);
         }
         let block_names = PaletteNames::<VoxelId>::new();
         let biome_names = PaletteNames::<u8>::new();
-        let mut records = Vec::with_capacity(columns.len());
         let mut block_map = FxHashMap::default();
         let mut biome_map = FxHashMap::default();
-        for (key, versioned) in columns {
-            let chunk = &versioned.chunk;
-            intern_blocks(chunk, &self.blocks, &block_names, &mut block_map)?;
-            intern_biomes(chunk, &self.registries, &biome_names, &mut biome_map)?;
-            let nbt = write_chunk(
-                &chunk_of(*key, chunk, &block_map, &biome_map)?,
-                chunk.min_section_y,
-                &block_names,
-                &biome_names,
-            )?;
-            records.push((*key, nbt));
-        }
-        region.write(&records, &path)?;
+        intern_blocks(chunk, &self.blocks, &block_names, &mut block_map)?;
+        intern_biomes(chunk, &self.registries, &biome_names, &mut biome_map)?;
+        let nbt = write_chunk(
+            &chunk_of(key, chunk, &block_map, &biome_map)?,
+            chunk.min_section_y,
+            &block_names,
+            &biome_names,
+        )?;
+        let region = self
+            .open
+            .get_mut(&at)
+            .ok_or(RegionDiskError::NoRegion(at))?;
+        let unforced = region.write_record(key, &nbt, self.sync)?;
+        self.note_unforced(at, key, unforced);
         Ok(())
+    }
+
+    fn note_unforced(&mut self, at: RegionPos, key: ColumnPos, unforced: Unforced) {
+        if !unforced.external_file {
+            self.unforced
+                .retain(|target| *target != ForceTarget::External(key));
+        }
+        let targets = [
+            (unforced.region_file, ForceTarget::Region(at)),
+            (unforced.external_file, ForceTarget::External(key)),
+            (unforced.directory, ForceTarget::Directory),
+        ];
+        for (pending, target) in targets {
+            if pending && !self.unforced.contains(&target) {
+                self.unforced.push(target);
+            }
+        }
+    }
+
+    fn target_path(&self, target: ForceTarget) -> PathBuf {
+        match target {
+            ForceTarget::Region(at) => self.path(at),
+            ForceTarget::External(key) => self.dir.join(format!("c.{}.{}.mcc", key.x, key.z)),
+            ForceTarget::Directory => self.dir.clone(),
+        }
+    }
+
+    fn force(&self, target: ForceTarget) -> std::io::Result<()> {
+        let path = self.target_path(target);
+        match target {
+            ForceTarget::Directory => force_directory(&path),
+            ForceTarget::Region(_) | ForceTarget::External(_) => {
+                match std::fs::OpenOptions::new().write(true).open(&path) {
+                    Ok(file) => file.sync_all(),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                    Err(error) => Err(error),
+                }
+            }
+        }
     }
 }
 
@@ -749,7 +836,6 @@ mod tests {
     use mcrs_minecraft_engine_registries::test_corpus;
     use mcrs_minecraft_game_registries::registry_load::test_registries;
     use mcrs_voxel::BlockPos;
-    use std::iter;
     use std::path::Path;
 
     fn temp_dir(name: &str) -> PathBuf {
@@ -761,7 +847,7 @@ mod tests {
         key: ColumnPos,
         chunk: VersionedChunk<StoredColumn>,
     ) -> Result<(), RegionDiskError> {
-        disk.write_region(RegionPos::from(key), iter::once((key, &chunk)))
+        disk.write_record(key, &chunk)
     }
 
     fn full_maps() -> ColumnHeightmapSet {
@@ -830,11 +916,8 @@ mod tests {
             version: ChunkVersion::default(),
             chunk: column(Block::Dirt, biome, ChunkStatus::Full),
         };
-        disk.write_region(
-            RegionPos::from(first),
-            [(first, &stone), (second, &dirt)].into_iter(),
-        )
-        .unwrap();
+        disk.write_record(first, &stone).unwrap();
+        disk.write_record(second, &dirt).unwrap();
 
         assert!(dir.join("r.-1.-1.mca").is_file());
         let mut disk = RegionDisk::new(dir.clone(), blocks, registries);
@@ -1185,7 +1268,7 @@ mod tests {
         std::fs::create_dir_all(&region_dir).unwrap();
         let path = region_dir.join("r.0.0.mca");
         RegionFile::create(RegionPos::new(0, 0), &path)
-            .write(&[(pos, bytes.to_vec())], &path)
+            .write_record(pos, &bytes, SynchronousWrites::Off)
             .unwrap();
 
         let mut disk = disk_with_quarantine(&dir);
@@ -1251,7 +1334,7 @@ mod tests {
         let damaged = Nbt::new(String::new(), root).write().unwrap();
         RegionFile::open(&path)
             .unwrap()
-            .write(&[(bad, damaged.to_vec())], &path)
+            .write_record(bad, &damaged, SynchronousWrites::Off)
             .unwrap();
 
         let mut disk = disk_with_quarantine(&dir);
@@ -1646,5 +1729,38 @@ mod tests {
             Some(test_corpus().0.default_state_of(Block::Stone.id()))
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_flush_forces_what_the_record_writes_left_unforced() {
+        for (sync, forces) in [(SynchronousWrites::Off, 2), (SynchronousWrites::On, 0)] {
+            let dir = temp_dir(&format!("forces_{sync:?}"));
+            let _ = std::fs::remove_dir_all(&dir);
+            let mut disk = RegionDisk::new(
+                dir.clone(),
+                test_corpus().0.clone(),
+                test_registries().clone(),
+            )
+            .with_synchronous_writes(sync);
+            for x in [0, 1] {
+                write(
+                    &mut disk,
+                    ColumnPos::new(x, 0),
+                    versioned(Block::Stone, ChunkStatus::Full),
+                )
+                .unwrap();
+            }
+
+            let mut forced = 0;
+            while let ForceOutcome::Forced = disk.force_next() {
+                forced += 1;
+            }
+            assert_eq!(forced, forces, "{sync:?}");
+            assert!(
+                matches!(disk.force_next(), ForceOutcome::NothingLeft),
+                "{sync:?}"
+            );
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 }
