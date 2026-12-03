@@ -29,10 +29,17 @@ The label `design` marks a rule that states a choice of mcrs where the game stat
   payload.
 - **Force**: to make the operating system put the written bytes of a file on the storage device
   before the operation continues. A force is one such operation on one file or one directory.
-- **Record write**: the write of one dirty column into its region file (SAVE-REGION-005). It
-  writes the record, its external file when it has one, and the entry and the timestamp of its
-  slot. When synchronous writes are on, it also forces these files and their directory.
-- **Synchronous writes**: the setting that makes the writer force the files of each record write
+- **Record write**: the write of one dirty column into its region file. It writes the record, its
+  external file when it has one, and the entry and the timestamp of its slot. Each record write is
+  part of one batch.
+- **Batch**: the record writes of one region that one step of the data layer does together
+  (SAVE-REGION-005 and SAVE-IO-004). When synchronous writes are on, a batch forces its files and
+  their directory.
+- **Encode**: to make the payload of a record from a stored column. The encode writes the NBT of
+  SAVE-CHUNK-001 and compresses it as SAVE-REGION-008 states (SAVE-IO-009).
+- **Ready column**: a dirty column whose encode of its current stored column is complete. A column
+  that waits for a new attempt after a failed record write is not ready (SAVE-IO-004).
+- **Synchronous writes**: the setting that makes the writer force the files of each batch
   (SAVE-REGION-007).
 - **Saved data file**: a gzip NBT file below `data/`, with the layout of SAVE-DATA-001.
 - **Unknown field**: a field in a save file that the field set of this document does not list.
@@ -556,8 +563,8 @@ its entry and its timestamp.
 
 If a record write fails, its column stays dirty. A later record write writes it again
 (SAVE-IO-004). One layer owns this retry. A failed record write does not stop the record writes of
-other columns. A slot whose record write failed reads its old record or its new record
-(SAVE-REGION-005).
+other batches. A slot whose record write failed reads its old record or its new record
+(SAVE-REGION-005). SAVE-REGION-005 states which record writes of a batch fail together.
 
 Provenance: `source_suggested` for the write in place. `design` for the retry. The game drops a
 record whose write fails (SAVE-DEV-012). Kind: deviation. Confidence: high.
@@ -571,17 +578,21 @@ this way:
 1. It computes the length `n` of the record in sectors (SAVE-REGION-001). An external record has
    `n = 1`.
 2. It searches from sector `2` upward for the first run of `n` free sectors.
-3. A sector is free when no entry of the header refers to it. The old record of the slot under
-   write counts as used until step 9 of SAVE-REGION-005. A damaged entry (SAVE-REGION-009) refers
-   to no sector. The writer uses the file length before the record write to find damaged entries.
+3. A sector is free when no entry of the header refers to it. The old record of each slot of the
+   batch counts as used until step 9 of SAVE-REGION-005. Thus a record never takes the sectors that
+   another record of its own batch frees. The new records of one batch do not share a sector. The
+   old sectors and the new sectors of a failed batch also count as used, as SAVE-REGION-005
+   states. A damaged entry (SAVE-REGION-009) refers to no sector. The writer uses the file length
+   before the batch to find damaged entries.
 4. The run that starts after the last used sector has no end. Thus the search always finds a run,
    and the file grows when the run goes past the end of the file.
 
 The writer never moves another record, never compacts the file and never makes the file shorter.
 The sectors that a replaced record frees keep their old bytes until a later record uses them.
 
-Provenance: `source_suggested`. `design` for the file length that finds damaged entries. Experiment
-E7 agrees with the moves and with the reuse of freed sectors. Kind: semantic. Confidence: high.
+Provenance: `source_suggested`. `design` for the file length that finds damaged entries, and for the
+sectors that a batch frees (SAVE-DEV-016). Experiment E7 agrees with the moves and with the reuse of
+freed sectors. Kind: semantic. Confidence: high.
 
 ## SAVE-REGION-004: The header of a write
 
@@ -590,34 +601,54 @@ the timestamp of the slot to the time of the write, in whole seconds since the U
 down. A write also sets each damaged entry (SAVE-REGION-009) to `0`, and it keeps the timestamp
 of that slot. A write does not change the entry or the timestamp of any other slot.
 
+A batch sets the entry and the timestamp of each slot of the batch in this way. The slots of one
+batch can get the same timestamp or different timestamps.
+
 Provenance: `source_suggested`. `design` for the timestamp of a damaged entry. Kind: file format.
 Confidence: high.
 
-## SAVE-REGION-005: The steps of a record write
+## SAVE-REGION-005: The steps of a batch
 
-A record write follows these steps. Steps 1 to 4 apply only to an external record.
+A batch follows these steps. Steps 1 to 4 apply only to an external record. An external record is
+always alone in its batch (SAVE-IO-004).
 
 1. Write the payload to a temporary file in the directory of the region.
 2. When synchronous writes are on, force the temporary file.
 3. Rename the temporary file over `c.<x>.<z>.mcc`.
 4. When synchronous writes are on, force the directory of the region.
-5. Write the record, or the stub of an external record, into its new sectors (SAVE-REGION-003).
-6. When synchronous writes are on, force the region file.
-7. Write the entry and the timestamp of the slot, and `0` for each damaged entry, into the header
-   (SAVE-REGION-004).
-8. When synchronous writes are on, force the region file. If this record write made the region
+5. Write each record of the batch, or the stub of an external record, into its new sectors
+   (SAVE-REGION-003).
+6. When synchronous writes are on, force the region file one time.
+7. Write the entries and the timestamps of all slots of the batch, and `0` for each damaged entry,
+   into the header in one write (SAVE-REGION-004).
+8. When synchronous writes are on, force the region file one time. If this batch made the region
    file, also force the directory of the region.
-9. Make the sectors of the old record free.
-10. If the new record is not external, delete the `.mcc` file of the column.
+9. Make the sectors of the old records of the batch free.
+10. For each record of the batch that is not external, delete the `.mcc` file of its column.
 
-The order gives this result. After a crash of the process at any step, the slot reads its old
-record or its new record. When synchronous writes are on, this is also true for a crash of the
-operating system or a power loss. When synchronous writes are off, a power loss can damage the slot
-of a record write after the last forces of SAVE-REGION-007.
+Each step starts after the step before it is complete. No record of a batch takes a sector that
+the same batch frees (SAVE-REGION-003). When synchronous writes are on, a sector that a batch frees
+stays used until the force of step 8 is complete. Thus no record takes a sector to which the header
+on the storage device refers. When synchronous writes are off, a sector that a batch frees stays
+used until the header write of step 7 is complete.
+
+The order gives this result. After a crash of the process at any step, each slot of the batch reads
+its old record or its new record. When synchronous writes are on, this is also true for a crash of
+the operating system or a power loss. Two slots of one batch can read different records after a
+crash: one slot its new record, and another slot its old record. When synchronous writes are off, a
+power loss can damage each slot that a batch wrote after the last forces of SAVE-REGION-007. It
+cannot damage another slot.
+
+A batch fails when a write, a force or a rename of steps 1 to 8 fails. Then each record write of the
+batch fails, and SAVE-IO-004 states the new attempts. A part of the header can reach the file before
+step 7 or step 8 fails. Thus each slot of a failed batch reads its old record or its new record. The
+old sectors and the new sectors of each slot of a failed batch stay used. They stay used until a
+later batch of that region completes step 7 and, when synchronous writes are on, step 8. Before that
+later batch, the data layer reads the header of the file again.
 
 On Windows, steps 4 and 8 do not force the directory (SAVE-DEV-015). After a power loss, a region
-file that a record write made can be missing. The rename of step 3 can also be missing. Then the
-stub of the slot refers to the old `.mcc` file or to no file.
+file that a batch made can be missing. The rename of step 3 can also be missing. Then the stub of
+the slot refers to the old `.mcc` file or to no file.
 
 A column whose old record and new record are both external has a state between steps 3 and 7. In
 this state, the old stub refers to the `.mcc` file, and that file holds the new payload. A read
@@ -627,14 +658,15 @@ state.
 
 This rule replaces the inherited requirements "Atomic file write" and "Failed write" for a region
 file. A reader sees the old record or the new record of each slot, never a part of a record. Each
-record write changes one slot, so a reader can see new records in some slots and old records in
-others. A failed record write keeps the old record of its slot. The other sectors of the file can
-change.
+batch changes only the slots of its records, so a reader can see new records in some slots and old
+records in others. A failed record write keeps the old record or the new record of its slot. The
+other sectors of the file can change.
 
-Provenance: `source_suggested` for steps 5 to 10. `design` for steps 1 to 4 and for the force of the
-directory in step 8. The game writes the header before it renames the `.mcc` file and does not
-force that file (SAVE-DEV-011). The owner decided the difference from the inherited requirements.
-Kind: deviation. Confidence: high.
+Provenance: `source_suggested` for steps 5 to 10 of a batch of one record. `design` for steps 1 to 4
+and for the force of the directory in step 8. `design` also for the batch of more than one record
+and for the sectors that a batch frees (SAVE-DEV-016). The game writes the header before it renames the `.mcc` file and
+does not force that file (SAVE-DEV-011). The owner decided the difference from the inherited
+requirements. Kind: deviation. Confidence: high.
 
 ## SAVE-REGION-006: Durability in the game
 
@@ -647,6 +679,11 @@ The game has one setting for synchronous writes for each server:
 
 When the setting is on, each write of a record or of the header ends only after the data is on
 the storage device. When the setting is off, the game does not force a single write.
+
+The game writes one record at a time. After each record, it writes the whole header, both sectors,
+in one write. It makes the sectors of the old record free at once after that header write. When the
+setting is off, a later record can thus take these sectors before the header that frees them is on
+the storage device.
 
 The game forces each open region file in these cases, also when the setting is off:
 
@@ -667,25 +704,24 @@ Kind: durability. Confidence: high.
 
 The plugin of the data layer has the setting for synchronous writes. The default is on, as in the
 dedicated server of the game. In a local world, the client plugin sets it off. When the setting is
-on, each record write forces its files as SAVE-REGION-005 states.
+on, each batch forces its files as SAVE-REGION-005 states.
 
 At the end of each flush request, the data layer forces files, also when the setting is off. It
 forces these files before it answers the flush request (SAVE-IO-005):
 
-- each region file and each `.mcc` file that a record write changed after the last successful
-  force of that file;
-- each directory in which a record write made, renamed or deleted a file after the last successful
-  force of that directory. On Windows, the data layer does not force a directory (SAVE-DEV-015).
+- each region file and each `.mcc` file that a batch changed after the last successful force of
+  that file;
+- each directory in which a batch made, renamed or deleted a file after the last successful force
+  of that directory. On Windows, the data layer does not force a directory (SAVE-DEV-015).
 
 The command `save-all flush` and the shutdown send a flush request (SAVE-IO-006). Thus their
 columns are on the storage device before the message of success and before the exit. The periodic
 write of SAVE-COLUMN-002 and the command `save-all` with no argument send no flush request. When
 the setting is off, they force no file. The data layer does not force a file when it closes it.
 
-A step of SAVE-IO-002 starts at most one of these forces, in place of a record write. Thus a read
-request during these forces also waits for at most two record writes or forces. This applies only
-to the forces at the end of a flush request. The forces of a record write are part of that record
-write.
+A step of SAVE-IO-002 starts at most one of these forces, in place of a batch. Thus a read request
+during these forces also waits for at most two batches or forces. This applies only to the forces at
+the end of a flush request. The forces of a batch are part of that batch.
 
 Provenance: `design` for the plugin setting and its default. `source_suggested` for the forces at
 the end of `save-all flush` and of the shutdown. The other cases differ from the game
@@ -1195,12 +1231,13 @@ arrived before the read request. This is also true when no record write of that 
 write request that arrives after the read request does not change the answer of that read request.
 
 A read request of a dirty column gets the dirty column from memory. The data layer does not read the
-region file for this answer, and the answer needs no record write of the column. The only wait is
-the bound of SAVE-IO-002. A column stays dirty until its record write is complete. Thus a read
-request during that record write also gets the dirty column.
+region file for this answer, and the answer needs no encode and no record write of the column. The
+only wait is the bound of SAVE-IO-002. A column stays dirty until the batch of its record write is
+complete. Thus a read request during that batch also gets the dirty column.
 
-A write request can arrive during the record write of the same column. The column then stays dirty
-with the new stored column, and a later record write puts the new stored column into the file.
+A write request can arrive after the encode of the same column or during the batch of its record
+write. The column then stays dirty with the new stored column, and a later record write puts the
+new stored column into the file (SAVE-IO-009).
 
 Example: the owner unloads column C after a block change in C, and C loads again in the next tick.
 The answer holds C with the change, also when no record write of C has started.
@@ -1208,30 +1245,33 @@ The answer holds C with the change, also when no record write of C has started.
 Provenance: `design`. Reason: a player who comes back to a column must find each change that he
 made there. The game gives the same answer. Kind: semantic. Confidence: high.
 
-## SAVE-IO-002: Read requests before record writes
+## SAVE-IO-002: Read requests before batches
 
 The data layer works in steps. A step first answers each read request that waits. Then the step
-starts at most one record write, when a dirty column exists. That record write puts one column into
-its region file. The other dirty columns of that region wait for later steps. The answers of a step
+starts at most one batch, when a ready column exists. That batch puts the columns of SAVE-IO-004
+into one region file. The other dirty columns wait for later steps. A step never waits for an
+encode (SAVE-IO-009). When no dirty column is ready, the step starts no batch. The answers of a step
 leave the data layer when the step ends.
 
-Thus a read request waits for at most two record writes. The first is the record write that runs
-when the read request arrives. The second is the record write of the step that answers it. The time
-to answer a read request does not increase with the number of dirty columns. It also does not
-increase with the write requests that arrived first.
+Thus a read request waits for at most two batches. The first is the batch that runs when the read
+request arrives. The second is the batch of the step that answers it. A batch has fixed limits on
+its records and on their bytes (SAVE-IO-004), and on its forces (SAVE-REGION-005). The only
+exception is a batch of one record that is larger than the byte limit. The wait does not
+include an encode. Thus the time to answer a read request does not increase with the number of
+dirty columns. It also does not increase with the write requests that arrived first.
 
 The data layer gives each answer at the end of the step that makes the answer. It must not keep an
 answer until a later step, a flush or the requests that arrive later are complete. A flush request
-does not give record writes a higher priority than read requests (SAVE-IO-005).
+does not give batches a higher priority than read requests (SAVE-IO-005).
 
 All read requests have the same priority in the data layer. The order in which it answers two read
 requests is unspecified. The server can put read requests in order before it sends them, for
 example the columns nearest to a player first.
 
-A constant stream of read requests does not stop the record writes. Each step starts a record write
-when a dirty column exists. One exception applies: a step that starts a force at the end of a flush
-request starts no record write (SAVE-REGION-007). A dirty column stays in memory until its record
-write (SAVE-IO-007).
+A constant stream of read requests does not stop the batches. Each step starts a batch when a ready
+column exists. One exception applies: a step that starts a force at the end of a flush request
+starts no batch (SAVE-REGION-007). A dirty column stays in memory until its record write
+(SAVE-IO-007).
 
 Provenance: `design`. Reason: the server reads a column before the world generator makes it
 (SAVE-OWNERSHIP-001). A player who moves fast must not wait for the record writes of the columns
@@ -1256,36 +1296,54 @@ Provenance: `design`. Reason: the disk work follows the number of dirty position
 of write requests. The game also keeps one pending column for each position. Kind: semantic.
 Confidence: high.
 
-## SAVE-IO-004: Record writes with no flush request
+## SAVE-IO-004: Batches with no flush request
 
-When a dirty column exists, each step of the data layer starts the next record write after the read
+When a ready column exists, each step of the data layer starts the next batch after the read
 requests of the step (SAVE-IO-002). The data layer does not wait for a flush request, for a timer or
 for a number of dirty columns.
 
-The write order is the order in which the positions became dirty. The next record write is the
-record write of the first dirty column in this order. The other dirty columns of the same region
-keep their places in the write order. One record write changes one region file and the external
-file of its record (SAVE-REGION-001).
+The write order is the order in which the positions became dirty. The first ready column in this
+order selects the region of the next batch. The batch takes the ready columns of that region in the
+write order, from that first column. It passes over a dirty column that is not ready, and that
+column keeps its place. The batch stops before the first column that
+breaks one of these limits:
 
-When a record write fails, its column stays dirty (SAVE-REGION-002). The data layer tries a failed
-column again only when a flush request arrives, or when a write request of a column in its region
-arrives. A read request or a write request of another region does not start a new attempt. For the
-new attempt, the column goes to the end of the write order. Thus a damaged region does not block the
-other regions, and a failed disk does not get a loop of attempts.
+1. A batch holds at most `32` record writes.
+2. The size of a record is its payload length plus `5` bytes. For an external record, the payload
+   is the content of its `.mcc` file. The sum of the sizes of a batch is at most `1048576` bytes.
+3. An external record is alone in its batch.
+4. The new attempt of a failed column is alone in its batch.
 
-A failed column does not stop the record writes of the other dirty columns of its region. Each of
-these columns gets its attempt at its place in the write order. A write request of the failed column
-itself also starts a new attempt. The column then goes to the end of the write order, and the place
-rule of SAVE-IO-003 does not apply.
+The first column always goes into the batch. When its record is external, or when it is on a new
+attempt, the batch takes no other column. One batch changes one region file and the external file
+of its record.
+
+The other dirty columns keep their places in the write order. Thus a column can go to its region
+file before an older dirty column of another region. The oldest ready column always goes into the
+next batch.
+
+When a batch fails, each column of the batch stays dirty (SAVE-REGION-002 and SAVE-REGION-005). The
+data layer tries a failed column again only when a flush request arrives, or when a write request of
+a column in its region arrives. A read request or a write request of another region does not start
+a new attempt. For the new attempt, the column goes to the end of the write order. The new attempt
+of a failed column is a batch of that column alone. Thus a damaged region does not block the other
+regions, and a failed disk does not get a loop of attempts. A column that fails again does not make
+the other columns of its old batch fail again.
+
+A failed batch does not stop the batches of the other dirty columns of its region. Each column that
+was not in the failed batch gets its batch at its place in the write order. A write request of a
+failed column itself also starts a new attempt. The column then goes to the end of the write order,
+and the place rule of SAVE-IO-003 does not apply.
 
 A failed record write with no flush request has no caller. The data layer reports it in a message
 that a user can see, for example the log of the server. The answer of the next flush request also
 reports it when the record write fails again (SAVE-IO-005).
 
 Provenance: `design`. Reason: a change that waits in memory is lost at a crash, so the oldest
-change goes to the disk first. The game also writes in the order of the first pending column. Kind:
-unspecified, with the bound "the oldest dirty column first".
-Confidence: high.
+change goes to the disk first. The forces of one batch serve all its records, so the record writes
+keep up with the write requests. The limits keep the bound of SAVE-IO-002.
+The game writes one record at a time in the order of the first pending column (SAVE-DEV-016). Kind:
+unspecified, with the bound "the oldest ready column goes into the next batch". Confidence: high.
 
 ## SAVE-IO-005: Flush request
 
@@ -1350,6 +1408,34 @@ A read request gives this answer. A dirty column never reads as missing (SAVE-IO
 Provenance: `design`. Reason: the server reads each column before the world generator makes it
 (SAVE-OWNERSHIP-001). In a new world most read requests answer missing, so this answer must not
 cost a record read. The game answers missing in the same way. Kind: semantic. Confidence: high.
+
+## SAVE-IO-009: The encode of a dirty column
+
+The data layer encodes each dirty column before its record write. The encode is not part of a step
+of SAVE-IO-002. A step never waits for an encode, and the bound of SAVE-IO-002 does not include an
+encode.
+
+A record write writes the encode of the stored column that SAVE-IO-003 keeps for its position. An
+encode of a replaced stored column never goes into the region file. This is also true when that
+encode completes after the encode of the stored column that replaced it. Thus the last stored
+column that SAVE-IO-003 keeps always goes into the file. This includes two write requests with the
+same column revision.
+
+A write request can replace the stored column after its encode, or during the batch of its record
+write. The column then stays dirty with the new stored column (SAVE-IO-001). It is not ready until
+the encode of the new stored column is complete.
+
+A read request of a dirty column gets the stored column from memory (SAVE-IO-001). It does not wait
+for an encode. A flush request waits for the encodes of the columns that it puts into the file
+(SAVE-IO-005).
+
+When an encode fails, the record write of that column fails (SAVE-IO-004). The new attempt encodes
+the column again.
+
+Provenance: `design`. Reason: an encode does not use the region file, so it must not delay the read
+requests of the data layer. The game encodes and compresses each record in its writer, one record at
+a time. The game also writes only the last stored column of a position that waits for a write. Kind: semantic.
+Confidence: high.
 
 ## SAVE-QUARANTINE-001: Quarantine
 
@@ -1873,3 +1959,19 @@ and `flock` attempts of E2 ran by hand with a script, and the fixture does not h
   (SAVE-QUARANTINE-001).
 - **Bug reference:** `none`.
 - **Test:** a differential test does not compare the forces.
+
+### SAVE-DEV-016: Records are written in batches
+
+- **Rule:** SAVE-REGION-003, step 3, SAVE-REGION-005 and SAVE-IO-004.
+- **Reference:** the game writes one record at a time, and it writes the whole header after each
+  record. It makes the old sectors free at once after that header write.
+- **Reason:** a batch forces its records one time and its header one time. Thus the record writes
+  keep up with the write requests. The dirty columns then do not grow without a limit, and the
+  shutdown does not wait for a long flush. No record of a batch takes the sectors that the same
+  batch frees. Thus a crash keeps the old record or the new record of each slot.
+- **Visible to the client:** no. A region file can hold its records in other sectors than the file
+  of the game, and it can be longer. A crash can leave some slots of one batch with new records and
+  other slots with old records.
+- **Bug reference:** `none`.
+- **Test:** a differential test does not compare the first sectors of records, the length of a
+  region file or the header timestamps.
