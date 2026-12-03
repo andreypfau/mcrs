@@ -4,7 +4,9 @@ use std::path::Path;
 
 use anyhow::{Context, bail};
 use glam::IVec3;
-use mcrs_minecraft_anvil::{Chunk, Heightmaps, PaletteNames, RegionFile, Section, write_chunk};
+use mcrs_minecraft_anvil::{
+    Chunk, Heightmaps, PaletteNames, RegionFile, Section, SynchronousWrites, write_chunk,
+};
 use mcrs_minecraft_chunk::{ColumnHeights, VoxelId};
 use mcrs_minecraft_core::RegionPos;
 use mcrs_minecraft_heightmap::build_column_heightmaps;
@@ -228,7 +230,9 @@ pub fn write_world(
         } else {
             RegionFile::create(RegionPos { x, z }, &path)
         };
-        region.write(&records, &path)?;
+        for (pos, bytes) in &records {
+            region.write_record(*pos, bytes, SynchronousWrites::Off)?;
+        }
     }
     Ok(())
 }
