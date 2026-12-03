@@ -116,12 +116,19 @@ Provenance: `source_suggested_black_box_confirmed` for the ids and their order. 
   time, each column within 1 of it is at `minecraft:terrain` or later. Thus each of them completed
   its step `minecraft:biomes`.
 
-Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
+Provenance: `source_suggested_black_box_confirmed` by GEN-E1 (section "Experiments") for the rows
+of the steps `minecraft:structure_references`, `minecraft:biomes` and `minecraft:light`, and for
+the row of `minecraft:features` with the status `minecraft:terrain`. A change of one of these rows
+changes the ring of GEN-STG-003. GEN-E1 also confirms that a column at `minecraft:terrain` holds
+blocks from the step `minecraft:features` of a neighbour. `source_suggested` for the other rows,
+because GEN-E1 gives the same ring with other values there. `source_suggested` for the block write
+radius. Kind: semantic. Confidence: medium.
 
 ### GEN-STG-003: The ring around a full column
 
-- **Observer:** a save file of the game. The game generates the columns around one forced column.
-  Then the column record at each distance holds the status of this table or a later status.
+- **Observer:** a save file of the game. The game makes some columns full and generates the
+  columns around them. Let `d` be the distance of a column record to the nearest full column. Then
+  the record holds the status of this table for `d`, or a later status.
 - **Behavior:** a column reaches `minecraft:full` only when each column at the distance `d` has
   the status of this table or a later status. A column farther than 11 needs no status.
 
@@ -135,8 +142,8 @@ Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
 - The table follows from GEN-STG-002 and GEN-STG-004. It has no data of its own. A conflict
   between this table and GEN-STG-002 is a defect of this table.
 
-Provenance: `source_suggested`. Kind: semantic. Confidence: medium. No artefact confirms the
-table.
+Provenance: `source_suggested_black_box_confirmed` by GEN-E1 (section "Experiments"). Kind:
+semantic. Confidence: high.
 
 ### GEN-STG-004: Target statuses
 
@@ -152,8 +159,9 @@ table.
 - The target status of a column can go up when the interest grows. It can go down when the
   interest shrinks.
 
-Provenance: `source_suggested` for item 2. `design` for item 1, because it follows from the
-persistence rules of mcrs. Kind: semantic. Confidence: medium.
+Provenance: `source_suggested_black_box_confirmed` by GEN-E1 (section "Experiments") for item 2.
+In GEN-E1, each record holds the status that item 2 gives it from the full columns. `design` for
+item 1, because it follows from the persistence rules of mcrs. Kind: semantic. Confidence: medium.
 
 ### GEN-STG-005: A saved column beside a new column
 
@@ -165,6 +173,9 @@ persistence rules of mcrs. Kind: semantic. Confidence: medium.
   - A write into `N` changes the content of `N`. The world then holds `N` as a changed column.
 - This document releases no data of a saved column. `persistence.md` states when a saved column
   leaves memory.
+- A column that the world generator makes again beside a saved column is the case of
+  `persistence.md`, SAVE-COLUMN-006, item 3. This document does not change that case. GEN-STG-010
+  states its writes into a full column: the world generator drops them.
 
 Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
 
@@ -259,8 +270,10 @@ Results:
 - The blocks that the step `minecraft:features` of a neighbour wrote into a column stay in that
   column. No such block is missing, and no such block is placed two times.
 
-Provenance: `source_suggested` for the reached status. `design` for the release. Kind: semantic.
-Confidence: medium.
+Provenance: `source_suggested_black_box_confirmed` by GEN-E2 (section "Experiments") for the
+reached status. GEN-E2 shows that the game continues a column from its reached status, and does
+not make the column again. In GEN-E2, the column went through a save and a restart (GEN-DEV-002).
+`design` for the release. Kind: semantic. Confidence: medium.
 
 ### GEN-STG-008: Released stage data that a step needs again
 
@@ -303,20 +316,28 @@ Results:
 - A column at `minecraft:full` keeps its content when a column within 1 of it is made again.
 - No block of a neighbour is placed two times in a column.
 
-Provenance: `design`. Kind: semantic. Confidence: medium. The game does not make a step again
-(GEN-DEV-002). It thus gives no data for a repeat. The rule keeps the result of the game: each
-write into a column applies one time.
+Provenance: `design`. Kind: semantic. Confidence: medium. In normal play, the game does not make a
+step again (GEN-DEV-002). GEN-DEV-002 also records the result of the game when it makes a column
+again. This rule keeps the result of normal play: each write into a column applies one time.
 
 ---
 
+## Experiments
+
+Each experiment starts the server jar that `tools/vanilla-server/run.sh fetch` gets, with
+commands on its standard input. The world has the seed `42`, and no player joins. Each run stops
+the server with `save-all flush` and then `stop`. A script outside the repository reads the region
+files, and in GEN-E2 it also edits them. The column `(496, 496)` is far from the spawn
+of the world.
+
+| Experiment | Rules | Steps | Result |
+|------------|-------|-------|--------|
+| GEN-E1 | GEN-STG-002, GEN-STG-003, GEN-STG-004 | Start with no world. Force-load the column `(496, 496)`. Wait 60 seconds, and stop the server. For each record below full, find the distance to the nearest full column. | The columns within 2 of `(496, 496)` are full. Each record at a distance from 1 to 11 holds the status of the table of GEN-STG-003 for its distance, and no later status. No record is farther than 11. The columns at `minecraft:terrain` hold leaves and grass. The columns at `minecraft:noise_biomes` hold only air. |
+| GEN-E2 | GEN-STG-007 | Keep the world of GEN-E1. In the record of the column `(492, 496)` at `minecraft:terrain`, change `minecraft:stone` in the palette of one section to `minecraft:diamond_block`. Start the server, and force-load the column `(492, 496)`. Stop the server, and read the record. | The record holds `minecraft:full`. The section holds the same number of `minecraft:diamond_block` blocks as after the edit, and no `minecraft:stone`. The log of the server has no error. |
+
 ## Unresolved
 
-- **U4.** A column `C` beside a saved column `N` reads the current content of `N`
-  (GEN-STG-005). Its step `minecraft:features` writes into `N`, and the save then holds `N` with
-  these writes. `C` can lose its target status and become demanded again (GEN-STG-007). Then the
-  world generator has no record that `C` wrote into `N`. The read of `N` now holds the first
-  writes of `C`. No rule states whether the second `C` drops its writes into `N`, and how it gets
-  the same content as the first `C`.
+None.
 
 ## Intentional deviations
 
@@ -339,7 +360,11 @@ write into a column applies one time.
 - **Rule:** GEN-STG-007 and GEN-STG-008.
 - **Reference:** when a column below full leaves memory, the game writes it to the save at its
   reached status. A later need reads it back at that status, and the game continues from there.
-  The game never runs a step again for a status that a stored column reached.
+  The game never runs a step again for a status that a stored column reached. In a run of the
+  server jar that `tools/vanilla-server/run.sh fetch` gets, a script removed the records of
+  columns at `minecraft:initialize_light` beside full columns. The game then made these columns
+  again from the seed. A full neighbour got new blocks at the border. Each column made again
+  differed from its first content.
 - **Reason:** mcrs reads no column below full and writes none (`persistence.md`, SAVE-VERSION-001,
   SAVE-IO-010 and SAVE-DEV-019). The world generator makes such a column again from the seed.
 - **Visible to the client:** no, when GEN-STG-008 holds. The content of each column is the same.
