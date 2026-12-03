@@ -371,21 +371,83 @@ impl Context {
         args: &[&str],
         configure: impl FnOnce(&mut Command),
     ) -> Result<bool, String> {
-        let shown = format!("{program} {}", args.join(" "));
-        println!("$ {}", shown.trim_end());
-        let mut command = if program.contains('/') {
-            Command::new(self.root.join(program))
-        } else {
-            Command::new(program)
-        };
-        configure(&mut command);
-        command
-            .args(args)
-            .current_dir(dir)
-            .status()
-            .map(|status| status.success())
-            .map_err(|e| format!("could not run {program}: {e}; install it and put it on PATH"))
+        exec_in(&self.root, dir, program, args, configure)
     }
+}
+
+fn exec_in(
+    root: &Path,
+    dir: &Path,
+    program: &str,
+    args: &[&str],
+    configure: impl FnOnce(&mut Command),
+) -> Result<bool, String> {
+    let shown = format!("{program} {}", args.join(" "));
+    println!("$ {}", shown.trim_end());
+    let mut command = if program.contains('/') {
+        Command::new(root.join(program))
+    } else {
+        Command::new(program)
+    };
+    configure(&mut command);
+    command
+        .args(args)
+        .current_dir(dir)
+        .status()
+        .map(|status| status.success())
+        .map_err(|e| format!("could not run {program}: {e}; install it and put it on PATH"))
+}
+
+pub fn build_lint_driver(root: &Path) -> Outcome {
+    let lints = root.join("lints");
+    let channel = |dir: &Path| {
+        std::fs::read_to_string(dir.join("rust-toolchain.toml"))
+            .ok()
+            .and_then(|text| {
+                text.lines()
+                    .find_map(|line| line.trim().strip_prefix("channel = ").map(str::to_owned))
+            })
+    };
+    verdict(
+        channel(root).is_some() && channel(root) == channel(&lints),
+        "rust-toolchain.toml and lints/rust-toolchain.toml name different channels, so the driver would not run with the toolchain of the workspace",
+        "set the same channel in both files",
+    )?;
+    let target = lints.join("target");
+    let target = target.to_string_lossy();
+    let own_toolchain = |command: &mut Command| {
+        command.env_remove("RUSTUP_TOOLCHAIN");
+    };
+    let built = exec_in(
+        root,
+        &lints,
+        "rustup",
+        &["toolchain", "install"],
+        own_toolchain,
+    )? && exec_in(
+        root,
+        &lints,
+        "cargo",
+        &["build", "--release", "--locked", "--target-dir", &target],
+        own_toolchain,
+    )?;
+    verdict(
+        built,
+        "the ECS lint driver does not build",
+        "fix the errors above in lints/",
+    )?;
+    let wrapper = root.join("scripts/rustc-wrapper");
+    std::fs::File::options()
+        .write(true)
+        .open(&wrapper)
+        .and_then(|file| file.set_modified(std::time::SystemTime::now()))
+        .map_err(|e| {
+            format!(
+                "could not touch {}: {e}; cargo and sccache keep the probes of the compiler that failed while the driver was missing",
+                wrapper.display()
+            )
+        })?;
+    Ok(String::new())
 }
 
 fn verdict(passed: bool, condition: &str, fix: &str) -> Outcome {
@@ -794,36 +856,9 @@ impl Context {
 
     fn ecs_lint(&self) -> Outcome {
         let lints = self.root.join("lints");
-        let channel = |dir: &Path| {
-            std::fs::read_to_string(dir.join("rust-toolchain.toml"))
-                .ok()
-                .and_then(|text| {
-                    text.lines()
-                        .find_map(|line| line.trim().strip_prefix("channel = ").map(str::to_owned))
-                })
-        };
-        verdict(
-            channel(&self.root).is_some() && channel(&self.root) == channel(&lints),
-            "rust-toolchain.toml and lints/rust-toolchain.toml name different channels, so the driver would fall back to plain rustc",
-            "set the same channel in both files",
-        )?;
-        let target = lints.join("target");
-        let target = target.to_string_lossy();
         let own_toolchain = |command: &mut Command| {
             command.env_remove("RUSTUP_TOOLCHAIN");
         };
-        let built = self.exec_in(&lints, "rustup", &["toolchain", "install"], own_toolchain)?
-            && self.exec_in(
-                &lints,
-                "cargo",
-                &["build", "--release", "--locked", "--target-dir", &target],
-                own_toolchain,
-            )?;
-        verdict(
-            built,
-            "the ECS lint driver does not build",
-            "fix the errors above in lints/",
-        )?;
         verdict(
             self.exec_in(
                 &lints.join("fixture"),

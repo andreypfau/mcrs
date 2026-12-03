@@ -23,6 +23,10 @@ impl PerlinNoise {
         Self(base)
     }
 
+    pub fn gradient(&self) -> &GradientNoise {
+        &self.0
+    }
+
     pub fn legacy_fill(
         &self,
         out: &mut [f32],
@@ -145,6 +149,10 @@ impl SmearedPerlinNoise {
         }
     }
 
+    pub fn gradient(&self) -> &GradientNoise {
+        &self.base
+    }
+
     pub fn fudge_y_scale(&self) -> f64 {
         self.fudge_y_scale
     }
@@ -231,6 +239,54 @@ impl Lane {
         }
     }
 
+    #[cfg(feature = "fast")]
+    #[inline(always)]
+    fn plane(&self, noise: &GradientNoise, lattice_y: i32) -> Plane {
+        Plane::new(
+            noise.plane_grads(self.p0, self.p1, lattice_y, self.section_z),
+            self.local_x,
+            self.local_z,
+            self.fade_x,
+            self.fade_z,
+        )
+    }
+
+    #[cfg(feature = "fast")]
+    #[inline(always)]
+    fn blend(&mut self, noise: &GradientNoise, section_y: i32) -> CellBlend {
+        let blend = match self.cell {
+            Some((cached_y, blend)) if cached_y == section_y => return blend,
+            Some((cached_y, blend)) if cached_y.wrapping_add(1) == section_y => CellLine {
+                lower: blend.upper,
+                upper: self.plane(noise, section_y.wrapping_add(1)),
+            },
+            Some((cached_y, blend)) if cached_y.wrapping_sub(1) == section_y => CellLine {
+                lower: self.plane(noise, section_y),
+                upper: blend.lower,
+            },
+            _ => CellLine {
+                lower: self.plane(noise, section_y),
+                upper: self.plane(noise, section_y.wrapping_add(1)),
+            },
+        };
+        self.cell = Some((section_y, blend));
+        blend
+    }
+
+    #[cfg(not(feature = "fast"))]
+    #[inline(always)]
+    fn blend(&mut self, noise: &GradientNoise, section_y: i32) -> CellBlend {
+        match self.cell {
+            Some((cached_y, blend)) if cached_y == section_y => blend,
+            _ => {
+                let blend =
+                    CellCorners(noise.corner_grads(self.p0, self.p1, section_y, self.section_z));
+                self.cell = Some((section_y, blend));
+                blend
+            }
+        }
+    }
+
     #[inline(always)]
     fn sample<const SMEARED: bool>(
         &mut self,
@@ -243,20 +299,7 @@ impl Lane {
         let local_y = shifted_y - floor_y;
         let fudged = fudged_local_y::<SMEARED>(local_y, original_y, fudge_y_scale);
         let section_y = floor_y as i32;
-        let blend = match self.cell {
-            Some((cached_y, blend)) if cached_y == section_y => blend,
-            _ => {
-                let blend = cell_blend(
-                    &noise.corner_grads(self.p0, self.p1, section_y, self.section_z),
-                    self.local_x,
-                    self.local_z,
-                    self.fade_x,
-                    self.fade_z,
-                );
-                self.cell = Some((section_y, blend));
-                blend
-            }
-        };
+        let blend = self.blend(noise, section_y);
         blend.sample(
             self.local_x,
             fudged as f32,
@@ -463,30 +506,6 @@ type CellBlend = CellLine;
 #[cfg(not(feature = "fast"))]
 type CellBlend = CellCorners;
 
-#[cfg(feature = "fast")]
-#[inline(always)]
-fn cell_blend(
-    grads: &[usize; 8],
-    local_x: f32,
-    local_z: f32,
-    fade_x: f32,
-    fade_z: f32,
-) -> CellBlend {
-    CellLine::new(grads, local_x, local_z, fade_x, fade_z)
-}
-
-#[cfg(not(feature = "fast"))]
-#[inline(always)]
-fn cell_blend(
-    grads: &[usize; 8],
-    _local_x: f32,
-    _local_z: f32,
-    _fade_x: f32,
-    _fade_z: f32,
-) -> CellBlend {
-    CellCorners(*grads)
-}
-
 #[derive(Clone, Copy)]
 #[cfg(any(test, not(feature = "fast")))]
 pub(crate) struct CellCorners(pub [usize; 8]);
@@ -509,16 +528,45 @@ impl CellCorners {
 
 #[derive(Clone, Copy)]
 #[cfg(any(test, feature = "fast"))]
+pub(crate) struct Plane {
+    at_0: f32,
+    slope: f32,
+}
+
+#[cfg(any(test, feature = "fast"))]
+impl Plane {
+    #[inline(always)]
+    fn new(grads: [usize; 4], local_x: f32, local_z: f32, fade_x: f32, fade_z: f32) -> Self {
+        let [g00, g10, g01, g11] = grads;
+        let x1 = local_x - 1.0;
+        let z1 = local_z - 1.0;
+        let c00 = f32::grad_dot_xz_at(g00, local_x, local_z);
+        let c10 = f32::grad_dot_xz_at(g10, x1, local_z);
+        let c01 = f32::grad_dot_xz_at(g01, local_x, z1);
+        let c11 = f32::grad_dot_xz_at(g11, x1, z1);
+
+        let y00 = f32::grad_y_at(g00);
+        let y10 = f32::grad_y_at(g10);
+        let y01 = f32::grad_y_at(g01);
+        let y11 = f32::grad_y_at(g11);
+
+        Self {
+            at_0: lerp(fade_z, lerp(fade_x, c00, c10), lerp(fade_x, c01, c11)),
+            slope: lerp(fade_z, lerp(fade_x, y00, y10), lerp(fade_x, y01, y11)),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+#[cfg(any(test, feature = "fast"))]
 pub(crate) struct CellLine {
-    lower_at_0: f32,
-    lower_slope: f32,
-    upper_at_0: f32,
-    upper_slope: f32,
+    lower: Plane,
+    upper: Plane,
 }
 
 #[cfg(any(test, feature = "fast"))]
 impl CellLine {
-    #[inline(always)]
+    #[cfg(test)]
     pub(crate) fn new(
         grads: &[usize; 8],
         local_x: f32,
@@ -526,31 +574,10 @@ impl CellLine {
         fade_x: f32,
         fade_z: f32,
     ) -> Self {
-        let x1 = local_x - 1.0;
-        let z1 = local_z - 1.0;
-        let c000 = f32::grad_dot_xz_at(grads[0], local_x, local_z);
-        let c100 = f32::grad_dot_xz_at(grads[1], x1, local_z);
-        let c010 = f32::grad_dot_xz_at(grads[2], local_x, local_z);
-        let c110 = f32::grad_dot_xz_at(grads[3], x1, local_z);
-        let c001 = f32::grad_dot_xz_at(grads[4], local_x, z1);
-        let c101 = f32::grad_dot_xz_at(grads[5], x1, z1);
-        let c011 = f32::grad_dot_xz_at(grads[6], local_x, z1);
-        let c111 = f32::grad_dot_xz_at(grads[7], x1, z1);
-
-        let y000 = f32::grad_y_at(grads[0]);
-        let y100 = f32::grad_y_at(grads[1]);
-        let y010 = f32::grad_y_at(grads[2]);
-        let y110 = f32::grad_y_at(grads[3]);
-        let y001 = f32::grad_y_at(grads[4]);
-        let y101 = f32::grad_y_at(grads[5]);
-        let y011 = f32::grad_y_at(grads[6]);
-        let y111 = f32::grad_y_at(grads[7]);
-
+        let [g000, g100, g010, g110, g001, g101, g011, g111] = *grads;
         Self {
-            lower_at_0: lerp(fade_z, lerp(fade_x, c000, c100), lerp(fade_x, c001, c101)),
-            lower_slope: lerp(fade_z, lerp(fade_x, y000, y100), lerp(fade_x, y001, y101)),
-            upper_at_0: lerp(fade_z, lerp(fade_x, c010, c110), lerp(fade_x, c011, c111)),
-            upper_slope: lerp(fade_z, lerp(fade_x, y010, y110), lerp(fade_x, y011, y111)),
+            lower: Plane::new([g000, g100, g001, g101], local_x, local_z, fade_x, fade_z),
+            upper: Plane::new([g010, g110, g011, g111], local_x, local_z, fade_x, fade_z),
         }
     }
 
@@ -564,11 +591,161 @@ impl CellLine {
         fade_y: f32,
         _fade_z: f32,
     ) -> f32 {
-        let lower = self.lower_slope.mul_add(local_y, self.lower_at_0);
-        let upper = self.upper_slope.mul_add(local_y - 1.0, self.upper_at_0);
+        let lower = self.lower.slope.mul_add(local_y, self.lower.at_0);
+        let upper = self.upper.slope.mul_add(local_y - 1.0, self.upper.at_0);
         lerp(fade_y, lower, upper)
     }
 }
+#[cfg(feature = "fast")]
+const LANES: usize = 8;
+
+#[cfg(feature = "fast")]
+type Row = [f32; LANES];
+
+#[cfg(feature = "fast")]
+#[derive(Default)]
+struct Corners {
+    x: [Row; 4],
+    y: [Row; 4],
+    z: [Row; 4],
+}
+
+#[cfg(feature = "fast")]
+#[derive(Default)]
+struct PointBatch {
+    local_x: Row,
+    local_y: Row,
+    local_z: Row,
+    lower: Corners,
+    upper: Corners,
+}
+
+#[cfg(feature = "fast")]
+pub(crate) struct ScaledPoints<'p> {
+    pub(crate) xs: &'p [f64],
+    pub(crate) ys: &'p [f64],
+    pub(crate) zs: &'p [f64],
+    pub(crate) scale: [f64; 3],
+}
+
+#[cfg(feature = "fast")]
+impl PerlinNoise {
+    pub(crate) fn add_points(&self, out: &mut [f32], points: &ScaledPoints<'_>, amplitude: f32) {
+        let whole = out.len() - out.len() % LANES;
+        let (batched, rest) = out.split_at_mut(whole);
+        self.gradient().add_lanes(batched, points, amplitude);
+        let [scale_x, scale_y, scale_z] = points.scale;
+        let coords = points.xs.iter().zip(points.ys).zip(points.zs).skip(whole);
+        for (slot, ((&x, &y), &z)) in rest.iter_mut().zip(coords) {
+            let sampled = self.get(x * scale_x, y * scale_y, z * scale_z);
+            *slot = mul_add(amplitude, sampled, *slot);
+        }
+    }
+}
+
+#[cfg(feature = "fast")]
+impl GradientNoise {
+    fn add_lanes(&self, out: &mut [f32], points: &ScaledPoints<'_>, amplitude: f32) {
+        let mut batch = PointBatch::default();
+        let [scale_x, scale_y, scale_z] = points.scale;
+        let coords = points.xs.chunks(LANES).zip(points.ys.chunks(LANES));
+        let coords = coords.zip(points.zs.chunks(LANES));
+        for (slots, ((xs, ys), zs)) in out.chunks_mut(LANES).zip(coords) {
+            let lanes = xs.iter().zip(ys).zip(zs).enumerate();
+            for (lane, ((&x, &y), &z)) in lanes {
+                self.load_lane(&mut batch, lane, [x * scale_x, y * scale_y, z * scale_z]);
+            }
+            let values = batch.blend();
+            for (slot, &value) in slots.iter_mut().zip(&values) {
+                *slot = mul_add(amplitude, value, *slot);
+            }
+        }
+    }
+
+    #[inline(always)]
+    fn load_lane(&self, batch: &mut PointBatch, lane: usize, [x, y, z]: [f64; 3]) {
+        let shifted_x = wrap(x) + self.offset_x;
+        let shifted_y = wrap(y) + self.offset_y;
+        let shifted_z = wrap(z) + self.offset_z;
+        let floor_x = shifted_x.floor();
+        let floor_y = shifted_y.floor();
+        let floor_z = shifted_z.floor();
+        let (p0, p1) = self.x_perms(floor_x as i32);
+        let section_y = floor_y as i32;
+        let section_z = floor_z as i32;
+        set(&mut batch.local_x, lane, (shifted_x - floor_x) as f32);
+        set(&mut batch.local_y, lane, (shifted_y - floor_y) as f32);
+        set(&mut batch.local_z, lane, (shifted_z - floor_z) as f32);
+        let lower = self.plane_grads(p0, p1, section_y, section_z);
+        let upper = self.plane_grads(p0, p1, section_y.wrapping_add(1), section_z);
+        batch.lower.load(lane, lower);
+        batch.upper.load(lane, upper);
+    }
+}
+
+#[cfg(feature = "fast")]
+impl Corners {
+    #[inline(always)]
+    fn load(&mut self, lane: usize, grads: [usize; 4]) {
+        let rows = self.x.iter_mut().zip(&mut self.y).zip(&mut self.z);
+        for (((x, y), z), grad) in rows.zip(grads) {
+            let [grad_x, grad_y, grad_z] = f32::gradient_at(grad);
+            set(x, lane, grad_x);
+            set(y, lane, grad_y);
+            set(z, lane, grad_z);
+        }
+    }
+}
+
+#[cfg(feature = "fast")]
+impl PointBatch {
+    #[inline(always)]
+    fn blend(&self) -> Row {
+        let mut out = [0.0f32; LANES];
+        for (lane, slot) in out.iter_mut().enumerate() {
+            *slot = self.blend_lane(lane);
+        }
+        out
+    }
+
+    #[inline(always)]
+    fn blend_lane(&self, lane: usize) -> f32 {
+        let at = |row: &Row| row.get(lane).copied().unwrap_or_default();
+        let local_x = at(&self.local_x);
+        let local_y = at(&self.local_y);
+        let local_z = at(&self.local_z);
+        let fade_x = smoothstep(local_x);
+        let fade_z = smoothstep(local_z);
+        let plane = |corners: &Corners| {
+            let x1 = local_x - 1.0;
+            let z1 = local_z - 1.0;
+            let [x00, x10, x01, x11] = corners.x.each_ref().map(at);
+            let [y00, y10, y01, y11] = corners.y.each_ref().map(at);
+            let [z00, z10, z01, z11] = corners.z.each_ref().map(at);
+            let c00 = z00.mul_add(local_z, x00 * local_x);
+            let c10 = z10.mul_add(local_z, x10 * x1);
+            let c01 = z01.mul_add(z1, x01 * local_x);
+            let c11 = z11.mul_add(z1, x11 * x1);
+            let at_0 = lerp(fade_z, lerp(fade_x, c00, c10), lerp(fade_x, c01, c11));
+            let slope = lerp(fade_z, lerp(fade_x, y00, y10), lerp(fade_x, y01, y11));
+            (at_0, slope)
+        };
+        let (lower_at_0, lower_slope) = plane(&self.lower);
+        let (upper_at_0, upper_slope) = plane(&self.upper);
+        let lower = lower_slope.mul_add(local_y, lower_at_0);
+        let upper = upper_slope.mul_add(local_y - 1.0, upper_at_0);
+        lerp(smoothstep(local_y), lower, upper)
+    }
+}
+
+#[cfg(feature = "fast")]
+#[inline(always)]
+fn set(row: &mut Row, lane: usize, value: f32) {
+    if let Some(slot) = row.get_mut(lane) {
+        *slot = value;
+    }
+}
+
 #[cfg(test)]
 mod collapsed_cell {
     use super::{CellCorners, CellLine, smoothstep};
@@ -659,42 +836,131 @@ mod modern {
         );
     }
 
+    fn assert_column_matches(
+        plain: &PerlinNoise,
+        smeared: &SmearedPerlinNoise,
+        fudge: f64,
+        x: f64,
+        z: f64,
+        ys: &[f64],
+    ) {
+        let mut column = vec![0.0f32; ys.len()];
+        if fudge == 0.0 {
+            plain.get_column(x, z, ys, &mut column);
+        } else {
+            smeared.get_column(x, z, ys, &mut column);
+        }
+        for (j, &y) in ys.iter().enumerate() {
+            let mut one = [0.0f32; 1];
+            if fudge == 0.0 {
+                one[0] = plain.get(x, y, z);
+            } else {
+                smeared.get_column(x, z, &[y], &mut one);
+            }
+            assert_eq!(
+                column[j].to_bits(),
+                one[0].to_bits(),
+                "column hoist diverged at x={x} z={z} y={y} fudge={fudge}"
+            );
+        }
+    }
+
     #[test]
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "plain and smeared cases inline, compared bit for bit"
-    )]
     fn column_matches_per_position_bit_for_bit() {
         let lattice = GradientNoise::from_random(&mut LegacyRandom::new(845));
         let plain = PerlinNoise::from_gradient(lattice.clone());
         for (y_step, fudge) in [(0.03_f64, 0.0_f64), (0.03, 0.25), (0.37, 2.0), (1.5, 0.0)] {
             let smeared = SmearedPerlinNoise::from_gradient(lattice.clone(), fudge);
+            let ys: Vec<f64> = (0..49).map(|k| -64.0 + k as f64 * y_step).collect();
             for xi in 0..7 {
                 for zi in 0..7 {
                     let x = -12.5 + xi as f64 * 3.7;
                     let z = 7.25 + zi as f64 * 5.3;
-                    let ys: Vec<f64> = (0..49).map(|k| -64.0 + k as f64 * y_step).collect();
-                    let mut column = vec![0.0f32; ys.len()];
-                    if fudge == 0.0 {
-                        plain.get_column(x, z, &ys, &mut column);
-                    } else {
-                        smeared.get_column(x, z, &ys, &mut column);
-                    }
-                    for (j, &y) in ys.iter().enumerate() {
-                        let mut one = [0.0f32; 1];
-                        if fudge == 0.0 {
-                            one[0] = plain.get(x, y, z);
-                        } else {
-                            smeared.get_column(x, z, &[y], &mut one);
-                        }
-                        assert_eq!(
-                            column[j].to_bits(),
-                            one[0].to_bits(),
-                            "column hoist diverged at x={x} z={z} y={y} fudge={fudge}"
-                        );
-                    }
+                    assert_column_matches(&plain, &smeared, fudge, x, z, &ys);
                 }
             }
+        }
+    }
+}
+
+#[cfg(all(test, feature = "fast"))]
+mod point_batch {
+    use crate::normal::create_parity;
+    use crate::sample_grid::SampleGrid;
+    use crate::stack::PlaneScale;
+    use glam::IVec3;
+    use mcrs_minecraft_random::RandomSource;
+
+    #[test]
+    fn a_batch_of_points_samples_each_point_as_get_does() {
+        let stack = create_parity(
+            -7,
+            &[1.0, 1.0, 2.0, 0.0, 1.0],
+            &mut RandomSource::new(845, false),
+        );
+        let far = f64::from(1 << 25);
+        let mut xs = vec![
+            0.0,
+            -1.0,
+            3.25,
+            -17.5,
+            far + 0.75,
+            -far - 0.25,
+            1.0e9,
+            -3.0e8,
+        ];
+        let mut zs = vec![2.0, -0.5, -far, far * 3.0, 12.0, -12.125, 4.0e7, 0.0];
+        for k in 0..13 {
+            let step = f64::from(k);
+            xs.push(step * 37.7 - 200.0);
+            zs.push(step * -11.3 + 64.0);
+        }
+        let ys: Vec<f64> = (0..xs.len()).map(|k| [0.0, -4.5, 7.0][k % 3]).collect();
+        for count in [1, 8, xs.len()] {
+            let mut out = vec![f32::NAN; count];
+            stack.fill_points(&mut out, &xs[..count], &ys[..count], &zs[..count]);
+            for (k, value) in out.iter().enumerate() {
+                let expected = stack.get(xs[k], ys[k], zs[k]);
+                assert_eq!(value.to_bits(), expected.to_bits(), "point {k} of {count}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_plane_adds_each_layer_as_the_volume_path_does() {
+        let stack = create_parity(-9, &[1.0, 0.5, 1.0, 1.0], &mut RandomSource::new(42, false));
+        let planes = [
+            SampleGrid::new(
+                IVec3::new(5, 1, 3),
+                IVec3::new(-37, 9, 1_204),
+                IVec3::new(4, 1, 4),
+            ),
+            SampleGrid::new(IVec3::ONE, IVec3::new(1 << 26, -64, -(1 << 25)), IVec3::ONE),
+            SampleGrid::new(
+                IVec3::new(9, 1, 2),
+                IVec3::new(30_000_000, 0, -7),
+                IVec3::new(16, 1, 16),
+            ),
+        ];
+        let scale = PlaneScale {
+            xz_scale: 0.37,
+            y_scale: 0.11,
+            amplitude: 1.5,
+        };
+        let mut coords = Vec::new();
+        for plane in &planes {
+            let mut batched = vec![0.25f32; plane.len()];
+            stack.add_to_plane(&mut batched, plane, scale, &mut coords);
+            let mut volume = vec![0.25f32; plane.len()];
+            stack.add_to_volume(
+                &mut volume,
+                plane,
+                scale.xz_scale,
+                scale.y_scale,
+                scale.amplitude,
+            );
+            let bits = |values: &[f32]| values.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+            assert_eq!(bits(&batched), bits(&volume), "{:?}", plane.min_block());
         }
     }
 }

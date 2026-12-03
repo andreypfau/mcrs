@@ -4,11 +4,9 @@ use mcrs_minecraft_resource::Id;
 use mcrs_minecraft_value_provider::HeightContext;
 use mcrs_minecraft_worldgen_carver::mask::CarvingMask;
 use mcrs_minecraft_worldgen_carver::water::WaterMask;
-use mcrs_minecraft_worldgen_density::program::Workspace;
-use mcrs_minecraft_worldgen_density::router::NoiseRouter;
 
 use crate::ColumnBlocks;
-use crate::modern_carvers::{CarverBiomeTable, carve_sources};
+use crate::modern_carvers::{CarverBiomeTable, SourceWindow, carve_sources};
 
 pub struct BetaCaveBlockIds {
     pub air: VoxelId,
@@ -43,7 +41,7 @@ fn water_mask(column: &ColumnBlocks, water: VoxelId) -> WaterMask {
             continue;
         }
         for (index, cell) in column.section_cells(slot).iter().enumerate() {
-            if cell.get() != water {
+            if *cell != water {
                 continue;
             }
             mask.insert(
@@ -58,7 +56,7 @@ fn water_mask(column: &ColumnBlocks, water: VoxelId) -> WaterMask {
 
 const LAVA_LEVEL: i32 = 10;
 
-fn apply_cave_substance(column: &ColumnBlocks, mask: &CarvingMask, ids: &BetaCaveBlockIds) {
+fn apply_cave_substance(column: &mut ColumnBlocks, mask: &CarvingMask, ids: &BetaCaveBlockIds) {
     mask.visit(|x, z, bottom_y, top_y| {
         let mut has_grass = false;
         for y in (bottom_y..=top_y).rev() {
@@ -89,13 +87,12 @@ fn apply_cave_substance(column: &ColumnBlocks, mask: &CarvingMask, ids: &BetaCav
     )
 )]
 pub fn apply_beta_carvers(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     chunk_x: i32,
     chunk_z: i32,
     world_seed: i64,
-    router: &NoiseRouter,
-    ws: &mut Workspace,
     biomes: &CarverBiomeTable,
+    window: &SourceWindow,
     height: HeightContext,
     ids: &BetaCaveBlockIds,
 ) {
@@ -104,9 +101,8 @@ pub fn apply_beta_carvers(
         chunk_x,
         chunk_z,
         world_seed,
-        router,
-        ws,
         biomes,
+        window,
         height,
     );
     apply_cave_substance(column, &mask, ids);
@@ -125,7 +121,7 @@ mod tests {
             .number()
             .into();
         let sections: Vec<i32> = (0..8).collect();
-        let column = ColumnBlocks::new(&sections);
+        let mut column = ColumnBlocks::new(&sections);
         let mut mask = CarvingMask::new(1, 120);
         for (x, y, state) in [
             (0, 10, ids.stone),
@@ -139,7 +135,7 @@ mod tests {
         }
         column.set(2, 49, 0, ids.dirt);
 
-        apply_cave_substance(&column, &mask, &ids);
+        apply_cave_substance(&mut column, &mask, &ids);
 
         assert_eq!(column.get(0, 10, 0), Some(ids.lava), "tested at Y 9");
         assert_eq!(column.get(0, 11, 0), Some(ids.air), "tested at Y 10");

@@ -4,24 +4,33 @@ use crate::proto::{
     CaveSurface, MaterialCondition, MaterialConditionHolder, MaterialRule, MaterialRuleHolder,
 };
 use glam::IVec3;
+use mcrs_minecraft_biome::Biome;
+use mcrs_minecraft_block_predicate::block_state::BlockState;
 use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_numeric::remap;
 use mcrs_minecraft_random::Random;
+use mcrs_minecraft_registries::KeySet;
 use mcrs_minecraft_resource::ResourceLocationBuf;
 use mcrs_minecraft_value_provider::HeightContext;
 use std::collections::BTreeSet;
 
 pub(crate) type Visited = BTreeSet<(&'static str, bool)>;
 
+pub(crate) type TestInputs<'a> = MaterialInputs<
+    'a,
+    dyn Fn(&BlockState) -> Option<VoxelId> + 'a,
+    dyn Fn(&KeySet<Biome>) -> Option<Vec<u16>> + 'a,
+>;
+
 pub(crate) struct MaterialOracle<'a> {
-    inputs: &'a MaterialInputs<'a>,
+    inputs: &'a TestInputs<'a>,
     root: &'a MaterialRuleHolder,
     height: HeightContext,
 }
 
 impl<'a> MaterialOracle<'a> {
     pub(crate) fn new(
-        inputs: &'a MaterialInputs<'a>,
+        inputs: &'a TestInputs<'a>,
         root: &ResourceLocationBuf,
         height: HeightContext,
     ) -> Self {
@@ -99,10 +108,6 @@ impl<'a> MaterialOracle<'a> {
         }
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one arm per condition kind, evaluated as the reference's rule tape does, so each reads against it"
-    )]
     fn condition<
         B: FnMut(i32, i32, i32) -> u16,
         R: FnMut(i32, i32, i32, i32, &mut Vec<u16>) -> bool,
@@ -128,17 +133,7 @@ impl<'a> MaterialOracle<'a> {
                 } else {
                     0
                 };
-                let secondary = if *secondary_depth_range == 0 {
-                    0
-                } else {
-                    remap(
-                        eval.surface_secondary(),
-                        -1.0,
-                        1.0,
-                        0.0,
-                        f64::from(*secondary_depth_range),
-                    ) as i32
-                };
+                let secondary = secondary_depth(eval, *secondary_depth_range);
                 ("stone_depth", depth <= 1 + offset + surface + secondary)
             }
             MaterialCondition::Water {
@@ -201,24 +196,7 @@ impl<'a> MaterialOracle<'a> {
             } => {
                 let below = true_at_and_below.resolve_y(self.height);
                 let above = false_at_and_above.resolve_y(self.height);
-                let y = eval.block_y;
-                let value = if y <= below {
-                    true
-                } else if y >= above {
-                    false
-                } else {
-                    let probability =
-                        remap(f64::from(y), f64::from(below), f64::from(above), 1.0, 0.0);
-                    let id = eval
-                        .program
-                        .random_id(random_name)
-                        .expect("a compiled random");
-                    let mut random = eval
-                        .program
-                        .random_at(id, IVec3::new(eval.block_x, y, eval.block_z))
-                        .expect("a compiled random");
-                    f64::from(random.next_f32()) < probability
-                };
+                let value = vertical_gradient(eval, random_name, below, above);
                 ("vertical_gradient", value)
             }
             MaterialCondition::Steep => ("steep", eval.gradient_x <= -4 || eval.gradient_z >= 4),
@@ -269,6 +247,52 @@ impl<'a> MaterialOracle<'a> {
     }
 }
 
+fn secondary_depth<B, R>(eval: &mut MaterialEval<'_, B, R>, secondary_depth_range: i32) -> i32
+where
+    B: FnMut(i32, i32, i32) -> u16,
+    R: FnMut(i32, i32, i32, i32, &mut Vec<u16>) -> bool,
+{
+    if secondary_depth_range == 0 {
+        return 0;
+    }
+    remap(
+        eval.surface_secondary(),
+        -1.0,
+        1.0,
+        0.0,
+        f64::from(secondary_depth_range),
+    ) as i32
+}
+
+fn vertical_gradient<B, R>(
+    eval: &mut MaterialEval<'_, B, R>,
+    random_name: &ResourceLocationBuf,
+    below: i32,
+    above: i32,
+) -> bool
+where
+    B: FnMut(i32, i32, i32) -> u16,
+    R: FnMut(i32, i32, i32, i32, &mut Vec<u16>) -> bool,
+{
+    let y = eval.block_y;
+    if y <= below {
+        return true;
+    }
+    if y >= above {
+        return false;
+    }
+    let probability = remap(f64::from(y), f64::from(below), f64::from(above), 1.0, 0.0);
+    let id = eval
+        .program
+        .random_id(random_name)
+        .expect("a compiled random");
+    let mut random = eval
+        .program
+        .random_at(id, IVec3::new(eval.block_x, y, eval.block_z))
+        .expect("a compiled random");
+    f64::from(random.next_f32()) < probability
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -300,13 +324,55 @@ mod tests {
         ids
     }
 
+    fn column_palettes(biomes: &[u16]) -> Vec<Vec<u16>> {
+        let mut palettes: Vec<Vec<u16>> = biomes.chunks(5).map(<[u16]>::to_vec).collect();
+        palettes.push(biomes.to_vec());
+        while palettes.len() < 9 {
+            palettes.push(biomes.to_vec());
+        }
+        palettes
+    }
+
+    fn unvisited(visited: &Visited) -> Vec<String> {
+        CONDITIONS
+            .iter()
+            .flat_map(|kind| [(*kind, true), (*kind, false)])
+            .chain(RULES)
+            .filter(|entry| !visited.contains(entry))
+            .map(|(kind, value)| format!("{kind}={value}"))
+            .collect()
+    }
+
+    fn probe_ys(min_y: i32, level: i32, top: i32) -> [i32; 20] {
+        [
+            min_y,
+            min_y + 1,
+            min_y + 4,
+            min_y + 5,
+            min_y + 6,
+            min_y + 7,
+            -9,
+            -8,
+            -1,
+            0,
+            11,
+            level - 1,
+            level,
+            level + 1,
+            61,
+            62,
+            63,
+            64,
+            top,
+            top + 64,
+        ]
+    }
+
     #[test]
-    #[expect(clippy::too_many_lines, reason = "one sweep from one shared setup")]
-    #[expect(clippy::excessive_nesting, reason = "a mismatch names its combination")]
     fn the_tape_and_the_oracle_agree_over_the_whole_context_range() {
         let (router, material) = build("overworld");
         let (rules, conditions) = material_corpus();
-        let inputs = MaterialInputs {
+        let inputs: TestInputs<'_> = MaterialInputs {
             rules: &rules,
             conditions: &conditions,
             block: &resolve_block,
@@ -314,7 +380,7 @@ mod tests {
         };
         let height = HeightContext {
             min_y: router.noise.min_y,
-            depth: router.noise.height as i32,
+            depth: router.noise.height.get() as i32,
             sea_level: router.sea_level,
         };
         let oracle = MaterialOracle::new(&inputs, &rl!("minecraft:overworld").to_buf(), height);
@@ -322,11 +388,7 @@ mod tests {
         let min_y = router.noise.min_y;
         let top = 96;
         let biomes = tested_biomes(&material);
-        let mut palettes: Vec<Vec<u16>> = biomes.chunks(5).map(<[u16]>::to_vec).collect();
-        palettes.push(biomes.clone());
-        while palettes.len() < 9 {
-            palettes.push(biomes.clone());
-        }
+        let palettes = column_palettes(&biomes);
 
         let mut scratch = MaterialScratch::default();
         let mut visited = Visited::new();
@@ -364,56 +426,37 @@ mod tests {
                     eval.set_surface_depth(surface_depth);
                     let level = eval.min_surface_level();
 
-                    let ys = [
-                        min_y,
-                        min_y + 1,
-                        min_y + 4,
-                        min_y + 5,
-                        min_y + 6,
-                        min_y + 7,
-                        -9,
-                        -8,
-                        -1,
-                        0,
-                        11,
-                        level - 1,
-                        level,
-                        level + 1,
-                        61,
-                        62,
-                        63,
-                        64,
-                        top,
-                        top + 64,
-                    ];
-                    for (step, y) in ys.into_iter().enumerate() {
-                        for combination in 0..4 {
-                            let index = (round + step + combination) % 6;
-                            let depth_above = [0, 1, 2, 5, 12, 35][index];
-                            let depth_below = [1, 0, 40, 3, 2, 7][index];
-                            let water_level =
-                                [NO_WATER, y + 8, y - 2, 63, y - 1 + surface_depth, NO_WATER]
-                                    [index];
+                    let cases = probe_ys(min_y, level, top)
+                        .into_iter()
+                        .enumerate()
+                        .flat_map(|(step, y)| {
+                            (0..4).map(move |combination| (step, y, combination))
+                        });
+                    for (step, y, combination) in cases {
+                        let index = (round + step + combination) % 6;
+                        let depth_above = [0, 1, 2, 5, 12, 35][index];
+                        let depth_below = [1, 0, 40, 3, 2, 7][index];
+                        let water_level =
+                            [NO_WATER, y + 8, y - 2, 63, y - 1 + surface_depth, NO_WATER][index];
 
-                            eval.update_y(depth_above, depth_below, water_level, y);
-                            let tape = eval.apply();
-                            let walked = oracle.apply(&mut eval, &mut visited);
-                            assert_eq!(
-                                tape,
-                                walked,
-                                "tape and oracle disagree at \
-                                 ({bx}, {y}, {bz}) column {column} biome {} \
-                                 depth_above {depth_above} depth_below {depth_below} \
-                                 water_level {water_level} surface_depth {surface_depth} \
-                                 min_surface_level {level} \
-                                 gradient_x {} gradient_z {}",
-                                eval.biome(),
-                                gradients.0,
-                                gradients.1,
-                            );
-                            checked += 1;
-                            produced += usize::from(tape.is_some());
-                        }
+                        eval.update_y(depth_above, depth_below, water_level, y);
+                        let tape = eval.apply();
+                        let walked = oracle.apply(&mut eval, &mut visited);
+                        assert_eq!(
+                            tape,
+                            walked,
+                            "tape and oracle disagree at \
+                             ({bx}, {y}, {bz}) column {column} biome {} \
+                             depth_above {depth_above} depth_below {depth_below} \
+                             water_level {water_level} surface_depth {surface_depth} \
+                             min_surface_level {level} \
+                             gradient_x {} gradient_z {}",
+                            eval.biome(),
+                            gradients.0,
+                            gradients.1,
+                        );
+                        checked += 1;
+                        produced += usize::from(tape.is_some());
                     }
                 }
             }
@@ -426,13 +469,7 @@ mod tests {
              so the walk mostly never reached a result"
         );
 
-        let missing: Vec<String> = CONDITIONS
-            .iter()
-            .flat_map(|kind| [(*kind, true), (*kind, false)])
-            .chain(RULES)
-            .filter(|entry| !visited.contains(entry))
-            .map(|(kind, value)| format!("{kind}={value}"))
-            .collect();
+        let missing = unvisited(&visited);
         assert!(
             missing.is_empty(),
             "these node kinds were never exercised: {}",

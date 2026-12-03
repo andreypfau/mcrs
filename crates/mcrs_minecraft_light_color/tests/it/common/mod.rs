@@ -9,6 +9,7 @@ use mcrs_minecraft_light_color::region::{EdgeCosts, Region, Seed, section_bricks
 use mcrs_minecraft_light_engine::field::{BlockSnapshot, FieldLayout, LightField, SectionSource};
 use mcrs_minecraft_light_engine::prelude::*;
 use mcrs_minecraft_light_engine::relax;
+use mcrs_minecraft_light_engine::spread_table::SpreadTable;
 use mcrs_minecraft_volume::{Access, Volume, VoxelStore};
 use mcrs_voxel::{BlockPos, BlockStateId, LocalPos, SectionPos};
 use proptest::prelude::*;
@@ -443,7 +444,8 @@ pub fn oracle(neighbourhood: &Neighbourhood, t: LightType) -> Vec<u8> {
             }
         }
     }
-    relax(&field, &blocks, &registry, seeds);
+    let table = SpreadTable::new(&layout, &blocks, &registry);
+    relax(&field, &table, &blocks, &registry, seeds);
 
     let section_index = |pos: SectionPos| {
         layout

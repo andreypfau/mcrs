@@ -1148,34 +1148,9 @@ fn without_game_time(mut set_times: Vec<ClientboundSetTime>) -> Vec<ClientboundS
     set_times
 }
 
-#[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "the table holds one row for each example of the specification"
-)]
-fn time_changes_and_reads_the_overworld_clock() {
-    let mut server = start();
-    let (op, _) = server.join(OPERATOR, "Op");
+fn time_set_cases() -> Vec<(&'static str, Text, i64, bool)> {
     let ow = || name(OVERWORLD_CLOCK);
-
-    server.queue(
-        op,
-        &ServerboundChatCommand {
-            command: Bounded("time add 10"),
-        },
-    );
-    let packets = command(&mut server, op, "time add 10");
-    assert_eq!(
-        chats(&packets),
-        [
-            said("commands.time.set.absolute", vec![ow(), 10i64.into()]),
-            said("commands.time.set.absolute", vec![ow(), 20i64.into()]),
-        ],
-        "a second command of one tick sees the change of the first"
-    );
-    assert_eq!(clock(&server, OVERWORLD_CLOCK).total_ticks, 20);
-
-    let cases: Vec<(&str, Text, i64, bool)> = vec![
+    vec![
         (
             "time set 1000",
             said("commands.time.set.absolute", vec![ow(), 1000.into()]),
@@ -1248,6 +1223,12 @@ fn time_changes_and_reads_the_overworld_clock() {
             50_000,
             true,
         ),
+    ]
+}
+
+fn time_query_and_add_cases() -> Vec<(&'static str, Text, i64, bool)> {
+    let ow = || name(OVERWORLD_CLOCK);
+    vec![
         (
             "time query day",
             said(
@@ -1287,6 +1268,12 @@ fn time_changes_and_reads_the_overworld_clock() {
             0,
             true,
         ),
+    ]
+}
+
+fn time_pause_and_rate_cases() -> Vec<(&'static str, Text, i64, bool)> {
+    let ow = || name(OVERWORLD_CLOCK);
+    vec![
         (
             "time pause",
             said("commands.time.pause", vec![ow()]),
@@ -1326,6 +1313,12 @@ fn time_changes_and_reads_the_overworld_clock() {
             0,
             true,
         ),
+    ]
+}
+
+fn time_target_and_limit_cases() -> Vec<(&'static str, Text, i64, bool)> {
+    let ow = || name(OVERWORLD_CLOCK);
+    vec![
         (
             "time of minecraft:overworld query time",
             said("commands.time.query.absolute", vec![ow(), 0i64.into()]),
@@ -1374,7 +1367,37 @@ fn time_changes_and_reads_the_overworld_clock() {
             i64::from(i32::MAX) + 5,
             true,
         ),
-    ];
+    ]
+}
+
+#[test]
+fn time_changes_and_reads_the_overworld_clock() {
+    let mut server = start();
+    let (op, _) = server.join(OPERATOR, "Op");
+    let ow = || name(OVERWORLD_CLOCK);
+
+    server.queue(
+        op,
+        &ServerboundChatCommand {
+            command: Bounded("time add 10"),
+        },
+    );
+    let packets = command(&mut server, op, "time add 10");
+    assert_eq!(
+        chats(&packets),
+        [
+            said("commands.time.set.absolute", vec![ow(), 10i64.into()]),
+            said("commands.time.set.absolute", vec![ow(), 20i64.into()]),
+        ],
+        "a second command of one tick sees the change of the first"
+    );
+    assert_eq!(clock(&server, OVERWORLD_CLOCK).total_ticks, 20);
+
+    let cases = time_set_cases()
+        .into_iter()
+        .chain(time_query_and_add_cases())
+        .chain(time_pause_and_rate_cases())
+        .chain(time_target_and_limit_cases());
     for (line, message, total_ticks, sends) in cases {
         let packets = command(&mut server, op, line);
         assert_eq!(chats(&packets).first(), Some(&message), "{line}");

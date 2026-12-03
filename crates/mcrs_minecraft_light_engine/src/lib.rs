@@ -6,6 +6,7 @@ pub mod level;
 pub mod queue;
 pub mod region;
 pub mod relax;
+pub mod spread_table;
 pub mod world;
 
 use mcrs_minecraft_chunk::VoxelPalette;

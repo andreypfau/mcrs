@@ -56,7 +56,7 @@ impl Default for MinecraftServerPlugins {
                 ..Default::default()
             },
             worlds: DimensionWorldsPlugin::default(),
-            world_gen: WorldGenPlugin,
+            world_gen: WorldGenPlugin::default(),
             network: ServerNetworkPlugin::default(),
         }
     }

@@ -17,7 +17,7 @@ use mcrs_minecraft_engine_world::world::storage::section_stage::SectionStageChan
 use mcrs_voxel::ColumnPos;
 use rustc_hash::FxHashMap;
 
-use crate::advance_production::advance_production;
+use crate::advance_production::{advance_production, production_has_work};
 use crate::cold_columns::{
     SaveRequest, ask_cold_column_ticks, ask_saved_column_ticks, columns_cooling,
     mark_changed_block_entities, mark_changed_sections, mark_final_light, save_all_loaded_columns,
@@ -35,7 +35,9 @@ use crate::column_ticks_answer::ColumnTicksAnswer;
 use crate::column_ticks_ask::ColumnTicksAsk;
 use crate::column_ticks_exchange::ColumnTicksExchange;
 use crate::heightmap::update_column_heightmaps;
-use crate::hot_ticket::{raise_hot_ticket, release_hot_ticket, track_hot_tickets};
+use crate::hot_ticket::{
+    hot_tickets_stale, raise_hot_ticket, release_hot_ticket, track_hot_tickets,
+};
 use crate::stored_columns_landing::{
     PendingColumnFacts, attach_column_facts, column_facts_pending, fetch_loading_columns,
     land_stored_columns,
@@ -396,10 +398,12 @@ impl Plugin for ColumnStorePlugin {
                     .after(ColumnLifecycleSet)
                     .before(ColumnCoolSet),
                 track_hot_tickets
+                    .run_if(hot_tickets_stale)
                     .in_set(TickSet::Project)
                     .after(ColumnLifecycleSet)
                     .before(ColumnStreamSet),
                 advance_production
+                    .run_if(production_has_work)
                     .in_set(ColumnStreamSet)
                     .after(report_player_views)
                     .before(land_viewed_columns),

@@ -18,9 +18,9 @@ use mcrs_minecraft_resource::rl;
 use mcrs_minecraft_worldgen_feature::pool::TemplatePool;
 #[cfg(test)]
 use mcrs_minecraft_worldgen_feature::template::Projection;
-use mcrs_minecraft_worldgen_feature::template::Template;
+use mcrs_minecraft_worldgen_feature::template::{PaletteState, Template};
 #[cfg(test)]
-use mcrs_minecraft_worldgen_feature::template::{PaletteState, ResolvedState, TemplateBlock};
+use mcrs_minecraft_worldgen_feature::template::{ResolvedState, TemplateBlock};
 use mcrs_minecraft_worldgen_structure::spawn_condition::SpawnSelector;
 #[cfg(test)]
 use mcrs_minecraft_worldgen_structure::{MineshaftType, OceanTemperature};
@@ -120,7 +120,7 @@ pub(super) fn frozen_shared() -> &'static Arc<FrozenStructures> {
             structures: &corpus_registries.structures,
             pools: &corpus_registries.pools,
             template: &template_file,
-            resolve: &|state| resolve_palette_state(corpus(), state),
+            resolve: &|state: &PaletteState| resolve_palette_state(corpus(), state),
             registries: test_registries(),
             variants: &variant_inputs(),
         })
@@ -382,7 +382,7 @@ fn try_freeze_with(
         structures: &structures,
         pools: &pools,
         template: &template,
-        resolve,
+        resolve: &resolve,
         registries: test_registries(),
         variants: &VariantInputs::default(),
     })

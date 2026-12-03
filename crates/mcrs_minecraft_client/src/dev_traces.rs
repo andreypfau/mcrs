@@ -5,6 +5,11 @@ use mcrs_minecraft_network::client::ClientConnection;
 
 use crate::loader::Loader;
 
+#[cfg_attr(mcrs_lint, mcrs::event_condition)]
+pub(crate) fn traces_pending(loader: Res<Loader>) -> bool {
+    loader.has_traces()
+}
+
 pub fn record_traces(
     mut loader: ResMut<Loader>,
     traces: Option<Res<ColumnTraceSink>>,

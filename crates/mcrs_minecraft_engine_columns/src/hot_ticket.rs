@@ -1,7 +1,9 @@
-use bevy_ecs::change_detection::DetectChangesMut;
+use bevy_ecs::change_detection::{DetectChanges, DetectChangesMut};
 use bevy_ecs::lifecycle::{Add, Discard};
 use bevy_ecs::observer::On;
-use bevy_ecs::prelude::{Commands, Component, Entity, Has, Query, Res, ResMut, Single, With};
+use bevy_ecs::prelude::{
+    Changed, Commands, Component, Entity, Has, Or, Query, Res, ResMut, Single, With, Without,
+};
 use bevy_ecs::resource::Resource;
 use bevy_ecs::world::World;
 use mcrs_minecraft_engine_world::entity::physics::Transform;
@@ -79,6 +81,25 @@ fn shift(
             Change::Lower => loading.remove_ticket(column),
         }
     }
+}
+
+pub(crate) fn hot_tickets_stale(
+    distance: Res<SimulationDistance>,
+    players: Query<
+        (),
+        (
+            With<Player>,
+            Or<(
+                Changed<Transform>,
+                Changed<PlayerViewDistance>,
+                Changed<Owner>,
+                Changed<HotTicket>,
+                Without<HotTicket>,
+            )>,
+        ),
+    >,
+) -> bool {
+    distance.is_changed() || !players.is_empty()
 }
 
 pub(crate) fn track_hot_tickets(

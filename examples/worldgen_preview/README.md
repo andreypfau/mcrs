@@ -23,7 +23,8 @@ The arguments:
 - `--dimension`: a dimension of the world preset `minecraft:normal`, or of a
   pack. The default is `minecraft:overworld`.
 - `--from` and `--to`: two corner chunks of the area, as `<x>,<z>`.
-- `--out`: the directory for the images.
+- `--out`: the directory for the images. Without `--out` and `--world` the
+  area is not generated, and only the climate file is written.
 - `--slice`: a vertical slice through the area at `x=<block x>` or
   `z=<block z>`. Repeat it for more slices.
 - `--world`: a directory for the area as Anvil region files,

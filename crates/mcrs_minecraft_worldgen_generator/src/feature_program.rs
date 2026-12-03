@@ -321,11 +321,39 @@ fn rungs_of(steps: &[Vec<Nested>], structures: &[FrozenStructure]) -> Arc<[Range
         .collect()
 }
 
+fn compile_steps(
+    tables: &FeatureTables,
+    trees: &Arc<TreeTables>,
+    resolver: &Resolver<'_>,
+    corpus: &LoadedFeatures,
+) -> Compiled<Vec<Vec<Nested>>> {
+    let mut steps = Vec::with_capacity(tables.features.steps.len());
+
+    for (step, features) in tables.features.steps.iter().enumerate() {
+        let mut compiled = Vec::with_capacity(features.len());
+        for (index, feature) in features.iter().enumerate() {
+            let name = feature
+                .id
+                .as_ref()
+                .map_or_else(|| format!("step {step} index {index}"), |id| id.to_string());
+            match compile_placed(&feature.placed, trees, resolver, corpus) {
+                Ok(nested) => compiled.push(nested),
+                Err(error) if error.is_unsupported() => {
+                    tracing::warn!(feature = %name, %error, "the feature places nothing");
+                    compiled.push(Nested {
+                        placement: Vec::new(),
+                        generator: None,
+                    });
+                }
+                Err(error) => return Err(error.within(name)),
+            }
+        }
+        steps.push(compiled);
+    }
+    Ok(steps)
+}
+
 impl FeatureProgram {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one pass reports an unresolved asset where the build reaches it"
-    )]
     pub fn build(
         tables: &FeatureTables,
         corpus: &LoadedFeatures,
@@ -357,29 +385,7 @@ impl FeatureProgram {
             &corpus.block_state_providers,
         )?;
         let trees = Arc::new(build_tree_tables(&resolver).map_err(|e| e.within("tree tables"))?);
-        let mut steps = Vec::with_capacity(tables.features.steps.len());
-
-        for (step, features) in tables.features.steps.iter().enumerate() {
-            let mut compiled = Vec::with_capacity(features.len());
-            for (index, feature) in features.iter().enumerate() {
-                let name = feature
-                    .id
-                    .as_ref()
-                    .map_or_else(|| format!("step {step} index {index}"), |id| id.to_string());
-                match compile_placed(&feature.placed, &trees, &resolver, corpus) {
-                    Ok(nested) => compiled.push(nested),
-                    Err(error) if error.is_unsupported() => {
-                        tracing::warn!(feature = %name, %error, "the feature places nothing");
-                        compiled.push(Nested {
-                            placement: Vec::new(),
-                            generator: None,
-                        });
-                    }
-                    Err(error) => return Err(error.within(name)),
-                }
-            }
-            steps.push(compiled);
-        }
+        let mut steps = compile_steps(tables, &trees, &resolver, corpus)?;
         steps.resize_with(steps.len().max(DECORATION_STEPS), Vec::new);
 
         let mut biome_slot = [None; 256];
@@ -2096,13 +2102,8 @@ pub(super) fn union_masks(masks: &[&StateMask]) -> StateMask {
     Arc::new(out)
 }
 
-#[expect(
-    clippy::excessive_nesting,
-    reason = "boolean spelled in place so each state reads as it is looked up"
-)]
 fn mossy_carpet_states(resolver: &Resolver<'_>) -> Compiled<Option<MossyCarpetStates>> {
     const BLOCK: Block = Block::PaleMossCarpet;
-    const SIDES: [WallSide; 3] = [WallSide::None, WallSide::Low, WallSide::Tall];
     const FACES: [&str; 4] = ["north", "east", "south", "west"];
 
     let text = |side: WallSide| match side {
@@ -2113,32 +2114,30 @@ fn mossy_carpet_states(resolver: &Resolver<'_>) -> Compiled<Option<MossyCarpetSt
 
     let mut by_shape = [VoxelId::default(); SHAPE_COUNT];
     let mut by_state = FxHashMap::default();
-    for base in [false, true] {
-        for north in SIDES {
-            for east in SIDES {
-                for south in SIDES {
-                    for west in SIDES {
-                        let shape = CarpetShape {
-                            base,
-                            sides: [north, east, south, west],
-                        };
-                        let mut properties = vec![("bottom", if base { "true" } else { "false" })];
-                        properties.extend(
-                            FACES
-                                .iter()
-                                .zip(shape.sides)
-                                .map(|(face, side)| (*face, text(side))),
-                        );
-                        let state = missing(
-                            state_of(resolver.blocks, BLOCK.id(), &properties),
-                            BLOCK.as_static_str(),
-                        )?;
-                        by_shape[shape.index()] = state;
-                        by_state.insert(state.0, shape);
-                    }
-                }
-            }
-        }
+    for index in 0..SHAPE_COUNT {
+        let side = |place: u32| match index / 3usize.pow(place) % 3 {
+            0 => WallSide::None,
+            1 => WallSide::Low,
+            _ => WallSide::Tall,
+        };
+        let base = index >= SHAPE_COUNT / 2;
+        let shape = CarpetShape {
+            base,
+            sides: [side(3), side(2), side(1), side(0)],
+        };
+        let mut properties = vec![("bottom", if base { "true" } else { "false" })];
+        properties.extend(
+            FACES
+                .iter()
+                .zip(shape.sides)
+                .map(|(face, side)| (*face, text(side))),
+        );
+        let state = missing(
+            state_of(resolver.blocks, BLOCK.id(), &properties),
+            BLOCK.as_static_str(),
+        )?;
+        by_shape[shape.index()] = state;
+        by_state.insert(state.0, shape);
     }
 
     let mut attaches = Vec::with_capacity(4);

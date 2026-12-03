@@ -163,9 +163,12 @@ impl TestWorld {
 
     pub fn check_against_reference(&self) {
         let reference = Reference::compute(&self.world, self.min(), self.max());
-        if let Some(diff) = reference.diff(&self.world) {
-            panic!("engine disagrees with the reference solver: {diff}");
-        }
+        let diff = reference.diff(&self.world);
+        assert!(
+            diff.is_none(),
+            "engine disagrees with the reference solver: {}",
+            diff.unwrap_or_default()
+        );
     }
 }
 
@@ -180,11 +183,13 @@ pub struct Reference {
     pub sky: Vec<u8>,
 }
 
+fn cells(min: BlockPos, max: BlockPos) -> impl Iterator<Item = BlockPos> {
+    (min.y..=max.y).flat_map(move |y| {
+        (min.z..=max.z).flat_map(move |z| (min.x..=max.x).map(move |x| BlockPos::new(x, y, z)))
+    })
+}
+
 impl Reference {
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "computes the sky and block light of every cell by brute force over the region"
-    )]
     pub fn compute(world: &LightWorld, min: BlockPos, max: BlockPos) -> Self {
         let registry = world.registry().clone();
         let dim = (max.x - min.x + 1, max.y - min.y + 1, max.z - min.z + 1);
@@ -201,60 +206,46 @@ impl Reference {
 
         let top = world.bounds().max_light_y();
         let mut sky_source = vec![false; count];
-        for y in min.y..=max.y {
-            for z in min.z..=max.z {
-                for x in min.x..=max.x {
-                    let mut open = true;
-                    for scan_y in y..top {
-                        let below = world.block_at(BlockPos::new(x, scan_y, z));
-                        let above = world.block_at(BlockPos::new(x, scan_y + 1, z));
-                        if registry.breaks_sky_column(above, below) {
-                            open = false;
-                            break;
-                        }
-                    }
-                    sky_source[idx(BlockPos::new(x, y, z))] = open;
-                }
-            }
+        for p in cells(min, max) {
+            let open = !(p.y..top).any(|scan_y| {
+                let below = world.block_at(BlockPos::new(p.x, scan_y, p.z));
+                let above = world.block_at(BlockPos::new(p.x, scan_y + 1, p.z));
+                registry.breaks_sky_column(above, below)
+            });
+            sky_source[idx(p)] = open;
         }
 
         let mut block = vec![0u8; count];
         let mut sky = vec![0u8; count];
         loop {
             let mut changed = false;
-            for y in min.y..=max.y {
-                for z in min.z..=max.z {
-                    for x in min.x..=max.x {
-                        let p = BlockPos::new(x, y, z);
-                        let i = idx(p);
-                        let here = world.block_at(p);
-                        let mut best_block = registry.emission(here).get();
-                        let mut best_sky = if sky_source[i] { 15 } else { 0 };
+            for p in cells(min, max) {
+                let i = idx(p);
+                let here = world.block_at(p);
+                let mut best_block = registry.emission(here).get();
+                let mut best_sky = if sky_source[i] { 15 } else { 0 };
 
-                        for dir in Direction::all() {
-                            let q = offset(p, dir);
-                            if !inside(q) {
-                                continue;
-                            }
-                            let neighbour = world.block_at(q);
-                            let Some(cost) = registry.attenuation(neighbour, here, dir.opposite())
-                            else {
-                                continue;
-                            };
-                            let j = idx(q);
-                            best_block = best_block.max(block[j].saturating_sub(cost));
-                            best_sky = best_sky.max(sky[j].saturating_sub(cost));
-                        }
-
-                        if best_block > block[i] {
-                            block[i] = best_block;
-                            changed = true;
-                        }
-                        if best_sky > sky[i] {
-                            sky[i] = best_sky;
-                            changed = true;
-                        }
+                for dir in Direction::all() {
+                    let q = offset(p, dir);
+                    if !inside(q) {
+                        continue;
                     }
+                    let neighbour = world.block_at(q);
+                    let Some(cost) = registry.attenuation(neighbour, here, dir.opposite()) else {
+                        continue;
+                    };
+                    let j = idx(q);
+                    best_block = best_block.max(block[j].saturating_sub(cost));
+                    best_sky = best_sky.max(sky[j].saturating_sub(cost));
+                }
+
+                if best_block > block[i] {
+                    block[i] = best_block;
+                    changed = true;
+                }
+                if best_sky > sky[i] {
+                    sky[i] = best_sky;
+                    changed = true;
                 }
             }
             if !changed {

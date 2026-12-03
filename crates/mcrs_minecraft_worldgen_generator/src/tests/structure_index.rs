@@ -217,8 +217,11 @@ fn assert_tiles_agree(index: &StructureIndex, centre: ColumnPos) -> (usize, usiz
         let new = index.reaching(column, |tile| tiles[&tile].as_slice());
         assert_eq!(new, index.starts_reaching(column), "{column:?}");
         assert_eq!(
-            index.beard_from(column, &new),
-            index.beard(column),
+            index.beard_from(column, new.iter().map(|(_, start)| start)),
+            index.beard_from(
+                column,
+                index.starts_reaching(column).iter().map(|(_, start)| start)
+            ),
             "{column:?}"
         );
         crowded += usize::from(new.len() >= 2);

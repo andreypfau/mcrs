@@ -94,14 +94,58 @@ pub(super) struct Dump {
     pub(super) cases: Vec<DumpCase>,
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "reads the oracle's dump section by section in the order it was written"
-)]
+fn read_vec3(r: &mut bytes::Bytes) -> [i32; 3] {
+    [r.get_i32_le(), r.get_i32_le(), r.get_i32_le()]
+}
+
+fn read_placement(r: &mut bytes::Bytes) -> DumpPlacement {
+    let floor = r.get_u8();
+    let seed = r.get_i64_le();
+    let template_drawn = dump_string(r);
+    let rotation_drawn = r.get_u8();
+    let pos = read_vec3(r);
+    let placed = r.get_u8() == 1;
+    let count = r.get_u32_le();
+    let hash = r.get_u64_le();
+    let full = (r.get_u8() == 1).then(|| {
+        (0..count)
+            .map(|_| {
+                let pos = read_vec3(r);
+                (pos, r.get_u32_le())
+            })
+            .collect()
+    });
+    let entities = (0..r.get_u32_le())
+        .map(|_| {
+            let pos = read_vec3(r);
+            let type_id = dump_string(r);
+            let len = r.get_u32_le() as usize;
+            let bytes = r.copy_to_bytes(len);
+            let nbt = Nbt::read(&mut NbtReadHelper::new(Cursor::new(&bytes[..])))
+                .unwrap_or_else(|e| panic!("block entity at {pos:?}: {e}"))
+                .root_tag;
+            DumpEntity { pos, type_id, nbt }
+        })
+        .collect();
+    let rng = [r.get_i64_le(), r.get_i64_le()];
+    DumpPlacement {
+        floor,
+        seed,
+        template_drawn,
+        rotation_drawn,
+        pos,
+        placed,
+        count,
+        hash,
+        full,
+        entities,
+        rng,
+    }
+}
+
 fn read_dump() -> Dump {
     let source = fixture("template_placement");
     let mut r = bytes::Bytes::from(source.dump(MAGIC));
-    let vec3 = |r: &mut bytes::Bytes| [r.get_i32_le(), r.get_i32_le(), r.get_i32_le()];
     let types = (0..r.get_u32_le()).map(|_| dump_string(&mut r)).collect();
     let blocks = (0..r.get_u32_le())
         .map(|_| (dump_string(&mut r), dump_string(&mut r), r.get_u8() == 1))
@@ -121,62 +165,19 @@ fn read_dump() -> Dump {
             let rotation = r.get_u8();
             let liquid = r.get_u8();
             let mirror = r.get_u8();
-            let pivot = vec3(&mut r);
-            let position = vec3(&mut r);
-            let reference = vec3(&mut r);
+            let pivot = read_vec3(&mut r);
+            let position = read_vec3(&mut r);
+            let reference = read_vec3(&mut r);
             let clip = (r.get_u8() == 1).then(|| {
-                let min = vec3(&mut r);
-                let max = vec3(&mut r);
+                let min = read_vec3(&mut r);
+                let max = read_vec3(&mut r);
                 BoundingBox {
                     min: IVec3::from_array(min).into(),
                     max: IVec3::from_array(max).into(),
                 }
             });
             let placements = (0..r.get_u32_le())
-                .map(|_| {
-                    let floor = r.get_u8();
-                    let seed = r.get_i64_le();
-                    let template_drawn = dump_string(&mut r);
-                    let rotation_drawn = r.get_u8();
-                    let pos = vec3(&mut r);
-                    let placed = r.get_u8() == 1;
-                    let count = r.get_u32_le();
-                    let hash = r.get_u64_le();
-                    let full = (r.get_u8() == 1).then(|| {
-                        (0..count)
-                            .map(|_| {
-                                let pos = vec3(&mut r);
-                                (pos, r.get_u32_le())
-                            })
-                            .collect()
-                    });
-                    let entities = (0..r.get_u32_le())
-                        .map(|_| {
-                            let pos = vec3(&mut r);
-                            let type_id = dump_string(&mut r);
-                            let len = r.get_u32_le() as usize;
-                            let bytes = r.copy_to_bytes(len);
-                            let nbt = Nbt::read(&mut NbtReadHelper::new(Cursor::new(&bytes[..])))
-                                .unwrap_or_else(|e| panic!("block entity at {pos:?}: {e}"))
-                                .root_tag;
-                            DumpEntity { pos, type_id, nbt }
-                        })
-                        .collect();
-                    let rng = [r.get_i64_le(), r.get_i64_le()];
-                    DumpPlacement {
-                        floor,
-                        seed,
-                        template_drawn,
-                        rotation_drawn,
-                        pos,
-                        placed,
-                        count,
-                        hash,
-                        full,
-                        entities,
-                        rng,
-                    }
-                })
+                .map(|_| read_placement(&mut r))
                 .collect();
             DumpCase {
                 kind,
@@ -351,7 +352,50 @@ struct Outcome {
     rng: [i64; 2],
 }
 
-#[expect(clippy::too_many_lines, reason = "reports every difference as a line")]
+fn entity_fault(label: &str, expected: &DumpPlacement, got: &Outcome) -> Option<String> {
+    let mut ours: Vec<&GeneratedBlockEntity> = got.entities.iter().collect();
+    ours.sort_by_key(|entity| entity.position().to_array());
+    if ours.len() != expected.entities.len() {
+        return Some(format!(
+            "block entities: want {} ({}), got {} ({})",
+            expected.entities.len(),
+            expected
+                .entities
+                .iter()
+                .map(|entity| format!("{} at {:?}", entity.type_id, entity.pos))
+                .collect::<Vec<_>>()
+                .join(", "),
+            ours.len(),
+            ours.iter()
+                .map(|entity| format!("{} at {:?}", id_of(entity), entity.position().to_array()))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    for (theirs, mine) in expected.entities.iter().zip(&ours) {
+        let encoded = to_nbt_compound(mine).unwrap_or_else(|e| panic!("{label}: {e}"));
+        if encoded.get_string("id") != Some(theirs.type_id.as_str())
+            || mine.position().to_array() != theirs.pos
+        {
+            return Some(format!(
+                "block entity: want {} at {:?}, got {} at {:?}",
+                theirs.type_id,
+                theirs.pos,
+                id_of(mine),
+                mine.position().to_array()
+            ));
+        }
+        let (want, got) = (canonical(&theirs.nbt), canonical(&encoded));
+        if want != got {
+            return Some(format!(
+                "block entity {} at {:?}:\n  want {want:?}\n  got  {got:?}",
+                theirs.type_id, theirs.pos
+            ));
+        }
+    }
+    None
+}
+
 fn compare(label: &str, expected: &DumpPlacement, got: &Outcome) -> Vec<String> {
     let mut faults = Vec::new();
     let fault = |faults: &mut Vec<String>, what: String| faults.push(format!("{label}: {what}"));
@@ -409,61 +453,8 @@ fn compare(label: &str, expected: &DumpPlacement, got: &Outcome) -> Vec<String> 
         fault(&mut faults, "hash differs with the same count".to_owned());
     }
 
-    let mut ours: Vec<&GeneratedBlockEntity> = got.entities.iter().collect();
-    ours.sort_by_key(|entity| entity.position().to_array());
-    if ours.len() != expected.entities.len() {
-        fault(
-            &mut faults,
-            format!(
-                "block entities: want {} ({}), got {} ({})",
-                expected.entities.len(),
-                expected
-                    .entities
-                    .iter()
-                    .map(|entity| format!("{} at {:?}", entity.type_id, entity.pos))
-                    .collect::<Vec<_>>()
-                    .join(", "),
-                ours.len(),
-                ours.iter()
-                    .map(|entity| format!(
-                        "{} at {:?}",
-                        id_of(entity),
-                        entity.position().to_array()
-                    ))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        );
-    } else {
-        for (theirs, mine) in expected.entities.iter().zip(&ours) {
-            let encoded = to_nbt_compound(mine).unwrap_or_else(|e| panic!("{label}: {e}"));
-            if encoded.get_string("id") != Some(theirs.type_id.as_str())
-                || mine.position().to_array() != theirs.pos
-            {
-                fault(
-                    &mut faults,
-                    format!(
-                        "block entity: want {} at {:?}, got {} at {:?}",
-                        theirs.type_id,
-                        theirs.pos,
-                        id_of(mine),
-                        mine.position().to_array()
-                    ),
-                );
-                break;
-            }
-            let (want, got) = (canonical(&theirs.nbt), canonical(&encoded));
-            if want != got {
-                fault(
-                    &mut faults,
-                    format!(
-                        "block entity {} at {:?}:\n  want {want:?}\n  got  {got:?}",
-                        theirs.type_id, theirs.pos
-                    ),
-                );
-                break;
-            }
-        }
+    if let Some(what) = entity_fault(label, expected, got) {
+        fault(&mut faults, what);
     }
     if got.rng != expected.rng {
         fault(

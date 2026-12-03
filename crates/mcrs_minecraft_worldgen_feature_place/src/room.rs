@@ -33,10 +33,6 @@ pub struct CompiledBonusChest {
     pub chest: VoxelId,
     pub torch: VoxelId,
 }
-#[expect(
-    clippy::excessive_nesting,
-    reason = "per-cell draw inline keeps the random draws in sequence"
-)]
 pub fn place_monster_room<W: WorldGenVolume>(
     config: &CompiledMonsterRoom,
     volume: &mut W,
@@ -78,18 +74,7 @@ pub fn place_monster_room<W: WorldGenVolume>(
                 let pos = origin + IVec3::new(dx, dy, dz);
                 let state = volume.get(pos);
                 if dx == min_x || dy == -1 || dz == min_z || dx == max_x || dy == 4 || dz == max_z {
-                    if pos.y >= min_y && !volume.holds(&volume.world().solid, pos + IVec3::NEG_Y) {
-                        volume.set(pos, volume.world().cave_air);
-                    } else if holds(&volume.world().solid, state)
-                        && !holds(&config.chest_states, state)
-                    {
-                        let state = if dy == -1 && rng.next_i32_bound(4) != 0 {
-                            config.mossy_cobblestone
-                        } else {
-                            config.cobblestone
-                        };
-                        volume.set_unless(&config.cannot_replace, pos, state);
-                    }
+                    place_room_wall(config, volume, rng, pos, state, dy, min_y);
                 } else if !holds(&config.chest_states, state)
                     && !holds(&config.spawner_states, state)
                 {
@@ -226,6 +211,27 @@ pub fn place_bonus_chest<W: WorldGenVolume>(
         }
     }
     false
+}
+
+fn place_room_wall<W: WorldGenVolume>(
+    config: &CompiledMonsterRoom,
+    volume: &mut W,
+    rng: &mut WorldgenRandom,
+    pos: BlockPos,
+    state: VoxelId,
+    dy: i32,
+    min_y: i32,
+) {
+    if pos.y >= min_y && !volume.holds(&volume.world().solid, pos + IVec3::NEG_Y) {
+        volume.set(pos, volume.world().cave_air);
+    } else if holds(&volume.world().solid, state) && !holds(&config.chest_states, state) {
+        let state = if dy == -1 && rng.next_i32_bound(4) != 0 {
+            config.mossy_cobblestone
+        } else {
+            config.cobblestone
+        };
+        volume.set_unless(&config.cannot_replace, pos, state);
+    }
 }
 
 #[cfg(test)]

@@ -10,10 +10,6 @@ pub struct OreConfig {
     pub size: i32,
 }
 
-#[expect(
-    clippy::excessive_nesting,
-    reason = "follows back2beta's ore blob loops over x, y and z with the target test inline"
-)]
 pub fn place_beta_ore<V: BlockVolumeMut, R: Random>(
     config: &OreConfig,
     origin: BlockPos,
@@ -48,30 +44,39 @@ pub fn place_beta_ore<V: BlockVolumeMut, R: Random>(
         let d10 = sin_step * d9 + 1.0;
         let d11 = sin_step * d9 + 1.0;
 
-        let i1 = (d6 - d10 / 2.0).floor() as i32;
-        let j1 = (d7 - d11 / 2.0).floor() as i32;
-        let k1 = (d8 - d10 / 2.0).floor() as i32;
-        let l1 = (d6 + d10 / 2.0).floor() as i32;
-        let i2 = (d7 + d11 / 2.0).floor() as i32;
-        let j2 = (d8 + d10 / 2.0).floor() as i32;
+        fill_blob(config, volume, [d6, d7, d8], [d10, d11]);
+    }
+}
 
-        for k2 in i1..=l1 {
-            let d12 = (k2 as f64 + 0.5 - d6) / (d10 / 2.0);
-            if d12 * d12 >= 1.0 {
+fn fill_blob<V: BlockVolumeMut>(
+    config: &OreConfig,
+    volume: &mut V,
+    [d6, d7, d8]: [f64; 3],
+    [d10, d11]: [f64; 2],
+) {
+    let i1 = (d6 - d10 / 2.0).floor() as i32;
+    let j1 = (d7 - d11 / 2.0).floor() as i32;
+    let k1 = (d8 - d10 / 2.0).floor() as i32;
+    let l1 = (d6 + d10 / 2.0).floor() as i32;
+    let i2 = (d7 + d11 / 2.0).floor() as i32;
+    let j2 = (d8 + d10 / 2.0).floor() as i32;
+
+    for k2 in i1..=l1 {
+        let d12 = (k2 as f64 + 0.5 - d6) / (d10 / 2.0);
+        if d12 * d12 >= 1.0 {
+            continue;
+        }
+        for l2 in j1..=i2 {
+            let d13 = (l2 as f64 + 0.5 - d7) / (d11 / 2.0);
+            if d12 * d12 + d13 * d13 >= 1.0 {
                 continue;
             }
-            for l2 in j1..=i2 {
-                let d13 = (l2 as f64 + 0.5 - d7) / (d11 / 2.0);
-                if d12 * d12 + d13 * d13 >= 1.0 {
-                    continue;
-                }
-                for i3 in k1..=j2 {
-                    let d14 = (i3 as f64 + 0.5 - d8) / (d10 / 2.0);
-                    if d12 * d12 + d13 * d13 + d14 * d14 < 1.0 {
-                        let at = BlockPos::new(k2, l2, i3);
-                        if volume.block(at) == Ok(config.target) {
-                            let _ = volume.set_block(at, config.state);
-                        }
+            for i3 in k1..=j2 {
+                let d14 = (i3 as f64 + 0.5 - d8) / (d10 / 2.0);
+                if d12 * d12 + d13 * d13 + d14 * d14 < 1.0 {
+                    let at = BlockPos::new(k2, l2, i3);
+                    if volume.block(at) == Ok(config.target) {
+                        let _ = volume.set_block(at, config.state);
                     }
                 }
             }

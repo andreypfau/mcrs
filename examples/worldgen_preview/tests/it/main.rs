@@ -89,8 +89,7 @@ fn run_area(case: &str, extra: &[&str]) -> PathBuf {
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets"))
         .arg("--vanilla")
         .arg(vanilla_dir())
-        .args(["--seed", "2", "--from", "0,0", "--to", "0,0", "--out"])
-        .arg(root.join("out"))
+        .args(["--seed", "2", "--from", "0,0", "--to", "0,0"])
         .args(extra)
         .output()
         .expect("the preview runs");
@@ -123,22 +122,26 @@ fn the_world_flag_writes_the_area_as_a_region_file() {
 }
 
 #[test]
-fn the_climate_flag_writes_every_signal_on_the_grid() {
+fn the_climate_flag_alone_writes_every_signal_on_the_grid() {
     let file = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
         .join("worldgen_preview")
         .join("climate_run")
         .join("climate.json");
     let arguments = [
+        "--from",
+        "-32,-32",
+        "--to",
+        "31,31",
         "--climate",
         file.to_str().expect("a utf-8 path"),
         "--climate-step",
-        "8",
+        "64",
     ];
     run_area("climate_run", &arguments);
     let climate: Climate =
         serde_json::from_slice(&fs::read(&file).expect("the climate file")).expect("JSON");
-    assert_eq!((climate.x0, climate.z0), (0, 0));
-    assert_eq!((climate.nx, climate.nz, climate.step), (2, 2, 8));
+    assert_eq!((climate.x0, climate.z0), (-512, -512));
+    assert_eq!((climate.nx, climate.nz, climate.step), (16, 16, 64));
     assert_eq!(climate.signals.len(), 6);
     for (name, values) in &climate.signals {
         assert_eq!(values.len(), climate.nx * climate.nz, "{name}");

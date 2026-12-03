@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::mem;
+use std::num::NonZeroUsize;
 
 use bevy_ecs::entity::Entity;
 use bevy_ecs::resource::Resource;
@@ -16,11 +17,18 @@ use mcrs_voxel::{ColumnPos, SectionPos};
 use rustc_hash::FxHashMap;
 
 use crate::generation_input::GenerationInput;
-use crate::generation_stage::{GenerationStage, SchedulerConfig, init_chunk_task_pool};
+use crate::generation_stage::{GenerationStage, SchedulerConfig, available_threads};
 
-#[derive(Resource, Default)]
+#[derive(Resource)]
 pub struct WorldGeneration {
     worlds: BTreeMap<Entity, WorldStage>,
+    threads_per_dimension: NonZeroUsize,
+}
+
+impl Default for WorldGeneration {
+    fn default() -> Self {
+        Self::with_threads(available_threads())
+    }
 }
 
 struct WorldStage {
@@ -31,6 +39,13 @@ struct WorldStage {
 }
 
 impl WorldGeneration {
+    pub(crate) fn with_threads(threads_per_dimension: NonZeroUsize) -> Self {
+        Self {
+            worlds: BTreeMap::new(),
+            threads_per_dimension,
+        }
+    }
+
     pub async fn answered(&mut self) {
         for stage in self.worlds.values_mut() {
             stage.link.answered().await;
@@ -69,22 +84,23 @@ pub(crate) fn build_world_generation(
     };
     let first = build.type_config.min_y >> SectionPos::BITS;
     let count = i32::try_from(build.type_config.section_count).unwrap_or(0);
-    let config = SchedulerConfig::default();
-    init_chunk_task_pool(&config);
+    let mut generation = host.get_resource_or_init::<WorldGeneration>();
+    let config = SchedulerConfig {
+        num_threads: generation.threads_per_dimension.get(),
+        ..SchedulerConfig::default()
+    };
     let rows = first..first.saturating_add(count);
     let mut link = Link::new(GenerationStage::new(config, rows), Placement::Thread);
     link.send(GenerationInput::Context(Box::new(fill.clone())));
-    host.get_resource_or_init::<WorldGeneration>()
-        .worlds
-        .insert(
-            label,
-            WorldStage {
-                link,
-                askers: FxHashMap::default(),
-                views: ForeignViews::default(),
-                views_changed: false,
-            },
-        );
+    generation.worlds.insert(
+        label,
+        WorldStage {
+            link,
+            askers: FxHashMap::default(),
+            views: ForeignViews::default(),
+            views_changed: false,
+        },
+    );
 }
 
 pub(crate) fn generates_worlds(generation: Res<WorldGeneration>) -> bool {

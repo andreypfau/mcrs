@@ -1,3 +1,4 @@
+use mcrs_minecraft_worldgen_density::aquifer_memory::AquiferMemory;
 use mcrs_minecraft_worldgen_testing::worldgen_dir;
 use std::sync::Arc;
 
@@ -31,7 +32,7 @@ fn y_sections() -> Vec<i32> {
 
 fn stone_column() -> (ColumnBlocks, VoxelId, VoxelId) {
     let sections = y_sections();
-    let column = ColumnBlocks::new(&sections);
+    let mut column = ColumnBlocks::new(&sections);
     let stone: VoxelId = corpus()
         .default_state("minecraft:stone")
         .unwrap()
@@ -87,7 +88,6 @@ fn the_tiled_sources_match_point_sampling() {
 }
 
 #[test]
-#[expect(clippy::excessive_nesting, reason = "a miss names its height")]
 fn carving_an_overworld_column_frees_space_and_spares_bedrock() {
     let router = build_settings_router("overworld", 12345);
     let table = CarverBiomeTable::from_climate(Preset::Overworld.parameter_list(), carvers_of);
@@ -97,10 +97,10 @@ fn carving_an_overworld_column_frees_space_and_spares_bedrock() {
 
     let mut carved_columns = 0;
     for chunk_x in 0..3 {
-        let (column, stone, bedrock) = stone_column();
+        let (mut column, stone, bedrock) = stone_column();
         let mut cells = AquiferCells::default();
         apply_modern_carvers(
-            &column,
+            &mut column,
             chunk_x,
             0,
             12345,
@@ -109,40 +109,53 @@ fn carving_an_overworld_column_frees_space_and_spares_bedrock() {
             &table,
             overworld_height(),
             &block_ids,
-            &mut column_fluid_field(&router, &mut cells, chunk_x * 16, 0),
+            &mut column_fluid_field(
+                &router,
+                &mut cells,
+                chunk_x * 16,
+                0,
+                &mut AquiferMemory::default(),
+            ),
         );
 
         let mut oracle_cells = AquiferCells::default();
-        let mut oracle = column_fluid_field(&router, &mut oracle_cells, chunk_x * 16, 0);
+        let mut oracle = column_fluid_field(
+            &router,
+            &mut oracle_cells,
+            chunk_x * 16,
+            0,
+            &mut AquiferMemory::default(),
+        );
         let mut oracle_ws = Workspace::new();
         let mut barrier = point_barrier(&router, &mut oracle_ws);
         let mut freed = 0;
-        for (index, &section_y) in sections.iter().enumerate() {
-            for y in 0..16 {
-                for z in 0..16 {
-                    for x in 0..16 {
-                        let world_y = section_y * 16 + y;
-                        let state = column.get(x, world_y, z).unwrap();
-                        if world_y <= -60 {
-                            assert_eq!(state, bedrock, "bedrock carved at Y {world_y}");
-                            continue;
-                        }
-                        if state == stone {
-                            continue;
-                        }
-                        freed += 1;
-                        let expected =
-                            oracle.substance(chunk_x * 16 + x, world_y, z, 0.0, &mut barrier);
-                        assert_eq!(
-                            Some(state),
-                            expected,
-                            "wrong substance at Y {world_y} of section {index}"
-                        );
-                        assert!(
-                            world_y <= -64 + 384 - 1 - 7,
-                            "carved into the protected top at Y {world_y}"
-                        );
+        let heights = sections
+            .iter()
+            .enumerate()
+            .flat_map(|(index, &section_y)| (0..16).map(move |y| (index, section_y * 16 + y)));
+        for (index, world_y) in heights {
+            for z in 0..16 {
+                for x in 0..16 {
+                    let state = column.get(x, world_y, z).unwrap();
+                    if world_y <= -60 {
+                        assert_eq!(state, bedrock, "bedrock carved at Y {world_y}");
+                        continue;
                     }
+                    if state == stone {
+                        continue;
+                    }
+                    freed += 1;
+                    let expected =
+                        oracle.substance(chunk_x * 16 + x, world_y, z, 0.0, &mut barrier);
+                    assert_eq!(
+                        Some(state),
+                        expected,
+                        "wrong substance at Y {world_y} of section {index}"
+                    );
+                    assert!(
+                        world_y <= -64 + 384 - 1 - 7,
+                        "carved into the protected top at Y {world_y}"
+                    );
                 }
             }
         }

@@ -1,5 +1,3 @@
-#![expect(clippy::expect_used, reason = "a bench reports a failure by panicking")]
-
 use std::hint::black_box;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -167,8 +165,10 @@ fn world(stone: BlockStateId, grass: BlockStateId, table: &RandomTickTable) -> W
 }
 
 fn random_ticks(c: &mut Criterion) {
-    let stone = BlockStateId::checked(1, 3).expect("a state of the table");
-    let grass = BlockStateId::checked(2, 3).expect("a state of the table");
+    let (Some(stone), Some(grass)) = (BlockStateId::checked(1, 3), BlockStateId::checked(2, 3))
+    else {
+        return;
+    };
     let table = RandomTickTable::new([grass], |_| RandomTicks::BLOCK);
     let mut world = world(stone, grass, &table);
     let behaviour = Counted::default();

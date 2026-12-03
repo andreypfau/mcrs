@@ -1,7 +1,11 @@
 use crate::ColumnBiomes;
+use crate::ColumnCaches;
+use crate::generation_planner::{ColumnCarving, GenerationPlanner, PlanCarving, PlanInputs};
+use crate::modern_carvers::SourceWindow;
 use mcrs_voxel::LocalPos;
 use std::collections::BTreeMap;
 
+use mcrs_minecraft_chunk::VoxelId;
 use mcrs_minecraft_chunk::palette::{BiomePalette, BlockPalette};
 use mcrs_minecraft_random::Random;
 use mcrs_minecraft_random::legacy::LegacyRandom;
@@ -13,6 +17,7 @@ use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_density::router::NoiseRouter;
 use mcrs_voxel::BlockPos;
 use mcrs_voxel::BlockStateId;
+use mcrs_voxel::ColumnPos;
 
 use super::beta_surface::build_beta_biome_source;
 use super::beta_surface_capture::{ColumnFixture, load_corpus};
@@ -21,7 +26,6 @@ use super::counting_rng::CountingRng;
 use crate::ColumnBlocks;
 use crate::modern_carvers::CarverBiomeTable;
 use crate::stages::extent;
-use crate::task::CancellationToken;
 use crate::{BetaCaveBlockIds, apply_beta_carvers, apply_beta_surface, generate_column};
 
 fn modern_id_for_beta(beta_id: u8) -> BlockStateId {
@@ -97,8 +101,35 @@ fn beta_id_for_modern(modern: BlockStateId) -> u8 {
     0
 }
 
+fn window_of(
+    router: &NoiseRouter,
+    world_seed: i64,
+    table: &CarverBiomeTable,
+    chunk_x: i32,
+    chunk_z: i32,
+) -> SourceWindow {
+    let inputs = PlanInputs {
+        router,
+        world_seed,
+        height: extent(router),
+        carving: PlanCarving::Windows(table),
+        structures: None,
+    };
+    match GenerationPlanner::default()
+        .plan_now(
+            &inputs,
+            ColumnPos::new(chunk_x, chunk_z),
+            &mut Workspace::new(),
+        )
+        .map(|plan| plan.carving)
+    {
+        Some(ColumnCarving::Window(window)) => window,
+        _ => SourceWindow::default(),
+    }
+}
+
 fn carve(
-    column: &ColumnBlocks,
+    column: &mut ColumnBlocks,
     chunk_x: i32,
     chunk_z: i32,
     world_seed: i64,
@@ -110,9 +141,8 @@ fn carve(
         chunk_x,
         chunk_z,
         world_seed,
-        router,
-        &mut Workspace::new(),
         table,
+        &window_of(router, world_seed, table, chunk_x, chunk_z),
         extent(router),
         &BetaCaveBlockIds::resolve(super::corpus()),
     );
@@ -165,7 +195,6 @@ mod exhaustive {
         biome_source: BiomeSource,
         table: CarverBiomeTable,
         y_sections: Vec<i32>,
-        cancel: CancellationToken,
     }
 
     impl BetaPipeline {
@@ -176,7 +205,6 @@ mod exhaustive {
                 table: crate::tests::beta_carver_table(&biome_source),
                 biome_source,
                 y_sections: (0..8).collect(),
-                cancel: CancellationToken::new(),
             }
         }
 
@@ -191,12 +219,12 @@ mod exhaustive {
                 &self.y_sections,
                 &self.router,
                 &ColumnBiomes::new(Some(&self.biome_source), None, None).unwrap(),
-                &self.cancel,
+                &mut ColumnCaches::default(),
             );
             let mut rng = crate::beta_surface_rng(chunk_x, chunk_z);
-            let column = ColumnBlocks::from_sections(&sections, &self.y_sections);
+            let mut column = ColumnBlocks::from_sections(&sections, &self.y_sections);
             apply_beta_surface(
-                &column,
+                &mut column,
                 chunk_x * 16,
                 chunk_z * 16,
                 &self.router,
@@ -205,9 +233,9 @@ mod exhaustive {
                 &mut rng,
             );
             column.write_back(&mut sections);
-            let column = ColumnBlocks::from_sections(&sections, &self.y_sections);
+            let mut column = ColumnBlocks::from_sections(&sections, &self.y_sections);
             carve(
-                &column,
+                &mut column,
                 chunk_x,
                 chunk_z,
                 self.router.world_seed as i64,
@@ -219,12 +247,63 @@ mod exhaustive {
         }
     }
 
+    type ColumnMismatches = Vec<(i32, u8, u8)>;
+
+    fn write_pre_cave(
+        sections: &mut [Option<(BlockPalette, BiomePalette)>],
+        y_sections: &[i32],
+        fix_col: &ColumnFixture,
+        local_x: i32,
+        local_z: i32,
+    ) {
+        for (si, &sy) in y_sections.iter().enumerate() {
+            let base_y = sy * 16;
+            let Some(Some((palette, _))) = sections.get_mut(si) else {
+                continue;
+            };
+            for local_y in 0..16i32 {
+                let world_y = base_y + local_y;
+                if world_y < 128 {
+                    let beta_id = fix_col.pre_cave[world_y as usize];
+                    palette.set(
+                        LocalPos::from(BlockPos::new(local_x, local_y, local_z)),
+                        modern_id_for_beta(beta_id).number().into(),
+                    );
+                }
+            }
+        }
+    }
+
+    fn post_cave_mismatches(
+        sections: &[Option<(BlockPalette, BiomePalette)>],
+        y_sections: &[i32],
+        fix_col: &ColumnFixture,
+        local_x: i32,
+        local_z: i32,
+    ) -> ColumnMismatches {
+        let mut col_mismatches = ColumnMismatches::new();
+        for (si, &sy) in y_sections.iter().enumerate() {
+            let Some(Some((palette, _))) = sections.get(si) else {
+                continue;
+            };
+            let base_y = sy * 16;
+            for local_y in 0..16i32 {
+                let world_y = base_y + local_y;
+                if world_y < 128 {
+                    let state =
+                        palette.get(LocalPos::from(BlockPos::new(local_x, local_y, local_z)));
+                    let got = beta_id_for_modern(crate::tests::corpus_state_of(state));
+                    let want = fix_col.post_cave[world_y as usize];
+                    if got != want {
+                        col_mismatches.push((world_y, got, want));
+                    }
+                }
+            }
+        }
+        col_mismatches
+    }
+
     #[test]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one parity gate keeps setup and comparison together"
-    )]
-    #[expect(clippy::excessive_nesting, reason = "a mismatch names its position")]
     fn beta_cave_parity_gate() {
         let corpus = load_corpus();
         let router = build_beta_router();
@@ -242,7 +321,6 @@ mod exhaustive {
         }
 
         let mut total_columns: u64 = 0;
-        type ColumnMismatches = Vec<(i32, u8, u8)>;
         let mut mismatches: Vec<(i32, i32, ColumnMismatches)> = Vec::new();
 
         for ((cx, cz), fixture_cols) in &chunks {
@@ -254,27 +332,12 @@ mod exhaustive {
                 .collect();
 
             for fix_col in fixture_cols.iter() {
-                let local_x = fix_col.wx - block_x;
-                let local_z = fix_col.wz - block_z;
-                for (si, &sy) in y_sections.iter().enumerate() {
-                    let base_y = sy * 16;
-                    if let Some(Some((palette, _))) = sections.get_mut(si) {
-                        for local_y in 0..16i32 {
-                            let world_y = base_y + local_y;
-                            if world_y < 128 {
-                                let beta_id = fix_col.pre_cave[world_y as usize];
-                                palette.set(
-                                    LocalPos::from(BlockPos::new(local_x, local_y, local_z)),
-                                    modern_id_for_beta(beta_id).number().into(),
-                                );
-                            }
-                        }
-                    }
-                }
+                let (local_x, local_z) = (fix_col.wx - block_x, fix_col.wz - block_z);
+                write_pre_cave(&mut sections, &y_sections, fix_col, local_x, local_z);
             }
 
-            let column = ColumnBlocks::from_sections(&sections, &y_sections);
-            carve(&column, *cx, *cz, world_seed, &router, &table);
+            let mut column = ColumnBlocks::from_sections(&sections, &y_sections);
+            carve(&mut column, *cx, *cz, world_seed, &router, &table);
             column.write_back(&mut sections);
 
             for fix_col in fixture_cols.iter() {
@@ -282,24 +345,8 @@ mod exhaustive {
                 let local_x = fix_col.wx - block_x;
                 let local_z = fix_col.wz - block_z;
 
-                let mut col_mismatches = ColumnMismatches::new();
-                for (si, &sy) in y_sections.iter().enumerate() {
-                    if let Some(Some((palette, _))) = sections.get(si) {
-                        let base_y = sy * 16;
-                        for local_y in 0..16i32 {
-                            let world_y = base_y + local_y;
-                            if world_y < 128 {
-                                let state = palette
-                                    .get(LocalPos::from(BlockPos::new(local_x, local_y, local_z)));
-                                let got = beta_id_for_modern(crate::tests::corpus_state_of(state));
-                                let want = fix_col.post_cave[world_y as usize];
-                                if got != want {
-                                    col_mismatches.push((world_y, got, want));
-                                }
-                            }
-                        }
-                    }
-                }
+                let col_mismatches =
+                    post_cave_mismatches(&sections, &y_sections, fix_col, local_x, local_z);
                 if !col_mismatches.is_empty() {
                     mismatches.push((fix_col.wx, fix_col.wz, col_mismatches));
                 }
@@ -360,8 +407,86 @@ mod exhaustive {
         }
     }
 
+    type Sections = [Option<(BlockPalette, BiomePalette)>];
+
+    struct CaveScan {
+        cave_air: bool,
+        lava_below_10: bool,
+    }
+
+    fn surface_y(
+        sections: &Sections,
+        y_sections: &[i32],
+        air: VoxelId,
+        local_x: i32,
+        local_z: i32,
+    ) -> i32 {
+        for si in (0..y_sections.len()).rev() {
+            let sy = y_sections[si];
+            let Some(Some((blocks, _))) = sections.get(si) else {
+                continue;
+            };
+            for local_y in (0..16i32).rev() {
+                if blocks.get(LocalPos::from(BlockPos::new(local_x, local_y, local_z))) != air {
+                    return sy * 16 + local_y;
+                }
+            }
+        }
+        0
+    }
+
+    fn cave_scan(
+        sections: &Sections,
+        y_sections: &[i32],
+        surface_y: i32,
+        air: VoxelId,
+        lava: VoxelId,
+        column: ColumnPos,
+    ) -> CaveScan {
+        let mut scan = CaveScan {
+            cave_air: false,
+            lava_below_10: false,
+        };
+        for (si, &sy) in y_sections.iter().enumerate() {
+            let Some(Some((blocks, _))) = sections.get(si) else {
+                continue;
+            };
+            let base_y = sy * 16;
+            for local_y in 0..16i32 {
+                let world_y = base_y + local_y;
+                if world_y >= surface_y {
+                    continue;
+                }
+                let state = blocks.get(LocalPos::from(BlockPos::new(column.x, local_y, column.z)));
+                if state == air {
+                    scan.cave_air = true;
+                }
+                if state == lava && world_y <= 10 {
+                    scan.lava_below_10 = true;
+                }
+            }
+        }
+        scan
+    }
+
+    fn air_below_32_in(blocks: &BlockPalette, base_y: i32, air: VoxelId) -> usize {
+        let mut count = 0;
+        for local_x in 0..16i32 {
+            for local_z in 0..16i32 {
+                for local_y in 0..16i32 {
+                    if base_y + local_y >= 32 {
+                        continue;
+                    }
+                    if blocks.get(LocalPos::from(BlockPos::new(local_x, local_y, local_z))) == air {
+                        count += 1;
+                    }
+                }
+            }
+        }
+        count
+    }
+
     #[test]
-    #[expect(clippy::excessive_nesting, reason = "per-cell test inline in one scan")]
     fn generate_column_beta_has_caves() {
         let pipeline = BetaPipeline::new();
         let y_sections = &pipeline.y_sections;
@@ -376,41 +501,11 @@ mod exhaustive {
 
         for local_x in 0..16i32 {
             for local_z in 0..16i32 {
-                let mut surface_y = 0i32;
-                'surface: for si in (0..y_sections.len()).rev() {
-                    let sy = y_sections[si];
-                    if let Some(Some((blocks, _))) = sections.get(si) {
-                        let base_y = sy * 16;
-                        for local_y in (0..16i32).rev() {
-                            if blocks.get(LocalPos::from(BlockPos::new(local_x, local_y, local_z)))
-                                != air
-                            {
-                                surface_y = base_y + local_y;
-                                break 'surface;
-                            }
-                        }
-                    }
-                }
-
-                for (si, &sy) in y_sections.iter().enumerate() {
-                    if let Some(Some((blocks, _))) = sections.get(si) {
-                        let base_y = sy * 16;
-                        for local_y in 0..16i32 {
-                            let world_y = base_y + local_y;
-                            if world_y >= surface_y {
-                                continue;
-                            }
-                            let state = blocks
-                                .get(LocalPos::from(BlockPos::new(local_x, local_y, local_z)));
-                            if state == air {
-                                found_cave_air = true;
-                            }
-                            if state == lava && world_y <= 10 {
-                                found_lava_below_10 = true;
-                            }
-                        }
-                    }
-                }
+                let surface_y = surface_y(&sections, y_sections, air, local_x, local_z);
+                let column = ColumnPos::new(local_x, local_z);
+                let scan = cave_scan(&sections, y_sections, surface_y, air, lava, column);
+                found_cave_air |= scan.cave_air;
+                found_lava_below_10 |= scan.lava_below_10;
             }
         }
 
@@ -425,7 +520,6 @@ mod exhaustive {
     }
 
     #[test]
-    #[expect(clippy::excessive_nesting, reason = "per-cell test inline in one scan")]
     fn beta_real_pipeline_has_cave_air_below_y32() {
         let pipeline = BetaPipeline::new();
         let y_sections = &pipeline.y_sections;
@@ -445,21 +539,7 @@ mod exhaustive {
                         continue;
                     }
                     if let Some(Some((blocks, _))) = sections.get(si) {
-                        for local_x in 0..16i32 {
-                            for local_z in 0..16i32 {
-                                for local_y in 0..16i32 {
-                                    if base_y + local_y >= 32 {
-                                        continue;
-                                    }
-                                    if blocks.get(LocalPos::from(BlockPos::new(
-                                        local_x, local_y, local_z,
-                                    ))) == air
-                                    {
-                                        air_below_32 += 1;
-                                    }
-                                }
-                            }
-                        }
+                        air_below_32 += air_below_32_in(blocks, base_y, air);
                     }
                 }
 

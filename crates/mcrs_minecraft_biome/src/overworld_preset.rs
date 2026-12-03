@@ -248,13 +248,6 @@ impl Builder {
         }
     }
 
-    #[cfg_attr(
-        mcrs_lint,
-        expect(
-            mcrs::too_many_arguments,
-            reason = "each call is one row of the biome table: five climate ranges, the offset and the biome, written inline at the call"
-        )
-    )]
     fn surface(
         &mut self,
         temperature: Parameter,
@@ -262,30 +255,24 @@ impl Builder {
         continentalness: Parameter,
         erosion: Parameter,
         weirdness: Parameter,
-        offset: f32,
         biome: BiomeKey,
     ) {
         for depth in [Parameter::point(0.0), Parameter::point(1.0)] {
             self.emit(
-                temperature,
-                humidity,
-                continentalness,
-                erosion,
-                depth,
-                weirdness,
-                offset,
+                ParameterPoint {
+                    temperature,
+                    humidity,
+                    continentalness,
+                    erosion,
+                    depth,
+                    weirdness,
+                    offset: super::climate::quantize_coord(0.0),
+                },
                 biome,
             );
         }
     }
 
-    #[cfg_attr(
-        mcrs_lint,
-        expect(
-            mcrs::too_many_arguments,
-            reason = "each call is one row of the biome table: five climate ranges, the offset and the biome, written inline at the call"
-        )
-    )]
     fn underground(
         &mut self,
         temperature: Parameter,
@@ -293,28 +280,22 @@ impl Builder {
         continentalness: Parameter,
         erosion: Parameter,
         weirdness: Parameter,
-        offset: f32,
         biome: BiomeKey,
     ) {
         self.emit(
-            temperature,
-            humidity,
-            continentalness,
-            erosion,
-            Parameter::span(0.2, 0.9),
-            weirdness,
-            offset,
+            ParameterPoint {
+                temperature,
+                humidity,
+                continentalness,
+                erosion,
+                depth: Parameter::span(0.2, 0.9),
+                weirdness,
+                offset: super::climate::quantize_coord(0.0),
+            },
             biome,
         );
     }
 
-    #[cfg_attr(
-        mcrs_lint,
-        expect(
-            mcrs::too_many_arguments,
-            reason = "each call is one row of the biome table: five climate ranges, the offset and the biome, written inline at the call"
-        )
-    )]
     fn bottom(
         &mut self,
         temperature: Parameter,
@@ -322,51 +303,24 @@ impl Builder {
         continentalness: Parameter,
         erosion: Parameter,
         weirdness: Parameter,
-        offset: f32,
         biome: BiomeKey,
     ) {
         self.emit(
-            temperature,
-            humidity,
-            continentalness,
-            erosion,
-            Parameter::point(1.1),
-            weirdness,
-            offset,
-            biome,
-        );
-    }
-
-    #[cfg_attr(
-        mcrs_lint,
-        expect(
-            mcrs::too_many_arguments,
-            reason = "the six climate parameters, the offset and the biome that are the fields of one parameter point"
-        )
-    )]
-    fn emit(
-        &mut self,
-        temperature: Parameter,
-        humidity: Parameter,
-        continentalness: Parameter,
-        erosion: Parameter,
-        depth: Parameter,
-        weirdness: Parameter,
-        offset: f32,
-        biome: BiomeKey,
-    ) {
-        self.out.push((
             ParameterPoint {
                 temperature,
                 humidity,
                 continentalness,
                 erosion,
-                depth,
+                depth: Parameter::point(1.1),
                 weirdness,
-                offset: super::climate::quantize_coord(offset),
+                offset: super::climate::quantize_coord(0.0),
             },
-            biome.location(),
-        ));
+            biome,
+        );
+    }
+
+    fn emit(&mut self, point: ParameterPoint, biome: BiomeKey) {
+        self.out.push((point, biome.location()));
     }
 
     fn middle(&self, c: Cell, weirdness: Parameter) -> BiomeKey {
@@ -479,15 +433,15 @@ impl Builder {
 
     fn add_off_coast_biomes(&mut self) {
         let (full, mushroom) = (self.full_range, self.mushroom_fields);
-        self.surface(full, full, mushroom, full, full, 0.0, MUSHROOM_FIELDS);
+        self.surface(full, full, mushroom, full, full, MUSHROOM_FIELDS);
         let [deep_oceans, oceans] = OCEANS;
         for ((temperature, deep_biome), ocean_biome) in
             self.temperatures.into_iter().zip(deep_oceans).zip(oceans)
         {
             let deep = self.deep_ocean;
             let ocean = self.ocean;
-            self.surface(temperature, full, deep, full, full, 0.0, deep_biome);
-            self.surface(temperature, full, ocean, full, full, 0.0, ocean_biome);
+            self.surface(temperature, full, deep, full, full, deep_biome);
+            self.surface(temperature, full, ocean, full, full, ocean_biome);
         }
     }
 
@@ -507,10 +461,6 @@ impl Builder {
         self.add_mid_slice(Parameter::span(HIGH_END, 1.0));
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "lists the peak-band biome entries in the reference's order"
-    )]
     fn add_peaks(&mut self, weirdness: Parameter) {
         for c in cells(self.temperatures, self.humidities) {
             let (temperature, humidity) = (c.temperature, c.humidity);
@@ -530,104 +480,30 @@ impl Builder {
             );
             let (e0, e1, e2, e3, e4, e5, e6) = self.erosion_septet();
 
-            self.surface(
-                temperature,
-                humidity,
-                coast.union(far),
-                e0,
-                weirdness,
-                0.0,
-                peak,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                coast.union(near),
-                e1,
-                weirdness,
-                0.0,
-                middle_or_badlands_or_slope,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                mid.union(far),
-                e1,
-                weirdness,
-                0.0,
-                peak,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                coast.union(near),
-                e2.union(e3),
-                weirdness,
-                0.0,
-                middle,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                mid.union(far),
-                e2,
-                weirdness,
-                0.0,
-                plateau,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                mid,
-                e3,
-                weirdness,
-                0.0,
-                middle_or_badlands,
-            );
-            self.surface(temperature, humidity, far, e3, weirdness, 0.0, plateau);
-            self.surface(
-                temperature,
-                humidity,
-                coast.union(far),
-                e4,
-                weirdness,
-                0.0,
-                middle,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                coast.union(near),
-                e5,
-                weirdness,
-                0.0,
-                shattered_or_savanna,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                mid.union(far),
-                e5,
-                weirdness,
-                0.0,
-                shattered,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                coast.union(far),
-                e6,
-                weirdness,
-                0.0,
-                middle,
-            );
+            let mut surface = |continentalness, erosion, biome| {
+                self.surface(
+                    temperature,
+                    humidity,
+                    continentalness,
+                    erosion,
+                    weirdness,
+                    biome,
+                );
+            };
+            surface(coast.union(far), e0, peak);
+            surface(coast.union(near), e1, middle_or_badlands_or_slope);
+            surface(mid.union(far), e1, peak);
+            surface(coast.union(near), e2.union(e3), middle);
+            surface(mid.union(far), e2, plateau);
+            surface(mid, e3, middle_or_badlands);
+            surface(far, e3, plateau);
+            surface(coast.union(far), e4, middle);
+            surface(coast.union(near), e5, shattered_or_savanna);
+            surface(mid.union(far), e5, shattered);
+            surface(coast.union(far), e6, middle);
         }
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "lists the high-slice biome entries in the reference's order"
-    )]
     fn add_high_slice(&mut self, weirdness: Parameter) {
         for c in cells(self.temperatures, self.humidities) {
             let (temperature, humidity) = (c.temperature, c.humidity);
@@ -648,114 +524,32 @@ impl Builder {
             );
             let (e0, e1, e2, e3, e4, e5, e6) = self.erosion_septet();
 
-            self.surface(
-                temperature,
-                humidity,
-                coast,
-                e0.union(e1),
-                weirdness,
-                0.0,
-                middle,
-            );
-            self.surface(temperature, humidity, near, e0, weirdness, 0.0, slope);
-            self.surface(
-                temperature,
-                humidity,
-                mid.union(far),
-                e0,
-                weirdness,
-                0.0,
-                peak,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                near,
-                e1,
-                weirdness,
-                0.0,
-                middle_or_badlands_or_slope,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                mid.union(far),
-                e1,
-                weirdness,
-                0.0,
-                slope,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                coast.union(near),
-                e2.union(e3),
-                weirdness,
-                0.0,
-                middle,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                mid.union(far),
-                e2,
-                weirdness,
-                0.0,
-                plateau,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                mid,
-                e3,
-                weirdness,
-                0.0,
-                middle_or_badlands,
-            );
-            self.surface(temperature, humidity, far, e3, weirdness, 0.0, plateau);
-            self.surface(
-                temperature,
-                humidity,
-                coast.union(far),
-                e4,
-                weirdness,
-                0.0,
-                middle,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                coast.union(near),
-                e5,
-                weirdness,
-                0.0,
-                middle_or_savanna,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                mid.union(far),
-                e5,
-                weirdness,
-                0.0,
-                shattered,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                coast.union(far),
-                e6,
-                weirdness,
-                0.0,
-                middle,
-            );
+            let mut surface = |continentalness, erosion, biome| {
+                self.surface(
+                    temperature,
+                    humidity,
+                    continentalness,
+                    erosion,
+                    weirdness,
+                    biome,
+                );
+            };
+            surface(coast, e0.union(e1), middle);
+            surface(near, e0, slope);
+            surface(mid.union(far), e0, peak);
+            surface(near, e1, middle_or_badlands_or_slope);
+            surface(mid.union(far), e1, slope);
+            surface(coast.union(near), e2.union(e3), middle);
+            surface(mid.union(far), e2, plateau);
+            surface(mid, e3, middle_or_badlands);
+            surface(far, e3, plateau);
+            surface(coast.union(far), e4, middle);
+            surface(coast.union(near), e5, middle_or_savanna);
+            surface(mid.union(far), e5, shattered);
+            surface(coast.union(far), e6, middle);
         }
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "lists the mid-slice biome entries in the reference's order"
-    )]
     fn add_mid_slice(&mut self, weirdness: Parameter) {
         let full = self.full_range;
         let (coast, near, mid, far) = (
@@ -768,17 +562,9 @@ impl Builder {
         let temperate = self.temperatures[1].union(self.temperatures[2]);
         let hot = self.temperatures[3].union(self.temperatures[4]);
 
-        self.surface(full, full, coast, e0.union(e2), weirdness, 0.0, STONY_SHORE);
-        self.surface(temperate, full, near.union(far), e6, weirdness, 0.0, SWAMP);
-        self.surface(
-            hot,
-            full,
-            near.union(far),
-            e6,
-            weirdness,
-            0.0,
-            MANGROVE_SWAMP,
-        );
+        self.surface(full, full, coast, e0.union(e2), weirdness, STONY_SHORE);
+        self.surface(temperate, full, near.union(far), e6, weirdness, SWAMP);
+        self.surface(hot, full, near.union(far), e6, weirdness, MANGROVE_SWAMP);
 
         for c in cells(self.temperatures, self.humidities) {
             let (temperature, humidity) = (c.temperature, c.humidity);
@@ -793,134 +579,44 @@ impl Builder {
             let shattered_coast = self.shattered_coast(c, weirdness);
             let slope = self.slope(c, weirdness);
 
-            self.surface(
-                temperature,
-                humidity,
-                near.union(far),
-                e0,
-                weirdness,
-                0.0,
-                slope,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                near.union(mid),
-                e1,
-                weirdness,
-                0.0,
-                middle_or_badlands_or_slope,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                far,
-                e1,
-                weirdness,
-                0.0,
-                if c.t == 0 { slope } else { plateau },
-            );
-            self.surface(temperature, humidity, near, e2, weirdness, 0.0, middle);
-            self.surface(
-                temperature,
-                humidity,
-                mid,
-                e2,
-                weirdness,
-                0.0,
-                middle_or_badlands,
-            );
-            self.surface(temperature, humidity, far, e2, weirdness, 0.0, plateau);
-            self.surface(
-                temperature,
-                humidity,
-                coast.union(near),
-                e3,
-                weirdness,
-                0.0,
-                middle,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                mid.union(far),
-                e3,
-                weirdness,
-                0.0,
-                middle_or_badlands,
-            );
+            let mut surface = |continentalness, erosion, biome| {
+                self.surface(
+                    temperature,
+                    humidity,
+                    continentalness,
+                    erosion,
+                    weirdness,
+                    biome,
+                );
+            };
+            surface(near.union(far), e0, slope);
+            surface(near.union(mid), e1, middle_or_badlands_or_slope);
+            surface(far, e1, if c.t == 0 { slope } else { plateau });
+            surface(near, e2, middle);
+            surface(mid, e2, middle_or_badlands);
+            surface(far, e2, plateau);
+            surface(coast.union(near), e3, middle);
+            surface(mid.union(far), e3, middle_or_badlands);
             if weirdness.max < 0 {
-                self.surface(temperature, humidity, coast, e4, weirdness, 0.0, beach);
-                self.surface(
-                    temperature,
-                    humidity,
-                    near.union(far),
-                    e4,
-                    weirdness,
-                    0.0,
-                    middle,
-                );
+                surface(coast, e4, beach);
+                surface(near.union(far), e4, middle);
             } else {
-                self.surface(
-                    temperature,
-                    humidity,
-                    coast.union(far),
-                    e4,
-                    weirdness,
-                    0.0,
-                    middle,
-                );
+                surface(coast.union(far), e4, middle);
             }
-            self.surface(
-                temperature,
-                humidity,
-                coast,
-                e5,
-                weirdness,
-                0.0,
-                shattered_coast,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                near,
-                e5,
-                weirdness,
-                0.0,
-                middle_or_savanna,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                mid.union(far),
-                e5,
-                weirdness,
-                0.0,
-                shattered,
-            );
+            surface(coast, e5, shattered_coast);
+            surface(near, e5, middle_or_savanna);
+            surface(mid.union(far), e5, shattered);
             if weirdness.max < 0 {
-                self.surface(temperature, humidity, coast, e6, weirdness, 0.0, beach);
+                surface(coast, e6, beach);
             } else {
-                self.surface(temperature, humidity, coast, e6, weirdness, 0.0, middle);
+                surface(coast, e6, middle);
             }
             if c.t == 0 {
-                self.surface(
-                    temperature,
-                    humidity,
-                    near.union(far),
-                    e6,
-                    weirdness,
-                    0.0,
-                    middle,
-                );
+                surface(near.union(far), e6, middle);
             }
         }
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "lists the low-slice biome entries in the reference's order"
-    )]
     fn add_low_slice(&mut self, weirdness: Parameter) {
         let full = self.full_range;
         let (coast, near, mid, far) = (
@@ -933,17 +629,9 @@ impl Builder {
         let temperate = self.temperatures[1].union(self.temperatures[2]);
         let hot = self.temperatures[3].union(self.temperatures[4]);
 
-        self.surface(full, full, coast, e0.union(e2), weirdness, 0.0, STONY_SHORE);
-        self.surface(temperate, full, near.union(far), e6, weirdness, 0.0, SWAMP);
-        self.surface(
-            hot,
-            full,
-            near.union(far),
-            e6,
-            weirdness,
-            0.0,
-            MANGROVE_SWAMP,
-        );
+        self.surface(full, full, coast, e0.union(e2), weirdness, STONY_SHORE);
+        self.surface(temperate, full, near.union(far), e6, weirdness, SWAMP);
+        self.surface(hot, full, near.union(far), e6, weirdness, MANGROVE_SWAMP);
 
         for c in cells(self.temperatures, self.humidities) {
             let (temperature, humidity) = (c.temperature, c.humidity);
@@ -955,106 +643,32 @@ impl Builder {
             let middle_or_savanna = self.maybe_windswept_savanna(c, weirdness, middle);
             let shattered_coast = self.shattered_coast(c, weirdness);
 
-            self.surface(
-                temperature,
-                humidity,
-                near,
-                e0.union(e1),
-                weirdness,
-                0.0,
-                middle_or_badlands,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                mid.union(far),
-                e0.union(e1),
-                weirdness,
-                0.0,
-                middle_or_badlands_or_slope,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                near,
-                e2.union(e3),
-                weirdness,
-                0.0,
-                middle,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                mid.union(far),
-                e2.union(e3),
-                weirdness,
-                0.0,
-                middle_or_badlands,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                coast,
-                e3.union(e4),
-                weirdness,
-                0.0,
-                beach,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                near.union(far),
-                e4,
-                weirdness,
-                0.0,
-                middle,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                coast,
-                e5,
-                weirdness,
-                0.0,
-                shattered_coast,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                near,
-                e5,
-                weirdness,
-                0.0,
-                middle_or_savanna,
-            );
-            self.surface(
-                temperature,
-                humidity,
-                mid.union(far),
-                e5,
-                weirdness,
-                0.0,
-                middle,
-            );
-            self.surface(temperature, humidity, coast, e6, weirdness, 0.0, beach);
-            if c.t == 0 {
+            let mut surface = |continentalness, erosion, biome| {
                 self.surface(
                     temperature,
                     humidity,
-                    near.union(far),
-                    e6,
+                    continentalness,
+                    erosion,
                     weirdness,
-                    0.0,
-                    middle,
+                    biome,
                 );
+            };
+            surface(near, e0.union(e1), middle_or_badlands);
+            surface(mid.union(far), e0.union(e1), middle_or_badlands_or_slope);
+            surface(near, e2.union(e3), middle);
+            surface(mid.union(far), e2.union(e3), middle_or_badlands);
+            surface(coast, e3.union(e4), beach);
+            surface(near.union(far), e4, middle);
+            surface(coast, e5, shattered_coast);
+            surface(near, e5, middle_or_savanna);
+            surface(mid.union(far), e5, middle);
+            surface(coast, e6, beach);
+            if c.t == 0 {
+                surface(near.union(far), e6, middle);
             }
         }
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "lists the valley biome entries in the reference's order"
-    )]
     fn add_valleys(&mut self, weirdness: Parameter) {
         let full = self.full_range;
         let (frozen, unfrozen) = (self.frozen, self.unfrozen);
@@ -1077,83 +691,29 @@ impl Builder {
             RIVER
         };
 
-        self.surface(
-            frozen,
-            full,
-            coast,
-            e0.union(e1),
-            weirdness,
-            0.0,
-            cold_shore,
-        );
-        self.surface(
-            unfrozen,
-            full,
-            coast,
-            e0.union(e1),
-            weirdness,
-            0.0,
-            warm_shore,
-        );
-        self.surface(
-            frozen,
-            full,
-            near,
-            e0.union(e1),
-            weirdness,
-            0.0,
-            FROZEN_RIVER,
-        );
-        self.surface(unfrozen, full, near, e0.union(e1), weirdness, 0.0, RIVER);
-        self.surface(
-            frozen,
-            full,
-            coast.union(far),
-            e2.union(e5),
-            weirdness,
-            0.0,
-            FROZEN_RIVER,
-        );
-        self.surface(
-            unfrozen,
-            full,
-            coast.union(far),
-            e2.union(e5),
-            weirdness,
-            0.0,
-            RIVER,
-        );
-        self.surface(frozen, full, coast, e6, weirdness, 0.0, FROZEN_RIVER);
-        self.surface(unfrozen, full, coast, e6, weirdness, 0.0, RIVER);
         let temperate = self.temperatures[1].union(self.temperatures[2]);
         let hot = self.temperatures[3].union(self.temperatures[4]);
-        self.surface(
-            temperate,
-            full,
-            inland.union(far),
-            e6,
-            weirdness,
-            0.0,
-            SWAMP,
-        );
-        self.surface(
-            hot,
-            full,
-            inland.union(far),
-            e6,
-            weirdness,
-            0.0,
-            MANGROVE_SWAMP,
-        );
-        self.surface(
-            frozen,
-            full,
-            inland.union(far),
-            e6,
-            weirdness,
-            0.0,
-            FROZEN_RIVER,
-        );
+        let mut surface = |temperature, continentalness, erosion, biome| {
+            self.surface(
+                temperature,
+                full,
+                continentalness,
+                erosion,
+                weirdness,
+                biome,
+            );
+        };
+        surface(frozen, coast, e0.union(e1), cold_shore);
+        surface(unfrozen, coast, e0.union(e1), warm_shore);
+        surface(frozen, near, e0.union(e1), FROZEN_RIVER);
+        surface(unfrozen, near, e0.union(e1), RIVER);
+        surface(frozen, coast.union(far), e2.union(e5), FROZEN_RIVER);
+        surface(unfrozen, coast.union(far), e2.union(e5), RIVER);
+        surface(frozen, coast, e6, FROZEN_RIVER);
+        surface(unfrozen, coast, e6, RIVER);
+        surface(temperate, inland.union(far), e6, SWAMP);
+        surface(hot, inland.union(far), e6, MANGROVE_SWAMP);
+        surface(frozen, inland.union(far), e6, FROZEN_RIVER);
 
         for c in cells(self.temperatures, self.humidities) {
             let (temperature, humidity) = (c.temperature, c.humidity);
@@ -1164,7 +724,6 @@ impl Builder {
                 mid.union(far),
                 e0.union(e1),
                 weirdness,
-                0.0,
                 middle_or_badlands,
             );
         }
@@ -1180,7 +739,6 @@ impl Builder {
             Parameter::span(0.8, 1.0),
             full,
             full,
-            0.0,
             DRIPSTONE_CAVES,
         );
         self.underground(
@@ -1189,7 +747,6 @@ impl Builder {
             full,
             full,
             full,
-            0.0,
             LUSH_CAVES,
         );
         self.underground(
@@ -1198,17 +755,15 @@ impl Builder {
             coast.union(inland),
             e5.union(e6),
             Parameter::span(-1.1, -0.85),
-            0.0,
             SULFUR_CAVES,
         );
-        self.bottom(full, full, full, e0.union(e1), full, 0.0, DEEP_DARK);
+        self.bottom(full, full, full, e0.union(e1), full, DEEP_DARK);
         self.underground(
             Parameter::span(-1.0, -0.8),
             Parameter::span(-1.0, 0.7),
             self.deep_ocean.union(self.ocean),
             full,
             Parameter::span(0.5, 1.1),
-            0.0,
             ICE_CAVES,
         );
     }

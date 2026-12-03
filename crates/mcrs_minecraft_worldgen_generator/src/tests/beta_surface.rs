@@ -1,6 +1,8 @@
 #[cfg(test)]
 use crate::ColumnBiomes;
 #[cfg(test)]
+use crate::ColumnCaches;
+#[cfg(test)]
 use mcrs_voxel::LocalPos;
 
 use mcrs_minecraft_biome::source::{BiomeSource, build_beta_lookup_table};
@@ -13,8 +15,6 @@ use mcrs_voxel::BlockPos;
 use super::build_beta_router;
 #[cfg(test)]
 use crate::ColumnBlocks;
-#[cfg(test)]
-use crate::task::CancellationToken;
 #[cfg(test)]
 use crate::{apply_beta_surface, generate_column};
 use mcrs_minecraft_registries::Registries;
@@ -58,20 +58,19 @@ fn beta_surface_bedrock_matches_back2beta_oracle() {
     let block_z = chunk_z * 16;
 
     let y_sections: Vec<i32> = (0..8).collect();
-    let cancel = CancellationToken::new();
     let mut sections = generate_column(
         chunk_x,
         chunk_z,
         &y_sections,
         &router,
         &ColumnBiomes::new(Some(&biome_source), None, None).unwrap(),
-        &cancel,
+        &mut ColumnCaches::default(),
     );
 
     let mut rng = crate::beta_surface_rng(chunk_x, chunk_z);
-    let column = ColumnBlocks::from_sections(&sections, &y_sections);
+    let mut column = ColumnBlocks::from_sections(&sections, &y_sections);
     apply_beta_surface(
-        &column,
+        &mut column,
         block_x,
         block_z,
         &router,
@@ -197,7 +196,6 @@ fn beta_terrain_height_matches_back2beta_oracle() {
 
     let router = build_beta_router();
     let (biome_source, _) = build_beta_biome_source();
-    let cancel = CancellationToken::new();
     let y_sections: Vec<i32> = (0..8).collect();
 
     let corpus_map: std::collections::HashMap<(i32, i32), &[u8]> = corpus
@@ -225,7 +223,7 @@ fn beta_terrain_height_matches_back2beta_oracle() {
                 &y_sections,
                 &router,
                 &ColumnBiomes::new(Some(&biome_source), None, None).unwrap(),
-                &cancel,
+                &mut ColumnCaches::default(),
             )
         });
 

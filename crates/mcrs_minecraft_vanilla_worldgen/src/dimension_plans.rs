@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use bevy_app::AppExit;
 use bevy_asset::{AssetServer, Assets};
-use bevy_ecs::prelude::{Commands, MessageWriter, Res, Resource};
+use bevy_ecs::prelude::{Commands, Local, MessageWriter, Res, Resource};
 use mcrs_minecraft_block::definition::Blocks;
 use mcrs_minecraft_engine_columns::BlockHeightmapPredicates;
 use mcrs_minecraft_engine_shared::DimensionGenerators;
@@ -10,6 +10,7 @@ use mcrs_minecraft_engine_world::world::dimension_list::DimensionList;
 use mcrs_minecraft_engine_world::world_seed::WorldSeed;
 use mcrs_minecraft_registries::CurrentRegistries;
 use mcrs_minecraft_resource::ResourceLocationBuf;
+use mcrs_minecraft_worldgen_density::router_key::RouterBuild;
 use mcrs_minecraft_worldgen_generator::dimension_plan::DimensionPlan;
 use mcrs_minecraft_worldgen_generator::plan_error::PlanError;
 use mcrs_minecraft_worldgen_generator::template_names::named_templates;
@@ -30,6 +31,7 @@ pub(crate) fn build_dimension_plans(
     (blocks, predicates): (Res<Blocks>, Option<Res<BlockHeightmapPredicates>>),
     registries: Res<CurrentRegistries>,
     mut exit: MessageWriter<AppExit>,
+    mut next_build: Local<RouterBuild>,
 ) {
     let Some(predicates) = predicates else {
         for key in list.keys().iter() {
@@ -77,7 +79,17 @@ pub(crate) fn build_dimension_plans(
             warn!(%dimension, "no noise router for this dimension; it will generate nothing");
             continue;
         };
-        match DimensionPlan::build(&tables, &registries, &blocks, seed.0, dimension, generator) {
+        let build = *next_build;
+        *next_build = build.next();
+        match DimensionPlan::build(
+            &tables,
+            &registries,
+            &blocks,
+            seed.0,
+            build,
+            dimension,
+            generator,
+        ) {
             Ok(plan) => {
                 plans.0.insert(dimension.clone(), plan);
             }

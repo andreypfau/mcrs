@@ -85,7 +85,8 @@ impl Plugin for DevPlugin {
             dev_traces::record_traces
                 .in_set(ClientTerrainSet::Build)
                 .after(stream::flush_streams)
-                .run_if(stream::can_stream),
+                .run_if(stream::can_stream)
+                .run_if(dev_traces::traces_pending),
         )
         .insert_resource(dev_entry_frame::UploadBudget(knobs.upload_budget()))
         .add_systems(

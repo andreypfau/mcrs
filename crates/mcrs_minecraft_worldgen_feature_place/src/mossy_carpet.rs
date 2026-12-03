@@ -189,30 +189,21 @@ mod tests {
     const STONE: VoxelId = VoxelId(1);
     const CARPET_BASE: u16 = 100;
 
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "one table covers every combination"
-    )]
     fn states(attaching: &[VoxelId]) -> MossyCarpetStates {
         let mut by_shape = [AIR; SHAPE_COUNT];
         let mut by_state = HashMap::default();
         for base in [false, true] {
-            for n in 0..3 {
-                for e in 0..3 {
-                    for s in 0..3 {
-                        for w in 0..3 {
-                            let sides = [n, e, s, w].map(|value| match value {
-                                0 => WallSide::None,
-                                1 => WallSide::Low,
-                                _ => WallSide::Tall,
-                            });
-                            let shape = CarpetShape { base, sides };
-                            let id = VoxelId(CARPET_BASE + shape.index() as u16);
-                            by_shape[shape.index()] = id;
-                            by_state.insert(id.0, shape);
-                        }
-                    }
-                }
+            for code in 0..81 {
+                let sides =
+                    [code / 27, code / 9 % 3, code / 3 % 3, code % 3].map(|value| match value {
+                        0 => WallSide::None,
+                        1 => WallSide::Low,
+                        _ => WallSide::Tall,
+                    });
+                let shape = CarpetShape { base, sides };
+                let id = VoxelId(CARPET_BASE + shape.index() as u16);
+                by_shape[shape.index()] = id;
+                by_state.insert(id.0, shape);
             }
         }
         let attach: StateMask = mask_of(attaching.iter().map(|id| id.0));

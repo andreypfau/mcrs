@@ -1,7 +1,14 @@
 use mcrs_minecraft_core::BoundingBox;
-use mcrs_voxel::BlockPos;
+use mcrs_voxel::{BlockPos, SectionPos};
 
 pub const INFLUENCE_RADIUS: i32 = 15;
+
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub(crate) enum Change {
+    Rewrite,
+    Load,
+    Raise,
+}
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum SectionErase {
@@ -13,11 +20,29 @@ pub enum SectionErase {
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct Influence {
     pub core: BoundingBox,
+    pub(crate) change: Change,
 }
 
 impl Influence {
     pub fn new(core: BoundingBox) -> Self {
-        Self { core }
+        Self {
+            core,
+            change: Change::Rewrite,
+        }
+    }
+
+    pub(crate) fn loaded(section: SectionPos) -> Self {
+        Self {
+            core: BoundingBox::of_section(section),
+            change: Change::Load,
+        }
+    }
+
+    pub(crate) fn raised(core: BoundingBox) -> Self {
+        Self {
+            core,
+            change: Change::Raise,
+        }
     }
 
     pub fn around(pos: BlockPos) -> Self {
@@ -37,6 +62,7 @@ impl Influence {
 pub enum ErasePlan {
     Everything(BoundingBox),
     Selective(Regions),
+    Inserted(Insertion),
 }
 
 impl ErasePlan {
@@ -44,6 +70,7 @@ impl ErasePlan {
         match self {
             ErasePlan::Everything(bounds) => bounds.is_inside(pos),
             ErasePlan::Selective(regions) => regions.contains(pos),
+            ErasePlan::Inserted(_) => false,
         }
     }
 
@@ -59,7 +86,28 @@ impl ErasePlan {
                 }
             }
             ErasePlan::Selective(regions) => regions.meets(section),
+            ErasePlan::Inserted(insertion) => insertion.meets(section),
         }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Insertion {
+    loaded: Vec<BoundingBox>,
+    raised: Vec<BoundingBox>,
+}
+
+impl Insertion {
+    fn meets(&self, section: BoundingBox) -> SectionErase {
+        if self.loaded.iter().any(|loaded| loaded.contains(section)) {
+            SectionErase::All
+        } else {
+            SectionErase::None
+        }
+    }
+
+    pub(crate) fn raises(&self, section: BoundingBox) -> bool {
+        self.raised.iter().any(|raised| raised.intersects(section))
     }
 }
 
@@ -81,6 +129,21 @@ impl Regions {
     }
 
     pub fn erase_plan(self, area_cells: u64, influenced: BoundingBox) -> ErasePlan {
+        if self
+            .influences
+            .iter()
+            .all(|influence| influence.change != Change::Rewrite)
+        {
+            let mut insertion = Insertion::default();
+            for influence in &self.influences {
+                match influence.change {
+                    Change::Load => insertion.loaded.push(influence.core),
+                    Change::Raise => insertion.raised.push(influence.core),
+                    Change::Rewrite => {}
+                }
+            }
+            return ErasePlan::Inserted(insertion);
+        }
         let marking_cost: u64 = self
             .influences
             .iter()

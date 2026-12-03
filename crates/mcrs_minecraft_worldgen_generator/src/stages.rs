@@ -1,7 +1,7 @@
 use mcrs_minecraft_core::BoundingBox;
 use mcrs_voxel::BlockStateId;
 use mcrs_voxel::{BlockPos, LocalPos, SectionPos};
-use std::cell::RefCell;
+use std::ops::Range;
 use std::sync::Arc;
 
 use crate::stored_biomes::column_cell;
@@ -20,40 +20,41 @@ use mcrs_minecraft_volume::{
     HeightVolume, Unavailable, Volume, VoxelStore, VoxelStoreMut,
 };
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
-use mcrs_minecraft_worldgen_density::program::Workspace;
 use mcrs_minecraft_worldgen_density::router::NoiseRouter;
 use mcrs_minecraft_worldgen_feature::placer::{
-    GenerationKinds, PlacerScratch, StateMask, WorldGenVolume, WorldStates, decorate, set_held,
+    GenerationKinds, StateMask, WorldGenVolume, WorldStates, decorate, scan_height_at_least,
+    set_held,
 };
 use mcrs_minecraft_worldgen_feature_place::entity::GeneratedEntity;
-use mcrs_minecraft_worldgen_surface::MaterialScratch;
+use mcrs_minecraft_worldgen_structure::piece::Start;
 use mcrs_minecraft_worldgen_surface::compile::MaterialProgram;
 use mcrs_voxel::ColumnPos;
-use rustc_hash::FxHashMap;
 use tracing::{error, info_span};
 
-use crate::feature_program::{FeatureProgram, RunScratch};
+use crate::feature_program::FeatureProgram;
 use crate::flat::FlatLayers;
+use crate::generation_planner::{ColumnCarving, ColumnPlan, PlanCarving, PlanInputs};
 use crate::ids::FillIds;
 use crate::modern_carvers::{
-    CarverBiomeTable, ModernCarverBlockIds, TerrainCarving, carve_unsurfaced, modern_carving_mask,
+    CarverBiomeTable, ModernCarverBlockIds, TerrainCarving, carve_unsurfaced,
 };
 use crate::multi_noise_biomes::PresetBiomeTables;
+use crate::ring_cubes::RingCubes;
 use crate::staging::{
     ColumnDelta, FilledSnapshot, RegionSnapshots, TerrainHeightmaps, cell_index, rank,
     region_column, region_slot,
 };
 use crate::structures::index::{BiomeLookup, StructureIndex};
 use crate::structures::place::{column_clip, place_structures};
-use crate::task::{CancellationToken, ColumnSource};
+use crate::task::ColumnSource;
 use crate::{
-    BetaCaveBlockIds, ClimateBox, ColumnBiomes, ColumnBlocks, SurfaceIds, SurfaceStates,
-    apply_beta_carvers, apply_beta_surface, apply_material_surface, beta_surface_rng,
-    fill_column_dense_any, spans_dimension,
+    BetaCaveBlockIds, ClimateBox, ColumnBiomes, ColumnBlocks, DecorationScratch, GenerationScratch,
+    SurfaceIds, SurfaceStates, apply_beta_carvers, apply_beta_surface, apply_material_surface,
+    beta_surface_rng, fill_column_dense_any, spans_dimension,
 };
 use mcrs_minecraft_heightmap::{
     ColumnHeightmapSet, HeightmapKinds, HeightmapPredicates, build_column_heightmaps,
-    build_dense_heightmaps,
+    build_dense_heightmaps, rebuild_column_heightmaps,
 };
 use mcrs_minecraft_worldgen_structure::frozen::DimensionStructureTables;
 
@@ -176,7 +177,7 @@ impl FillContext {
                     first << SectionPos::BITS,
                     (y_sections.len() as i32) << SectionPos::BITS,
                 ),
-                None => (router.noise.min_y, router.noise.height as i32),
+                None => (router.noise.min_y, router.noise.height.get() as i32),
             };
             Arc::new(StructureIndex::new(
                 tables,
@@ -249,6 +250,32 @@ impl FillContext {
         }
     }
 
+    #[must_use]
+    pub fn plan_inputs(&self) -> Option<PlanInputs<'_>> {
+        let router = self.router.as_deref()?;
+        let carving = match (&self.program.generator, self.program.carvers.as_deref()) {
+            (ColumnGenerator::Modern { .. }, Some(table)) => PlanCarving::Regions(table),
+            (ColumnGenerator::Beta(_), Some(table)) => PlanCarving::Windows(table),
+            _ => PlanCarving::None,
+        };
+        Some(PlanInputs {
+            router,
+            world_seed: router.world_seed as i64,
+            height: extent(router),
+            carving,
+            structures: self.structures.as_deref(),
+        })
+    }
+
+    #[must_use]
+    pub fn structure_steps(&self, rung: usize) -> Option<Range<usize>> {
+        let steps = self.features()?.rungs().get(rung).cloned()?;
+        self.structures
+            .as_deref()?
+            .places_in(&steps)
+            .then_some(steps)
+    }
+
     fn biome_source(&self) -> Option<&BiomeSource> {
         self.biome.as_deref()
     }
@@ -262,17 +289,10 @@ impl FillContext {
     }
 }
 
-fn with_column_buffer<T>(f: impl FnOnce(&mut ColumnBlocks) -> T) -> T {
-    thread_local! {
-        static COLUMN: RefCell<ColumnBlocks> = RefCell::new(ColumnBlocks::new(&[]));
-    }
-    COLUMN.with_borrow_mut(f)
-}
-
 pub fn extent(router: &NoiseRouter) -> HeightContext {
     HeightContext {
         min_y: router.noise.min_y,
-        depth: router.noise.height as i32,
+        depth: router.noise.height.get() as i32,
         sea_level: router.sea_level,
     }
 }
@@ -287,10 +307,7 @@ pub fn build_terrain_heightmaps(
         |index| column.section_cells(index),
         predicates,
     )?;
-    Some(TerrainHeightmaps {
-        surface: set.surface.0,
-        solid: set.solid.0,
-    })
+    Some(TerrainHeightmaps::new(set.surface.0, set.solid.0))
 }
 
 fn terrain_maps(ctx: &FillContext, column: &ColumnBlocks) -> Option<TerrainHeightmaps> {
@@ -298,18 +315,50 @@ fn terrain_maps(ctx: &FillContext, column: &ColumnBlocks) -> Option<TerrainHeigh
     build_terrain_heightmaps(column, &ctx.predicates)
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "loads a saved column or runs the column's stages in order"
-)]
-pub fn fill_column(
+fn beta_surface_and_caves(
     ctx: &FillContext,
     col: ColumnPos,
     column: &mut ColumnBlocks,
+    router: &NoiseRouter,
+    carving: &ColumnCarving,
+    height: HeightContext,
+    ids: &BetaCaveBlockIds,
+) {
+    let src = ctx
+        .biome_source()
+        .expect("a beta program has a biome source");
+    let mut rng = beta_surface_rng(col.x, col.z);
+    apply_beta_surface(
+        column,
+        col.x * 16,
+        col.z * 16,
+        router,
+        src,
+        &ctx.blocks,
+        &mut rng,
+    );
+    if let (Some(carvers), ColumnCarving::Window(window)) = (&ctx.program.carvers, carving) {
+        let world_seed = router.world_seed as i64;
+        apply_beta_carvers(
+            column, col.x, col.z, world_seed, carvers, window, height, ids,
+        );
+    }
+}
+
+pub fn fill_pooled(
+    ctx: &FillContext,
+    col: ColumnPos,
+    plan: ColumnPlan,
     climate: Option<&ClimateBox>,
     cells: &mut AquiferCells,
-    cancel: &CancellationToken,
+    scratch: &mut GenerationScratch,
 ) -> Option<FilledSnapshot> {
+    let GenerationScratch {
+        column,
+        caches,
+        material: material_scratch,
+        ..
+    } = scratch;
     let _span = info_span!("world::column_load").entered();
     let y_sections = &ctx.y_sections;
 
@@ -327,7 +376,7 @@ pub fn fill_column(
 
     let beard = ctx.structures.as_deref().and_then(|index| {
         let _beard = info_span!("world::column_beard").entered();
-        index.beard(col)
+        index.beard_from(col, plan.adapting_starts.iter().map(|(_, start)| start))
     });
     let mut filled = {
         let _gen = info_span!("world::column_gen").entered();
@@ -341,74 +390,52 @@ pub fn fill_column(
             &ctx.program.biomes,
             climate,
             beard.as_ref(),
-            cancel,
-        )?
+            caches,
+        )
     };
 
     let height = extent(router);
-    let world_seed = router.world_seed as i64;
-    let mut ws = Workspace::new();
-    let modern_mask = match (&ctx.program.generator, &ctx.program.carvers) {
-        (ColumnGenerator::Modern { .. }, Some(carvers)) => Some(modern_carving_mask(
-            col.x, col.z, world_seed, router, &mut ws, carvers, height,
-        )),
+    let modern_mask = match (&ctx.program.generator, &plan.carving) {
+        (ColumnGenerator::Modern { .. }, ColumnCarving::Mask(mask)) => Some(mask),
         _ => None,
     };
 
     match &ctx.program.generator {
         ColumnGenerator::Beta(ids) => {
-            let src = ctx
-                .biome_source()
-                .expect("a beta program has a biome source");
-            let mut rng = beta_surface_rng(col.x, col.z);
-            apply_beta_surface(
-                column,
-                col.x * 16,
-                col.z * 16,
-                router,
-                src,
-                &ctx.blocks,
-                &mut rng,
-            );
-            if let Some(carvers) = &ctx.program.carvers {
-                apply_beta_carvers(
-                    column, col.x, col.z, world_seed, router, &mut ws, carvers, height, ids,
-                );
-            }
+            beta_surface_and_caves(ctx, col, column, router, &plan.carving, height, ids);
         }
         ColumnGenerator::Modern {
             surface,
             carver_blocks,
             ..
         } => {
-            let mut carving = modern_mask.as_ref().map(|mask| {
+            let mut carving = modern_mask.map(|mask| {
                 TerrainCarving::new(mask, carver_blocks, &mut filled.fluid, router, col.x, col.z)
             });
             let surfaced = match (surface, ctx.material.as_deref()) {
                 (Some((ids, states)), Some(material)) if filled.material_surface => {
-                    thread_local! {
-                        static MATERIAL: RefCell<MaterialScratch> = RefCell::new(MaterialScratch::default());
-                    }
                     debug_assert!(
-                        spans_dimension(y_sections, router.noise.min_y, router.noise.height as i32),
+                        spans_dimension(
+                            y_sections,
+                            router.noise.min_y,
+                            router.noise.height.get() as i32
+                        ),
                         "the descent needs the whole column, not the sections this dispatch owes"
                     );
-                    MATERIAL.with_borrow_mut(|scratch| {
-                        apply_material_surface(
-                            column,
-                            col.x,
-                            col.z,
-                            &mut filled.tops,
-                            &filled.biomes,
-                            y_sections.first().copied().unwrap_or(0),
-                            router,
-                            material,
-                            ids,
-                            states,
-                            scratch,
-                            carving.as_mut(),
-                        );
-                    });
+                    apply_material_surface(
+                        column,
+                        col.x,
+                        col.z,
+                        &mut filled.tops,
+                        &filled.biomes,
+                        y_sections.first().copied().unwrap_or(0),
+                        router,
+                        material,
+                        ids,
+                        states,
+                        material_scratch,
+                        carving.as_mut(),
+                    );
                     true
                 }
                 _ => false,
@@ -419,6 +446,7 @@ pub fn fill_column(
         }
         ColumnGenerator::Flat(_) => return None,
     }
+    filled.fluid.keep_memory(&mut caches.aquifer);
 
     let terrain = terrain_maps(ctx, column);
 
@@ -471,12 +499,12 @@ pub struct ColumnRegion<'a> {
     center: ColumnPos,
     layout: ColumnLayout,
     snapshots: &'a RegionSnapshots,
-    blocks: &'a ColumnBlocks,
+    blocks: &'a mut ColumnBlocks,
     ctx: &'a FillContext,
     state_count: usize,
     maps: Option<ColumnHeightmapSet>,
     own: Vec<(u32, VoxelId)>,
-    ring: [FxHashMap<u32, VoxelId>; 9],
+    cubes: &'a mut RingCubes,
     block_entities: Vec<GeneratedBlockEntity>,
     entities: Vec<GeneratedEntity>,
     ticks: Vec<PendingTick<GenerationKinds>>,
@@ -485,14 +513,16 @@ pub struct ColumnRegion<'a> {
 impl<'a> ColumnRegion<'a> {
     pub fn new(
         snapshots: &'a RegionSnapshots,
-        blocks: &'a ColumnBlocks,
+        blocks: &'a mut ColumnBlocks,
         ctx: &'a FillContext,
+        cubes: &'a mut RingCubes,
     ) -> Self {
         let y_sections = &snapshots[4].y_sections;
         let layout = ColumnLayout {
             min_section_y: y_sections.first().copied().unwrap_or(0),
             sections: y_sections.len() as u32,
         };
+        cubes.begin(y_sections.len());
         Self {
             center: snapshots[4].col,
             layout,
@@ -502,7 +532,7 @@ impl<'a> ColumnRegion<'a> {
             state_count: ctx.blocks.state_count(),
             maps: snapshots[4].maps.clone(),
             own: Vec::new(),
-            ring: Default::default(),
+            cubes,
             block_entities: Vec::new(),
             entities: Vec::new(),
             ticks: Vec::new(),
@@ -513,7 +543,13 @@ impl<'a> ColumnRegion<'a> {
         self.center
     }
 
+    #[inline]
     fn locate(&self, p: BlockPos) -> Option<(usize, usize, usize)> {
+        let lx = p.x.wrapping_sub(self.center.x.wrapping_mul(16)) as u32;
+        let lz = p.z.wrapping_sub(self.center.z.wrapping_mul(16)) as u32;
+        if lx < 16 && lz < 16 {
+            return Some((4, lx as usize, lz as usize));
+        }
         let slot = region_slot(
             self.center,
             ColumnPos::new(p.x.div_euclid(16), p.z.div_euclid(16)),
@@ -569,7 +605,9 @@ impl<'a> ColumnRegion<'a> {
 
     pub fn finish(self) -> Vec<(ColumnPos, ColumnDelta)> {
         let source_rank = rank(self.center);
-        let mut writes: [Vec<(u32, VoxelId)>; 9] = self.ring.map(|w| w.into_iter().collect());
+        let cubes = self.cubes;
+        let mut writes: [Vec<(u32, VoxelId)>; 9] =
+            std::array::from_fn(|slot| cubes.drain_writes(slot));
         writes[4] = self.own;
         let mut block_entities: [Vec<GeneratedBlockEntity>; 9] = Default::default();
         for entity in self.block_entities {
@@ -691,8 +729,8 @@ impl VoxelStore for ColumnRegion<'_> {
             return BlockStateId::AIR;
         };
         let local = LocalPos::from(p);
-        let state = match self.ring[slot].get(&cell_index(section, local)) {
-            Some(written) => *written,
+        let state = match self.cubes.get(slot, section, local.index()) {
+            Some(written) => written,
             None => filled_voxel(snapshot, section, local),
         };
         self.state(state)
@@ -713,8 +751,9 @@ impl VoxelStoreMut for ColumnRegion<'_> {
         let local = LocalPos::from(p);
         let cell = cell_index(section, local);
         if slot != 4 {
-            let old = self.ring[slot]
-                .insert(cell, state)
+            let old = self
+                .cubes
+                .replace(slot, section, local.index(), state)
                 .unwrap_or_else(|| filled_voxel(snapshot, section, local));
             return self.state(old);
         }
@@ -819,6 +858,39 @@ impl WorldGenVolume for ColumnRegion<'_> {
         VoxelId(self.voxel(p).number())
     }
 
+    fn any_height_at_least(
+        &self,
+        kind: HeightmapName,
+        xs: Range<i32>,
+        zs: Range<i32>,
+        floor: i32,
+    ) -> bool {
+        if !matches!(kind, HeightmapName::OceanFloorWg) || xs.is_empty() || zs.is_empty() {
+            return scan_height_at_least(self, kind, xs, zs, floor);
+        }
+        let outside_reaches = self.extent().min_y >= floor;
+        for chunk_z in zs.start.div_euclid(16)..=(zs.end - 1).div_euclid(16) {
+            for chunk_x in xs.start.div_euclid(16)..=(xs.end - 1).div_euclid(16) {
+                let terrain = region_slot(self.center, ColumnPos::new(chunk_x, chunk_z))
+                    .and_then(|slot| self.snapshots[slot].terrain.as_ref());
+                let Some(terrain) = terrain else {
+                    if outside_reaches {
+                        return true;
+                    }
+                    continue;
+                };
+                let x_from = xs.start.max(chunk_x * 16);
+                let x_to = xs.end.min(chunk_x * 16 + 16);
+                let z_from = zs.start.max(chunk_z * 16);
+                let z_to = zs.end.min(chunk_z * 16 + 16);
+                if terrain.solid_reaches(x_from..x_to, z_from..z_to, floor) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     fn set(&mut self, p: BlockPos, state: VoxelId) {
         if let Some(state) = BlockStateId::checked(state.0, self.state_count) {
             self.set_voxel(p, state);
@@ -838,7 +910,13 @@ impl WorldGenVolume for ColumnRegion<'_> {
     }
 }
 
-pub fn run_column(ctx: &FillContext, region: &mut ColumnRegion, rung: usize) {
+pub fn run_column(
+    ctx: &FillContext,
+    region: &mut ColumnRegion,
+    rung: usize,
+    starts: &[(ColumnPos, Start)],
+    decoration: &mut DecorationScratch,
+) {
     let col = region.center();
     let Some(program) = ctx.features() else {
         return;
@@ -861,8 +939,8 @@ pub fn run_column(ctx: &FillContext, region: &mut ColumnRegion, rung: usize) {
     }
     let present = program.present(&slots);
     let starts = match &ctx.structures {
-        Some(index) if index.places_in(&steps) => index.starts_reaching(col),
-        _ => Vec::new(),
+        Some(index) if index.places_in(&steps) => starts,
+        _ => &[],
     };
     if starts.is_empty() && present[steps.clone()].iter().all(FixedBitSet::is_clear) {
         return;
@@ -874,36 +952,32 @@ pub fn run_column(ctx: &FillContext, region: &mut ColumnRegion, rung: usize) {
     let origin = BlockPos::new(col.x * 16, router.noise.min_y, col.z * 16);
     let seed = decoration_seed(router.world_seed as i64, origin.x, origin.z);
     let clip = column_clip(col, &ctx.y_sections);
-    thread_local! {
-        static SCRATCH: RefCell<(PlacerScratch, RunScratch)> = RefCell::default();
-    }
-    SCRATCH.with_borrow_mut(|(scratch, pool)| {
-        let mut run = program.run(std::mem::take(pool));
-        for step in steps {
-            if let Some(index) = &ctx.structures {
-                let frozen = &index.tables().frozen;
-                place_structures(frozen, program, &mut run, region, &starts, step, clip, seed);
-            }
-            decorate(
-                &present,
-                step..step + 1,
-                |step, index| program.chain(step, index),
-                |biome, step, index| program.carries(biome, step, index),
-                region,
-                scratch,
-                origin,
-                seed,
-                |(step, index), region, rng, at| match program.generator_at(step, index) {
-                    Some(generator) => {
-                        let carries = |biome: u16| program.carries(biome, step, index);
-                        generator.place(&mut run, region, rng, at, &carries)
-                    }
-                    None => false,
-                },
-            );
+    let DecorationScratch { placer, pool } = decoration;
+    let mut run = program.run(std::mem::take(pool));
+    for step in steps {
+        if let Some(index) = &ctx.structures {
+            let frozen = &index.tables().frozen;
+            place_structures(frozen, program, &mut run, region, starts, step, clip, seed);
         }
-        (region.entities, *pool) = run.finish();
-    });
+        decorate(
+            &present,
+            step..step + 1,
+            |step, index| program.chain(step, index),
+            |biome, step, index| program.carries(biome, step, index),
+            region,
+            placer,
+            origin,
+            seed,
+            |(step, index), region, rng, at| match program.generator_at(step, index) {
+                Some(generator) => {
+                    let carries = |biome: u16| program.carries(biome, step, index);
+                    generator.place(&mut run, region, rng, at, &carries)
+                }
+                None => false,
+            },
+        );
+    }
+    (region.entities, *pool) = run.finish();
 }
 
 pub(crate) fn decoration_seed(world_seed: i64, origin_x: i32, origin_z: i32) -> i64 {
@@ -917,61 +991,64 @@ pub(crate) fn decoration_seed(world_seed: i64, origin_x: i32, origin_z: i32) -> 
 }
 
 pub fn merge_column(
-    snapshot: &FilledSnapshot,
+    mut merged: FilledSnapshot,
     deltas: &[Arc<ColumnDelta>],
     predicates: &HeightmapPredicates,
     has_block_entity: Option<&StateMask>,
 ) -> FilledSnapshot {
     let _span = info_span!("world::column_merge").entered();
-    let mut merged = FilledSnapshot {
-        col: snapshot.col,
-        y_sections: snapshot.y_sections.clone(),
-        sections: snapshot.sections.clone(),
-        terrain: snapshot.terrain.clone(),
-        maps: snapshot.maps.clone(),
-        source: snapshot.source,
-        block_entities: Vec::new(),
-        entities: Vec::new(),
-        ticks: snapshot
-            .ticks
-            .iter()
-            .chain(deltas.iter().flat_map(|delta| delta.ticks.iter()))
-            .copied()
-            .collect(),
-    };
-    if deltas.iter().any(|delta| !delta.writes.is_empty()) {
-        for &(cell, state) in deltas.iter().flat_map(|delta| &delta.writes) {
-            let (slot, index) = (
-                cell as usize / ColumnBlocks::SECTION_VOLUME,
-                cell as usize % ColumnBlocks::SECTION_VOLUME,
-            );
-            if let Some(Some((blocks, _))) = merged.sections.get_mut(slot) {
-                let local = LocalPos::from_index(index);
+    let block_entities = std::mem::take(&mut merged.block_entities);
+    merged
+        .ticks
+        .extend(deltas.iter().flat_map(|delta| delta.ticks.iter()).copied());
+    let mut touched = [false; SectionPos::AREA];
+    let mut any_touched = false;
+    for &(cell, state) in deltas.iter().flat_map(|delta| &delta.writes) {
+        let (slot, index) = (
+            cell as usize / ColumnBlocks::SECTION_VOLUME,
+            cell as usize % ColumnBlocks::SECTION_VOLUME,
+        );
+        if let Some(Some((blocks, _))) = merged.sections.get_mut(slot) {
+            let local = LocalPos::from_index(index);
 
-                blocks.0.set(
-                    local.x() as usize,
-                    local.y() as usize,
-                    local.z() as usize,
-                    state,
-                );
+            blocks.0.set(
+                local.x() as usize,
+                local.y() as usize,
+                local.z() as usize,
+                state,
+            );
+            touched[local.z() as usize * SectionPos::SIZE + local.x() as usize] = true;
+            any_touched = true;
+        }
+    }
+    if any_touched {
+        match &mut merged.maps {
+            Some(maps) => rebuild_column_heightmaps(
+                maps,
+                &merged.sections,
+                &merged.y_sections,
+                predicates,
+                &touched,
+            ),
+            None => {
+                merged.maps =
+                    build_column_heightmaps(&merged.sections, &merged.y_sections, predicates);
             }
         }
-        merged.maps = build_column_heightmaps(&merged.sections, &merged.y_sections, predicates);
     }
     merged.block_entities = settle_block_entities(
-        snapshot
-            .block_entities
+        block_entities
             .iter()
             .chain(deltas.iter().flat_map(|delta| delta.block_entities.iter())),
         &merged,
         has_block_entity,
     );
-    merged.entities = snapshot
-        .entities
-        .iter()
-        .chain(deltas.iter().flat_map(|delta| delta.entities.iter()))
-        .cloned()
-        .collect();
+    merged.entities.extend(
+        deltas
+            .iter()
+            .flat_map(|delta| delta.entities.iter())
+            .cloned(),
+    );
     merged
 }
 
@@ -1017,30 +1094,50 @@ where
     ClimateBox::sample(ctx.router.as_deref()?, table, columns, &ctx.y_sections)
 }
 
-pub fn fill_pooled(
-    ctx: &FillContext,
-    col: ColumnPos,
-    climate: Option<&ClimateBox>,
-    cells: &mut AquiferCells,
-    cancel: &CancellationToken,
-) -> Option<FilledSnapshot> {
-    with_column_buffer(|column| fill_column(ctx, col, column, climate, cells, cancel))
-}
-
 pub fn run_region(
     ctx: &FillContext,
     snapshots: &RegionSnapshots,
     rung: usize,
+    starts: &[(ColumnPos, Start)],
+    scratch: &mut GenerationScratch,
 ) -> Vec<(ColumnPos, ColumnDelta)> {
     let centre = &snapshots[4];
     let _span = info_span!("world::column_run").entered();
-    with_column_buffer(|column| {
-        column.reset(&centre.y_sections);
-        column.unpack(&centre.sections);
-        let mut region = ColumnRegion::new(snapshots, column, ctx);
-        run_column(ctx, &mut region, rung);
-        region.finish()
-    })
+    let GenerationScratch {
+        column,
+        decoration,
+        cubes,
+        ..
+    } = scratch;
+    column.reset(&centre.y_sections);
+    column.unpack(&centre.sections);
+    let mut region = ColumnRegion::new(snapshots, column, ctx, cubes);
+    run_column(ctx, &mut region, rung, starts, decoration);
+    region.finish()
+}
+
+#[cfg(any(test, feature = "test-support"))]
+#[must_use]
+pub fn plan_alone(ctx: &FillContext, col: ColumnPos) -> ColumnPlan {
+    let mut planner = crate::generation_planner::GenerationPlanner::default();
+    let mut ws = mcrs_minecraft_worldgen_density::program::Workspace::new();
+    ctx.plan_inputs()
+        .and_then(|inputs| planner.plan_now(&inputs, col, &mut ws))
+        .unwrap_or_default()
+}
+
+#[cfg(any(test, feature = "test-support"))]
+#[must_use]
+pub fn starts_alone(ctx: &FillContext, col: ColumnPos, rung: usize) -> Vec<(ColumnPos, Start)> {
+    let mut planner = crate::generation_planner::GenerationPlanner::default();
+    let mut ws = mcrs_minecraft_worldgen_density::program::Workspace::new();
+    match ctx.plan_inputs() {
+        Some(inputs) => ctx
+            .structure_steps(rung)
+            .and_then(|steps| planner.starts_now(&inputs, col, &steps, &mut ws))
+            .unwrap_or_default(),
+        None => Vec::new(),
+    }
 }
 
 pub fn flat_y_sections(min_y: i32, section_count: u32) -> Arc<[i32]> {
@@ -1053,7 +1150,7 @@ pub fn dimension_y_sections(router: &NoiseRouter, min_y: i32, section_count: u32
     let noise_bottom = router.noise.min_y >> SectionPos::BITS;
     let bottom = config_bottom.min(noise_bottom);
     let top = (config_bottom + section_count as i32)
-        .max(noise_bottom + (router.noise.height as i32 >> SectionPos::BITS));
+        .max(noise_bottom + (router.noise.height.get() as i32 >> SectionPos::BITS));
     (bottom..top).collect()
 }
 
@@ -1107,10 +1204,11 @@ mod tests {
         let y_sections: Arc<[i32]> = Arc::from(vec![0i32, 1]);
         let center = ColumnPos::new(-1, 2);
         let snapshots = region_of(center, &y_sections, VoxelId(1));
-        let column = ColumnBlocks::new(&y_sections);
+        let mut column = ColumnBlocks::new(&y_sections);
         column.unpack(&snapshots[4].sections);
         let ctx = bare_fill_context(build_beta_router());
-        let mut region = ColumnRegion::new(&snapshots, &column, &ctx);
+        let mut cubes = crate::RingCubes::default();
+        let mut region = ColumnRegion::new(&snapshots, &mut column, &ctx, &mut cubes);
 
         let (cx, cz) = (center.x * 16 + 3, center.z * 16 + 4);
         region.set(BlockPos::new(cx, 20, cz), VoxelId(7));
@@ -1155,10 +1253,11 @@ mod tests {
         let y_sections: Arc<[i32]> = Arc::from(vec![0i32, 1]);
         let center = ColumnPos::new(-1, 2);
         let snapshots = region_of(center, &y_sections, VoxelId(1));
-        let column = ColumnBlocks::new(&y_sections);
+        let mut column = ColumnBlocks::new(&y_sections);
         column.unpack(&snapshots[4].sections);
         let ctx = bare_fill_context(build_beta_router());
-        let mut region = ColumnRegion::new(&snapshots, &column, &ctx);
+        let mut cubes = crate::RingCubes::default();
+        let mut region = ColumnRegion::new(&snapshots, &mut column, &ctx, &mut cubes);
         let mut rng = WorldgenRandom::new(3);
         let own = witch(
             BlockPos::new(center.x * 16 + 3, 20, center.z * 16 + 4),
@@ -1181,7 +1280,7 @@ mod tests {
         assert!(of(west).writes.is_empty());
 
         let merged = merge_column(
-            &flat_snapshot(west, &y_sections, VoxelId(1)),
+            flat_snapshot(west, &y_sections, VoxelId(1)),
             &[Arc::new(ColumnDelta {
                 source_rank: rank(center),
                 writes: Vec::new(),
@@ -1221,7 +1320,7 @@ mod tests {
                 },
             );
         }
-        let merged = merge_column(&snapshot, &store.deltas(col, 0), &predicates(), None);
+        let merged = merge_column(snapshot.clone(), &store.deltas(col, 0), &predicates(), None);
         let (palette, _) = merged.sections[0].as_ref().expect("the section survives");
         assert_eq!(
             palette.0.get(5, 6, 7),
@@ -1233,6 +1332,41 @@ mod tests {
             Some(VoxelId(1)),
             "the fill is untouched"
         );
+    }
+
+    #[test]
+    fn a_merge_repairs_the_heightmaps_of_the_columns_it_wrote_and_keeps_the_rest() {
+        let y_sections: Arc<[i32]> = Arc::from(vec![0i32, 1]);
+        let col = ColumnPos::new(0, 0);
+        let mut snapshot = flat_snapshot(col, &y_sections, VoxelId(1));
+        snapshot.maps = build_column_heightmaps(&snapshot.sections, &y_sections, &predicates());
+        let air = VoxelId(0);
+        let writes = vec![
+            (cell_index(1, LocalPos::new(5, 15, 7)), air),
+            (cell_index(1, LocalPos::new(5, 14, 7)), air),
+            (cell_index(1, LocalPos::new(0, 3, 0)), air),
+            (cell_index(0, LocalPos::new(9, 0, 2)), air),
+        ];
+        let delta = Arc::new(ColumnDelta {
+            source_rank: rank(col),
+            writes,
+            block_entities: Vec::new(),
+            entities: Vec::new(),
+            ticks: Vec::new(),
+        });
+        let merged = merge_column(snapshot, std::slice::from_ref(&delta), &predicates(), None);
+        let rebuilt = build_column_heightmaps(&merged.sections, &y_sections, &predicates())
+            .expect("the column has sections");
+        let kept = merged.maps.expect("the column keeps its maps");
+        assert_eq!(kept.surface.0.get(5, 7), 30);
+        for (kept, rebuilt) in [
+            (&kept.surface.0, &rebuilt.surface.0),
+            (&kept.solid.0, &rebuilt.solid.0),
+            (&kept.motion.0, &rebuilt.motion.0),
+            (&kept.no_leaves.0, &rebuilt.no_leaves.0),
+        ] {
+            assert_eq!(kept.raw_longs(), rebuilt.raw_longs());
+        }
     }
 
     #[test]
@@ -1248,7 +1382,7 @@ mod tests {
             bees: Vec::new(),
         }];
 
-        let merged = merge_column(&snapshot, &[], &predicates(), None);
+        let merged = merge_column(snapshot.clone(), &[], &predicates(), None);
         assert_eq!(
             merged.block_entities, snapshot.block_entities,
             "a saved column's block entities reach its delivery"
@@ -1265,7 +1399,12 @@ mod tests {
             entities: Vec::new(),
             ticks: Vec::new(),
         });
-        let merged = merge_column(&snapshot, std::slice::from_ref(&delta), &predicates(), None);
+        let merged = merge_column(
+            snapshot.clone(),
+            std::slice::from_ref(&delta),
+            &predicates(),
+            None,
+        );
         assert_eq!(
             merged.block_entities.len(),
             2,
@@ -1277,10 +1416,6 @@ mod tests {
         use super::*;
 
         #[test]
-        #[expect(
-            clippy::excessive_nesting,
-            reason = "loop per axis so a mismatch names its cell"
-        )]
         fn the_terrain_maps_are_taken_after_the_carvers() {
             use crate::tests::beta_carver_table;
 
@@ -1307,37 +1442,44 @@ mod tests {
             let mut uncarved = carved.clone();
             uncarved.program.carvers = None;
 
-            let cancel = CancellationToken::new();
-            let mut buffer = ColumnBlocks::new(&carved.y_sections);
+            let mut scratch = GenerationScratch::default();
             let mut cells = AquiferCells::default();
             let mut opened = 0;
-            for x in -5..=5 {
-                for z in -5..=5 {
-                    let col = ColumnPos::new(x, z);
-                    let after =
-                        fill_column(&carved, col, &mut buffer, None, &mut cells, &cancel).unwrap();
-                    let before =
-                        fill_column(&uncarved, col, &mut buffer, None, &mut cells, &cancel)
-                            .unwrap();
-                    let (terrain, maps) = (after.terrain.unwrap(), after.maps.unwrap());
-                    let before = before.terrain.unwrap();
-                    for lx in 0..16 {
-                        for lz in 0..16 {
-                            assert_eq!(
-                                terrain.surface.get(lx, lz),
-                                maps.surface.0.get(lx, lz),
-                                "WORLD_SURFACE_WG of {col:?} at ({lx}, {lz})"
-                            );
-                            assert_eq!(
-                                terrain.solid.get(lx, lz),
-                                maps.solid.0.get(lx, lz),
-                                "OCEAN_FLOOR_WG of {col:?} at ({lx}, {lz})"
-                            );
-                            opened += usize::from(
-                                terrain.surface.get(lx, lz) < before.surface.get(lx, lz),
-                            );
-                        }
-                    }
+            let columns = (-5..=5).flat_map(|x| (-5..=5).map(move |z| ColumnPos::new(x, z)));
+            for col in columns {
+                let after = fill_pooled(
+                    &carved,
+                    col,
+                    plan_alone(&carved, col),
+                    None,
+                    &mut cells,
+                    &mut scratch,
+                )
+                .unwrap();
+                let before = fill_pooled(
+                    &uncarved,
+                    col,
+                    plan_alone(&uncarved, col),
+                    None,
+                    &mut cells,
+                    &mut scratch,
+                )
+                .unwrap();
+                let (terrain, maps) = (after.terrain.unwrap(), after.maps.unwrap());
+                let before = before.terrain.unwrap();
+                for index in 0..256 {
+                    let (lx, lz) = (index / 16, index % 16);
+                    assert_eq!(
+                        terrain.surface.get(lx, lz),
+                        maps.surface.0.get(lx, lz),
+                        "WORLD_SURFACE_WG of {col:?} at ({lx}, {lz})"
+                    );
+                    assert_eq!(
+                        terrain.solid.get(lx, lz),
+                        maps.solid.0.get(lx, lz),
+                        "OCEAN_FLOOR_WG of {col:?} at ({lx}, {lz})"
+                    );
+                    opened += usize::from(terrain.surface.get(lx, lz) < before.surface.get(lx, lz));
                 }
             }
             assert!(
@@ -1368,7 +1510,7 @@ mod tests {
         let has_block_entity = mcrs_minecraft_worldgen_feature::placer::mask_of([chest.0]);
 
         let merged = merge_column(
-            &snapshot,
+            snapshot.clone(),
             std::slice::from_ref(&placed),
             &predicates(),
             Some(&has_block_entity),
@@ -1383,7 +1525,7 @@ mod tests {
             ticks: Vec::new(),
         });
         let merged = merge_column(
-            &snapshot,
+            snapshot.clone(),
             &[Arc::clone(&placed), replaced],
             &predicates(),
             Some(&has_block_entity),
@@ -1402,7 +1544,7 @@ mod tests {
             ticks: Vec::new(),
         });
         let merged = merge_column(
-            &snapshot,
+            snapshot.clone(),
             &[placed, buried],
             &predicates(),
             Some(&has_block_entity),

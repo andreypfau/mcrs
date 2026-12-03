@@ -3,23 +3,25 @@ use crate::branch::{self, Coverage, Fallback, GuardTest, Keep, Scope, Step};
 use crate::node::distance::DistanceParams;
 use crate::node::end_island::EndIslandParams;
 use crate::node::gradient::GradientParams;
-use crate::node::noise::NoiseFunctionParams;
+use crate::node::noise::{NoiseFunctionParams, SamplerId, ShiftedScratch};
 use crate::node::spline::CompiledSpline;
+use crate::program_shape_error::ProgramShapeError;
 use crate::window::{Window, element};
+use core::num::NonZeroUsize;
 use core::ops::Range;
 use glam::IVec3;
-use mcrs_minecraft_noise::blended::BlendedNoise;
+use mcrs_minecraft_noise::blended::{BlendedNoise, BlendedScratch};
 use mcrs_minecraft_noise::interval::Interval;
 use mcrs_minecraft_noise::jmath;
 use mcrs_minecraft_noise::kernel::{
     Runs, at, each_column, map_columns, zip2_columns, zip3_columns,
 };
 use mcrs_minecraft_noise::sample_grid::{Axis, SampleGrid};
+use mcrs_minecraft_noise::stack::{NoiseStack, Octave};
 use mcrs_minecraft_noise::strata::{
     ALL_AXES, AXIS_X, AXIS_Y, AXIS_Z, Axes, NO_AXES, axis_bit, extent, run_len, stratum,
 };
 use mcrs_minecraft_numeric as numeric;
-use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum UnaryOp {
@@ -108,6 +110,18 @@ impl RoundKind {
 
 pub type NodeId = u32;
 
+#[cfg(feature = "jit")]
+pub(crate) const CELL_CORNERS: [IVec3; 8] = [
+    IVec3::new(0, 0, 0),
+    IVec3::new(0, 0, 1),
+    IVec3::new(1, 0, 0),
+    IVec3::new(1, 0, 1),
+    IVec3::new(0, 1, 0),
+    IVec3::new(0, 1, 1),
+    IVec3::new(1, 1, 0),
+    IVec3::new(1, 1, 1),
+];
+
 #[inline]
 pub(crate) fn drops_offset(offset: f32) -> bool {
     offset == 0.0 && offset.is_sign_positive()
@@ -118,14 +132,14 @@ pub enum Node {
     Constant(f32),
     Gradient(GradientParams),
     Noise {
-        params: Arc<NoiseFunctionParams>,
+        params: NoiseFunctionParams,
     },
     ShiftB {
-        params: Arc<NoiseFunctionParams>,
+        params: NoiseFunctionParams,
     },
     DistanceToPoint(DistanceParams),
-    EndOuterIslands(Arc<EndIslandParams>),
-    OldBlendedNoise(Arc<BlendedNoise>),
+    EndOuterIslands(Box<EndIslandParams>),
+    OldBlendedNoise(Box<BlendedNoise>),
 
     Affine {
         input: NodeId,
@@ -176,7 +190,7 @@ pub enum Node {
         second: NodeId,
     },
     ShiftedNoise {
-        params: Arc<NoiseFunctionParams>,
+        params: NoiseFunctionParams,
         x: NodeId,
         y: NodeId,
         z: NodeId,
@@ -197,12 +211,12 @@ pub enum Node {
     },
     IntervalSelect {
         input: NodeId,
-        thresholds: Arc<[f32]>,
-        arms: Arc<[NodeId]>,
+        thresholds: Box<[f32]>,
+        arms: Box<[NodeId]>,
     },
     Spline {
-        spline: Arc<CompiledSpline>,
-        coords: Arc<[NodeId]>,
+        spline: Box<CompiledSpline>,
+        coords: Box<[NodeId]>,
     },
 
     Interpolated {
@@ -221,6 +235,7 @@ pub enum Node {
         upper_bound: NodeId,
         lower_bound: i32,
         cell_height: i32,
+        hoisted: Box<[NodeId]>,
     },
 }
 
@@ -311,10 +326,10 @@ impl Node {
     }
 
     pub(crate) fn visit_inputs_mut(&mut self, f: &mut impl FnMut(&mut NodeId)) {
-        fn rewrite_all(slice: &mut Arc<[NodeId]>, f: &mut impl FnMut(&mut NodeId)) {
-            let mut owned = slice.to_vec();
-            owned.iter_mut().for_each(&mut *f);
-            *slice = owned.into();
+        fn rewrite_all(slice: &mut [NodeId], f: &mut impl FnMut(&mut NodeId)) {
+            for id in slice {
+                f(id);
+            }
         }
         match self {
             Node::Constant(_)
@@ -377,10 +392,14 @@ impl Node {
             Node::FindTopSurface {
                 density,
                 upper_bound,
+                hoisted,
                 ..
             } => {
                 f(density);
                 f(upper_bound);
+                for id in hoisted {
+                    f(id);
+                }
             }
         }
     }
@@ -388,7 +407,14 @@ impl Node {
     pub(crate) fn visit_local_inputs(&self, f: &mut impl FnMut(NodeId)) {
         match self {
             Node::Interpolated { .. } | Node::Slice { .. } => {}
-            Node::FindTopSurface { upper_bound, .. } => f(*upper_bound),
+            Node::FindTopSurface {
+                upper_bound,
+                hoisted,
+                ..
+            } => {
+                f(*upper_bound);
+                hoisted.iter().copied().for_each(&mut *f);
+            }
             other => other.visit_inputs(f),
         }
     }
@@ -426,8 +452,10 @@ pub struct Program {
     ranges: Box<[Interval]>,
     plans: Box<[Plan]>,
     plan_of: Box<[u32]>,
+    descent_of: Box<[u32]>,
     roots: Box<[NodeId]>,
     cell_count: usize,
+    samplers: Box<[NoiseStack<Octave>]>,
 }
 
 struct Plan {
@@ -446,6 +474,15 @@ pub(crate) struct SeededPlan {
     target: NodeId,
 }
 
+struct Descent<'a> {
+    density: NodeId,
+    upper_bound: NodeId,
+    lower_bound: i32,
+    cell_height: i32,
+    hoisted: &'a [NodeId],
+    seeded: Option<SeededPlan>,
+}
+
 pub(crate) struct Seed<'a> {
     pub plane: &'a SampleGrid,
     pub values: &'a [f32],
@@ -457,11 +494,16 @@ pub struct Workspace {
     offset: Vec<u32>,
     lattices: Vec<Lattice>,
     probe: Vec<f32>,
+    given: Vec<f32>,
     sliced: Vec<f32>,
     windows: Vec<Window>,
     nested: Option<Box<Workspace>>,
+    shifted: ShiftedScratch,
+    blended: BlendedScratch,
     #[cfg(any(test, feature = "eval-count"))]
     count: EvalCount,
+    #[cfg(feature = "jit")]
+    jit: crate::jit_scratch::JitScratch,
 }
 
 #[cfg(any(test, feature = "eval-count"))]
@@ -490,19 +532,38 @@ impl Lattice {
     }
 }
 
-#[expect(
-    clippy::len_without_is_empty,
-    reason = "len counts the nodes callers size their tables by, and nothing asks whether a program is empty"
-)]
 impl Program {
     pub fn new(
         nodes: Vec<Node>,
         axes: Vec<Axes>,
         ranges: Vec<Interval>,
         roots: Vec<NodeId>,
+        samplers: Vec<NoiseStack<Octave>>,
+    ) -> Result<Self, ProgramShapeError> {
+        if nodes.len() != axes.len() || nodes.len() != ranges.len() {
+            return Err(ProgramShapeError {
+                nodes: nodes.len(),
+                axes: axes.len(),
+                ranges: ranges.len(),
+            });
+        }
+        Ok(Self::assemble(
+            nodes,
+            axes,
+            ranges,
+            roots,
+            samplers.into_boxed_slice(),
+        ))
+    }
+
+    fn assemble(
+        mut nodes: Vec<Node>,
+        axes: Vec<Axes>,
+        ranges: Vec<Interval>,
+        roots: Vec<NodeId>,
+        samplers: Box<[NoiseStack<Octave>]>,
     ) -> Self {
-        assert_eq!(nodes.len(), axes.len());
-        assert_eq!(nodes.len(), ranges.len());
+        hoist_top_surface_inputs(&mut nodes, &axes);
         let mut entries: Vec<NodeId> = Vec::new();
         let add = |entries: &mut Vec<NodeId>, id: NodeId| {
             if !entries.contains(&id) {
@@ -545,6 +606,17 @@ impl Program {
             }
             plans.push(Plan::new(&nodes, &axes, &ranges, entry, &[], &[]));
         }
+        let mut descent_of = vec![u32::MAX; nodes.len()];
+        for (node, descent) in nodes.iter().zip(&mut descent_of) {
+            if let Node::FindTopSurface {
+                density, hoisted, ..
+            } = node
+                && !hoisted.is_empty()
+            {
+                *descent = plans.len() as u32;
+                plans.push(Plan::new(&nodes, &axes, &ranges, *density, hoisted, &[]));
+            }
+        }
 
         Self {
             nodes: nodes.into_boxed_slice(),
@@ -552,8 +624,10 @@ impl Program {
             ranges: ranges.into_boxed_slice(),
             plans: plans.into_boxed_slice(),
             plan_of: plan_of.into_boxed_slice(),
+            descent_of: descent_of.into_boxed_slice(),
             roots: roots.into_boxed_slice(),
             cell_count,
+            samplers,
         }
     }
 
@@ -561,9 +635,40 @@ impl Program {
         self.nodes.len()
     }
 
+    #[must_use]
+    pub fn sampler(&self, id: SamplerId) -> Option<&NoiseStack<Octave>> {
+        self.samplers.get(id.index())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.nodes.is_empty()
+    }
+
+    #[cfg(feature = "jit")]
+    pub(crate) fn with_roots(&self, roots: Vec<NodeId>) -> Program {
+        Program::assemble(
+            self.nodes.to_vec(),
+            self.axes.to_vec(),
+            self.ranges.to_vec(),
+            roots,
+            self.samplers.clone(),
+        )
+    }
+
     #[inline]
     pub fn root_node(&self, root: usize) -> NodeId {
         self.roots.get(root).copied().unwrap_or_default()
+    }
+
+    fn descent_of(&self, id: NodeId) -> Option<SeededPlan> {
+        let plan = self.descent_of.get(id as usize).copied()?;
+        let Node::FindTopSurface { density, .. } = self.node(id) else {
+            return None;
+        };
+        (plan != u32::MAX).then_some(SeededPlan {
+            plan,
+            target: *density,
+        })
     }
 
     #[inline]
@@ -708,12 +813,18 @@ impl Program {
         targets: &[NodeId],
         out: &mut [f32],
     ) {
-        let n = volume.len();
-        debug_assert_eq!(out.len(), targets.len() * n);
+        let Some(n) = NonZeroUsize::new(volume.len()) else {
+            return;
+        };
+        debug_assert_eq!(
+            Some(out.len()),
+            targets.len().checked_mul(n.get()),
+            "one row per target"
+        );
         if !self.run_plan(ws, volume, gather) {
             return;
         }
-        for (&target, out) in targets.iter().zip(out.chunks_exact_mut(n)) {
+        for (&target, out) in targets.iter().zip(out.chunks_exact_mut(n.get())) {
             self.copy_node(ws, volume, target, out);
         }
     }
@@ -736,7 +847,9 @@ impl Program {
         let axes = self.axes_of(target);
         let buf = ws.read(self, target, volume);
         if axes == ALL_AXES {
-            out.copy_from_slice(buf);
+            if let Some(buf) = buf.get(..out.len()) {
+                out.copy_from_slice(buf);
+            }
         } else {
             let size = volume.size();
             let (sx, sy) = (size.x as usize, size.y as usize);
@@ -898,6 +1011,47 @@ impl Program {
         coverage
     }
 
+    #[cfg(feature = "jit")]
+    pub(crate) fn cell_corners(
+        &self,
+        ws: &mut Workspace,
+        volume: &SampleGrid,
+        target: NodeId,
+        cells: &[usize],
+        corners: &mut [f32],
+    ) -> bool {
+        let Some(plan) = self.plan_of(target) else {
+            return false;
+        };
+        if ws.lattices.len() < self.cell_count {
+            ws.lattices.resize_with(self.cell_count, Lattice::default);
+        }
+        self.fill_lattices(ws, volume, plan);
+        let min = volume.min_block();
+        let (corners, _) = corners.as_chunks_mut::<8>();
+        for (&cell, out) in cells.iter().zip(corners) {
+            let Some(Lattice {
+                volume: Some(lattice),
+                direct: false,
+                values,
+                ..
+            }) = ws.lattices.get(cell)
+            else {
+                return false;
+            };
+            let step = lattice.step_block();
+            let offset = min - lattice.min_block();
+            let x = numeric::floor_div(offset.x, step.x);
+            let y = numeric::floor_div(offset.y, step.y);
+            let z = numeric::floor_div(offset.z, step.z);
+            for (slot, corner) in out.iter_mut().zip(CELL_CORNERS) {
+                let index = lattice.index_unchecked(x + corner.x, y + corner.y, z + corner.z);
+                *slot = values.get(index).copied().unwrap_or_default();
+            }
+        }
+        true
+    }
+
     fn plan_of(&self, target: NodeId) -> Option<&Plan> {
         let index = *self.plan_of.get(target as usize)?;
         self.plans.get(index as usize)
@@ -971,23 +1125,13 @@ impl Program {
         ws.sliced = sliced;
     }
 
-    #[cfg_attr(
-        mcrs_lint,
-        expect(
-            mcrs::too_many_arguments,
-            reason = "independent inputs of one top-surface fill"
-        )
-    )]
     fn fill_top_surface(
         &self,
         ws: &mut Workspace,
         volume: &SampleGrid,
         window: &Window,
         id: NodeId,
-        density: NodeId,
-        upper_bound: NodeId,
-        lower_bound: i32,
-        cell_height: i32,
+        descent: &Descent<'_>,
     ) {
         let axes = self.axes_of(id);
         let ext = stratum(axes, &window.grid);
@@ -1003,10 +1147,7 @@ impl Program {
                     ext.block_z(iz),
                     window.x + ix as usize,
                     window.z + iz as usize,
-                    density,
-                    upper_bound,
-                    lower_bound,
-                    cell_height,
+                    descent,
                 );
                 if let Some(out) = ws.values.get_mut(slot) {
                     *out = value;
@@ -1031,12 +1172,17 @@ impl Program {
         bz: i32,
         ix: usize,
         iz: usize,
-        density: NodeId,
-        upper_bound: NodeId,
-        lower_bound: i32,
-        cell_height: i32,
+        descent: &Descent<'_>,
     ) -> f32 {
         const BATCH: i64 = 64;
+        let &Descent {
+            density,
+            upper_bound,
+            lower_bound,
+            cell_height,
+            hoisted,
+            seeded,
+        } = descent;
 
         let upper = if self.axes_of(upper_bound) & AXIS_Y == 0 {
             let buf = ws.read(self, upper_bound, volume);
@@ -1062,6 +1208,23 @@ impl Program {
             return lower_bound as f32;
         }
 
+        let mut given = std::mem::take(&mut ws.given);
+        given.clear();
+        for &id in hoisted {
+            let buf = ws.read(self, id, volume);
+            let value = Runs::new(buf, self.axes_of(id), volume)
+                .col(ix, iz)
+                .first()
+                .copied()
+                .unwrap_or_default();
+            given.push(value);
+        }
+        let plane = SampleGrid::point(IVec3::new(bx, 0, bz));
+        let seed = Seed {
+            plane: &plane,
+            values: &given,
+        };
+
         let mut nested = ws.nested.take().unwrap_or_default();
         let mut probe = std::mem::take(&mut ws.probe);
         let mut found = lower_bound;
@@ -1077,7 +1240,12 @@ impl Program {
                 IVec3::new(bx, min_y, bz),
                 IVec3::new(1, cell_height, 1),
             );
-            self.fill_node(&mut nested, &span, density, &mut probe);
+            let filled = seeded.is_some_and(|seeded| {
+                self.fill_seeded(&mut nested, &span, seeded, &seed, &mut probe)
+            });
+            if !filled {
+                self.fill_node(&mut nested, &span, density, &mut probe);
+            }
             if let Some(k) = probe.iter().rposition(|&v| v > 0.0) {
                 found = min_y + k as i32 * cell_height;
                 break;
@@ -1088,6 +1256,7 @@ impl Program {
         ws.absorb(&mut nested);
         ws.nested = Some(nested);
         ws.probe = probe;
+        ws.given = given;
         found as f32
     }
 
@@ -1164,23 +1333,23 @@ impl Program {
             self.fill_slice(ws, volume, id, input, axis, coordinate);
             return;
         }
-        if let &Node::FindTopSurface {
+        if let Node::FindTopSurface {
             density,
             upper_bound,
             lower_bound,
             cell_height,
+            hoisted,
         } = node
         {
-            self.fill_top_surface(
-                ws,
-                volume,
-                window,
-                id,
-                density,
-                upper_bound,
-                lower_bound,
-                cell_height,
-            );
+            let descent = Descent {
+                density: *density,
+                upper_bound: *upper_bound,
+                lower_bound: *lower_bound,
+                cell_height: *cell_height,
+                hoisted,
+                seeded: self.descent_of(id),
+            };
+            self.fill_top_surface(ws, volume, window, id, &descent);
             return;
         }
         let axes = self.axes_of(id);
@@ -1192,6 +1361,8 @@ impl Program {
             values,
             offset,
             lattices,
+            shifted,
+            blended,
             ..
         } = ws;
         let len = extent(axes, grid);
@@ -1218,11 +1389,17 @@ impl Program {
         match node {
             Node::Constant(v) => out.fill(*v),
             Node::Gradient(p) => p.eval(out, &ext),
-            Node::Noise { params } => params.eval_plain(out, &ext),
-            Node::ShiftB { params } => params.eval_shift_b(out, &ext),
+            Node::Noise { params } => match self.sampler(params.sampler()) {
+                Some(noise) => params.eval_plain(noise, out, &ext, shifted),
+                None => out.fill(0.0),
+            },
+            Node::ShiftB { params } => match self.sampler(params.sampler()) {
+                Some(noise) => params.eval_shift_b(noise, out, &ext),
+                None => out.fill(0.0),
+            },
             Node::DistanceToPoint(p) => p.eval(out, &ext),
             Node::EndOuterIslands(p) => p.eval(out, &ext),
-            Node::OldBlendedNoise(p) => p.eval(out, &ext),
+            Node::OldBlendedNoise(p) => p.eval(out, &ext, blended),
 
             Node::Affine {
                 input,
@@ -1317,9 +1494,12 @@ impl Program {
                 read(*second),
                 jmath::sampler_lerp,
             ),
-            Node::ShiftedNoise { params, x, y, z } => {
-                params.eval_shifted(out, read(*x), read(*y), read(*z), &ext)
-            }
+            Node::ShiftedNoise { params, x, y, z } => match self.sampler(params.sampler()) {
+                Some(noise) => {
+                    params.eval_shifted(noise, out, [read(*x), read(*y), read(*z)], &ext, shifted);
+                }
+                None => out.fill(0.0),
+            },
 
             Node::RangeChoice {
                 input,
@@ -1425,6 +1605,54 @@ impl Program {
             Node::Slice { .. } | Node::FindTopSurface { .. } => {}
         }
     }
+}
+
+fn hoist_top_surface_inputs(nodes: &mut [Node], axes: &[Axes]) {
+    for id in 0..nodes.len() {
+        let Some(&Node::FindTopSurface { density, .. }) = nodes.get(id) else {
+            continue;
+        };
+        let frontier = xz_frontier(nodes, axes, density);
+        if let Some(Node::FindTopSurface { hoisted, .. }) = nodes.get_mut(id) {
+            *hoisted = frontier;
+        }
+    }
+}
+
+fn xz_frontier(nodes: &[Node], axes: &[Axes], root: NodeId) -> Box<[NodeId]> {
+    let axes_of = |id: NodeId| axes.get(id as usize).copied().unwrap_or(NO_AXES);
+    if axes_of(root) & AXIS_Y == 0 {
+        return Box::new([]);
+    }
+    let mut reached = vec![false; nodes.len()];
+    let mut frontier = vec![false; nodes.len()];
+    if let Some(reached) = reached.get_mut(root as usize) {
+        *reached = true;
+    }
+    let upstream = nodes.get(..=root as usize).unwrap_or_default();
+    for (i, node) in upstream.iter().enumerate().rev() {
+        if reached.get(i) != Some(&true) {
+            continue;
+        }
+        node.visit_local_inputs(&mut |j| {
+            let hoistable = !matches!(
+                nodes.get(j as usize),
+                Some(Node::Interpolated { .. } | Node::Slice { .. })
+            );
+            let slot = match axes_of(j) {
+                NO_AXES => None,
+                axes if axes & AXIS_Y != 0 => reached.get_mut(j as usize),
+                _ if hoistable => frontier.get_mut(j as usize),
+                _ => None,
+            };
+            if let Some(slot) = slot {
+                *slot = true;
+            }
+        });
+    }
+    (0..nodes.len() as NodeId)
+        .filter(|&id| frontier.get(id as usize) == Some(&true))
+        .collect()
 }
 
 #[inline]
@@ -1779,6 +2007,11 @@ impl Workspace {
         Self::default()
     }
 
+    #[cfg(feature = "jit")]
+    pub(crate) fn jit_scratch(&mut self) -> &mut crate::jit_scratch::JitScratch {
+        &mut self.jit
+    }
+
     #[cfg(any(test, feature = "eval-count"))]
     pub fn take_count(&mut self) -> EvalCount {
         std::mem::take(&mut self.count)
@@ -1869,7 +2102,8 @@ mod tests {
 
     fn program(nodes: Vec<Node>, axes: Vec<Axes>, roots: Vec<NodeId>) -> Program {
         let ranges = vec![Interval::INFINITE; nodes.len()];
-        Program::new(nodes, axes, ranges, roots)
+        Program::new(nodes, axes, ranges, roots, Vec::new())
+            .expect("one axis set and one range per node")
     }
 
     fn run(program: &Program, volume: &SampleGrid, root: usize) -> Vec<f32> {
@@ -2104,6 +2338,7 @@ mod tests {
                 upper_bound: 1,
                 lower_bound,
                 cell_height: 8,
+                hoisted: Box::new([]),
             },
         ];
         program(nodes, vec![AXIS_Y, NO_AXES, NO_AXES], vec![2])
@@ -2137,7 +2372,8 @@ mod tests {
         ranges: Vec<Interval>,
         roots: Vec<NodeId>,
     ) -> Program {
-        Program::new(nodes, axes, ranges, roots)
+        Program::new(nodes, axes, ranges, roots, Vec::new())
+            .expect("one axis set and one range per node")
     }
 
     fn run_counting(program: &Program, volume: &SampleGrid, root: usize) -> (Vec<f32>, EvalCount) {
