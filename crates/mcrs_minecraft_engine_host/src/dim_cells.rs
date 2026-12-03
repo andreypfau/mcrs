@@ -132,17 +132,14 @@ impl DiskStore for ColumnDisk {
         }
     }
 
-    fn write(&mut self, key: ColumnPos, chunk: VersionedChunk<StoredColumn>) {
+    fn write_region<'a>(
+        &mut self,
+        region: RegionPos,
+        columns: impl Iterator<Item = (ColumnPos, &'a VersionedChunk<StoredColumn>)>,
+    ) -> Result<(), RegionDiskError> {
         match self {
-            Self::Memory(disk) => disk.write(key, chunk),
-            Self::Region(disk) => disk.write(key, chunk),
-        }
-    }
-
-    fn flush(&mut self) -> Result<(), RegionDiskError> {
-        match self {
-            Self::Memory(disk) => disk.flush(),
-            Self::Region(disk) => disk.flush(),
+            Self::Memory(disk) => disk.write_region((), columns),
+            Self::Region(disk) => disk.write_region(region, columns),
         }
     }
 }
@@ -259,7 +256,7 @@ impl DimCells {
     }
 
     pub(crate) fn remove(&mut self, label: Entity) -> bool {
-        let Some(dim) = self.dims.remove(&label) else {
+        let Some(mut dim) = self.dims.remove(&label) else {
             return false;
         };
         let worlds = self.worlds.get();
@@ -271,6 +268,13 @@ impl DimCells {
         }
         let cells = &self.cells;
         self.sessions.retain(|_, cell| cells.contains_key(cell));
+        dim.store.request_flush();
+        if !block_on(dim.store.flushed()) {
+            tracing::error!(
+                ?label,
+                "the columns of a closed dimension were not all written"
+            );
+        }
         true
     }
 

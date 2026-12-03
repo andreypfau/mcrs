@@ -5,7 +5,7 @@ pub mod stored_column;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use mcrs_engine_store::{ChunkVersion, DiskStore, VersionedChunk, keep_latest};
+use mcrs_engine_store::{ChunkVersion, DiskStore, VersionedChunk};
 use mcrs_minecraft_anvil::{
     AnvilError, Chunk, ErrorKind, Heightmaps, PaletteLookup, PaletteNames, Properties, RegionFile,
     SavedBlockTick, SavedFluidTick, Section, write_chunk,
@@ -67,7 +67,6 @@ pub struct RegionDisk {
     blocks: Blocks,
     registries: Registries,
     open: FxHashMap<RegionPos, RegionFile>,
-    pending: FxHashMap<ColumnPos, VersionedChunk<StoredColumn>>,
     durable: FxHashMap<ColumnPos, ChunkVersion>,
     quarantine: Option<PathBuf>,
     copied: FxHashSet<RegionPos>,
@@ -88,7 +87,6 @@ impl RegionDisk {
             blocks,
             registries,
             open: FxHashMap::default(),
-            pending: FxHashMap::default(),
             durable: FxHashMap::default(),
             quarantine: None,
             copied: FxHashSet::default(),
@@ -126,9 +124,6 @@ impl DiskStore for RegionDisk {
         key: ColumnPos,
     ) -> Result<Option<VersionedChunk<StoredColumn>>, Self::Error> {
         let at = RegionPos::from(key);
-        if let Some(chunk) = self.pending.get(&key) {
-            return Ok(Some(chunk.clone()));
-        }
         match self.fates.get(&key) {
             Some(ColumnFate::Unreadable) => return Err(RegionDiskError::Unreadable(key)),
             Some(ColumnFate::Quarantined | ColumnFate::BelowFull) => return Ok(None),
@@ -182,56 +177,38 @@ impl DiskStore for RegionDisk {
         }
     }
 
-    fn write(&mut self, key: ColumnPos, chunk: VersionedChunk<StoredColumn>) {
-        if self
-            .durable
-            .get(&key)
-            .is_none_or(|durable| *durable <= chunk.version)
-        {
-            keep_latest(&mut self.pending, key, chunk);
-        }
-    }
-
-    fn flush(&mut self) -> Result<(), Self::Error> {
-        let mut regions: FxHashMap<RegionPos, Vec<(ColumnPos, VersionedChunk<StoredColumn>)>> =
-            FxHashMap::default();
-        for (key, column) in std::mem::take(&mut self.pending) {
-            regions
-                .entry(RegionPos::from(key))
-                .or_default()
-                .push((key, column));
-        }
-        let mut failures = Vec::new();
-        for (at, columns) in regions {
-            let mut writable = Vec::with_capacity(columns.len());
-            for (key, column) in columns {
-                match self.fates.get(&key) {
-                    Some(ColumnFate::Unreadable) => tracing::error!(
-                        ?key,
-                        "a column over an unreadable region is dropped, the region stays as it is"
-                    ),
-                    Some(ColumnFate::BelowFull) if column.chunk.status != ChunkStatus::Full => {}
-                    _ => writable.push((key, column)),
-                }
-            }
-            if writable.is_empty() {
+    fn write_region<'a>(
+        &mut self,
+        region: RegionPos,
+        columns: impl Iterator<Item = (ColumnPos, &'a VersionedChunk<StoredColumn>)>,
+    ) -> Result<(), Self::Error> {
+        let mut writable = Vec::new();
+        for (key, column) in columns {
+            if self
+                .durable
+                .get(&key)
+                .is_some_and(|durable| *durable > column.version)
+            {
                 continue;
             }
-            match self.write_region(at, &writable) {
-                Ok(()) => {
-                    for (key, column) in &writable {
-                        self.fates.remove(key);
-                        self.durable.insert(*key, column.version);
-                    }
-                }
-                Err(error) => failures.push(error),
+            match self.fates.get(&key) {
+                Some(ColumnFate::Unreadable) => tracing::error!(
+                    ?key,
+                    "a column over an unreadable region is dropped, the region stays as it is"
+                ),
+                Some(ColumnFate::BelowFull) if column.chunk.status != ChunkStatus::Full => {}
+                _ => writable.push((key, column)),
             }
         }
-        if failures.is_empty() {
-            Ok(())
-        } else {
-            Err(RegionDiskError::Flush(failures))
+        if writable.is_empty() {
+            return Ok(());
         }
+        self.write_file(region, &writable)?;
+        for (key, column) in &writable {
+            self.fates.remove(key);
+            self.durable.insert(*key, column.version);
+        }
+        Ok(())
     }
 }
 
@@ -288,10 +265,10 @@ impl RegionDisk {
         }
     }
 
-    fn write_region(
+    fn write_file(
         &mut self,
         at: RegionPos,
-        columns: &[(ColumnPos, VersionedChunk<StoredColumn>)],
+        columns: &[(ColumnPos, &VersionedChunk<StoredColumn>)],
     ) -> Result<(), RegionDiskError> {
         std::fs::create_dir_all(&self.dir).map_err(|source| AnvilError {
             path: self.dir.clone(),
@@ -376,8 +353,6 @@ pub enum RegionDiskError {
     MissingHeightmaps,
     #[error("the container of a section cannot be built")]
     Container,
-    #[error("{} region writes failed, the first: {}", .0.len(), .0[0])]
-    Flush(Vec<RegionDiskError>),
     #[error("region {x},{z} cannot be quarantined: {source}")]
     Quarantine {
         x: i32,
@@ -774,10 +749,19 @@ mod tests {
     use mcrs_minecraft_engine_registries::test_corpus;
     use mcrs_minecraft_game_registries::registry_load::test_registries;
     use mcrs_voxel::BlockPos;
+    use std::iter;
     use std::path::Path;
 
     fn temp_dir(name: &str) -> PathBuf {
         std::env::temp_dir().join(format!("mcrs-region-disk-{}-{name}", std::process::id()))
+    }
+
+    fn write(
+        disk: &mut RegionDisk,
+        key: ColumnPos,
+        chunk: VersionedChunk<StoredColumn>,
+    ) -> Result<(), RegionDiskError> {
+        disk.write_region(RegionPos::from(key), iter::once((key, &chunk)))
     }
 
     fn full_maps() -> ColumnHeightmapSet {
@@ -838,22 +822,20 @@ mod tests {
         let first = ColumnPos::new(-1, -1);
         let second = ColumnPos::new(-1, -2);
         let mut disk = RegionDisk::new(dir.clone(), blocks.clone(), registries.clone());
-        disk.write(
-            first,
-            VersionedChunk {
-                version: ChunkVersion::default(),
-                chunk: column(Block::Stone, biome, ChunkStatus::Full),
-            },
-        );
-        disk.write(
-            second,
-            VersionedChunk {
-                version: ChunkVersion::default(),
-                chunk: column(Block::Dirt, biome, ChunkStatus::Full),
-            },
-        );
+        let stone = VersionedChunk {
+            version: ChunkVersion::default(),
+            chunk: column(Block::Stone, biome, ChunkStatus::Full),
+        };
+        let dirt = VersionedChunk {
+            version: ChunkVersion::default(),
+            chunk: column(Block::Dirt, biome, ChunkStatus::Full),
+        };
+        disk.write_region(
+            RegionPos::from(first),
+            [(first, &stone), (second, &dirt)].into_iter(),
+        )
+        .unwrap();
 
-        disk.flush().unwrap();
         assert!(dir.join("r.-1.-1.mca").is_file());
         let mut disk = RegionDisk::new(dir.clone(), blocks, registries);
         let read = disk.read(first).unwrap().unwrap().chunk;
@@ -925,14 +907,15 @@ mod tests {
         );
         let mut disk = RegionDisk::new(dir.clone(), blocks, registries);
         let at = ColumnPos::new(0, 0);
-        disk.write(
+        write(
+            &mut disk,
             at,
             VersionedChunk {
                 version: ChunkVersion::default(),
                 chunk: column,
             },
-        );
-        disk.flush().unwrap();
+        )
+        .unwrap();
 
         let region = mcrs_minecraft_anvil::RegionFile::open(dir.join("r.0.0.mca")).unwrap();
         let bytes = region.read_nbt(at).unwrap().unwrap();
@@ -1071,14 +1054,15 @@ mod tests {
         let blocks = test_corpus().0.clone();
         let registries = test_registries().clone();
         let mut disk = RegionDisk::new(dir.clone(), blocks.clone(), registries.clone());
-        disk.write(
+        write(
+            &mut disk,
             ColumnPos::new(0, 0),
             VersionedChunk {
                 version: ChunkVersion::default(),
                 chunk,
             },
-        );
-        disk.flush().unwrap();
+        )
+        .unwrap();
 
         let mut disk = RegionDisk::new(dir.clone(), blocks, registries);
         let read = disk.read(ColumnPos::new(0, 0)).unwrap().unwrap().chunk;
@@ -1139,14 +1123,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let pos = ColumnPos::new(0, 0);
         let mut disk = disk_with_quarantine(&dir);
-        disk.write(
+        write(
+            &mut disk,
             pos,
             VersionedChunk {
                 version: ChunkVersion::default(),
                 chunk: column(Block::Stone, biome(), ChunkStatus::Full),
             },
-        );
-        disk.flush().unwrap();
+        )
+        .unwrap();
         let region = dir.join("region/r.0.0.mca");
         let file = std::fs::OpenOptions::new()
             .write(true)
@@ -1163,14 +1148,15 @@ mod tests {
         assert!(disk.read(pos).unwrap().is_none());
         assert!(!dir.join("quarantine/r.0.0/attempt-2").exists());
 
-        disk.write(
+        write(
+            &mut disk,
             pos,
             VersionedChunk {
                 version: ChunkVersion::default(),
                 chunk: column(Block::Dirt, biome(), ChunkStatus::Full),
             },
-        );
-        disk.flush().unwrap();
+        )
+        .unwrap();
         let read = disk.read(pos).unwrap().unwrap().chunk;
         assert_eq!(
             read.sections[0].blocks.get_cell(0, 0, 0),
@@ -1214,20 +1200,27 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let pos = ColumnPos::new(0, 0);
         let mut disk = disk_with_quarantine(&dir);
-        disk.write(pos, versioned(Block::Stone, ChunkStatus::NoiseBiomes));
-        disk.flush().unwrap();
+        write(
+            &mut disk,
+            pos,
+            versioned(Block::Stone, ChunkStatus::NoiseBiomes),
+        )
+        .unwrap();
         let region = dir.join("region/r.0.0.mca");
         let saved = std::fs::read(&region).unwrap();
 
         let mut disk = disk_with_quarantine(&dir);
         assert!(disk.read(pos).unwrap().is_none());
         assert!(!dir.join("quarantine").exists());
-        disk.write(pos, versioned(Block::Dirt, ChunkStatus::NoiseBiomes));
-        disk.flush().unwrap();
+        write(
+            &mut disk,
+            pos,
+            versioned(Block::Dirt, ChunkStatus::NoiseBiomes),
+        )
+        .unwrap();
         assert_eq!(std::fs::read(&region).unwrap(), saved);
 
-        disk.write(pos, versioned(Block::Dirt, ChunkStatus::Full));
-        disk.flush().unwrap();
+        write(&mut disk, pos, versioned(Block::Dirt, ChunkStatus::Full)).unwrap();
         let read = disk.read(pos).unwrap().unwrap().chunk;
         assert_eq!(read.status, ChunkStatus::Full);
         let _ = std::fs::remove_dir_all(&dir);
@@ -1250,9 +1243,8 @@ mod tests {
         let bad = ColumnPos::new(0, 0);
         let good = ColumnPos::new(1, 0);
         let mut disk = disk_with_quarantine(&dir);
-        disk.write(bad, versioned(Block::Stone, ChunkStatus::Full));
-        disk.write(good, versioned(Block::Dirt, ChunkStatus::Full));
-        disk.flush().unwrap();
+        write(&mut disk, bad, versioned(Block::Stone, ChunkStatus::Full)).unwrap();
+        write(&mut disk, good, versioned(Block::Dirt, ChunkStatus::Full)).unwrap();
         let path = dir.join("region/r.0.0.mca");
         let mut root = NbtCompound::new();
         root.put_int("DataVersion", 1);
@@ -1270,8 +1262,8 @@ mod tests {
     }
 
     #[test]
-    fn a_failing_region_does_not_stop_the_flush_and_leaves_the_retry_to_the_caller() {
-        let dir = temp_dir("flush_continues");
+    fn a_failed_region_write_leaves_the_retry_to_the_caller() {
+        let dir = temp_dir("retry_by_caller");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("r.1.0.mca")).unwrap();
         let mut disk = RegionDisk::new(
@@ -1281,23 +1273,24 @@ mod tests {
         );
         let ok = ColumnPos::new(0, 0);
         let failing = ColumnPos::new(32, 0);
-        disk.write(ok, versioned(Block::Stone, ChunkStatus::Full));
-        disk.write(failing, versioned(Block::Stone, ChunkStatus::Full));
-        assert!(matches!(
-            disk.flush(),
-            Err(RegionDiskError::Flush(failures)) if failures.len() == 1
-        ));
-        assert!(dir.join("r.0.0.mca").is_file());
-        assert!(disk.pending.is_empty());
-
-        disk.write(failing, versioned(Block::Dirt, ChunkStatus::Full));
-        let read = disk.read(failing).unwrap().unwrap().chunk;
-        assert_eq!(
-            read.sections[0].blocks.get_cell(0, 0, 0),
-            Some(test_corpus().0.default_state_of(Block::Dirt.id()))
+        write(&mut disk, ok, versioned(Block::Stone, ChunkStatus::Full)).unwrap();
+        assert!(
+            write(
+                &mut disk,
+                failing,
+                versioned(Block::Stone, ChunkStatus::Full)
+            )
+            .is_err()
         );
+        assert!(dir.join("r.0.0.mca").is_file());
+
         std::fs::remove_dir_all(dir.join("r.1.0.mca")).unwrap();
-        disk.flush().unwrap();
+        write(
+            &mut disk,
+            failing,
+            versioned(Block::Dirt, ChunkStatus::Full),
+        )
+        .unwrap();
         let mut disk = RegionDisk::new(
             dir.clone(),
             test_corpus().0.clone(),
@@ -1322,14 +1315,15 @@ mod tests {
         assert!(disk.read(pos).unwrap().is_none());
         assert!(dir.join("quarantine/r.0.0/attempt-1/r.0.0.mca").is_file());
 
-        disk.write(
+        write(
+            &mut disk,
             pos,
             VersionedChunk {
                 version: ChunkVersion::default(),
                 chunk: column(Block::Dirt, biome(), ChunkStatus::Full),
             },
-        );
-        disk.flush().unwrap();
+        )
+        .unwrap();
         let read = disk.read(pos).unwrap().unwrap().chunk;
         assert_eq!(
             read.sections[0].blocks.get_cell(0, 0, 0),
@@ -1346,14 +1340,15 @@ mod tests {
         std::fs::write(dir.join("region/r.0.0.mca"), [0u8; 2]).unwrap();
         std::fs::write(dir.join("region/c.5.5.mcc"), b"external").unwrap();
         let mut disk = disk_with_quarantine(&dir);
-        disk.write(
+        write(
+            &mut disk,
             ColumnPos::new(0, 0),
             VersionedChunk {
                 version: ChunkVersion::default(),
                 chunk: column(Block::Dirt, biome(), ChunkStatus::Full),
             },
-        );
-        disk.flush().unwrap();
+        )
+        .unwrap();
         let attempt = dir.join("quarantine/r.0.0/attempt-1");
         assert!(attempt.join("r.0.0.mca").is_file());
         assert!(attempt.join("c.5.5.mcc").is_file());
@@ -1365,28 +1360,30 @@ mod tests {
         let dir = temp_dir("flush_damaged_slot");
         let _ = std::fs::remove_dir_all(&dir);
         let mut disk = disk_with_quarantine(&dir);
-        disk.write(
+        write(
+            &mut disk,
             ColumnPos::new(0, 0),
             VersionedChunk {
                 version: ChunkVersion::default(),
                 chunk: column(Block::Stone, biome(), ChunkStatus::Full),
             },
-        );
-        disk.flush().unwrap();
+        )
+        .unwrap();
         let region = dir.join("region/r.0.0.mca");
         let mut bytes = std::fs::read(&region).unwrap();
         bytes[4..8].copy_from_slice(&((900u32 << 8) | 1).to_be_bytes());
         std::fs::write(&region, bytes).unwrap();
 
         let mut disk = disk_with_quarantine(&dir);
-        disk.write(
+        write(
+            &mut disk,
             ColumnPos::new(2, 0),
             VersionedChunk {
                 version: ChunkVersion::default(),
                 chunk: column(Block::Dirt, biome(), ChunkStatus::Full),
             },
-        );
-        disk.flush().unwrap();
+        )
+        .unwrap();
         assert!(
             dir.join("quarantine/r.0.0/attempt-1/r.0.0.mca").is_file(),
             "the damaged slot must be copied before the rewrite drops it"
@@ -1400,14 +1397,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let pos = ColumnPos::new(0, 0);
         let mut disk = disk_with_quarantine(&dir);
-        disk.write(
+        write(
+            &mut disk,
             pos,
             VersionedChunk {
                 version: ChunkVersion::default(),
                 chunk: column(Block::Stone, biome(), ChunkStatus::Full),
             },
-        );
-        disk.flush().unwrap();
+        )
+        .unwrap();
         let region = dir.join("region/r.0.0.mca");
         let file = std::fs::OpenOptions::new()
             .write(true)
@@ -1422,15 +1420,15 @@ mod tests {
             disk.read(pos).is_err(),
             "a failed copy must not look missing"
         );
-        disk.write(
+        write(
+            &mut disk,
             pos,
             VersionedChunk {
                 version: ChunkVersion::default(),
                 chunk: column(Block::Dirt, biome(), ChunkStatus::Full),
             },
-        );
-        disk.flush().unwrap();
-        assert!(disk.pending.is_empty());
+        )
+        .unwrap();
         assert_eq!(
             std::fs::metadata(&region).unwrap().len(),
             2 * SECTOR_BYTES as u64
@@ -1444,14 +1442,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let pos = ColumnPos::new(0, 0);
         let mut disk = disk_with_quarantine(&dir);
-        disk.write(
+        write(
+            &mut disk,
             pos,
             VersionedChunk {
                 version: ChunkVersion::default(),
                 chunk: column(Block::Stone, biome(), ChunkStatus::Full),
             },
-        );
-        disk.flush().unwrap();
+        )
+        .unwrap();
         let region = dir.join("region/r.0.0.mca");
         let file = std::fs::OpenOptions::new()
             .write(true)
@@ -1466,14 +1465,15 @@ mod tests {
             test_registries().clone(),
         );
         assert!(disk.read(pos).is_err());
-        disk.write(
+        write(
+            &mut disk,
             pos,
             VersionedChunk {
                 version: ChunkVersion::default(),
                 chunk: column(Block::Dirt, biome(), ChunkStatus::Full),
             },
-        );
-        disk.flush().unwrap();
+        )
+        .unwrap();
         assert_eq!(
             std::fs::metadata(&region).unwrap().len(),
             2 * SECTOR_BYTES as u64
@@ -1487,15 +1487,16 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let mut disk = disk_with_quarantine(&dir);
         for x in 0..5 {
-            disk.write(
+            write(
+                &mut disk,
                 ColumnPos::new(x * 32, 0),
                 VersionedChunk {
                     version: ChunkVersion::default(),
                     chunk: column(Block::Stone, biome(), ChunkStatus::Full),
                 },
-            );
+            )
+            .unwrap();
         }
-        disk.flush().unwrap();
         for x in 0..5 {
             assert!(disk.read(ColumnPos::new(x * 32, 0)).unwrap().is_some());
             assert!(disk.open_regions() <= OPEN_REGIONS);
@@ -1526,15 +1527,16 @@ mod tests {
             ColumnPos::new(-1, -1),
         ];
         for pos in columns {
-            disk.write(
+            write(
+                &mut disk,
                 pos,
                 VersionedChunk {
                     version: ChunkVersion::default(),
                     chunk: column(Block::Stone, biome(), ChunkStatus::Full),
                 },
-            );
+            )
+            .unwrap();
         }
-        disk.flush().unwrap();
         assert!(dir.join("r.0.0.mca").is_file());
         assert!(dir.join("r.1.1.mca").is_file());
         assert!(dir.join("r.-1.-1.mca").is_file());
@@ -1633,10 +1635,8 @@ mod tests {
             test_corpus().0.clone(),
             test_registries().clone(),
         );
-        disk.write(key, at_version(2, Block::Stone));
-        disk.flush().unwrap();
-        disk.write(key, at_version(1, Block::Dirt));
-        disk.flush().unwrap();
+        write(&mut disk, key, at_version(2, Block::Stone)).unwrap();
+        write(&mut disk, key, at_version(1, Block::Dirt)).unwrap();
 
         let read = disk.read(key).unwrap().unwrap();
 

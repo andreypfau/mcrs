@@ -1007,21 +1007,25 @@ made there. The game gives the same answer. Kind: semantic. Confidence: high.
 
 ## SAVE-IO-002: Read requests before region writes
 
-The data layer must not start a region write while a read request waits. A read request that
-arrives during a region write waits for that region write and for no other region write. Thus the
-time to answer a read request does not increase with the number of dirty columns. It also does not
+The data layer works in steps. A step first answers each read request that waits. Then the step
+starts at most one region write, when a dirty column exists. The answers of a step leave the data
+layer when the step ends.
+
+Thus a read request waits for at most two region writes. The first is the region write that runs
+when the read request arrives. The second is the region write of the step that answers it. The time
+to answer a read request does not increase with the number of dirty columns. It also does not
 increase with the write requests that arrived first.
 
-The data layer gives each answer when the answer is ready. It must not keep an answer until other
-requests, a group of requests or a flush are complete. A flush request does not give region writes
-a higher priority than read requests (SAVE-IO-005).
+The data layer gives each answer at the end of the step that makes the answer. It must not keep an
+answer until a later step, a flush or the requests that arrive later are complete. A flush request
+does not give region writes a higher priority than read requests (SAVE-IO-005).
 
 All read requests have the same priority in the data layer. The order in which it answers two read
 requests is unspecified. The server can put read requests in order before it sends them, for
 example the columns nearest to a player first.
 
-A constant stream of read requests can delay the region writes. No change is lost, because a dirty
-column stays in memory until its region write (SAVE-IO-007).
+A constant stream of read requests does not stop the region writes. Each step starts a region write
+when a dirty column exists. A dirty column stays in memory until its region write (SAVE-IO-007).
 
 Provenance: `design`. Reason: the server reads a column before the world generator makes it
 (SAVE-OWNERSHIP-001). A player who moves fast must not wait for the region writes of the columns
@@ -1030,10 +1034,14 @@ unspecified, with the bound above. Confidence: high.
 
 ## SAVE-IO-003: One dirty column for each position
 
-The data layer holds at most one dirty column for each position. A write request of a position that
-is already dirty replaces the stored column. Only the stored column of the last write request goes
-into the region file. A replaced stored column never goes into the file. A replaced dirty column
-keeps its place in the write order of SAVE-IO-004.
+The data layer holds at most one dirty column for each position. Only the dirty column goes into the
+region file. A replaced stored column never goes into the file. A replaced dirty column keeps its
+place in the write order of SAVE-IO-004.
+
+Each write request carries a column revision. The column revision is a number that increases with
+each change of the column. A write request of a dirty position replaces the stored column when its
+column revision is the same or higher. A write request with a lower column revision does not replace
+the dirty column.
 
 Example: the periodic write of SAVE-COLUMN-002 puts column C into the data layer, and C unloads
 before its region write. The region file then gets only the stored column of the unload.
@@ -1044,18 +1052,20 @@ Confidence: high.
 
 ## SAVE-IO-004: Region writes with no flush request
 
-When a dirty column exists and no read request waits, the data layer starts the next region write
-at once. It does not wait for a flush request, for a timer or for a number of dirty columns.
+When a dirty column exists, each step of the data layer starts the next region write after the read
+requests of the step (SAVE-IO-002). The data layer does not wait for a flush request, for a timer or
+for a number of dirty columns.
 
 The write order is the order in which the positions became dirty. The next region write is the
 region of the first dirty column in this order. That region write puts all the dirty columns of the
 region into the file, also the columns that became dirty later. One region write changes one region
 file and the external files of its records (SAVE-REGION-001).
 
-When a region write fails, its columns stay dirty (SAVE-REGION-002). The region goes to the end of
-the write order. The data layer does not try that region again before the next request arrives.
-Thus a damaged region does not block the other regions, and a failed disk does not get a loop of
-attempts.
+When a region write fails, its columns stay dirty (SAVE-REGION-002). The data layer tries that
+region again only when a flush request arrives, or when a write request of a column in that region
+arrives. A read request or a write request of another region does not start a new attempt. For the
+new attempt, the region goes to the end of the write order. Thus a damaged region does not block the
+other regions, and a failed disk does not get a loop of attempts.
 
 A failed region write with no flush request has no caller. The data layer reports it in a message
 that a user can see, for example the log of the server. The answer of the next flush request also
@@ -1564,8 +1574,8 @@ and `flock` attempts of E2 ran by hand with a script, and the fixture does not h
   most 20 columns in each tick, and each column at most one time in 10 seconds (SIM-SCH-015). It
   writes them only while the tick has time left and fewer than 128 of its column writes wait.
 - **Reason:** SAVE-COLUMN-002 writes the changed loaded columns at fixed points, so the disk work
-  does not depend on the time that is left in a tick. A crash loses at most the changes of 6000
-  host ticks.
+  does not depend on the time that is left in a tick. A crash loses the changes that no completed
+  region write holds.
 - **Visible to the client:** no. After a crash, the save of mcrs can lack changes that the game
   has written already.
 - **Bug reference:** `none`.

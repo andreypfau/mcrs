@@ -505,14 +505,15 @@ fn a_saved_monument_without_rooms_is_saved_again_with_its_rebuilt_room_graph() {
             })],
         },
     );
-    disk.write(
-        column,
-        VersionedChunk {
-            version: Default::default(),
-            chunk: stored.chunk,
-        },
-    );
-    disk.flush().unwrap();
+    let rewritten = VersionedChunk {
+        version: Default::default(),
+        chunk: stored.chunk,
+    };
+    disk.write_region(
+        RegionDisk::region_of(column),
+        std::iter::once((column, &rewritten)),
+    )
+    .unwrap();
     drop(disk);
 
     let mut second = WorldServer {
