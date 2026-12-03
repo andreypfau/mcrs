@@ -628,10 +628,17 @@ freed sectors. Kind: semantic. Confidence: high.
 A write sets the entry of the slot to the first sector and the length of the new record. It sets
 the timestamp of the slot to the time of the write, in whole seconds since the Unix epoch, rounded
 down. A write also sets each damaged entry (SAVE-REGION-009) to `0`, and it keeps the timestamp
-of that slot. A write does not change the entry or the timestamp of any other slot.
+of that slot. A write does not change the record to which the entry of any other slot refers, as a
+read after the write reads it. It does not change the timestamp of any other slot.
 
 A batch sets the entry and the timestamp of each slot of the batch in this way. The slots of one
 batch can get the same timestamp or different timestamps.
+
+A batch writes the whole header in one write (SAVE-REGION-005). Thus the write can also write again
+the bytes of the entry of a slot that is not in the batch. It writes the value that the data layer
+holds for that entry. After a failed batch, this value is the old entry of the slot, as the held
+header of SAVE-REGION-005 states. The bytes of the entry on the storage device can differ from this
+value before the write.
 
 Provenance: `source_suggested`. `design` for the timestamp of a damaged entry. Kind: file format.
 Confidence: high.
@@ -678,6 +685,12 @@ A batch fails in these cases:
 Then each record write of the batch fails, and SAVE-IO-004 states the new attempts. A batch fails or
 succeeds as a whole. No column makes its batch fail alone, because the encode and the decision of
 SAVE-IO-010 come before the batch (SAVE-IO-009).
+
+A failed delete of step 10 does not make the batch fail, because the header of step 7 no longer
+refers to the `.mcc` file as external. The data layer reports the failure in a message and does the
+other deletes of the batch. The stale `.mcc` file stays. A read never uses it, and no other slot
+uses it. A later record write of the same column as an external record replaces the file in step 3.
+A later record write of the same column that is not external tries the delete again.
 
 A part of the header can reach the file before step 7 or step 8 fails. Then the header that the data
 layer reads from the file can differ from the header on the storage device. Thus the data layer does
