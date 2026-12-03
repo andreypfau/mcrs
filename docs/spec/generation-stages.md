@@ -1,0 +1,294 @@
+# Generation stages: neighbour needs and release of stage data
+
+Version: see `assets/minecraft/version.json`.
+
+This document states the statuses of world generation, the statuses that each step needs around
+its column, and the columns that each step writes. It then states how long the stage data of a
+column must stay, and what stays after a release. What each step computes is outside this
+document. The save layout of a column is in `persistence.md`, SAVE-CHUNK-001. The noise biome
+container is in `section-biomes.md`, BIO-SEC-001.
+
+## 0. Conventions
+
+### 0.1 Terms
+
+- **Column**: the 16 × 16 block columns of one chunk, from the bottom to the top of the dimension.
+- **Distance**: the distance between the columns `(x1, z1)` and `(x2, z2)` is
+  `max(|x1 − x2|, |z1 − z2|)`. "Within `r` of a column" means at a distance of `r` or less. A
+  column is within `0` of itself.
+- **Status**: one of the ids of GEN-STG-001. "Status A is below status B" refers to the order of
+  GEN-STG-001.
+- **Step**: the generation work that takes a column from the status before a status `T` to the
+  status `T`. "The step `T`" names the step by the status that it makes.
+- **Reached status**: the last status whose step the world generator completed for a column. A
+  column that the save holds as full has the reached status `minecraft:full`.
+- **World generator**, **interest**: as `persistence.md`, section "Terms", defines them.
+- **Saved column**: a column that the save holds at the status `minecraft:full`.
+- **Target status**: the status that the world generator must make for a column (GEN-STG-004).
+- **Demanded column**: a column that has a target status.
+- **Stage data**: the data of a column that a step can read or write through a row of
+  GEN-STG-002. "The stage data of `N` for `S`" is the data of `N` that a step reads when its row
+  names the status `S`.
+- **Release**: the world generator no longer holds stage data in a form that a step can read.
+- **Content of a column**: the blocks, block entities, biomes, structures and heightmaps of a full
+  column.
+
+### 0.2 Provenance and confidence
+
+The labels of `registry.md`, section 0.3, apply. The kinds of rule are those of `README.md`,
+section "Semantics, not accidents".
+
+### 0.3 ID prefixes
+
+| Prefix | Subject |
+|--------|---------|
+| `GEN-STG` | statuses, neighbour needs, target statuses, release of stage data |
+| `GEN-DEV` | intentional deviations of this document |
+
+---
+
+## 1. Statuses and steps
+
+### GEN-STG-001: The statuses
+
+- **Observer:** a save file. The key `status` of a column record holds one of these ids
+  (`persistence.md`, SAVE-CHUNK-001).
+- **Behavior:** world generation has these statuses, in this order:
+
+| Index | Status |
+|-------|--------|
+| 0 | `minecraft:empty` |
+| 1 | `minecraft:structure_starts` |
+| 2 | `minecraft:structure_references` |
+| 3 | `minecraft:noise_biomes` |
+| 4 | `minecraft:biomes` |
+| 5 | `minecraft:terrain` |
+| 6 | `minecraft:features` |
+| 7 | `minecraft:initialize_light` |
+| 8 | `minecraft:light` |
+| 9 | `minecraft:spawn` |
+| 10 | `minecraft:full` |
+
+- A column gets the statuses in this order. The step `T` starts only when the reached status of
+  the column is the status before `T`.
+- The status `minecraft:empty` holds no generated data.
+- The world generator delivers a column to the world only at `minecraft:full`.
+
+Provenance: `source_suggested_black_box_confirmed` for the ids and their order. The registry
+`minecraft:chunk_status` of `assets/mcrs/reports/registries.json` gives these ids the protocol ids
+0 to 10 in this order. `source_suggested` for the other items. Kind: semantic. Confidence: medium.
+
+### GEN-STG-002: What each step needs from the columns around it
+
+- **Observer:** a player and a save file. A result that crosses a column border is the same on
+  both sides of the border. For example, a tree whose leaves cross a border is whole in both
+  columns.
+- **Behavior:** a step `T` of a column `C` has the rows of this table. Before the step starts,
+  each column within `r` of `C` has the status `S` or a later status. The step reads the stage
+  data of those columns for `S`.
+- The step writes blocks only into the columns within its write radius.
+
+| Step `T` | Status `S` | Radius `r` | Block write radius |
+|----------|------------|------------|--------------------|
+| `minecraft:structure_starts` | none | none | none |
+| `minecraft:structure_references` | `minecraft:structure_starts` | 8 | none |
+| `minecraft:noise_biomes` | `minecraft:empty` | 8 | none |
+| `minecraft:biomes` | `minecraft:noise_biomes` | 1 | none |
+| `minecraft:terrain` | `minecraft:structure_starts` | 8 | 0 |
+| `minecraft:features` | `minecraft:terrain` | 1 | 1 |
+| `minecraft:features` | `minecraft:structure_starts` | 8 | 1 |
+| `minecraft:initialize_light` | none | none | none |
+| `minecraft:light` | `minecraft:initialize_light` | 1 | none |
+| `minecraft:spawn` | `minecraft:features` | 1 | none |
+| `minecraft:full` | none | none | none |
+
+- Each step also reads the stage data of `C` itself for the status before `T`.
+- A write radius of 0 means that the step writes blocks only into `C`. "None" means that the step
+  writes no blocks.
+- The step `minecraft:features` writes blocks into each column within 1 of `C`. Thus a column at
+  `minecraft:terrain` can hold blocks from the step `minecraft:features` of a neighbour.
+- The step `minecraft:light` changes light, not blocks. It can change the light of each column
+  within 1 of `C`.
+- The noise biomes of a column stay until its own step `minecraft:features` (BIO-SEC-001). At that
+  time, each column within 1 of it is at `minecraft:terrain` or later. Thus each of them completed
+  its step `minecraft:biomes`.
+
+Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
+
+### GEN-STG-003: The ring around a full column
+
+- **Observer:** a save file of the game. The game generates the columns around one forced column.
+  Then the column record at each distance holds the status of this table or a later status.
+- **Behavior:** a column reaches `minecraft:full` only when each column at the distance `d` has
+  the status of this table or a later status. A column farther than 11 needs no status.
+
+| Distance `d` | Least status |
+|--------------|--------------|
+| 1 | `minecraft:initialize_light` |
+| 2 | `minecraft:terrain` |
+| 3 | `minecraft:noise_biomes` |
+| 4 to 11 | `minecraft:structure_starts` |
+
+- The table follows from GEN-STG-002 and GEN-STG-004. It has no data of its own. A conflict
+  between this table and GEN-STG-002 is a defect of this table.
+
+Provenance: `source_suggested`. Kind: semantic. Confidence: medium. No artefact confirms the
+table.
+
+### GEN-STG-004: Target statuses
+
+- **Observer:** a user of the library. The world generator makes a column to its target status.
+- **Behavior:** the target status of a column is the highest status that these items give it:
+  1. The world generator answers a read of a column (`persistence.md`, SAVE-COLUMN-005). When the
+     save has no saved column at that position, the column gets the target `minecraft:full`.
+  2. A column `C` has the target `T`. Let `U` be a step up to `T`, with a row `(S, r)` in
+     GEN-STG-002. Then each column within `r` of `C` gets the target `S`.
+- A column with no target status is not a demanded column.
+- A saved column has the reached status `minecraft:full`. Item 2 never makes the world generator
+  run a step of a saved column.
+- The target status of a column can go up when the interest grows. It can go down when the
+  interest shrinks.
+
+Provenance: `source_suggested` for item 2. `design` for item 1, because it follows from the
+persistence rules of mcrs. Kind: semantic. Confidence: medium.
+
+### GEN-STG-005: A saved column beside a new column
+
+- **Observer:** a player. A tree of a new column at the border of a saved column can place leaves
+  in the saved column.
+- **Behavior:** a saved column `N` is within `r` of a column `C` that the world generator makes.
+  - For each row of GEN-STG-002, the stage data of `N` is the current content of `N`.
+  - The step `minecraft:features` of `C` writes blocks into `N` when `N` is within 1 of `C`.
+  - A write into `N` changes the content of `N`. The world then holds `N` as a changed column.
+- This document releases no data of a saved column. `persistence.md` states when a saved column
+  leaves memory.
+
+Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
+
+## 2. Release of stage data
+
+### GEN-STG-006: When stage data can go
+
+- **Observer:** a user of the library and a save file. The content of each full column that the
+  world generator delivers is the same with and without a release.
+- **Behavior:** let a row of GEN-STG-002 have the step `T`, the status `S` and the radius `r`. The
+  row makes the stage data of a column `N` for `S` needed in each of these cases:
+  1. A column within `r` of `N` has not completed its step `T`. This includes `N` itself and a
+     column that is not demanded.
+  2. The step `T` of a column within `r` of `N` runs now.
+- The stage data of `N` for its reached status is also needed while `N` has not completed its
+  next step. This applies at each reached status below `minecraft:full`.
+- The world generator can release the stage data of `N` for `S` when nothing makes it needed. It
+  must not release stage data that is needed.
+- A release must not change the content of a column.
+- Example: the stage data of `N` for `minecraft:terrain` stays until each column within 1 of `N`
+  completed `minecraft:features`. The stage data of `N` for `minecraft:noise_biomes` stays until
+  each column within 1 of `N` completed `minecraft:biomes`.
+- Example: a column at the edge of the demanded area keeps its stage data. A column outside the
+  demanded area has not completed the step that needs it.
+
+Results:
+
+- A differential run generates the same area two times. One run makes each allowed release, and
+  the other run makes no release. Each full column has the same content in both runs.
+- No step reads stage data after its release.
+
+Provenance: `design`. Kind: semantic. Confidence: medium. GEN-DEV-001 records the difference from
+the game.
+
+### GEN-STG-007: The reached status stays after a release
+
+- **Observer:** a user of the library and a player.
+- **Behavior:** a release keeps the reached status of the column.
+  - While a column stays demanded, its reached status never goes down.
+  - While a column stays demanded, the world generator does not make the column again. A release
+    of its stage data does not change this.
+  - The world generator delivers a full column one time while the column stays in interest
+    (`persistence.md`, SAVE-COLUMN-005).
+- A column that is not a saved column can lose its target status. Then the world generator can
+  forget its reached status and its stage data. A later demand makes the column again from the
+  seed (`persistence.md`, SAVE-COLUMN-006, item 3).
+
+Results:
+
+- A library user sees one delivery of each full column while the column stays in interest. This
+  is also true when the world generator released the stage data of the columns around it.
+- The blocks that the step `minecraft:features` of a neighbour wrote into a column stay in that
+  column. No such block is missing, and no such block is placed two times.
+
+Provenance: `source_suggested` for the reached status. `design` for the release. Kind: semantic.
+Confidence: medium.
+
+### GEN-STG-008: Released stage data that a step needs again
+
+- **Observer:** a user of the library and a player.
+- **Behavior:** a step can need released stage data again. This occurs when a column `P` within
+  `r` of `N` has not completed its step `T`, after the release. For example:
+  1. `P` completed `minecraft:features`. Then `P` was no longer demanded, and the world generator
+     forgot it (GEN-STG-007).
+  2. `N` stayed demanded. Its stage data for `minecraft:terrain` was released.
+  3. The interest grows, and `P` becomes demanded again.
+  4. The step `minecraft:features` of `P` needs the stage data of `N` for `minecraft:terrain`. It
+     also writes blocks into `N`.
+- In this case, these results must be true:
+  - The reached status of `N` does not change.
+  - The content of `N` is the same as with no release. The blocks from the first step
+    `minecraft:features` of `P` are not placed two times.
+  - The content of `P` is the same as the content of `P` from its first generation.
+- How the world generator gets the stage data of `N` back is not decided (U1).
+
+Provenance: `design`. Kind: semantic. Confidence: low. GEN-DEV-002 records the difference from the
+game.
+
+---
+
+## Unresolved
+
+- **U1.** GEN-STG-008 does not state how the world generator gets released stage data back. The
+  game stores a column below full at its reached status, and reads it back (GEN-DEV-002).
+  `persistence.md`, SAVE-VERSION-001 and SAVE-IO-010, case 3, forbid that store in mcrs. One choice
+  stores released stage data, and changes those two rules. The other choice makes the stage data
+  again from the seed. That choice needs a rule for the second step `minecraft:features` of `P`.
+  The rule must state that this step gives the same writes into `N` and does not change `N`.
+
+- **U2.** The step `minecraft:noise_biomes` needs the status `minecraft:empty` within 8. It reads
+  there only the blending data of old terrain (`persistence.md`, SAVE-CHUNK-001, key
+  `blending_data`). A saved column of a vanilla save of this version can hold that key. No rule
+  states whether the world generator of mcrs blends new terrain with such a column. Until a rule
+  states it, this row has no observer in mcrs.
+
+- **U3.** GEN-STG-002 does not state which content of a neighbour a step reads. In the game, a step
+  that reads `N` at the status `S` reads the latest content of `N`. That content can hold the
+  results of later steps of `N` or of other columns. Thus in the game, the order of the steps of
+  two columns can change the result where their writes meet. `persistence.md`, SAVE-COLUMN-006,
+  item 3, requires the same content from the seed. A rule must state the content that a step
+  reads, so that the order does not change the result. GEN-STG-006 holds for each answer.
+
+## Intentional deviations
+
+### GEN-DEV-001: Stage data goes before the column goes
+
+- **Rule:** GEN-STG-006.
+- **Reference:** the game holds a column below full as one copy. It keeps that copy in memory
+  while the column is in its load range, or while a generation in progress needs it. The game
+  removes one part earlier: the noise biomes, at the step `minecraft:features` of the column
+  (BIO-SEC-001). It removes no other stage data before the column leaves memory.
+- **Reason:** stage data that no step can read again has no observer. mcrs releases it when the
+  last step that needs it completes.
+- **Visible to the client:** no. The content of each column is the same.
+- **Bug reference:** `none`.
+- **Test:** a differential test compares the content of each full column, not the time of a
+  release.
+
+### GEN-DEV-002: A column below full is not stored for a later read
+
+- **Rule:** GEN-STG-007 and GEN-STG-008.
+- **Reference:** when a column below full leaves memory, the game writes it to the save at its
+  reached status. A later need reads it back at that status, and the game continues from there.
+  The game never runs a step again for a status that a stored column reached.
+- **Reason:** mcrs reads no column below full and writes none (`persistence.md`, SAVE-VERSION-001,
+  SAVE-IO-010 and SAVE-DEV-019). The world generator makes such a column again from the seed.
+- **Visible to the client:** no, when GEN-STG-008 holds. The content of each column is the same.
+- **Bug reference:** `none`.
+- **Test:** a differential test of region files does not compare a column below full. It compares
+  the content of each full column.
