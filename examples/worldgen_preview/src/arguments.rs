@@ -25,7 +25,7 @@ pub struct Arguments {
     pub dimension: ResourceLocationBuf,
     pub from: ColumnPos,
     pub to: ColumnPos,
-    pub out: PathBuf,
+    pub out: Option<PathBuf>,
     pub slices: Vec<Slice>,
     pub world: Option<PathBuf>,
     pub climate: Option<PathBuf>,
@@ -69,6 +69,12 @@ impl Arguments {
                 _ => bail!("unknown argument {flag}\n{USAGE}"),
             }
         }
+        if out.is_none() && world.is_none() && climate.is_none() {
+            bail!("no output: give --out, --world or --climate\n{USAGE}");
+        }
+        if out.is_none() && !slices.is_empty() {
+            bail!("--slice needs --out\n{USAGE}");
+        }
         let from: ColumnPos = from.context(USAGE)?;
         let to: ColumnPos = to.context(USAGE)?;
         Ok(Self {
@@ -79,7 +85,7 @@ impl Arguments {
             dimension: dimension.unwrap_or_else(|| OVERWORLD.location().into()),
             from: ColumnPos::new(from.x.min(to.x), from.z.min(to.z)),
             to: ColumnPos::new(from.x.max(to.x), from.z.max(to.z)),
-            out: out.context(USAGE)?,
+            out,
             slices,
             world,
             climate,
