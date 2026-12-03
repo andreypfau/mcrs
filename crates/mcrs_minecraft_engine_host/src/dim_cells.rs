@@ -344,7 +344,7 @@ impl DimCells {
     }
 
     pub(crate) fn set_disk(&mut self, label: Entity, disk: ColumnDisk) {
-        self.finish_closing(label);
+        self.finish_all_closing();
         if let Some(dim) = self.dims.get_mut(&label) {
             dim.store = SharedStore::new(disk, Placement::Thread);
         }
@@ -371,13 +371,8 @@ impl DimCells {
         true
     }
 
-    fn finish_closing(&mut self, label: Entity) {
-        while let Some(index) = self
-            .closing
-            .iter()
-            .position(|closing| closing.label == label)
-        {
-            let mut closing = self.closing.swap_remove(index);
+    fn finish_all_closing(&mut self) {
+        for mut closing in mem::take(&mut self.closing) {
             if !block_on(closing.store.flushed()) {
                 tracing::error!(
                     label = ?closing.label,
