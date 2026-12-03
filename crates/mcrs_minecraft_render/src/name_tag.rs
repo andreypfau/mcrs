@@ -21,7 +21,7 @@ use crate::shared_bindings::{world_text_textures, world_text_view};
 use crate::shared_types::{TEXT_FRAME_SIZE, TextFrame};
 use crate::terrain::Terrain;
 use crate::world_text::draw_world_text;
-use crate::{DEPTH_COMPARE, WorldPass};
+use crate::{DEPTH_COMPARE, PassSlot, PassTimestamps, WorldPass};
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
@@ -307,6 +307,7 @@ fn draw_name_tags(
     frame: Option<Res<DeferredFrame>>,
     pass: Res<NameTagPass>,
     cache: Res<PipelineCache>,
+    timestamps: Res<PassTimestamps>,
     mut ctx: RenderContext,
 ) {
     let (Some(frame), Some(buffer), Some(view_group), Some((_, _, texture_group))) = (
@@ -332,7 +333,7 @@ fn draw_name_tags(
         label: Some("name tags"),
         color_attachments: &color_attachments,
         depth_stencil_attachment: Some(depth.get_attachment(StoreOp::Store)),
-        timestamp_writes: None,
+        timestamp_writes: timestamps.render(PassSlot::NameTags),
         occlusion_query_set: None,
         multiview_mask: None,
     });
