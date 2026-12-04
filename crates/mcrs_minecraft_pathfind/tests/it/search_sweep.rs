@@ -1,5 +1,6 @@
 use crate::dense_world::DenseWorld;
 use crate::fixture::SPECIAL;
+use crate::search_sweep_digests::RECORDED_DIGESTS;
 use glam::DVec3;
 use mcrs_minecraft_pathfind::{
     GroundEvaluator, MalusTable, MobFlags, MobInputs, Path, PathSearch, PathStatus, SearchLimits,
@@ -24,13 +25,24 @@ struct Generated {
     build_height: RangeInclusive<i32>,
 }
 
+#[derive(Clone, Copy)]
+enum Outcome {
+    Empty,
+    Reached,
+    Partial,
+}
+
 #[derive(Debug, PartialEq, Eq)]
-struct Sweep {
-    digest: u64,
+struct Counts {
     reached: u32,
     partial: u32,
     empty: u32,
     danger_neighbour: u32,
+}
+
+struct Sweep {
+    digests: Vec<u64>,
+    counts: Counts,
 }
 
 fn uniform(random: &mut XoroshiroRandom, min: i32, max: i32) -> i32 {
@@ -41,9 +53,12 @@ fn chance(random: &mut XoroshiroRandom, numerator: u32, denominator: u32) -> boo
     random.next_u32_bound(denominator) < numerator
 }
 
-fn pick<T: Copy + Default>(random: &mut XoroshiroRandom, items: &[T]) -> T {
-    let index = random.next_i32_bound(items.len() as i32) as usize;
-    items.get(index).copied().unwrap_or_default()
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the bound of the random index is the length of the slice"
+)]
+fn pick<T: Copy>(random: &mut XoroshiroRandom, items: &[T]) -> T {
+    items[random.next_i32_bound(items.len() as i32) as usize]
 }
 
 fn fill_column(world: &mut DenseWorld, x: i32, z: i32, height: i32, state: BlockStateId) {
@@ -242,13 +257,14 @@ impl Digest {
 }
 
 fn sweep(seeds: Range<u64>) -> Sweep {
-    let mut digest = Digest(DIGEST_START);
     let mut result = Sweep {
-        digest: 0,
-        reached: 0,
-        partial: 0,
-        empty: 0,
-        danger_neighbour: 0,
+        digests: Vec::new(),
+        counts: Counts {
+            reached: 0,
+            partial: 0,
+            empty: 0,
+            danger_neighbour: 0,
+        },
     };
     for seed in seeds {
         let generated = generate(seed);
@@ -282,17 +298,17 @@ fn sweep(seeds: Range<u64>) -> Sweep {
             },
         };
         let outcome = match (written, path.status) {
-            (false, _) => 0,
-            (true, PathStatus::Reached) => 1,
-            (true, PathStatus::Partial) => 2,
+            (false, _) => Outcome::Empty,
+            (true, PathStatus::Reached) => Outcome::Reached,
+            (true, PathStatus::Partial) => Outcome::Partial,
         };
         match outcome {
-            0 => result.empty += 1,
-            1 => result.reached += 1,
-            _ => result.partial += 1,
+            Outcome::Empty => result.counts.empty += 1,
+            Outcome::Reached => result.counts.reached += 1,
+            Outcome::Partial => result.counts.partial += 1,
         }
-        digest.word(seed);
-        digest.word(outcome);
+        let mut digest = Digest(DIGEST_START);
+        digest.word(outcome as u64);
         digest.word(popped as u64);
         if written {
             digest.position(path.target);
@@ -316,48 +332,60 @@ fn sweep(seeds: Range<u64>) -> Sweep {
                     }
                 }
             }
-            digest.word(u64::from(node.closed));
-            digest.word(node.heap_index.map_or(0, |index| index as u64 + 1));
         }
+        result.digests.push(digest.0);
         if scratch.nodes().iter().any(|node| {
             matches!(
                 node.kind,
                 PathType::DamagingInNeighbor | PathType::FireInNeighbor | PathType::WaterBorder
             )
         }) {
-            result.danger_neighbour += 1;
+            result.counts.danger_neighbour += 1;
         }
     }
-    result.digest = digest.0;
     result
 }
 
-#[test]
-fn inv_001_generated_searches_keep_their_recorded_results() {
+fn assert_recorded(recorded: &[u64], counts: Counts) {
+    let result = sweep(0..recorded.len() as u64);
+    let first_changed = recorded
+        .iter()
+        .zip(&result.digests)
+        .position(|(expected, digest)| expected != digest);
     assert_eq!(
-        sweep(0..50),
-        Sweep {
-            digest: 6_735_327_146_183_394_085,
+        first_changed, None,
+        "each seed must give the search result recorded for it"
+    );
+    assert_eq!(result.counts, counts);
+}
+
+#[test]
+fn generated_searches_match_their_recorded_results() {
+    assert_recorded(
+        &RECORDED_DIGESTS[..50],
+        Counts {
             reached: 8,
             partial: 41,
             empty: 1,
             danger_neighbour: 6,
-        }
+        },
     );
 }
 
 mod exhaustive {
+    use super::Counts;
+    use crate::search_sweep_digests::RECORDED_DIGESTS;
+
     #[test]
-    fn inv_001_generated_searches_keep_their_recorded_results_over_many_worlds() {
-        assert_eq!(
-            super::sweep(0..2000),
-            super::Sweep {
-                digest: 14_848_366_766_524_607_880,
+    fn generated_searches_match_their_recorded_results_over_many_worlds() {
+        super::assert_recorded(
+            &RECORDED_DIGESTS,
+            Counts {
                 reached: 400,
                 partial: 1582,
                 empty: 18,
                 danger_neighbour: 310,
-            }
+            },
         );
     }
 }

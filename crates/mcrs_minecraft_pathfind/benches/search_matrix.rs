@@ -219,6 +219,10 @@ fn scenarios() -> [Scenario; 8] {
     ]
 }
 
+#[expect(
+    clippy::panic,
+    reason = "a benchmark scenario must produce a valid search and path"
+)]
 fn bench_search_matrix(criterion: &mut Criterion) {
     for scenario in scenarios() {
         let mut world = (scenario.world)();
@@ -255,7 +259,10 @@ fn bench_search_matrix(criterion: &mut Criterion) {
             Some((search.popped(), status))
         };
         let Some((popped, status)) = run() else {
-            return;
+            panic!(
+                "the scenario {} must produce a search and a path",
+                scenario.name
+            );
         };
         assert_eq!(
             popped, scenario.expected_pops,
