@@ -1,6 +1,5 @@
 use crate::dense_world::DenseWorld;
 use crate::fixture::SPECIAL;
-use crate::search_sweep_digests::RECORDED_DIGESTS;
 use glam::DVec3;
 use mcrs_minecraft_pathfind::{
     GroundEvaluator, MalusTable, MobFlags, MobInputs, Path, PathSearch, PathStatus, SearchLimits,
@@ -346,6 +345,17 @@ fn sweep(seeds: Range<u64>) -> Sweep {
     result
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "the recorded digests are a fixture of the test"
+)]
+fn recorded_digests() -> Vec<u64> {
+    include_str!("search_sweep_digests.txt")
+        .lines()
+        .map(|line| line.parse().expect("each line holds one decimal u64"))
+        .collect()
+}
+
 fn assert_recorded(recorded: &[u64], counts: Counts) {
     let result = sweep(0..recorded.len() as u64);
     let first_changed = recorded
@@ -362,7 +372,7 @@ fn assert_recorded(recorded: &[u64], counts: Counts) {
 #[test]
 fn generated_searches_match_their_recorded_results() {
     assert_recorded(
-        &RECORDED_DIGESTS[..50],
+        &recorded_digests()[..50],
         Counts {
             reached: 8,
             partial: 41,
@@ -374,12 +384,11 @@ fn generated_searches_match_their_recorded_results() {
 
 mod exhaustive {
     use super::Counts;
-    use crate::search_sweep_digests::RECORDED_DIGESTS;
 
     #[test]
     fn generated_searches_match_their_recorded_results_over_many_worlds() {
         super::assert_recorded(
-            &RECORDED_DIGESTS,
+            &super::recorded_digests(),
             Counts {
                 reached: 400,
                 partial: 1582,
