@@ -194,13 +194,13 @@ The native client adds the removable `HealthHudPlugin` and `DeathScreenPlugin` f
 
 For clients without a window, scripted input and bot APIs, see [Automate the client](/docs/en/client/automation/).
 
-## Render distance of 96 chunks
+## A 96-column view
 
-By default the client draws 96 chunks around the player, three times the vanilla maximum of 32. It does not yet cap how much memory that distance takes.[^337] If your graphics card or RAM can't keep up, lower Render Distance in the video settings, or start the client with a smaller value, such as `MCRS_VIEW=32`.
+The client asks for 32 columns of view by default, where a column is a stack of 16x16x16 sections. That is the vanilla maximum. You can raise it to 96 in the video settings or with `MCRS_VIEW`. The memory at 96 columns is not bounded yet.[^337] If your GPU or RAM is small, lower Render Distance in the video settings, or start the client with a smaller `MCRS_VIEW`, the number of columns it asks for.
 
 <div class="mcrs-media-row">
-<Media src="picture/client-view-distance-32.png" alt="View from a height with MCRS_VIEW=32" caption="32 chunks, the vanilla maximum" />
-<Media src="picture/client-view-distance-96.png" alt="The same view with MCRS_VIEW=96: rivers, a jungle and the sea appear behind the hills" caption="96 chunks, the default" />
+<Media src="picture/client-view-distance-32.png" alt="View from a height with MCRS_VIEW=32" caption="32, the default" />
+<Media src="picture/client-view-distance-96.png" alt="The same view with MCRS_VIEW=96: rivers, a jungle and the sea appear behind the hills" caption="96, the maximum" />
 <Media src="picture/client-video-settings.png" alt="Video settings with Render Distance at 96 chunks" caption="Render Distance in the video settings" />
 </div>
 

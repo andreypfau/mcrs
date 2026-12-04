@@ -1,3 +1,4 @@
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 
 use bevy_app::{App, FixedUpdate, Last, Plugin};
@@ -21,6 +22,7 @@ use mcrs_minecraft_light_engine::prelude::{Edit, LightBounds};
 use mcrs_voxel::ColumnPos;
 
 use crate::cold_light::ColdLightPlugin;
+use crate::light_budget::LightBudget;
 use crate::light_link::LightLink;
 use crate::light_plugin::{LightPlugin, LightSet};
 
@@ -28,6 +30,7 @@ use crate::light_plugin::{LightPlugin, LightSet};
 pub(crate) struct DimLightFeedSet;
 
 pub(crate) struct DimLightPlugin {
+    pub(crate) threads: NonZeroUsize,
     pub(crate) registry: Arc<LightRegistry>,
     pub(crate) bounds: LightBounds,
     pub(crate) sky: bool,
@@ -35,6 +38,7 @@ pub(crate) struct DimLightPlugin {
 
 impl Plugin for DimLightPlugin {
     fn build(&self, app: &mut App) {
+        app.insert_resource(LightBudget::with_threads(self.threads));
         if app.world().contains_resource::<ColumnProduction>() {
             app.add_plugins(ColdLightPlugin {
                 registry: Arc::clone(&self.registry),

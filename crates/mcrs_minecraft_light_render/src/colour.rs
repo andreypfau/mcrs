@@ -9,7 +9,7 @@ use bevy::render::renderer::{RenderContext, RenderDevice, RenderQueue, ViewQuery
 use bevy::render::view::ExtractedView;
 use bevy::shader::ShaderCacheError;
 use mcrs_minecraft_light_color::layout::{REGION_CELLS, WAVES};
-use mcrs_minecraft_render::CameraOrigin;
+use mcrs_minecraft_render::{CameraOrigin, PassSlot, PassTimestamps};
 
 use crate::volume::{BRICK_SIDE, Volume};
 
@@ -114,6 +114,7 @@ pub(crate) fn propagate_colour(
     origin: Res<CameraOrigin>,
     device: Res<RenderDevice>,
     queue: Res<RenderQueue>,
+    timestamps: Res<PassTimestamps>,
     mut ctx: RenderContext,
 ) {
     let Some(mut volume) = volume else {
@@ -145,7 +146,7 @@ pub(crate) fn propagate_colour(
             .command_encoder()
             .begin_compute_pass(&ComputePassDescriptor {
                 label: Some("light colour"),
-                timestamp_writes: None,
+                timestamp_writes: timestamps.compute(PassSlot::LightColour),
             });
         let span = diagnostics.pass_span(&mut pass, "light colour");
         pass.set_pipeline(gather);

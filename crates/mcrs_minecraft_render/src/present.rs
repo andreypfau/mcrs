@@ -6,6 +6,7 @@ use bevy::render::view::ViewTarget;
 use crate::gbuffer::DeferredFrame;
 use crate::pipeline::DeferredPipelines;
 use crate::shared_bindings::present;
+use crate::{PassSlot, PassTimestamps};
 
 pub(crate) fn present_bind_group(
     world: &TextureView,
@@ -24,6 +25,7 @@ pub(crate) fn present(
     frame: Option<Res<DeferredFrame>>,
     pipelines: Res<DeferredPipelines>,
     cache: Res<PipelineCache>,
+    timestamps: Res<PassTimestamps>,
     mut ctx: RenderContext,
 ) {
     let Some(frame) = frame.as_deref() else {
@@ -41,7 +43,7 @@ pub(crate) fn present(
         label: Some("present"),
         color_attachments: &color_attachments,
         depth_stencil_attachment: None,
-        timestamp_writes: None,
+        timestamp_writes: timestamps.render(PassSlot::Present),
         occlusion_query_set: None,
         multiview_mask: None,
     });
