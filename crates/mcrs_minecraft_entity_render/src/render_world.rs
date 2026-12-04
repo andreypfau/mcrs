@@ -302,7 +302,7 @@ pub(crate) fn draw_entities(
             }),
             stencil_ops: None,
         }),
-        timestamp_writes: None,
+        timestamp_writes: params.timestamps.render(PassSlot::EntityGbuffer),
         occlusion_query_set: None,
         multiview_mask: None,
     });

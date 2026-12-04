@@ -97,7 +97,7 @@ pub fn make_host_app() -> App {
 }
 
 pub fn enable_lighting(app: &mut App) {
-    app.add_plugins(LightingPlugin);
+    app.add_plugins(LightingPlugin::default());
     let blocks = app.world().resource::<Blocks>().clone();
     app.insert_resource(BlockLightRegistry(block_light_registry(&blocks)));
 }

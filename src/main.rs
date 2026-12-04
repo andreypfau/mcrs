@@ -25,6 +25,7 @@ use mcrs_minecraft_engine_world::world::sub_app::AddDimensionPlugins;
 use mcrs_minecraft_lang::{EN_US, Language};
 use mcrs_minecraft_server::{MinecraftServerPlugins, VanillaMobBrainPlugin};
 use mcrs_minecraft_server_settings::ServerSettings;
+use mcrs_minecraft_vanilla_light::LightingPlugin;
 use mcrs_minecraft_vanilla_worldgen::WorldGenPlugin;
 
 const LOG_FILTER: &str = "mcrs_minecraft_server=debug,mcrs_minecraft_engine=debug,mcrs_minecraft_engine_edge::column_views=trace,mcrs_minecraft_engine_world::entity::player::chunk_view=trace,mcrs_minecraft_network=debug";
@@ -111,6 +112,7 @@ fn serve() -> AppExit {
             ..Default::default()
         },
         world_gen: WorldGenPlugin::default(),
+        lighting: LightingPlugin::default(),
         network,
     }
     .with_local_packs(settings.local_packs.iter().cloned())

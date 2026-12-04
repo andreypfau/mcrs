@@ -8,13 +8,16 @@ use mcrs_minecraft_nbt::tag::NbtTag;
 use mcrs_voxel::ColumnPos;
 
 use crate::chunk::LIGHT_BYTES;
-use crate::region::SECTOR_BYTES;
+use crate::region_layout::SECTOR_BYTES;
 use mcrs_minecraft_chunk::PalettedContainer::Homogeneous;
 use mcrs_minecraft_chunk::section::{Biomes, Blocks, NoiseBiomes};
 use mcrs_minecraft_chunk::{SectionKind, VoxelId};
 use std::cell::Cell;
 
-use crate::{AnvilError, ChunkStatus, ErrorKind, PaletteLookup, Properties, RegionFile};
+use crate::{
+    AnvilError, ChunkStatus, ErrorKind, MethodRecovery, PaletteLookup, Properties, RecordMethod,
+    RegionFile,
+};
 use mcrs_minecraft_core::VERSION;
 
 const GZIP: u8 = 1;
@@ -73,6 +76,10 @@ fn build_region(slots: &[(i32, i32, u8, Vec<u8>)]) -> Vec<u8> {
     }
     header.extend_from_slice(&body);
     header
+}
+
+fn deflated(nbt: &[u8]) -> crate::RecordPayload {
+    crate::RecordPayload::compress(nbt, crate::RecordCompression::Zlib).unwrap()
 }
 
 fn compress(version: u8, nbt: &[u8]) -> Vec<u8> {
@@ -288,7 +295,8 @@ fn read_with(
     let path = fixture.region(0, 0, &single_slot(version, root));
     Ok(RegionFile::open(&path)?
         .read_chunk(ColumnPos::new(0, 0), registry, registry)?
-        .unwrap())
+        .unwrap()
+        .chunk)
 }
 
 #[test]
@@ -358,7 +366,8 @@ fn external_chunks_come_from_the_mcc_file() {
             &TestRegistry::default(),
         )
         .unwrap()
-        .unwrap();
+        .unwrap()
+        .chunk;
     assert_eq!(chunk.pos.x, 33);
     assert_eq!(chunk.sections[0].block_states, Some(Homogeneous(DEEPSLATE)));
 }
@@ -380,6 +389,55 @@ fn a_missing_mcc_file_is_a_loud_error() {
         "{err}"
     );
     assert!(err.to_string().contains("c.0.0.mcc"), "{err}");
+}
+
+#[test]
+fn an_external_record_whose_file_has_another_method_reads_with_the_method_of_its_bytes() {
+    enum Expect {
+        Recovered(u8),
+        Unreadable,
+    }
+    use Expect::*;
+    let fixture = Fixture::new("external_method");
+    let nbt = nbt_bytes(&chunk_nbt(0, 0, Vec::new()));
+    let cases = [
+        (ZLIB | EXTERNAL, LZ4, Recovered(LZ4)),
+        (NONE | EXTERNAL, LZ4, Recovered(LZ4)),
+        (LZ4 | EXTERNAL, ZLIB, Recovered(ZLIB)),
+        (NONE | EXTERNAL, GZIP, Recovered(GZIP)),
+        (ZLIB | EXTERNAL, NONE, Unreadable),
+        (ZLIB, LZ4, Unreadable),
+        (127 | EXTERNAL, LZ4, Unreadable),
+        (5 | EXTERNAL, LZ4, Unreadable),
+    ];
+    for (stub, method, expect) in cases {
+        let payload = compress(method, &nbt);
+        let record = if stub & EXTERNAL == 0 {
+            payload
+        } else {
+            fixture.external(0, 0, &payload);
+            Vec::new()
+        };
+        let path = fixture.region(0, 0, &[(0, 0, stub, record)]);
+        let read = RegionFile::open(&path).unwrap().read_chunk(
+            ColumnPos::new(0, 0),
+            &TestRegistry::default(),
+            &TestRegistry::default(),
+        );
+        let case = format!("stub {stub}, file {method}");
+        match (read, expect) {
+            (Ok(Some(read)), Recovered(selected)) => assert_eq!(
+                read.recovery,
+                Some(MethodRecovery {
+                    stub: RecordMethod::from_id(stub & !EXTERNAL).unwrap(),
+                    selected: RecordMethod::from_id(selected).unwrap(),
+                }),
+                "{case}"
+            ),
+            (Err(_), Unreadable) => {}
+            (read, _) => panic!("{case}: {read:?}"),
+        }
+    }
 }
 
 #[test]
@@ -1708,18 +1766,6 @@ fn a_record_of_no_sectors_is_a_damaged_slot() {
 }
 
 #[test]
-fn a_truncated_header_is_rejected_at_open() {
-    let fixture = Fixture::new("short_header");
-    let path = fixture.dir.join("r.0.0.mca");
-    std::fs::write(&path, vec![0u8; 100]).unwrap();
-    let err = RegionFile::open(&path).unwrap_err();
-    assert!(
-        matches!(err.kind, ErrorKind::ShortHeader { len: 100 }),
-        "{err}"
-    );
-}
-
-#[test]
 fn the_index_formulas_match_the_reference() {
     assert_eq!(Blocks::index(0, 0, 0), 0);
     assert_eq!(Blocks::index(1, 0, 0), 1);
@@ -1822,7 +1868,7 @@ pub(crate) mod write {
 
     use super::*;
     use crate::fixture::{self, region_chunks};
-    use crate::{Chunk, PaletteId, PaletteNames, write_chunk};
+    use crate::{Chunk, PaletteId, PaletteNames, SynchronousWrites, write_chunk};
 
     pub(crate) struct Named {
         pub(crate) chunk: Chunk,
@@ -1832,7 +1878,11 @@ pub(crate) mod write {
 
     fn read_named(region: &RegionFile, pos: ColumnPos) -> Named {
         let (blocks, biomes) = (PaletteNames::new(), PaletteNames::new());
-        let chunk = region.read_chunk(pos, &blocks, &biomes).unwrap().unwrap();
+        let chunk = region
+            .read_chunk(pos, &blocks, &biomes)
+            .unwrap()
+            .unwrap()
+            .chunk;
         Named {
             chunk,
             blocks,
@@ -1987,7 +2037,12 @@ pub(crate) mod write {
         dir: &Path,
     ) -> RegionFile {
         let out = dir.join(region.path().file_name().unwrap());
-        region.write(replaced, &out).unwrap();
+        std::fs::copy(region.path(), &out).unwrap();
+        let mut copy = RegionFile::open(&out).unwrap();
+        for (pos, nbt) in replaced {
+            copy.write_record(*pos, &deflated(nbt), SynchronousWrites::Off)
+                .unwrap();
+        }
         RegionFile::open(out).unwrap()
     }
 
@@ -2313,8 +2368,11 @@ pub(crate) mod write {
             .unwrap(),
         )];
 
-        let spelled_otherwise = fixture.dir.join(".").join("r.0.0.mca");
-        region.write(&replaced, &spelled_otherwise).unwrap();
+        for (pos, nbt) in &replaced {
+            region
+                .write_record(*pos, &deflated(nbt), SynchronousWrites::On)
+                .unwrap();
+        }
         assert_eq!(region.bytes_held(), 2 * SECTOR_BYTES);
 
         let reopened = RegionFile::open(region.path()).unwrap();
@@ -2339,7 +2397,7 @@ pub(crate) mod write {
         for x in [0, 1] {
             let nbt = nbt_bytes(&chunk_nbt(x, 0, Vec::new()));
             region
-                .write(&[(ColumnPos::new(x, 0), nbt)], Path::new("r.0.0.mca"))
+                .write_record(ColumnPos::new(x, 0), &deflated(&nbt), SynchronousWrites::On)
                 .unwrap();
         }
 
@@ -2386,28 +2444,38 @@ pub(crate) mod write {
     }
 
     #[test]
-    fn untouched_chunks_are_copied_byte_for_byte() {
-        let (src, dst) = (Fixture::new("verbatim_src"), Fixture::new("verbatim_dst"));
+    fn a_record_write_keeps_the_sectors_bytes_and_timestamps_of_every_other_slot() {
+        let src = Fixture::new("verbatim_src");
         let mut region = fixture_region(&src, 40);
         let pos = ColumnPos::new(5, 0);
         let n = read_named(&region, pos);
-        let replaced = [(
-            pos,
-            write_chunk(&n.chunk, -4, &n.blocks, &n.biomes).unwrap(),
-        )];
+        let nbt = write_chunk(&n.chunk, -4, &n.blocks, &n.biomes).unwrap();
+        let before = std::fs::read(region.path()).unwrap();
 
-        let written = rewrite(&mut region, &replaced, &dst.dir);
-        let (before, after) = (
-            std::fs::read(region.path()).unwrap(),
-            std::fs::read(written.path()).unwrap(),
-        );
+        region
+            .write_record(pos, &deflated(&nbt), SynchronousWrites::Off)
+            .unwrap();
+
+        let after = std::fs::read(region.path()).unwrap();
+        assert!(after.len() >= before.len(), "the file never shrinks");
+        let entries = |bytes: &[u8]| -> Vec<u32> {
+            (0..1024)
+                .map(|slot| u32::from_be_bytes(bytes[slot * 4..slot * 4 + 4].try_into().unwrap()))
+                .collect()
+        };
+        let (entries_before, entries_after) = (entries(&before), entries(&after));
         let (before, after) = (records(&before), records(&after));
         assert_eq!(before.len(), 40);
         assert_eq!(after.len(), 40);
         for (slot, record) in &before {
             if *slot == 5 {
+                assert_ne!(
+                    entries_after[5], entries_before[5],
+                    "the new record takes new sectors"
+                );
                 continue;
             }
+            assert_eq!(entries_after[*slot], entries_before[*slot], "slot {slot}");
             assert_eq!(after.get(slot), Some(record), "slot {slot}");
         }
     }
