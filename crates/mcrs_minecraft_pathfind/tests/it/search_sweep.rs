@@ -52,10 +52,7 @@ fn chance(random: &mut XoroshiroRandom, numerator: u32, denominator: u32) -> boo
     random.next_u32_bound(denominator) < numerator
 }
 
-#[expect(
-    clippy::indexing_slicing,
-    reason = "the bound of the random index is the length of the slice"
-)]
+#[cfg(test)]
 fn pick<T: Copy>(random: &mut XoroshiroRandom, items: &[T]) -> T {
     items[random.next_i32_bound(items.len() as i32) as usize]
 }
@@ -345,10 +342,7 @@ fn sweep(seeds: Range<u64>) -> Sweep {
     result
 }
 
-#[expect(
-    clippy::expect_used,
-    reason = "the recorded digests are a fixture of the test"
-)]
+#[cfg(test)]
 fn recorded_digests() -> Vec<u64> {
     include_str!("search_sweep_digests.txt")
         .lines()
