@@ -41,6 +41,13 @@ pub struct MeshPacing {
     pub in_flight: usize,
 }
 
+#[derive(Resource, Clone, Copy)]
+struct UploadBacklog {
+    limit: usize,
+}
+
+const BACKLOG_FRAMES: usize = 4;
+
 pub struct StreamPlugin {
     budget: Arc<Budget>,
     uploads: Uploads,
@@ -66,6 +73,9 @@ impl Plugin for StreamPlugin {
             .insert_resource(ColumnTints::new(self.budget.tint_size))
             .insert_resource(self.uploads.clone())
             .insert_resource(self.pacing)
+            .insert_resource(UploadBacklog {
+                limit: self.budget.upload.saturating_mul(BACKLOG_FRAMES),
+            })
             .init_resource::<LightOptions>()
             .init_resource::<TerrainShade>()
             .init_resource::<CameraSectionReady>()
@@ -335,8 +345,13 @@ fn admit_meshing(
     options: Res<LightOptions>,
     shade: Res<TerrainShade>,
     focus: Res<StreamFocus>,
+    uploads: Option<Res<Uploads>>,
+    backlog: Res<UploadBacklog>,
 ) {
     if !catalog.caught_up() {
+        return;
+    }
+    if uploads.is_some_and(|uploads| uploads.waiting_bytes() > backlog.limit) {
         return;
     }
     let _admitting = info_span!("stream admit").entered();

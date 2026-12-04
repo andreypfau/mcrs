@@ -43,7 +43,7 @@ impl TexelStaging {
         self.used = 0;
     }
 
-    fn place(&mut self, bytes: u64, device: &RenderDevice) -> (&Buffer, u64) {
+    pub(super) fn place(&mut self, bytes: u64, device: &RenderDevice) -> (&Buffer, u64) {
         let end = self.used + bytes;
         if self
             .buffer

@@ -21,7 +21,8 @@ use bevy::render::{ExtractSchedule, Render, RenderApp, RenderStartup, RenderSyst
 use bevy::shader::Shader;
 use mcrs_minecraft_entity_render::{FigureDraw, FigureTargets, FigureViewSystems};
 use mcrs_minecraft_render::{
-    DEPTH_COMPARE, RenderPath, Terrain, Words, WorldPass, pipeline_descriptor, uniform_buffer,
+    DEPTH_COMPARE, PassSlot, PassTimestamps, RenderPath, Terrain, Words, WorldPass,
+    pipeline_descriptor, uniform_buffer,
 };
 
 use crate::glyph_uploads::{GlyphCell, GlyphUploads, glyphs_pending, queue_glyphs};
@@ -480,6 +481,7 @@ pub fn draw_gui(
     batch: Option<Res<GuiBatch>>,
     figure: Option<FigureDraw>,
     pipeline_cache: Res<PipelineCache>,
+    timestamps: Res<PassTimestamps>,
     mut ctx: RenderContext,
 ) {
     let (target, depth, extracted, camera, marked) = view.into_inner();
@@ -506,7 +508,7 @@ pub fn draw_gui(
             }),
             stencil_ops: None,
         }),
-        timestamp_writes: None,
+        timestamp_writes: timestamps.render(PassSlot::Gui),
         occlusion_query_set: None,
         multiview_mask: None,
     });

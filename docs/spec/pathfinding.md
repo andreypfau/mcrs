@@ -918,6 +918,10 @@ and caches:
   position to its mob path type. A position is computed at most one time in a search.
 - For each search, a map from a box to the result of its collision test (PATH-NOD-006,
   PATH-NOD-009).
+- For each search, a map from a column position to one flag. The flag is true when no state
+  path type in the column of three blocks gives a result in the neighbour check of PATH-TYP-003
+  step 3. When the eight columns around a position are clean, the result is `WALKABLE` without
+  the scan of the 24 positions. Neighbour positions use the same columns.
 - For each search, the nodes in an arena with a map from the position to the node, and the open set
   of PATH-SRC-005. The arena and the maps are cleared, not freed, between searches on one thread.
 

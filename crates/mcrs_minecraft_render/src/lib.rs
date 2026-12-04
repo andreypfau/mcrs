@@ -41,6 +41,7 @@ mod world_fog;
 pub mod world_text;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use bevy::core_pipeline::core_3d::{
     CORE_3D_DEPTH_FORMAT, main_opaque_pass_3d, main_transparent_pass_3d,
@@ -101,6 +102,7 @@ pub struct Budget {
     pub groups: usize,
     pub sections: usize,
     pub upload: usize,
+    pub upload_time: Duration,
     pub tint_size: [u32; 2],
 }
 

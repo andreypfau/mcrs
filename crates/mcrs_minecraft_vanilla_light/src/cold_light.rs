@@ -3,6 +3,7 @@ use std::sync::Arc;
 use bevy_app::{App, FixedUpdate, Last, Plugin};
 use bevy_ecs::prelude::{
     Changed, IntoScheduleConfigs, Query, RemovedComponents, Res, ResMut, Resource, With,
+    resource_changed,
 };
 use mcrs_engine_link::{Link, Placement};
 use mcrs_minecraft_chunk::{BlockLight, SkyLight};
@@ -16,6 +17,8 @@ use mcrs_minecraft_light_engine::level::LightBounds;
 use mcrs_minecraft_light_engine::world::{Edit, LightWorld};
 use mcrs_voxel::ColumnPos;
 
+use crate::light_budget::LightBudget;
+use crate::light_input::LightInput;
 use crate::light_link::LightLink;
 use crate::light_output::LightOutput;
 use crate::light_stage::LightStage;
@@ -47,8 +50,19 @@ impl Plugin for ColdLightPlugin {
                     .run_if(cold_light_answered)
                     .in_set(ColdStageLandSet),
             )
-            .add_systems(Last, send_cold_light.run_if(cold_light_due));
+            .add_systems(
+                Last,
+                (
+                    send_cold_budget.run_if(resource_changed::<LightBudget>),
+                    send_cold_light.run_if(cold_light_due),
+                )
+                    .chain(),
+            );
     }
+}
+
+fn send_cold_budget(budget: Res<LightBudget>, mut light: ResMut<ColdLightLink>) {
+    light.0.send(LightInput::LightBudget(*budget));
 }
 
 fn cold_light_due(

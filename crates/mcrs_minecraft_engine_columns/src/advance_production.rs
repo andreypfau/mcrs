@@ -67,7 +67,7 @@ pub(crate) fn advance_production(
     let loading = dim.map(|(loading, ..)| loading);
     views.extend(sent_views.iter().filter_map(|view| view.0));
     views.extend(foreign_views.iter().flat_map(|foreign| foreign.views()));
-    production.screen(&mut views, dim.map(|(_, _, rows, _)| rows));
+    production.screen(&mut views, dim.map(|(_, _, rows, _)| rows), store);
     let lit_by_data_layer = |column: ColumnPos| {
         dim.is_some_and(|(loading, _, _, streams)| {
             streams.is_some_and(|streams| streams.holds(column)) && !loading.lights(column)
@@ -86,4 +86,9 @@ pub(crate) fn advance_production(
     production.take_snapshots(dim_row, &snapshots, store, lights, &mut pending);
     production.take_light(loading, store);
     production.move_wanted(loading, store, lights, &mut pending);
+    let production = &*production;
+    store.release_provisional(|column| {
+        loading.is_some_and(|loading| loading.is_column_loaded(column))
+            || production.is_viewed(column)
+    });
 }
