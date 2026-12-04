@@ -60,6 +60,8 @@ pub(crate) struct SchedulerConfig {
     pub(crate) num_threads: usize,
 }
 
+pub(crate) const IN_FLIGHT_PER_THREAD: usize = 8;
+
 pub(crate) fn available_threads() -> NonZeroUsize {
     std::thread::available_parallelism().unwrap_or(NonZeroUsize::MIN.saturating_add(3))
 }
@@ -68,7 +70,7 @@ impl Default for SchedulerConfig {
     fn default() -> Self {
         let parallelism = available_threads().get();
         Self {
-            max_in_flight: parallelism.saturating_mul(8),
+            max_in_flight: parallelism.saturating_mul(IN_FLIGHT_PER_THREAD),
             max_dispatch_per_pass: 256,
             num_threads: parallelism,
         }
@@ -474,7 +476,7 @@ impl GenerationStage {
         self.fresh.remove(&key);
         self.store.set_stage(col, Stage::Delivered);
         self.store.take_entities(col);
-        let block_entities = self.store.take_block_entities(col);
+        let block_entities = self.store.block_entities(col);
         let stored = match sections.zip(heightmaps) {
             Some((sections, heightmaps)) => Some(StoredColumn {
                 status: mcrs_minecraft_region_disk::stored_column::ChunkStatus::Full,

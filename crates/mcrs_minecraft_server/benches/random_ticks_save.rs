@@ -366,9 +366,9 @@ fn load(
                 continue;
             }
             match region.read_chunk(pos, &lookup, &AnyBiome) {
-                Ok(Some(chunk)) if blocks_complete(&chunk) => {
+                Ok(Some(read)) if blocks_complete(&read.chunk) => {
                     columns += 1;
-                    for section in chunk.sections {
+                    for section in read.chunk.sections {
                         let Some(blocks) = section.block_states else {
                             continue;
                         };

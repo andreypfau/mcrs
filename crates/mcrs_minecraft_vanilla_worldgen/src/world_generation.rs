@@ -17,7 +17,9 @@ use mcrs_voxel::{ColumnPos, SectionPos};
 use rustc_hash::FxHashMap;
 
 use crate::generation_input::GenerationInput;
-use crate::generation_stage::{GenerationStage, SchedulerConfig, available_threads};
+use crate::generation_stage::{
+    GenerationStage, IN_FLIGHT_PER_THREAD, SchedulerConfig, available_threads,
+};
 
 #[derive(Resource)]
 pub struct WorldGeneration {
@@ -85,8 +87,10 @@ pub(crate) fn build_world_generation(
     let first = build.type_config.min_y >> SectionPos::BITS;
     let count = i32::try_from(build.type_config.section_count).unwrap_or(0);
     let mut generation = host.get_resource_or_init::<WorldGeneration>();
+    let threads = generation.threads_per_dimension.get();
     let config = SchedulerConfig {
-        num_threads: generation.threads_per_dimension.get(),
+        max_in_flight: threads.saturating_mul(IN_FLIGHT_PER_THREAD),
+        num_threads: threads,
         ..SchedulerConfig::default()
     };
     let rows = first..first.saturating_add(count);

@@ -3,7 +3,7 @@ use bevy_ecs::message::MessageReader;
 use bevy_ecs::prelude::{
     Commands, Component, Has, Local, ParamSet, Query, Res, ResMut, Resource, Single, With,
 };
-use mcrs_engine_store::{ChunkVersion, StoreOutput};
+use mcrs_engine_store::{ChunkVersion, StoreOutput, VersionedChunk};
 use mcrs_minecraft_engine_world::world::dimension::{Dimension, InDimension};
 use mcrs_minecraft_engine_world::world::storage::block_entity::spawn_block_entities;
 use mcrs_minecraft_engine_world::world::storage::column::ColumnIndex;
@@ -17,7 +17,9 @@ use mcrs_voxel::{ColumnPos, SectionPos};
 use rustc_hash::FxHashMap;
 
 use crate::column_asks::ColumnOrigin;
-use crate::column_store::{ColumnRead, ColumnStoreLink, FetchedColumn, Produced, ReadFrom};
+use crate::column_store::{
+    ColumnRead, ColumnStoreLink, FetchedAnswer, FetchedColumn, Produced, ReadFrom,
+};
 use crate::column_ticks::LandedTicks;
 use crate::heightmap::PendingColumnHeightmaps;
 use crate::stored_column::{ColumnRecord, ColumnStructures, RawBlockEntities};
@@ -96,6 +98,10 @@ pub(crate) fn land_stored_columns(
     for answer in answers.drain(..) {
         let (column, version) = match &answer {
             StoreOutput::Found { key, chunk } => (*key, chunk.version),
+            StoreOutput::Provisional { key, .. } => {
+                store.hold_provisional(*key);
+                (*key, ChunkVersion::default())
+            }
             StoreOutput::Missing { key } | StoreOutput::Unreadable { key } => {
                 (*key, ChunkVersion::default())
             }
@@ -107,7 +113,10 @@ pub(crate) fn land_stored_columns(
         {
             continue;
         }
-        let missing = !matches!(answer, StoreOutput::Found { .. });
+        let missing = matches!(
+            answer,
+            StoreOutput::Missing { .. } | StoreOutput::Unreadable { .. }
+        );
         if missing
             && store
                 .reads
@@ -120,45 +129,65 @@ pub(crate) fn land_stored_columns(
         let Some(read) = store.reads.remove(&column) else {
             continue;
         };
-        let answer = match answer {
-            StoreOutput::Found { key, chunk } => {
-                let kept = match read.produced {
-                    Produced::Yes => Some(chunk.clone()),
-                    Produced::No => None,
+        let generated =
+            read.from == ReadFrom::Generation && matches!(answer, StoreOutput::Found { .. });
+        let from = match answer {
+            StoreOutput::Provisional { .. } => ReadFrom::Generation,
+            _ => read.from,
+        };
+        let found = match answer {
+            StoreOutput::Found { chunk, .. } => Some(chunk),
+            StoreOutput::Provisional { chunk, .. } => Some(VersionedChunk {
+                version: ChunkVersion::default(),
+                chunk,
+            }),
+            StoreOutput::Missing { .. } | StoreOutput::Unreadable { .. } => None,
+        };
+        store.check_interest(column);
+        let answer = match found {
+            Some(chunk) => {
+                if generated {
+                    store.keep_provisional(column, chunk.chunk.clone());
+                }
+                let (kept, landed) = match read.produced {
+                    Produced::Yes if read.sections.is_empty() => (Some(chunk), None),
+                    Produced::Yes => (Some(chunk.clone()), Some(chunk.chunk)),
+                    Produced::No => (None, Some(chunk.chunk)),
                 };
-                let landing = Landing {
-                    dim,
-                    index: &mut *section_index,
-                    random_ticks: random_ticks.as_deref_mut(),
-                    facts: &mut pending_facts,
-                    column,
-                    sections: &read.sections,
-                    from: read.from,
-                };
-                land_column(
-                    landing,
-                    chunk.chunk,
-                    &mut stages,
-                    &positions,
-                    commands.reborrow(),
-                    &mut pending_heightmaps,
-                    landed_ticks.as_deref_mut(),
-                );
-                kept.map(|chunk| StoreOutput::Found { key, chunk })
+                if let Some(stored) = landed {
+                    let landing = Landing {
+                        dim,
+                        index: &mut *section_index,
+                        random_ticks: random_ticks.as_deref_mut(),
+                        facts: &mut pending_facts,
+                        column,
+                        sections: &read.sections,
+                        from,
+                    };
+                    land_column(
+                        landing,
+                        stored,
+                        &mut stages,
+                        &positions,
+                        commands.reborrow(),
+                        &mut pending_heightmaps,
+                        landed_ticks.as_deref_mut(),
+                    );
+                }
+                kept.map(|chunk| match from {
+                    ReadFrom::Store => FetchedAnswer::Stored(chunk),
+                    ReadFrom::Generation => FetchedAnswer::Generated(chunk.chunk),
+                })
             }
-            unheld @ (StoreOutput::Missing { .. } | StoreOutput::Unreadable { .. }) => {
+            None => {
                 drop_sections(&read, &mut stages);
-                Some(unheld)
+                Some(FetchedAnswer::Unheld)
             }
         };
         if read.produced == Produced::Yes
             && let Some(answer) = answer
         {
-            store.fetched.push(FetchedColumn {
-                column,
-                answer,
-                from: read.from,
-            });
+            store.fetched.push(FetchedColumn { column, answer });
         }
     }
 }
@@ -304,7 +333,7 @@ mod tests {
     use bevy_ecs::message::MessageRegistry;
     use bevy_ecs::system::RunSystemOnce;
     use bevy_ecs::world::World;
-    use mcrs_engine_store::VersionedChunk;
+    use mcrs_engine_store::StoreInput;
 
     use mcrs_minecraft_region_disk::column_ticks::ColumnTicks;
 
@@ -419,5 +448,82 @@ mod tests {
         assert_eq!(snapshot.inhabited_time, 77);
         assert!(snapshot.retrogen.is_some());
         assert_eq!(snapshot.sections.len(), ROWS as usize);
+    }
+
+    #[test]
+    fn sections_from_a_generated_or_a_provisional_answer_land_as_generated() {
+        let column = ColumnPos::new(1, 2);
+        let mut world = World::new();
+        MessageRegistry::register_message::<SectionStageChanged>(&mut world);
+        world.init_resource::<PendingColumnHeightmaps>();
+        world.init_resource::<PendingColumnFacts>();
+        let mut index = SectionIndex::new();
+        let dim = world.spawn_empty().id();
+        let sections: Vec<Entity> = (0..2)
+            .map(|y| {
+                let pos = SectionPos::new(column.x, y, column.z);
+                let section = world
+                    .spawn((SectionStage::Fetching, pos, InDimension(dim)))
+                    .id();
+                index.insert(pos, section);
+                section
+            })
+            .collect();
+        world.entity_mut(dim).insert((Dimension, index));
+        let mut stored = empty_column();
+        stored.sections = (0..2)
+            .map(|_| StoredSection {
+                blocks: mcrs_minecraft_engine_world::palette::ChunkBlocks::new(
+                    mcrs_minecraft_engine_world::palette::SectionStates::homogeneous(
+                        mcrs_voxel::BlockStateId::AIR,
+                    ),
+                ),
+                biomes: Default::default(),
+                block_light: None,
+                sky_light: None,
+            })
+            .collect();
+
+        let mut store = ColumnStoreLink::new(None);
+        store.generate_through_world();
+        store.take(column, sections[0]);
+        store.receive(vec![StoreOutput::Missing { key: column }]);
+        world.insert_resource(store);
+        world.run_system_once(land_stored_columns).unwrap();
+        world
+            .resource_mut::<ColumnStoreLink>()
+            .receive(vec![StoreOutput::Found {
+                key: column,
+                chunk: VersionedChunk {
+                    version: ChunkVersion::default(),
+                    chunk: stored.clone(),
+                },
+            }]);
+        world.run_system_once(land_stored_columns).unwrap();
+
+        let mut store = world.resource_mut::<ColumnStoreLink>();
+        store.take(column, sections[1]);
+        store.receive(vec![StoreOutput::Provisional {
+            key: column,
+            chunk: stored,
+        }]);
+        world.run_system_once(land_stored_columns).unwrap();
+
+        let mut sent = Vec::new();
+        world.resource_mut::<ColumnStoreLink>().take_sent(&mut sent);
+        let kept = sent
+            .iter()
+            .filter(
+                |input| matches!(input, StoreInput::PutProvisional { key, .. } if *key == column),
+            )
+            .count();
+        assert_eq!(kept, 1, "only the answer of the world generator is kept");
+        for section in sections {
+            assert_eq!(
+                world.get::<SectionStage>(section),
+                Some(&SectionStage::Loaded)
+            );
+            assert!(!world.entity(section).contains::<TakenFromStore>());
+        }
     }
 }

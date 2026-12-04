@@ -407,7 +407,7 @@ mod tests {
                 ("Fullscreen: OFF", GuiRect::new(218, 80, 150, 20)),
                 ("Brightness: Default", GuiRect::new(58, 105, 150, 20)),
                 ("Quality & Performance", GuiRect::new(153, 148, 120, 17)),
-                ("Render Distance: 96 Chunks", GuiRect::new(58, 166, 150, 20)),
+                ("Render Distance: 32 Chunks", GuiRect::new(58, 166, 150, 20)),
                 ("Smooth Lighting: ON", GuiRect::new(58, 191, 150, 20)),
                 ("Clouds: Fancy", GuiRect::new(218, 191, 150, 20)),
                 ("Improved Transparency: OFF", GuiRect::new(58, 216, 150, 20)),

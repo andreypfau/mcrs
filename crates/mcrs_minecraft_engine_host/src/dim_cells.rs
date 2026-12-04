@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::mem;
+use std::pin::pin;
 
 use bevy_app::{App, Last, MainScheduleOrder, Plugin, SubApp};
 use bevy_ecs::change_detection::DetectChanges;
@@ -10,11 +11,16 @@ use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::world::World;
 use bevy_math::DVec3;
 use bevy_platform::cell::SyncCell;
+use bevy_tasks::AsyncComputeTaskPool;
 use bevy_tasks::block_on;
+use bevy_tasks::futures::check_ready;
 use mcrs_engine_cell::{BoxPartition, CellId, CellIndex, Cells, Placement, Tick};
-use mcrs_engine_store::{DiskStore, MemoryDisk, VersionedChunk};
+use mcrs_engine_store::{
+    BatchRecord, DiskRead, DiskStore, EncodeEnd, Encoding, ForceOutcome, MemoryDisk,
+    RecordDecision, RecordSize, VersionedChunk,
+};
 use mcrs_engine_store::{SharedStore, StoreInput};
-use mcrs_minecraft_core::Versioned;
+use mcrs_minecraft_core::{RegionPos, Versioned};
 use mcrs_minecraft_engine_registries::RegistrySnapshot;
 use mcrs_minecraft_engine_world::owned_columns::{HALO, column_key};
 use mcrs_minecraft_engine_world::session::PlayerSession;
@@ -80,6 +86,7 @@ impl Plugin for DimCellsPlugin {
 pub struct DimCells {
     worlds: SyncCell<Worlds>,
     dims: BTreeMap<Entity, Dim>,
+    closing: Vec<ClosingStore>,
     cells: BTreeMap<CellId, Cell>,
     sessions: FxHashMap<PlayerSession, CellId>,
     tick: Tick,
@@ -101,6 +108,11 @@ pub struct ReportedView {
     pub view: PlayerView,
 }
 
+struct ClosingStore {
+    label: Entity,
+    store: SharedStore<ColumnDisk, CellId>,
+}
+
 struct Dim {
     cells: Vec<CellId>,
     partition: Option<BoxPartition>,
@@ -112,32 +124,115 @@ pub(crate) enum ColumnDisk {
     Region(Box<RegionDisk>),
 }
 
+pub(crate) enum ColumnRecord {
+    Memory(Box<StoredColumn>),
+    Region(<RegionDisk as DiskStore>::Encoded),
+}
+
 impl DiskStore for ColumnDisk {
     type Key = ColumnPos;
     type Chunk = StoredColumn;
+    type Encoded = ColumnRecord;
     type Error = RegionDiskError;
+    type Region = RegionPos;
 
-    fn read(
-        &mut self,
-        key: ColumnPos,
-    ) -> Result<Option<VersionedChunk<StoredColumn>>, RegionDiskError> {
+    fn region_of(key: ColumnPos) -> RegionPos {
+        RegionPos::from(key)
+    }
+
+    fn read(&mut self, key: ColumnPos) -> Result<DiskRead<StoredColumn>, RegionDiskError> {
         match self {
             Self::Memory(disk) => disk.read(key),
             Self::Region(disk) => disk.read(key),
         }
     }
 
-    fn write(&mut self, key: ColumnPos, chunk: VersionedChunk<StoredColumn>) {
+    fn record_decision(
+        &self,
+        key: ColumnPos,
+        chunk: &VersionedChunk<StoredColumn>,
+    ) -> RecordDecision {
         match self {
-            Self::Memory(disk) => disk.write(key, chunk),
-            Self::Region(disk) => disk.write(key, chunk),
+            Self::Memory(disk) => disk.record_decision(key, chunk),
+            Self::Region(disk) => disk.record_decision(key, chunk),
         }
     }
 
-    fn flush(&mut self) -> Result<(), RegionDiskError> {
+    fn encode(
+        &mut self,
+        key: ColumnPos,
+        chunk: &StoredColumn,
+        begin: impl FnOnce() -> EncodeEnd<ColumnRecord, RegionDiskError>,
+    ) -> Encoding<ColumnRecord, RegionDiskError> {
         match self {
-            Self::Memory(disk) => disk.flush(),
-            Self::Region(disk) => disk.flush(),
+            Self::Memory(_) => Encoding::Done(Ok(ColumnRecord::Memory(Box::new(chunk.clone())))),
+            Self::Region(disk) => {
+                let encoder = disk.encoder();
+                let Some(pool) = AsyncComputeTaskPool::try_get() else {
+                    return Encoding::Done(encoder.encode(key, chunk).map(ColumnRecord::Region));
+                };
+                let chunk = chunk.clone();
+                let end = begin();
+                pool.spawn(async move {
+                    end.finish(encoder.encode(key, &chunk).map(ColumnRecord::Region));
+                })
+                .detach();
+                Encoding::Started
+            }
+        }
+    }
+
+    fn record_size(&self, encoded: &ColumnRecord) -> RecordSize {
+        match (self, encoded) {
+            (Self::Memory(disk), ColumnRecord::Memory(chunk)) => disk.record_size(chunk),
+            (Self::Region(disk), ColumnRecord::Region(payload)) => disk.record_size(payload),
+            (Self::Memory(_), ColumnRecord::Region(_))
+            | (Self::Region(_), ColumnRecord::Memory(_)) => RecordSize::Alone,
+        }
+    }
+
+    fn write_batch<'a>(
+        &mut self,
+        records: impl IntoIterator<Item = BatchRecord<'a, ColumnPos, ColumnRecord>, IntoIter: Clone>,
+    ) -> Result<(), RegionDiskError> {
+        let records = records.into_iter();
+        let total = records.clone().count();
+        match self {
+            Self::Memory(disk) => {
+                let memory = records.filter_map(|record| match record.encoded {
+                    ColumnRecord::Memory(chunk) => Some(BatchRecord {
+                        key: record.key,
+                        version: record.version,
+                        encoded: &**chunk,
+                    }),
+                    ColumnRecord::Region(_) => None,
+                });
+                if memory.clone().count() != total {
+                    return Err(RegionDiskError::OtherDisk);
+                }
+                disk.write_batch(memory)
+            }
+            Self::Region(disk) => {
+                let region = records.filter_map(|record| match record.encoded {
+                    ColumnRecord::Region(payload) => Some(BatchRecord {
+                        key: record.key,
+                        version: record.version,
+                        encoded: payload,
+                    }),
+                    ColumnRecord::Memory(_) => None,
+                });
+                if region.clone().count() != total {
+                    return Err(RegionDiskError::OtherDisk);
+                }
+                disk.write_batch(region)
+            }
+        }
+    }
+
+    fn force_next(&mut self) -> ForceOutcome<RegionDiskError> {
+        match self {
+            Self::Memory(disk) => disk.force_next(),
+            Self::Region(disk) => disk.force_next(),
         }
     }
 }
@@ -155,6 +250,7 @@ impl Default for DimCells {
         Self {
             worlds: SyncCell::new(Worlds::default()),
             dims: BTreeMap::new(),
+            closing: Vec::new(),
             cells: BTreeMap::new(),
             sessions: FxHashMap::default(),
             tick: Tick::default(),
@@ -248,13 +344,14 @@ impl DimCells {
     }
 
     pub(crate) fn set_disk(&mut self, label: Entity, disk: ColumnDisk) {
+        self.finish_all_closing();
         if let Some(dim) = self.dims.get_mut(&label) {
             dim.store = SharedStore::new(disk, Placement::Thread);
         }
     }
 
     pub(crate) fn remove(&mut self, label: Entity) -> bool {
-        let Some(dim) = self.dims.remove(&label) else {
+        let Some(mut dim) = self.dims.remove(&label) else {
             return false;
         };
         let worlds = self.worlds.get();
@@ -266,7 +363,40 @@ impl DimCells {
         }
         let cells = &self.cells;
         self.sessions.retain(|_, cell| cells.contains_key(cell));
+        dim.store.request_flush();
+        self.closing.push(ClosingStore {
+            label,
+            store: dim.store,
+        });
         true
+    }
+
+    fn finish_all_closing(&mut self) {
+        for mut closing in mem::take(&mut self.closing) {
+            if !block_on(closing.store.flushed()) {
+                tracing::error!(
+                    label = ?closing.label,
+                    "the columns of a closed dimension were not all written"
+                );
+            }
+        }
+    }
+
+    fn settle_closing(&mut self) {
+        self.closing.retain_mut(
+            |closing| match check_ready(&mut pin!(closing.store.flushed())) {
+                None => true,
+                Some(written) => {
+                    if !written {
+                        tracing::error!(
+                            label = ?closing.label,
+                            "the columns of a closed dimension were not all written"
+                        );
+                    }
+                    false
+                }
+            },
+        );
     }
 
     #[cfg(feature = "world-access")]
@@ -593,6 +723,7 @@ impl DimCells {
         autosave: bool,
         mut input: impl FnMut(CellId, Option<SaveRequest>) -> DimInput,
     ) {
+        self.settle_closing();
         let save_all = self.save == SavePhase::Requested;
         let request = if save_all {
             Some(SaveRequest::All)
@@ -646,10 +777,6 @@ impl DimCells {
         self.send_to_stores();
         if save_all {
             self.flush_stores_and_wait();
-        } else if autosave {
-            for dim in self.dims.values_mut() {
-                dim.store.request_flush();
-            }
         }
     }
 
@@ -661,6 +788,10 @@ impl DimCells {
         for dim in self.dims.values_mut() {
             ok &= block_on(dim.store.flushed());
         }
+        for closing in &mut self.closing {
+            ok &= block_on(closing.store.flushed());
+        }
+        self.closing.clear();
         self.save = SavePhase::Complete;
         self.save_failed |= !ok;
     }
@@ -670,10 +801,12 @@ impl DimCells {
             let Some(dim) = self.dims.get_mut(&ticked.label) else {
                 continue;
             };
-            let puts = ticked
-                .output
-                .store_inputs
-                .extract_if(.., |input| matches!(input, StoreInput::Put { .. }));
+            let puts = ticked.output.store_inputs.extract_if(.., |input| {
+                matches!(
+                    input,
+                    StoreInput::Put { .. } | StoreInput::PutProvisional { .. }
+                )
+            });
             for input in puts {
                 dim.store.send(ticked.cell, input);
             }

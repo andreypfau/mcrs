@@ -472,8 +472,8 @@ mod tests {
         assert_eq!(render_distance_of(&app), VIEW_DISTANCE_DEFAULT);
         assert_eq!(
             camera_far(&mut app),
-            6144.0,
-            "the default render distance is 96"
+            2048.0,
+            "the default render distance is 32"
         );
     }
 

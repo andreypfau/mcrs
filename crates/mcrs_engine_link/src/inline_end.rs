@@ -56,11 +56,11 @@ impl<S: Stage> InlineEnd<S> {
     pub(crate) fn run(&mut self, held: &mut VecDeque<S::Output>) {
         loop {
             held.extend(self.step());
-            if self.stage.is_idle() {
-                return;
-            }
             if self.stage.has_work() {
                 continue;
+            }
+            if self.stage.is_idle() {
+                return;
             }
             if !self.wait() {
                 return;

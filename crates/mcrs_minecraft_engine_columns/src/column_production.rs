@@ -2,7 +2,7 @@ use std::mem;
 use std::vec;
 
 use bevy_ecs::prelude::Resource;
-use mcrs_engine_store::{ChunkVersion, StoreOutput, VersionedChunk};
+use mcrs_engine_store::{ChunkVersion, VersionedChunk};
 use mcrs_minecraft_engine_world::entity::player::chunk_view::ChunkTrackingView;
 use mcrs_minecraft_engine_world::voxel_update::BlockChange;
 use mcrs_minecraft_engine_world::world::dimension::DimensionTypeConfig;
@@ -15,7 +15,7 @@ use crate::cold_light_edit::ColdLightEdit;
 use crate::column_asks::ColumnOrigin;
 use crate::column_light::ColumnLight;
 use crate::column_snapshot::ColumnSnapshots;
-use crate::column_store::{ColumnStoreLink, Delivery, ReadFrom, ViewedColumn};
+use crate::column_store::{ColumnStoreLink, Delivery, FetchedAnswer, ViewedColumn};
 use crate::wanted_column::{Ask, Changed, Content, Source, Wanted};
 use mcrs_minecraft_region_disk::stored_column::StoredColumn;
 
@@ -131,16 +131,22 @@ impl ColumnProduction {
         }
     }
 
+    pub(crate) fn is_viewed(&self, column: ColumnPos) -> bool {
+        self.views.iter().any(|view| view.reaches(column, 1))
+    }
+
     pub(crate) fn screen(
         &mut self,
         views: &mut Vec<ChunkTrackingView>,
         rows: Option<&DimensionTypeConfig>,
+        store: &mut ColumnStoreLink,
     ) {
         if *views == self.views {
             views.clear();
             return;
         }
         mem::swap(&mut self.views, views);
+        check_left_columns(views, &self.views, store);
         views.clear();
         let views = &self.views;
         self.wanted
@@ -211,19 +217,16 @@ impl ColumnProduction {
                 }
             }
         }
-        let version = match source {
-            Source::DataLayer(version) if relit => Some(version),
-            Source::Generation => Some(ChunkVersion::default()),
-            Source::DataLayer(_) | Source::Dimension => None,
-        };
-        if let Some(version) = version {
-            store.put_lit(
+        match source {
+            Source::Generation => store.settle(column, stored.clone()),
+            Source::DataLayer(version) if relit => store.put_lit(
                 column,
                 VersionedChunk {
                     version,
                     chunk: stored.clone(),
                 },
-            );
+            ),
+            Source::DataLayer(_) | Source::Dimension => {}
         }
         store.viewed.push(ViewedColumn {
             column,
@@ -282,8 +285,8 @@ impl ColumnProduction {
             {
                 continue;
             }
-            match (fetched.answer, fetched.from) {
-                (StoreOutput::Found { chunk, .. }, ReadFrom::Store) => {
+            match fetched.answer {
+                FetchedAnswer::Stored(chunk) => {
                     self.arrive(
                         column,
                         chunk.chunk,
@@ -291,10 +294,10 @@ impl ColumnProduction {
                         lights,
                     );
                 }
-                (StoreOutput::Found { chunk, .. }, ReadFrom::Generation) => {
-                    self.arrive(column, chunk.chunk, Source::Generation, lights);
+                FetchedAnswer::Generated(chunk) => {
+                    self.arrive(column, chunk, Source::Generation, lights);
                 }
-                (StoreOutput::Missing { .. } | StoreOutput::Unreadable { .. }, _) => {
+                FetchedAnswer::Unheld => {
                     self.fetching.remove(&column);
                     self.wanted.remove(&column);
                 }
@@ -393,6 +396,142 @@ impl ColumnProduction {
                 wanted.light = Ask::Asked;
                 self.light_awaits.push(column);
             }
+        }
+    }
+}
+
+fn check_left_columns(
+    old: &[ChunkTrackingView],
+    new: &[ChunkTrackingView],
+    store: &mut ColumnStoreLink,
+) {
+    visit_left_columns(old, new, |column| store.check_interest(column));
+}
+
+struct Span {
+    min: i32,
+    max: i32,
+}
+
+impl Span {
+    fn around(center: i32, reach: i32) -> Self {
+        Self {
+            min: center.saturating_sub(reach),
+            max: center.saturating_add(reach),
+        }
+    }
+}
+
+fn visit_left_columns(
+    old: &[ChunkTrackingView],
+    new: &[ChunkTrackingView],
+    mut visit: impl FnMut(ColumnPos),
+) {
+    for view in old {
+        if new.contains(view) {
+            continue;
+        }
+        let reach = i32::from(view.distance).saturating_add(1);
+        let xs = Span::around(view.center.x, reach);
+        let zs = Span::around(view.center.z, reach);
+        let successor = new.iter().min_by_key(|candidate| {
+            i64::from(candidate.center.x.abs_diff(view.center.x))
+                + i64::from(candidate.center.z.abs_diff(view.center.z))
+        });
+        let kept = successor.and_then(|successor| {
+            let reach = i32::from(successor.distance).saturating_add(1);
+            let kept_xs = Span::around(successor.center.x, reach);
+            let kept_zs = Span::around(successor.center.z, reach);
+            let overlaps = kept_xs.min <= xs.max
+                && kept_xs.max >= xs.min
+                && kept_zs.min <= zs.max
+                && kept_zs.max >= zs.min;
+            overlaps.then_some((kept_xs, kept_zs))
+        });
+        let mut left = |x_min: i32, x_max: i32, z_min: i32, z_max: i32| {
+            for x in x_min..=x_max {
+                for z in z_min..=z_max {
+                    let column = ColumnPos::new(x, z);
+                    if !new.iter().any(|view| view.reaches(column, 1)) {
+                        visit(column);
+                    }
+                }
+            }
+        };
+        let Some((kept_xs, kept_zs)) = kept else {
+            left(xs.min, xs.max, zs.min, zs.max);
+            continue;
+        };
+        let inner_xs = Span {
+            min: xs.min.max(kept_xs.min),
+            max: xs.max.min(kept_xs.max),
+        };
+        let inner_zs = Span {
+            min: zs.min.max(kept_zs.min),
+            max: zs.max.min(kept_zs.max),
+        };
+        if inner_xs.min > xs.min {
+            left(xs.min, inner_xs.min - 1, zs.min, zs.max);
+        }
+        if inner_xs.max < xs.max {
+            left(inner_xs.max + 1, xs.max, zs.min, zs.max);
+        }
+        if inner_zs.min > zs.min {
+            left(inner_xs.min, inner_xs.max, zs.min, inner_zs.min - 1);
+        }
+        if inner_zs.max < zs.max {
+            left(inner_xs.min, inner_xs.max, inner_zs.max + 1, zs.max);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn brute_force(old: &[ChunkTrackingView], new: &[ChunkTrackingView]) -> Vec<ColumnPos> {
+        let mut columns = Vec::new();
+        for view in old {
+            if new.contains(view) {
+                continue;
+            }
+            let reach = i32::from(view.distance) + 1;
+            for x in view.center.x - reach..=view.center.x + reach {
+                for z in view.center.z - reach..=view.center.z + reach {
+                    let column = ColumnPos::new(x, z);
+                    if !new.iter().any(|view| view.reaches(column, 1)) {
+                        columns.push(column);
+                    }
+                }
+            }
+        }
+        columns.sort_unstable();
+        columns
+    }
+
+    fn view(x: i32, z: i32, distance: u8) -> ChunkTrackingView {
+        ChunkTrackingView::new(SectionPos::new(x, 0, z), distance, 2)
+    }
+
+    #[test]
+    fn moved_views_visit_the_columns_the_brute_force_visits() {
+        let cases: [(&[ChunkTrackingView], &[ChunkTrackingView]); 7] = [
+            (&[view(0, 0, 6)], &[view(1, 0, 6)]),
+            (&[view(0, 0, 6)], &[view(-3, 2, 6)]),
+            (&[view(0, 0, 6)], &[view(100, 100, 6)]),
+            (&[view(0, 0, 6)], &[view(0, 0, 3)]),
+            (&[view(0, 0, 3)], &[view(2, 0, 6)]),
+            (&[view(0, 0, 6)], &[]),
+            (
+                &[view(0, 0, 4), view(20, 0, 4)],
+                &[view(1, 0, 4), view(5, 0, 4)],
+            ),
+        ];
+        for (old, new) in cases {
+            let mut visited = Vec::new();
+            visit_left_columns(old, new, |column| visited.push(column));
+            visited.sort_unstable();
+            assert_eq!(visited, brute_force(old, new), "old {old:?} new {new:?}");
         }
     }
 }
