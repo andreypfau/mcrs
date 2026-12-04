@@ -9,7 +9,7 @@ use bevy_ecs::query::With;
 use bevy_ecs::world::World;
 use bevy_ecs::world::WorldId;
 use bevy_math::DVec3;
-use mcrs_engine_store::{DiskStore, VersionedChunk};
+use mcrs_engine_store::{BatchRecord, DiskStore};
 use mcrs_minecraft_anvil::piece::{GridTag, MonumentBuildingTag};
 use mcrs_minecraft_anvil::{SavedPiece, StructureStart};
 use mcrs_minecraft_block::definition::Blocks;
@@ -454,7 +454,11 @@ fn overworld_disk(app: &App, save_dir: &std::path::Path) -> RegionDisk {
 }
 
 fn monument_tag(disk: &mut RegionDisk, column: ColumnPos) -> MonumentBuildingTag {
-    let stored = disk.read(column).unwrap().expect("the column is saved");
+    let stored = disk
+        .read(column)
+        .unwrap()
+        .chunk()
+        .expect("the column is saved");
     let start =
         &stored.chunk.structures.starts[&ResourceLocationBuf::minecraft("monument").unwrap()];
     match &start.pieces[..] {
@@ -482,7 +486,11 @@ fn a_saved_monument_without_rooms_is_saved_again_with_its_rebuilt_room_graph() {
 
     let mut disk = overworld_disk(&first, &save_dir);
     drop(first);
-    let mut stored = disk.read(column).unwrap().expect("the column is saved");
+    let mut stored = disk
+        .read(column)
+        .unwrap()
+        .chunk()
+        .expect("the column is saved");
     stored.chunk.structures.starts.insert(
         ResourceLocationBuf::minecraft("monument").unwrap(),
         StructureStart {
@@ -505,14 +513,13 @@ fn a_saved_monument_without_rooms_is_saved_again_with_its_rebuilt_room_graph() {
             })],
         },
     );
-    disk.write(
-        column,
-        VersionedChunk {
-            version: Default::default(),
-            chunk: stored.chunk,
-        },
-    );
-    disk.flush().unwrap();
+    let payload = disk.encoder().encode(column, &stored.chunk).unwrap();
+    disk.write_batch([BatchRecord {
+        key: column,
+        version: Default::default(),
+        encoded: &payload,
+    }])
+    .unwrap();
     drop(disk);
 
     let mut second = WorldServer {

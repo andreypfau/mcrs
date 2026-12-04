@@ -341,12 +341,12 @@ mcrs_minecraft_server_settings.workspace = true
 mcrs_minecraft_engine_server.workspace = true
 mcrs_minecraft_engine_shared.workspace = true
 mcrs_minecraft_engine_world.workspace = true
+mcrs_minecraft_vanilla_light.workspace = true
 mcrs_minecraft_vanilla_worldgen.workspace = true
 bevy_diagnostic = { version = "0.20.1", optional = true }
 
 [dev-dependencies]
 mcrs_minecraft_resource.workspace = true
-mcrs_minecraft_vanilla_light.workspace = true
 mcrs_minecraft_save.workspace = true
 mcrs_minecraft_worldgen_generator = { workspace = true, features = ["test-support"] }
 bevy_state.workspace = true

@@ -1,9 +1,11 @@
 use std::net::{Ipv4Addr, SocketAddr};
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
 use bevy::asset::io::file::FileAssetReader;
 use bevy::ecs::system::NonSendMarker;
 use bevy::prelude::*;
+use bevy::tasks::AsyncComputeTaskPool;
 use mcrs_minecraft_client_options::VIEW_DISTANCE_DEFAULT;
 use mcrs_minecraft_client_world::joined_game::JoinedGame;
 use mcrs_minecraft_client_world::player_view::RequestedViewDistance;
@@ -19,7 +21,7 @@ use mcrs_minecraft_engine_server::login::SingleplayerProfile;
 use mcrs_minecraft_engine_server::world_options::WorldLock;
 use mcrs_minecraft_engine_server::{
     DataPack, DimensionWorldsPlugin, NetworkCompressionThreshold, ServerCorePlugin,
-    ServerNetworkPlugin, ServerThread, ServerThreadError, WorldOpenError,
+    ServerNetworkPlugin, ServerThread, ServerThreadError, SynchronousWrites, WorldOpenError,
 };
 use mcrs_minecraft_engine_shared::{OpList, OpListEntry, PlayerOpLevel};
 use mcrs_minecraft_engine_world::game_pause::PauseWish;
@@ -39,6 +41,8 @@ use mcrs_minecraft_server_settings::ServerSettings;
 use mcrs_minecraft_worldgen::registries::add_vanilla_worldgen;
 
 use crate::config;
+
+const CLIENT_RESERVED_THREADS: usize = 1;
 
 #[derive(Clone)]
 pub struct LocalServerPlugin {
@@ -236,6 +240,15 @@ fn server_plugins(settings: &LocalServerPlugin) -> MinecraftServerPlugins {
         ..defaults
     }
     .with_local_packs(settings.settings.local_packs.iter().cloned())
+    .with_thread_budget(server_threads())
+}
+
+fn server_threads() -> NonZeroUsize {
+    let client_pool = AsyncComputeTaskPool::try_get().map_or(0, |pool| pool.thread_num());
+    let threads = bevy::tasks::available_parallelism()
+        .saturating_sub(client_pool)
+        .saturating_sub(CLIENT_RESERVED_THREADS);
+    NonZeroUsize::new(threads).unwrap_or(NonZeroUsize::MIN)
 }
 
 pub(crate) fn data_pack_registries(
@@ -310,6 +323,7 @@ fn build_server(
                 default_game_mode: settings.settings.default_game_mode,
                 host: Some(host),
                 spawn: settings.settings.spawn,
+                synchronous_writes: SynchronousWrites::Off,
                 ..Default::default()
             },
             network: ServerNetworkPlugin {

@@ -6,7 +6,7 @@ use crate::OptionsError;
 
 pub const FOV_RANGE: RangeInclusive<u8> = 30..=110;
 pub const VIEW_DISTANCE_RANGE: RangeInclusive<u8> = 2..=96;
-pub const VIEW_DISTANCE_DEFAULT: u8 = 96;
+pub const VIEW_DISTANCE_DEFAULT: u8 = 32;
 pub const MAX_FRAMERATE_RANGE: RangeInclusive<u16> = 10..=260;
 pub const MAX_FRAMERATE_STEP: u16 = 10;
 

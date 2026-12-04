@@ -15,7 +15,7 @@ use mcrs_minecraft_engine_world::world::storage::chunk_spawn_set::ChunkSpawnSet;
 use mcrs_minecraft_engine_world::world::storage::column::ColumnLifecycleSet;
 use mcrs_minecraft_engine_world::world::storage::section_stage::SectionStageChanged;
 use mcrs_voxel::ColumnPos;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::advance_production::{advance_production, production_has_work};
 use crate::cold_columns::{
@@ -76,6 +76,8 @@ pub struct ColumnStoreLink {
     out_holds: Vec<ColumnHold>,
     generation: Generation,
     generation_asks: Vec<ColumnPos>,
+    provisional: FxHashSet<ColumnPos>,
+    interest_checks: Vec<ColumnPos>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -118,8 +120,13 @@ pub(crate) enum Delivery {
 
 pub(crate) struct FetchedColumn {
     pub(crate) column: ColumnPos,
-    pub(crate) answer: ColumnStoreOutput,
-    pub(crate) from: ReadFrom,
+    pub(crate) answer: FetchedAnswer,
+}
+
+pub(crate) enum FetchedAnswer {
+    Stored(VersionedChunk<StoredColumn>),
+    Generated(StoredColumn),
+    Unheld,
 }
 
 impl ColumnStoreLink {
@@ -178,6 +185,7 @@ impl ColumnStoreLink {
             && self.out_answers.is_empty()
             && self.out_holds.is_empty()
             && self.generation_asks.is_empty()
+            && self.interest_checks.is_empty()
     }
 
     pub(crate) fn report(&mut self, hold: ColumnHold) {
@@ -226,14 +234,7 @@ impl ColumnStoreLink {
                     chunk: *chunk,
                 },
             }),
-            OwnerReply::NotHeld if self.others.is_written(key) => {
-                self.sent.push(StoreInput::Get { key });
-            }
-            OwnerReply::NotHeld => {
-                if !self.read_generated(key) {
-                    self.answers.push(StoreOutput::Missing { key });
-                }
-            }
+            OwnerReply::NotHeld => self.sent.push(StoreInput::Get { key }),
         }
     }
 
@@ -276,8 +277,42 @@ impl ColumnStoreLink {
         }
     }
 
+    pub(crate) fn keep_provisional(&mut self, column: ColumnPos, chunk: StoredColumn) {
+        self.sent
+            .push(StoreInput::PutProvisional { key: column, chunk });
+        self.hold_provisional(column);
+    }
+
+    pub(crate) fn hold_provisional(&mut self, column: ColumnPos) {
+        if !self.provisional.insert(column) {
+            self.sent.push(StoreInput::Release { key: column });
+        }
+        self.interest_checks.push(column);
+    }
+
+    pub(crate) fn check_interest(&mut self, column: ColumnPos) {
+        if self.provisional.contains(&column) {
+            self.interest_checks.push(column);
+        }
+    }
+
+    pub(crate) fn release_provisional(&mut self, in_interest: impl Fn(ColumnPos) -> bool) {
+        for column in self.interest_checks.drain(..) {
+            if !self.reads.contains_key(&column)
+                && !in_interest(column)
+                && self.provisional.remove(&column)
+            {
+                self.sent.push(StoreInput::Release { key: column });
+            }
+        }
+    }
+
     pub(crate) fn put_lit(&mut self, column: ColumnPos, chunk: VersionedChunk<StoredColumn>) {
         self.sent.push(StoreInput::Put { key: column, chunk });
+    }
+
+    pub(crate) fn settle(&mut self, column: ColumnPos, chunk: StoredColumn) {
+        self.sent.push(StoreInput::Settle { key: column, chunk });
     }
 
     fn read(&mut self, column: ColumnPos) -> &mut ColumnRead {
@@ -438,6 +473,9 @@ impl Plugin for ColumnStorePlugin {
 mod tests {
     use super::*;
     use bevy_ecs::entity::Entity;
+    use mcrs_engine_cell::CellIndex;
+    use mcrs_minecraft_engine_world::entity::player::chunk_view::ChunkTrackingView;
+    use mcrs_voxel::SectionPos;
 
     #[test]
     fn a_column_never_written_here_asks_the_disk_before_the_world_generator() {
@@ -453,5 +491,84 @@ mod tests {
             matches!(link.sent.first(), Some(StoreInput::Get { key }) if *key == column),
             "the data layer is asked first"
         );
+
+        link.sent.clear();
+        link.receive_answer(ColumnAnswer {
+            to: CellIndex(0),
+            column,
+            reply: OwnerReply::NotHeld,
+        });
+        link.take_generation_asks(&mut asks);
+        assert!(
+            asks.is_empty(),
+            "an owner that lets the column go does not send it to the generator"
+        );
+        assert!(
+            matches!(link.sent.as_slice(), [StoreInput::Get { key }] if *key == column),
+            "an owner that lets the column go sends the read to the data layer"
+        );
+    }
+
+    fn releases(link: &mut ColumnStoreLink) -> Vec<ColumnPos> {
+        let mut sent = Vec::new();
+        link.take_sent(&mut sent);
+        sent.into_iter()
+            .filter_map(|input| match input {
+                StoreInput::Release { key } => Some(key),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_cell_holds_a_provisional_column_once_and_releases_it_when_its_interest_ends() {
+        let column = ColumnPos::new(3, 4);
+        let far = ColumnPos::new(9, 9);
+        let mut link = ColumnStoreLink::new(None);
+        link.hold_provisional(column);
+        link.hold_provisional(far);
+        assert!(releases(&mut link).is_empty());
+        link.hold_provisional(column);
+        assert_eq!(releases(&mut link), [column], "a second hold is given back");
+
+        link.release_provisional(|_| true);
+        assert!(releases(&mut link).is_empty());
+        assert!(link.is_idle());
+
+        link.take(far, Entity::PLACEHOLDER);
+        link.check_interest(column);
+        link.check_interest(far);
+        link.release_provisional(|_| false);
+        assert_eq!(
+            releases(&mut link),
+            [column],
+            "a waiting read keeps its column"
+        );
+
+        link.reads.clear();
+        link.check_interest(far);
+        link.release_provisional(|_| false);
+        assert_eq!(releases(&mut link), [far]);
+        link.check_interest(far);
+        link.release_provisional(|_| false);
+        assert!(releases(&mut link).is_empty(), "a column is released once");
+    }
+
+    #[test]
+    fn a_view_that_moves_releases_the_provisional_columns_that_it_left() {
+        let left = ColumnPos::new(3, 0);
+        let reached = ColumnPos::new(8, 0);
+        let mut link = ColumnStoreLink::new(None);
+        link.hold_provisional(left);
+        link.hold_provisional(reached);
+        link.release_provisional(|_| true);
+        let mut production = ColumnProduction::default();
+        for x in [0, 10] {
+            let mut views = vec![ChunkTrackingView::new(SectionPos::new(x, 0, 0), 2, 2)];
+            production.screen(&mut views, None, &mut link);
+        }
+
+        link.release_provisional(|column| production.is_viewed(column));
+        assert_eq!(releases(&mut link), [left]);
     }
 }

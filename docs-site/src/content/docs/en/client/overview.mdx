@@ -167,7 +167,7 @@ For clients without a window, scripted input and bot APIs, see [Automate the cli
 
 ## A 96-column view
 
-The client asks for 96 columns of view by default, where a column is a stack of 16x16x16 sections. That is three times the vanilla maximum of 32. The memory at 96 columns is not bounded yet.[^337] If your GPU or RAM is small, lower Render Distance in the video settings, or start the client with a smaller `MCRS_VIEW`, the number of columns it asks for.
+The client asks for 32 columns of view by default, where a column is a stack of 16x16x16 sections. That is the vanilla maximum. You can raise it to 96 in the video settings or with `MCRS_VIEW`. The memory at 96 columns is not bounded yet.[^337] If your GPU or RAM is small, lower Render Distance in the video settings, or start the client with a smaller `MCRS_VIEW`, the number of columns it asks for.
 
 ## Build it from source to run it
 

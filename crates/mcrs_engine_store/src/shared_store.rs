@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 
 use mcrs_engine_link::{Link, Placement};
 
-use crate::disk_store::DiskStore;
+use crate::DiskStore;
 use crate::store_answer::StoreAnswer;
 use crate::store_input::StoreInput;
 use crate::store_stage::{StageOutput, StoreStage};
@@ -73,10 +73,11 @@ impl<D: DiskStore, R: Copy> SharedStore<D, R> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::BatchRecord;
     use crate::chunk_version::ChunkVersion;
-    use crate::memory_disk::MemoryDisk;
     use crate::store_output::StoreOutput;
     use crate::versioned_chunk::VersionedChunk;
+    use crate::{DiskRead, EncodeEnd, Encoding, MemoryDisk};
 
     #[test]
     fn each_answer_goes_to_the_part_that_asked() {
@@ -130,15 +131,25 @@ mod tests {
         impl DiskStore for Broken {
             type Key = u32;
             type Chunk = &'static str;
+            type Encoded = &'static str;
             type Error = std::io::Error;
-            fn read(
+            type Region = ();
+            fn region_of(_: u32) {}
+            fn read(&mut self, _: u32) -> Result<DiskRead<&'static str>, Self::Error> {
+                Ok(DiskRead::Missing)
+            }
+            fn encode(
                 &mut self,
                 _: u32,
-            ) -> Result<Option<VersionedChunk<&'static str>>, Self::Error> {
-                Ok(None)
+                chunk: &&'static str,
+                _: impl FnOnce() -> EncodeEnd<&'static str, Self::Error>,
+            ) -> Encoding<&'static str, Self::Error> {
+                Encoding::Done(Ok(chunk))
             }
-            fn write(&mut self, _: u32, _: VersionedChunk<&'static str>) {}
-            fn flush(&mut self) -> Result<(), Self::Error> {
+            fn write_batch<'a>(
+                &mut self,
+                _: impl IntoIterator<Item = BatchRecord<'a, u32, &'static str>, IntoIter: Clone>,
+            ) -> Result<(), Self::Error> {
                 Err(std::io::Error::other("full"))
             }
         }
