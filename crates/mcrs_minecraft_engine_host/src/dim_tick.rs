@@ -13,7 +13,7 @@ use mcrs_minecraft_engine_world::entity::player::Player;
 use mcrs_minecraft_engine_world::world::lifecycle::trace::{ColumnTraceLog, TraceEvent};
 use mcrs_minecraft_engine_world::world::storage::column::ColumnPosComponent;
 use mcrs_minecraft_environment::WorldClocks;
-use mcrs_voxel::{ColumnPos, SectionPos};
+use mcrs_voxel::SectionPos;
 
 use crate::cell_mail;
 use crate::cell_mail::{CellInbox, CellMail};
@@ -25,7 +25,7 @@ use crate::player_roster::{ForeignPlayers, OwnPlayers, RosterRow};
 use crate::to_muxer::ClientOutput;
 use mcrs_minecraft_engine_columns::{
     ColumnProduction, ColumnRequests, ColumnStoreInput, ColumnStoreLink, ColumnStoreOutput,
-    RemoteTicket,
+    GenerationWant, RemoteTicket,
 };
 use mcrs_minecraft_engine_player::OrderedPlayer;
 use mcrs_minecraft_engine_player::{Departure, PlayerTransfer};
@@ -88,7 +88,7 @@ pub struct DimOutput {
     pub(crate) server_edits: Vec<ServerEdit>,
     pub(crate) cell_mail: CellMail,
     pub(crate) store_inputs: Vec<ColumnStoreInput>,
-    pub(crate) generation_asks: Vec<ColumnPos>,
+    pub(crate) generation_asks: Vec<GenerationWant>,
     pub(crate) player_save_failed: bool,
 }
 

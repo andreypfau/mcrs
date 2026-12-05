@@ -483,10 +483,11 @@ impl DimCells {
                     .output
                     .generation_asks
                     .drain(..)
-                    .map(|column| GenerationAsk {
+                    .map(|want| GenerationAsk {
                         label: ticked.label,
                         cell: ticked.cell,
-                        column,
+                        column: want.column,
+                        pin: want.pin,
                     }),
             );
         }

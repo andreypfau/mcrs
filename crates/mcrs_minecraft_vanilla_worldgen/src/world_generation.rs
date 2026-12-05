@@ -8,7 +8,7 @@ use bevy_ecs::system::{Local, Res, ResMut};
 use bevy_ecs::world::World;
 use mcrs_engine_cell::CellId;
 use mcrs_engine_link::{Link, Placement};
-use mcrs_minecraft_engine_columns::{ForeignViews, GenerationAnswer};
+use mcrs_minecraft_engine_columns::{ForeignViews, GenerationAnswer, Pin};
 use mcrs_minecraft_engine_host::DimCells;
 
 use mcrs_minecraft_engine_world::world::dimension_builders::DimensionBuild;
@@ -35,9 +35,14 @@ impl Default for WorldGeneration {
 
 struct WorldStage {
     link: Link<GenerationStage>,
-    askers: FxHashMap<ColumnPos, Vec<CellId>>,
+    askers: FxHashMap<ColumnPos, Askers>,
     views: ForeignViews,
     views_changed: bool,
+}
+
+struct Askers {
+    cells: Vec<CellId>,
+    pin: Pin,
 }
 
 impl WorldGeneration {
@@ -56,13 +61,17 @@ impl WorldGeneration {
 }
 
 impl WorldStage {
-    fn ask(&mut self, cell: CellId, column: ColumnPos) {
-        let askers = self.askers.entry(column).or_default();
-        if askers.is_empty() {
-            self.link.send(GenerationInput::Want(column));
+    fn ask(&mut self, cell: CellId, column: ColumnPos, pin: Pin) {
+        let askers = self.askers.entry(column).or_insert(Askers {
+            cells: Vec::new(),
+            pin,
+        });
+        if askers.cells.is_empty() || pin > askers.pin {
+            askers.pin = askers.pin.max(pin);
+            self.link.send(GenerationInput::Want { column, pin });
         }
-        if !askers.contains(&cell) {
-            askers.push(cell);
+        if !askers.cells.contains(&cell) {
+            askers.cells.push(cell);
         }
     }
 
@@ -132,7 +141,7 @@ pub(crate) fn ask_world_columns(
     }
     for ask in cells.take_generation_asks() {
         if let Some(stage) = generation.worlds.get_mut(&ask.label) {
-            stage.ask(ask.cell, ask.column);
+            stage.ask(ask.cell, ask.column, ask.pin);
         }
     }
     for stage in generation.worlds.values_mut() {
@@ -152,7 +161,7 @@ pub(crate) fn deliver_world_columns(
             let Some(askers) = stage.askers.remove(&answer.column) else {
                 continue;
             };
-            let Some((last, rest)) = askers.split_last() else {
+            let Some((last, rest)) = askers.cells.split_last() else {
                 continue;
             };
             for &cell in rest {

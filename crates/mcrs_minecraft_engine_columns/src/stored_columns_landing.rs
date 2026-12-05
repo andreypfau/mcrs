@@ -371,6 +371,7 @@ mod tests {
 
     use mcrs_minecraft_resource::ResourceLocationBuf;
 
+    use crate::column_generation::{GenerationWant, Pin};
     use bevy_ecs::message::{MessageRegistry, Messages};
     use bevy_ecs::system::RunSystemOnce;
     use bevy_ecs::world::World;
@@ -614,7 +615,14 @@ mod tests {
         world
             .resource_mut::<ColumnStoreLink>()
             .take_generation_asks(&mut asks);
-        assert_eq!(asks, [column], "the column goes to the world generator");
+        assert_eq!(
+            asks,
+            [GenerationWant {
+                column,
+                pin: Pin::Ticket
+            }],
+            "a column read for its sections goes to the world generator pinned by its ticket"
+        );
 
         world
             .resource_mut::<ColumnStoreLink>()

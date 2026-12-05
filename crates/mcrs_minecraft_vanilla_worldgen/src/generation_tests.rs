@@ -6,7 +6,7 @@ use mcrs_minecraft_anvil::{ChunkStructures, SavedPiece};
 use mcrs_minecraft_biome::Biome;
 use mcrs_minecraft_biome::source::MultiNoiseBiomeSource;
 use mcrs_minecraft_chunk::VoxelId;
-use mcrs_minecraft_engine_columns::{GenerationAnswer, GenerationOutcome};
+use mcrs_minecraft_engine_columns::{GenerationAnswer, GenerationOutcome, Pin};
 use mcrs_minecraft_engine_world::entity::player::chunk_view::ChunkTrackingView;
 use mcrs_minecraft_engine_world::palette::ChunkBlocks;
 use mcrs_minecraft_region_disk::stored_column::StoredColumn;
@@ -175,7 +175,7 @@ fn run_parallel(dim: &Dimension, wanted: &[ColumnPos], drive: Drive) -> (Region,
     loop {
         if let Some(&col) = requests.get(next) {
             next += 1;
-            end.receive(GenerationInput::Want(col));
+            end.receive(view_want(col));
         }
 
         for answer in end.step() {
@@ -604,7 +604,14 @@ fn assert_region_agrees(consumer: Consumer, radius: i32, drives: &[Drive]) {
 }
 
 fn want(link: &mut Link<GenerationStage>, col: ColumnPos) {
-    link.send(GenerationInput::Want(col));
+    link.send(view_want(col));
+}
+
+fn view_want(column: ColumnPos) -> GenerationInput {
+    GenerationInput::Want {
+        column,
+        pin: Pin::View,
+    }
 }
 
 fn generated_rows(link: &mut Link<GenerationStage>) -> BTreeMap<i32, ChunkBlocks> {
@@ -702,9 +709,9 @@ fn a_fill_on_a_busy_pool_takes_the_owed_columns_of_its_square() {
         ));
         end.receive(GenerationInput::Context(Box::new(ctx.clone())));
         for &col in &square {
-            end.receive(GenerationInput::Want(col));
+            end.receive(view_want(col));
         }
-        end.receive(GenerationInput::Want(ColumnPos::new(8, -8)));
+        end.receive(view_want(ColumnPos::new(8, -8)));
         assert_eq!(end.step().count(), 0, "no column is generated yet");
 
         let mut started: Vec<(i32, i32)> = end
@@ -774,7 +781,7 @@ fn a_column_wanted_outside_every_view_after_the_views_arrived_is_generated() {
         max_section_y: i32::MAX,
     }]));
     let col = ColumnPos::new(0, 0);
-    end.receive(GenerationInput::Want(col));
+    end.receive(view_want(col));
     let mut answered = false;
     for _ in 0..10_000 {
         answered |= end.step().any(|answer| {
@@ -802,7 +809,7 @@ fn a_fill_that_finishes_outside_every_view_is_not_staged() {
     ));
     end.receive(GenerationInput::Context(Box::new(ctx)));
     let col = ColumnPos::new(0, 0);
-    end.receive(GenerationInput::Want(col));
+    end.receive(view_want(col));
     assert_eq!(end.step().count(), 0, "no column is generated yet");
     assert!(
         end.stage().is_in_flight(col),
@@ -828,6 +835,75 @@ fn a_fill_that_finishes_outside_every_view_is_not_staged() {
 }
 
 #[test]
+fn a_column_pinned_by_a_ticket_is_generated_while_a_view_crosses_the_abandon_line() {
+    let ctx = fill_context(Consumer::ModernOre).ctx;
+    assert!(ctx.rungs() > 0, "the neighbours of the column feed it");
+    for centers in [[0, 1_000], [1_000, 2_000]] {
+        let mut end = InlineEnd::new(GenerationStage::new(
+            SchedulerConfig {
+                max_in_flight: 1,
+                max_dispatch_per_pass: 1,
+                num_threads: 1,
+            },
+            all_rows(&ctx.y_sections),
+        ));
+        end.receive(GenerationInput::Context(Box::new(ctx.clone())));
+        let col = ColumnPos::new(0, 0);
+        let view = |center: i32| ChunkTrackingView {
+            center: mcrs_voxel::SectionPos::new(center, 0, center),
+            distance: 2,
+            vert_distance: 8,
+            min_section_y: i32::MIN,
+            max_section_y: i32::MAX,
+        };
+        end.receive(view_want(col));
+        end.receive(GenerationInput::Want {
+            column: col,
+            pin: Pin::Ticket,
+        });
+        let reach = end.stage().fill_reach();
+        let mut staged: BTreeMap<ColumnPos, Stage> = BTreeMap::new();
+        let mut generated = false;
+        for step in 0..2_000 {
+            let center = centers[step % 2];
+            end.receive(GenerationInput::Views(vec![view(center)]));
+            for answer in end.step() {
+                assert_eq!(
+                    answer.column, col,
+                    "{centers:?}: only the pinned column is wanted"
+                );
+                match answer.outcome {
+                    GenerationOutcome::Generated(_) => generated = true,
+                    GenerationOutcome::Missing | GenerationOutcome::Failed => {
+                        panic!("{centers:?}, step {step}: the pinned column was given up")
+                    }
+                }
+            }
+            if generated {
+                break;
+            }
+            for neighbour in col.square(reach) {
+                let now = end.stage().store.stage(neighbour);
+                if let Some(&before) = staged.get(&neighbour) {
+                    assert!(
+                        now.is_some_and(|now| now >= before),
+                        "{centers:?}, step {step}: {neighbour:?} fell from {before:?} to {now:?}"
+                    );
+                }
+                if let Some(now) = now.filter(|&now| now >= Stage::Filled) {
+                    staged.insert(neighbour, now);
+                }
+            }
+            end.wait();
+        }
+        assert!(
+            generated,
+            "{centers:?}: the pinned column is generated in bounded steps"
+        );
+    }
+}
+
+#[test]
 fn a_column_whose_generation_keeps_failing_is_answered_and_asked_again() {
     use mcrs_minecraft_worldgen_generator::tests::{bare_fill_context, build_beta_router};
 
@@ -848,7 +924,7 @@ fn a_column_whose_generation_keeps_failing_is_answered_and_asked_again() {
         end.receive(GenerationInput::Context(Box::new(ctx)));
         let col = ColumnPos::new(0, 0);
         for ask in 0..2 {
-            end.receive(GenerationInput::Want(col));
+            end.receive(view_want(col));
             let mut answers = Vec::new();
             for _ in 0..1_000 {
                 answers.extend(end.step().filter_map(|answer| match answer.outcome {
@@ -890,7 +966,7 @@ fn a_column_that_fails_after_a_neighbour_released_its_base_gets_an_answer() {
     end.receive(GenerationInput::Context(Box::new(ctx)));
     let wanted = [ColumnPos::new(0, 0), ColumnPos::new(1, 0)];
     for col in wanted {
-        end.receive(GenerationInput::Want(col));
+        end.receive(view_want(col));
     }
     let released = |stage: &GenerationStage, col: ColumnPos| {
         !stage.is_in_flight(col)

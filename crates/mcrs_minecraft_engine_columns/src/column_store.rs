@@ -27,6 +27,7 @@ use crate::column_asks::{
     ColumnAnswer, ColumnAsk, ColumnHold, ColumnOrigin, Hold, OtherColumns, OwnerReply,
     answer_column_asks, column_asks_pending,
 };
+use crate::column_generation::{GenerationAnswer, GenerationOutcome, GenerationWant, Pin};
 use crate::column_light::ColdStageLandSet;
 use crate::column_production::ColumnProduction;
 use crate::column_store_mail::ColumnStoreMail;
@@ -47,6 +48,23 @@ use mcrs_minecraft_region_disk::stored_column::StoredColumn;
 pub type ColumnStoreInput = StoreInput<ColumnPos, StoredColumn>;
 
 pub type ColumnStoreOutput = StoreOutput<ColumnPos, StoredColumn>;
+
+impl From<GenerationAnswer> for ColumnStoreOutput {
+    fn from(answer: GenerationAnswer) -> Self {
+        let key = answer.column;
+        match answer.outcome {
+            GenerationOutcome::Generated(chunk) => StoreOutput::Found {
+                key,
+                chunk: VersionedChunk {
+                    version: ChunkVersion::default(),
+                    chunk: *chunk,
+                },
+            },
+            GenerationOutcome::Missing => StoreOutput::Missing { key },
+            GenerationOutcome::Failed => StoreOutput::Failed { key },
+        }
+    }
+}
 
 pub struct ColumnStorePlugin {
     owned: Option<OwnedColumns>,
@@ -75,7 +93,7 @@ pub struct ColumnStoreLink {
     out_answers: Vec<ColumnAnswer>,
     out_holds: Vec<ColumnHold>,
     generation: Generation,
-    generation_asks: Vec<ColumnPos>,
+    generation_asks: Vec<GenerationWant>,
     provisional: FxHashSet<ColumnPos>,
     interest_checks: Vec<ColumnPos>,
     refused: FxHashMap<ColumnPos, Vec<Entity>>,
@@ -148,7 +166,7 @@ impl ColumnStoreLink {
         self.generation == Generation::World
     }
 
-    pub fn take_generation_asks(&mut self, out: &mut Vec<ColumnPos>) {
+    pub fn take_generation_asks(&mut self, out: &mut Vec<GenerationWant>) {
         out.append(&mut self.generation_asks);
     }
 
@@ -160,7 +178,12 @@ impl ColumnStoreLink {
             return false;
         };
         read.from = ReadFrom::Generation;
-        self.generation_asks.push(column);
+        let pin = if read.sections.is_empty() {
+            Pin::View
+        } else {
+            Pin::Ticket
+        };
+        self.generation_asks.push(GenerationWant { column, pin });
         true
     }
 
@@ -368,7 +391,15 @@ impl ColumnStoreLink {
     }
 
     pub(crate) fn take(&mut self, column: ColumnPos, section: Entity) {
-        self.read(column).sections.push(section);
+        let read = self.read(column);
+        let pins = read.from == ReadFrom::Generation && read.sections.is_empty();
+        read.sections.push(section);
+        if pins {
+            self.generation_asks.push(GenerationWant {
+                column,
+                pin: Pin::Ticket,
+            });
+        }
     }
 
     pub(crate) fn fetch(&mut self, column: ColumnPos) {
@@ -609,5 +640,39 @@ mod tests {
 
         link.release_provisional(|column| production.is_viewed(column));
         assert_eq!(releases(&mut link), [left]);
+    }
+
+    #[test]
+    fn a_section_that_joins_a_view_read_in_generation_pins_the_column_by_its_ticket() {
+        let column = ColumnPos::new(3, 4);
+        let mut link = ColumnStoreLink::new(None);
+        link.generate_through_world();
+        link.fetch(column);
+        assert!(
+            link.read_generated(column),
+            "the view read goes to generation"
+        );
+        let mut asks = Vec::new();
+        link.take_generation_asks(&mut asks);
+        assert_eq!(
+            asks,
+            [GenerationWant {
+                column,
+                pin: Pin::View
+            }]
+        );
+
+        asks.clear();
+        link.take(column, Entity::PLACEHOLDER);
+        link.take(column, Entity::PLACEHOLDER);
+        link.take_generation_asks(&mut asks);
+        assert_eq!(
+            asks,
+            [GenerationWant {
+                column,
+                pin: Pin::Ticket
+            }],
+            "the first section raises the pin once"
+        );
     }
 }
