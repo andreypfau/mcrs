@@ -1140,6 +1140,7 @@ pub fn tick_dimensions(world: &mut World) {
 mod tests {
     use super::*;
     use mcrs_minecraft_command::CommandLevel;
+    use mcrs_engine_store::StoreOutput;
     use mcrs_minecraft_core::LookAnchor;
     use mcrs_minecraft_engine_world::owned_columns::region_partition;
     use std::num::NonZeroU32;
@@ -1211,6 +1212,60 @@ mod tests {
         assert!(
             cells.dims[&opened].pending.is_none(),
             "the new disk was not installed after the old store flushed"
+        );
+    }
+
+    #[test]
+    fn store_inputs_sent_while_a_disk_is_pending_reach_the_new_store_in_order() {
+        let mut labels = World::new();
+        let closed = labels.spawn_empty().id();
+        let opened = labels.spawn_empty().id();
+        let mut cells = DimCells::default();
+        let first = cells.add(opened, CellIndex(0), SubApp::new(), Placement::Inline);
+        let second = cells.add(opened, CellIndex(1), SubApp::new(), Placement::Inline);
+        let mut store = SharedStore::new(ColumnDisk::Memory(MemoryDisk::new()), Placement::Inline);
+        store.request_flush();
+        cells.closing.push(ClosingStore {
+            label: closed,
+            store,
+            pending: None,
+        });
+        cells.set_disk(opened, ColumnDisk::Memory(MemoryDisk::new()));
+
+        let asked = [
+            (second, ColumnPos::new(1, 0)),
+            (first, ColumnPos::new(2, 0)),
+            (second, ColumnPos::new(3, 0)),
+        ];
+        let Some(dim) = cells.dims.get_mut(&opened) else {
+            panic!("the opened dimension has no entry");
+        };
+        for (from, key) in asked {
+            dim.send(from, StoreInput::Get { key });
+        }
+        block_on(dim.store.answered());
+        assert_eq!(
+            dim.store.answers().count(),
+            0,
+            "an input reached a store before the pending disk was installed"
+        );
+
+        cells.settle_closing();
+        let Some(dim) = cells.dims.get_mut(&opened) else {
+            panic!("the opened dimension has no entry");
+        };
+        block_on(dim.store.answered());
+        let answered: Vec<(CellId, ColumnPos)> = dim
+            .store
+            .answers()
+            .filter_map(|answer| match answer.output {
+                StoreOutput::Missing { key } => Some((answer.to, key)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            answered, asked,
+            "the held inputs were not replayed in order to the new store"
         );
     }
 

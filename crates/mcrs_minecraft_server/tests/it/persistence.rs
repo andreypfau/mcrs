@@ -219,47 +219,60 @@ fn a_world_edited_on_one_run_comes_back_on_the_next() {
     let _ = std::fs::remove_dir_all(save_dir);
 }
 
+#[derive(Clone, Copy, Debug)]
+enum Reopen {
+    NextFrame,
+    SameFrame,
+}
+
 #[test]
 fn a_dimension_closed_at_run_time_keeps_its_edits_when_it_opens_again() {
-    let save_dir = scratch_world("reopen");
-    let mut app = WorldServer {
-        worlds: Placement::Thread,
-        save: Some(save_dir.clone()),
-        ..WorldServer::default()
-    }
-    .start();
-    let closed = label_of(&app, OVERWORLD);
-    viewed(&mut app, closed);
-    landed(&mut app, closed, EDITED);
-    let glowstone = block_state(&app, "minecraft:glowstone");
-    place(&mut app, closed, PlayerSession(1), EDITED, glowstone);
-    tick_until(&mut app, closed, "the edit landed", |world| {
+    for (reopen, scratch) in [
+        (Reopen::NextFrame, "reopen"),
+        (Reopen::SameFrame, "reopen-one-frame"),
+    ] {
+        let save_dir = scratch_world(scratch);
+        let mut app = WorldServer {
+            worlds: Placement::Thread,
+            save: Some(save_dir.clone()),
+            ..WorldServer::default()
+        }
+        .start();
+        let closed = label_of(&app, OVERWORLD);
+        viewed(&mut app, closed);
+        landed(&mut app, closed, EDITED);
+        let glowstone = block_state(&app, "minecraft:glowstone");
+        place(&mut app, closed, PlayerSession(1), EDITED, glowstone);
+        tick_until(&mut app, closed, "the edit landed", |world| {
+            let dimension = dimension_of(world);
+            block_at(world, dimension, EDITED) == Some(glowstone)
+        });
+
+        app.world_mut().despawn(closed);
+        if let Reopen::NextFrame = reopen {
+            host_app::tick(&mut app);
+        }
+        host_app::enqueue_spawn(&mut app, OVERWORLD, OVERWORLD);
+        host_app::tick(&mut app);
+        let opened = label_of(&app, OVERWORLD);
+        assert_ne!(
+            opened, closed,
+            "the dimension opened again under a new label, {reopen:?}"
+        );
+
+        viewed(&mut app, opened);
+        landed(&mut app, opened, EDITED);
+        let world = dimension_world(&mut app, opened);
         let dimension = dimension_of(world);
-        block_at(world, dimension, EDITED) == Some(glowstone)
-    });
+        assert_eq!(
+            block_at(world, dimension, EDITED),
+            Some(glowstone),
+            "the edit was lost when the dimension closed, {reopen:?}"
+        );
 
-    app.world_mut().despawn(closed);
-    host_app::tick(&mut app);
-    host_app::enqueue_spawn(&mut app, OVERWORLD, OVERWORLD);
-    host_app::tick(&mut app);
-    let opened = label_of(&app, OVERWORLD);
-    assert_ne!(
-        opened, closed,
-        "the dimension opened again under a new label"
-    );
-
-    viewed(&mut app, opened);
-    landed(&mut app, opened, EDITED);
-    let world = dimension_world(&mut app, opened);
-    let dimension = dimension_of(world);
-    assert_eq!(
-        block_at(world, dimension, EDITED),
-        Some(glowstone),
-        "the edit was lost when the dimension closed"
-    );
-
-    drop(app);
-    let _ = std::fs::remove_dir_all(save_dir);
+        drop(app);
+        let _ = std::fs::remove_dir_all(save_dir);
+    }
 }
 
 #[cfg(unix)]

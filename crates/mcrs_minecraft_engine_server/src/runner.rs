@@ -28,8 +28,8 @@ pub fn run_server_loop_with(app: App, after_tick: fn(&mut World)) -> AppExit {
 
 pub fn between_ticks(app: &mut App) {
     take_dim_outputs(app.world_mut());
-    drain_dim_spawn_queue(app);
     drain_dim_despawn_queue(app);
+    drain_dim_spawn_queue(app);
 }
 
 pub fn drain_until(app: &mut App, deadline: Instant) {
