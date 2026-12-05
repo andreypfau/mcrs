@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::vec;
 
 use bevy_app::{App, FixedUpdate, Last, Plugin};
@@ -85,7 +86,7 @@ pub struct ColumnStoreLink {
     written: ChunkVersion,
     pub(crate) reads: FxHashMap<ColumnPos, ColumnRead>,
     pub(crate) viewed: Vec<ViewedColumn>,
-    pub(crate) fetched: Vec<FetchedColumn>,
+    pub(crate) fetched: VecDeque<FetchedColumn>,
     written_columns: FxHashMap<ColumnPos, ChunkVersion>,
     others: OtherColumns,
     asked: Vec<ColumnAsk>,
@@ -97,6 +98,7 @@ pub struct ColumnStoreLink {
     provisional: FxHashSet<ColumnPos>,
     interest_checks: Vec<ColumnPos>,
     refused: FxHashMap<ColumnPos, Vec<Entity>>,
+    written_checks: Vec<ColumnPos>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -210,6 +212,7 @@ impl ColumnStoreLink {
             && self.out_holds.is_empty()
             && self.generation_asks.is_empty()
             && self.interest_checks.is_empty()
+            && self.written_checks.is_empty()
     }
 
     pub(crate) fn report(&mut self, hold: ColumnHold) {
@@ -283,6 +286,9 @@ impl ColumnStoreLink {
     pub(crate) fn put(&mut self, column: ColumnPos, chunk: StoredColumn) {
         self.written = self.written.next();
         self.written_columns.insert(column, self.written);
+        if self.generates() {
+            self.written_checks.push(column);
+        }
         self.report(ColumnHold {
             column,
             hold: Hold::Written,
@@ -318,6 +324,13 @@ impl ColumnStoreLink {
         if self.provisional.contains(&column) {
             self.interest_checks.push(column);
         }
+        self.check_written(column);
+    }
+
+    pub(crate) fn check_written(&mut self, column: ColumnPos) {
+        if self.generates() && self.written_columns.contains_key(&column) {
+            self.written_checks.push(column);
+        }
     }
 
     pub(crate) fn release_provisional(&mut self, in_interest: impl Fn(ColumnPos) -> bool) {
@@ -327,6 +340,14 @@ impl ColumnStoreLink {
                 && self.provisional.remove(&column)
             {
                 self.sent.push(StoreInput::Release { key: column });
+            }
+        }
+    }
+
+    pub(crate) fn release_written(&mut self, in_use: impl Fn(ColumnPos) -> bool) {
+        for column in self.written_checks.drain(..) {
+            if !self.reads.contains_key(&column) && !in_use(column) {
+                self.written_columns.remove(&column);
             }
         }
     }
@@ -418,8 +439,8 @@ impl ColumnStoreLink {
         self.viewed.drain(..)
     }
 
-    pub(crate) fn take_fetched(&mut self) -> vec::Drain<'_, FetchedColumn> {
-        self.fetched.drain(..)
+    pub(crate) fn next_fetched(&mut self) -> Option<FetchedColumn> {
+        self.fetched.pop_front()
     }
 
     pub(crate) fn read_of(&self, column: ColumnPos) -> Option<&ColumnRead> {
@@ -431,7 +452,7 @@ impl ColumnStoreLink {
     }
 
     pub(crate) fn push_fetched(&mut self, column: ColumnPos, answer: FetchedAnswer) {
-        self.fetched.push(FetchedColumn { column, answer });
+        self.fetched.push_back(FetchedColumn { column, answer });
     }
 }
 

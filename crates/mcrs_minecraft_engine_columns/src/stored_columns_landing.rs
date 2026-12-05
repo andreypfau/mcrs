@@ -366,7 +366,7 @@ fn land_column(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     use mcrs_minecraft_resource::ResourceLocationBuf;
@@ -379,7 +379,7 @@ mod tests {
 
     use mcrs_minecraft_region_disk::column_ticks::ColumnTicks;
 
-    fn empty_column() -> StoredColumn {
+    pub(crate) fn empty_column() -> StoredColumn {
         StoredColumn {
             status: mcrs_minecraft_anvil::ChunkStatus::Full,
             is_light_on: false,

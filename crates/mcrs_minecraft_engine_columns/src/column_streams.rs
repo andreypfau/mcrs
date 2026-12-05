@@ -688,12 +688,22 @@ fn publish_ready_columns(
 
 #[cfg(test)]
 mod tests {
+    use bevy_ecs::message::MessageRegistry;
     use bevy_ecs::prelude::World;
     use bevy_ecs::schedule::Schedule;
+    use mcrs_engine_store::StoreOutput;
+    use mcrs_minecraft_engine_world::block_update::BlockPlaced;
     use mcrs_minecraft_engine_world::loading_rings::LOADING_RINGS;
+    use mcrs_minecraft_engine_world::world::dimension::Dimension;
+    use mcrs_minecraft_engine_world::world::storage::column::{ColumnSections, ColumnSlot};
+    use mcrs_minecraft_heightmap::ColumnHeightmapSet;
 
     use super::*;
+    use crate::advance_production::advance_production;
     use crate::column_production::Lights;
+    use crate::column_store::ReadFrom;
+    use crate::heightmap::PendingColumnHeightmaps;
+    use crate::stored_columns_landing::{PendingColumnFacts, land_stored_columns};
 
     #[test]
     fn a_fetching_column_that_nothing_produces_streams_again_when_the_dimension_loads_it() {
@@ -739,6 +749,96 @@ mod tests {
         assert!(
             !production.wants(far),
             "a column outside the loaded area stays out of production"
+        );
+    }
+
+    #[test]
+    fn a_ticket_column_that_waits_for_a_failed_neighbour_asks_the_generator_once() {
+        let waiting = ColumnPos::new(LOADING_RINGS, 0);
+        let outside: Vec<ColumnPos> = (-1..=1)
+            .map(|z| ColumnPos::new(LOADING_RINGS + 1, z))
+            .collect();
+        let mut world = World::new();
+        MessageRegistry::register_message::<BlockPlaced>(&mut world);
+        MessageRegistry::register_message::<SectionStageChanged>(&mut world);
+        world.init_resource::<PendingColumnHeightmaps>();
+        world.init_resource::<PendingColumnFacts>();
+        world.insert_resource(LightGated);
+        let mut store = ColumnStoreLink::new(None);
+        store.generate_through_world();
+        world.insert_resource(store);
+        world.insert_resource(ColumnProduction::default());
+        let column = world
+            .spawn((ColumnSections::new(0, 0), ColumnHeightmapSet::new(16, 0)))
+            .id();
+        let mut index = ColumnIndex::default();
+        index.insert(
+            waiting,
+            ColumnSlot {
+                entity: column,
+                section_count: 0,
+            },
+        );
+        let mut loading = ColumnLoading::bounded(0..=0);
+        loading.add_ticket(ColumnPos::new(0, 0));
+        let mut streams = ColumnStreams::default();
+        streams.subscribed.insert(waiting);
+        streams.set(waiting, Pending::Queued);
+        world.spawn((
+            Dimension,
+            SectionIndex::new(),
+            index,
+            DimensionTypeConfig::new(0, 16),
+            loading,
+            streams,
+        ));
+        world.spawn(SentChunkView(Some(ChunkTrackingView::new(
+            SectionPos::new(LOADING_RINGS, 0, 0),
+            4,
+            4,
+        ))));
+        let mut schedule = Schedule::default();
+        schedule.add_systems(
+            (
+                land_stored_columns,
+                requeue_unwanted_loaded_columns.run_if(columns_dropped),
+                raise_wanted_columns.run_if(columns_queued),
+                advance_production,
+            )
+                .chain(),
+        );
+        let mut asks = Vec::new();
+        let mut asked: FxHashMap<ColumnPos, usize> = FxHashMap::default();
+        for _ in 0..12 {
+            schedule.run(&mut world);
+            let mut store = world.resource_mut::<ColumnStoreLink>();
+            let mut answers = Vec::new();
+            for &column in &outside {
+                if store
+                    .read_of(column)
+                    .is_some_and(|read| read.from == ReadFrom::Store)
+                {
+                    answers.push(StoreOutput::Missing { key: column });
+                }
+            }
+            store.take_generation_asks(&mut asks);
+            for ask in asks.drain(..) {
+                *asked.entry(ask.column).or_default() += 1;
+                answers.push(StoreOutput::Failed { key: ask.column });
+            }
+            store.receive(answers);
+        }
+
+        for column in &outside {
+            assert_eq!(
+                asked.get(column).copied(),
+                Some(1),
+                "a failed neighbour of {column:?} is generated once while a ticket holds the waiting column"
+            );
+        }
+        assert!(
+            world.resource::<ColumnProduction>().wants(waiting),
+            "the waiting column stays unsent"
         );
     }
 }

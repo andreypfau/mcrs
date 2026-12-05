@@ -103,13 +103,13 @@ impl ColumnProduction {
             return;
         }
         if store.is_refused(column) {
-            self.drop_wanted(column);
+            self.drop_wanted(column, store);
             return;
         }
         let source = if loading.is_some_and(|loading| loading.is_column_loaded(column)) {
             Source::Dimension
         } else if self.failed.contains(&column) {
-            self.drop_wanted(column);
+            self.drop_wanted(column, store);
             return;
         } else if store.origin(column) != ColumnOrigin::Generation {
             store.fetch(column);
@@ -118,15 +118,16 @@ impl ColumnProduction {
             store.fetch(column);
             Source::Generation
         } else {
-            self.drop_wanted(column);
+            self.drop_wanted(column, store);
             return;
         };
         self.fetching.insert(column, source);
     }
 
-    fn drop_wanted(&mut self, column: ColumnPos) {
+    fn drop_wanted(&mut self, column: ColumnPos, store: &mut ColumnStoreLink) {
         if self.wanted.remove(&column).is_some() {
             self.dropped.insert(column);
+            store.check_written(column);
         }
     }
 
@@ -164,6 +165,10 @@ impl ColumnProduction {
         self.wanted.contains_key(&column)
     }
 
+    pub(crate) fn holds(&self, column: ColumnPos) -> bool {
+        self.wanted.contains_key(&column) || self.fetching.contains_key(&column)
+    }
+
     pub(crate) fn is_viewed(&self, column: ColumnPos) -> bool {
         self.views.iter().any(|view| view.reaches(column, 1))
     }
@@ -182,8 +187,13 @@ impl ColumnProduction {
         check_left_columns(views, &self.views, store);
         views.clear();
         let views = &self.views;
-        self.wanted
-            .retain(|column, _| views.iter().any(|view| view.reaches(*column, 0)));
+        self.wanted.retain(|column, _| {
+            let kept = views.iter().any(|view| view.reaches(*column, 0));
+            if !kept {
+                store.check_written(*column);
+            }
+            kept
+        });
         self.failed
             .retain(|column| views.iter().any(|view| view.reaches(*column, 1)));
         let Some(rows) = rows else {
@@ -233,6 +243,7 @@ impl ColumnProduction {
         let Some(wanted) = self.wanted.remove(&column) else {
             return;
         };
+        store.check_written(column);
         let Some(Content { mut stored, source }) = wanted.content else {
             return;
         };
@@ -311,7 +322,7 @@ impl ColumnProduction {
     }
 
     pub(crate) fn take_store_answers(&mut self, store: &mut ColumnStoreLink, lights: Lights) {
-        for fetched in store.take_fetched() {
+        while let Some(fetched) = store.next_fetched() {
             let column = fetched.column;
             if self
                 .fetching
@@ -334,7 +345,7 @@ impl ColumnProduction {
                 }
                 FetchedAnswer::Unheld => {
                     self.fetching.remove(&column);
-                    self.drop_wanted(column);
+                    self.drop_wanted(column, store);
                     if self.is_viewed(column) {
                         self.failed.insert(column);
                     }
@@ -347,7 +358,7 @@ impl ColumnProduction {
                             .get(&near)
                             .is_some_and(|wanted| waits_for_ring(wanted, lights))
                         {
-                            self.drop_wanted(near);
+                            self.drop_wanted(near, store);
                         }
                     }
                 }
