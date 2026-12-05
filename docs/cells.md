@@ -374,7 +374,8 @@ that the game supplies. It takes six inputs:
 - `Release`: one holder of the provisional chunk lets it go. The stage drops the chunk when its
   last holder lets it go.
 - `Get`: answer with the last dirty version of the key, then with the provisional chunk
-  (`Provisional`, which adds one holder), then with the disk, or with `Missing`.
+  (`Provisional`, which adds one holder), then with the disk, or with `Missing`. The disk can
+  also answer `Unreadable`. An answer of generation is a chunk, `Missing` or `Failed`.
 - `Flush`: write to the disk each dirty version that the disk does not hold yet. A provisional
   chunk is never written.
 
@@ -395,7 +396,8 @@ The owner may hold changes that it did not write yet. The owner answers at the e
 tick with the blocks of the column. The changes of that tick also go to the halo of the other
 cells, so the column misses none of them. A cell reads a column that is cold in its owner from
 the data layer. The data layer answers with a dirty column, a provisional column or the disk, and
-a column that it does not hold goes on to generation. Each cell tells the other cells when a
+a column that it does not hold goes on to generation. Generation answers with the column, with
+`Missing` when it drops the column, or with `Failed`. Each cell tells the other cells when a
 column that they can read becomes hot in it, goes cold or is written. An owner that lets the
 column go before it answers says so, and the cell asks the data layer.
 
@@ -422,7 +424,29 @@ The rules of a dimension world with a data layer:
   for it, and for the hot sections and the cold columns of a cell alike. A column needs the
   lower levels of the columns ten rings around it. Thus one stage for the world does not
   generate these levels two times near a boundary. The stage drops a column that left every
-  view, and the sections that wait for the column go too.
+  view when no ticket holds the column. The sections that wait for that column go too. The stage
+  checks this only when at least one view is present. When the last view leaves, the columns stay
+  in generation until a view comes back. A column that a ticket holds stays in generation outside
+  every view.
+- Generation tries a column a bounded number of times. When each attempt fails, the answer is
+  `Failed`, never `Missing`. A failed column is not a dropped column. The reader keeps the
+  sections of the column in the wait for their load and does not unload them. The cell does not
+  ask generation again by itself.
+- The cell records each column in reach of a view that answers `Failed`, `Missing` or
+  `Unreadable`. The cell does not ask the data layer again for a recorded column to light a
+  neighbour. A column that waits for the light of a recorded column stays unsent. The record of
+  a column clears on a new ask of that column, or when no view reaches the column. Thus a
+  generator that always fails gets no loop of asks.
+- The stage keeps the count of failed attempts while a wanted column needs the failed column. A
+  column that fails above the fill stage starts again from the fill stage. A fill that completes
+  does not set the count to zero. Thus a column that always fails above the fill stage also gets
+  `Failed`. The stage forgets the count when no wanted column needs the failed column.
+- A viewed column stays unsent after `Failed` until a new ask of the column. A new ask comes when
+  the view leaves the column and returns, or when a ticket asks for the column. A new ask starts
+  generation again only when the reader keeps no section of the column in the wait. While the
+  reader keeps such a section, a section that a ticket loads joins that wait, and the column stays
+  unsent. The wait ends when each of these sections unloads. A failed column that only a view
+  asked for has no section in the wait, so a new ask of it starts generation again.
 - The dimension publishes a version of a column from its sections when it holds the column and
   the eight columns around it. The dimension then lights the column from the blocks of its
   neighbours. The data layer makes each other column that the Muxer wants, also a column of the

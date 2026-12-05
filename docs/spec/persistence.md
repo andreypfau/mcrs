@@ -42,6 +42,9 @@ The label `design` marks a rule that states a choice of mcrs where the game stat
 - **Ready column**: a dirty column whose encode of its current stored column is complete, and whose
   stored column goes into the region file (SAVE-IO-010). A column that waits for a new attempt after
   a failed record write is not ready (SAVE-IO-004).
+- **Admission limit**: a number of dirty columns and a sum of their bytes. When the dirty columns
+  of a dimension reach one of the two values, its cells delay their unloads and their new loads
+  (SAVE-IO-007).
 - **Synchronous writes**: the setting that makes the writer force the files of each batch
   (SAVE-REGION-007).
 - **Record compression**: the setting that selects the compression method of each record that the
@@ -790,10 +793,12 @@ forces these files before it answers the flush request (SAVE-IO-005):
 - each directory in which a batch made, renamed or deleted a file after the last successful force
   of that directory. On Windows, the data layer does not force a directory (SAVE-DEV-015).
 
-The command `save-all flush` and the shutdown send a flush request (SAVE-IO-006). Thus their
-columns are on the storage device before the message of success and before the exit. The periodic
-write of SAVE-COLUMN-002 and the command `save-all` with no argument send no flush request. When
-the setting is off, they force no file. The data layer does not force a file when it closes it.
+The command `save-all flush`, the shutdown and the close of a dimension send a flush request
+(SAVE-IO-006). Thus their columns are on the storage device before the message of success and before
+the exit. After a close, they are on the device before a new data layer of that dimension answers a
+read request (SAVE-IO-011). The periodic write of SAVE-COLUMN-002 and the command `save-all` with no
+argument send no flush request. When the setting is off, they force no file. The data layer does not
+force a file when it closes it.
 
 A step of SAVE-IO-002 starts at most one of these forces, in place of a batch. Thus a read request
 during these forces also waits for at most two batches or forces. This applies only to the forces at
@@ -1099,9 +1104,9 @@ is marked.
 Every `6000` host ticks, the dimension writes the loaded columns that have a changed section or
 changed scheduled ticks. The write copies their scheduled ticks and does not take them out of the
 queues, so the world keeps running. It clears the section marks of the columns that it writes. A
-save-all still writes every loaded column and takes the ticks out. It runs at shutdown only, when
-the dimension stops, so this is safe. The command `save-all` uses the periodic write, not this
-save-all (SAVE-IO-006).
+save-all still writes every loaded column and takes the ticks out. It runs only when the dimension
+stops, at the shutdown or at the close of SAVE-IO-011. Thus this is safe. The command `save-all`
+uses the periodic write, not this save-all (SAVE-IO-006).
 
 Provenance: `design`. Kind: semantic. Confidence: high.
 
@@ -1336,12 +1341,14 @@ same run does not read the older region record.
 A save-all request is serviced after the heightmaps are updated, at the end of the tick of the
 dimension. It snapshots every loaded column that this server owns, without light. It takes the
 scheduled ticks out of the simulation, sets `last_update` to the current game time, and puts each
-column into the data layer. The host then sends a flush request to the data layer of every
-dimension and waits for the answers (SAVE-IO-005).
+column into the data layer. At the shutdown, the host then sends a flush request to the data layer
+of every dimension and waits for the answers (SAVE-IO-005). At the close of one dimension, the host
+sends a flush request to that data layer only and does not wait (SAVE-IO-011).
 
-The server asks for a save-all one time during the shutdown. Every 6000 host ticks, the host
-autosave tick, the periodic write of SAVE-COLUMN-002 runs instead, and the world keeps running. The
-first tick of a world does not count as an autosave tick.
+The server asks for a save-all one time during the shutdown. It also asks for a save-all of a
+dimension one time when that dimension closes while the server runs (SAVE-IO-011). Every 6000 host
+ticks, the host autosave tick, the periodic write of SAVE-COLUMN-002 runs instead, and the world
+keeps running. The first tick of a world does not count as an autosave tick.
 
 Provenance: `design`. Kind: semantic. Confidence: high.
 
@@ -1506,31 +1513,91 @@ The server gives a column to the data layer with a write request at these moment
 
 1. At the unload of the column, when SAVE-COLUMN-002 selects the column. The owner releases the
    column at once and does not wait for its record write. The region file changes later
-   (SAVE-IO-004).
+   (SAVE-IO-004). The admission limit can delay the unload itself (SAVE-IO-007).
 2. At the periodic write of SAVE-COLUMN-002, every 6000 host ticks. The server sends no flush
    request, and the tick does not wait for the data layer.
 3. At the save-all of the shutdown (SAVE-COLUMN-004 and SAVE-SHUTDOWN-001). The host then sends a
    flush request to each dimension and waits for the answers.
+4. At the save-all of a dimension that closes while the server runs. The host then sends a flush
+   request to that dimension only. It does not wait for the answer (SAVE-IO-011).
 
 The server can offer the command `save-all`. For the columns, `save-all` runs the periodic write of
 SAVE-COLUMN-002 in each dimension. It sends no flush request. The command `save-all flush` also
 sends a flush request to each dimension. Its message of success comes after each dimension answered.
 The tick does not wait for these answers (SAVE-DEV-010).
 
-Provenance: `design`. Reason: only the shutdown must wait for the disk. Each other request leaves
-the tick free for the players. Kind: semantic. Confidence: high.
+Provenance: `design`. Reason: only the shutdown and a new open after a close (SAVE-IO-011) must
+wait for the disk. Each other request leaves the tick free for the players. Kind: semantic. Confidence: high.
 
-## SAVE-IO-007: No limit on dirty columns
+## SAVE-IO-011: The close of a dimension while the server runs
 
-The number of dirty columns has no limit. The data layer does not drop a write request, and a write
-request does not fail because of the number of requests that wait. The tick does not wait for a
-record write. Only the shutdown waits (SAVE-SHUTDOWN-001, step 3). When the data layer falls behind,
-the dirty columns stay in memory until their record writes. A read request of such a column follows
-SAVE-IO-001.
+A user of the library can close a dimension while the server runs. Later, the user can open a
+dimension with the same dimension key again. A close has these steps:
 
-Provenance: `design`. Reason: a wait stops the world for each player, and a drop loses changes.
-The memory of the dirty columns is the cost. The game also keeps its pending columns with no limit.
-Kind: semantic. Confidence: medium.
+1. The next tick of the dimension runs a save-all of its columns (SAVE-COLUMN-004).
+2. After that tick, the dimension runs no tick. Its cells stop between two ticks, never during a
+   tick.
+3. The host sends a flush request to the data layer of the dimension. The host does not wait for
+   the answer, and the other dimensions continue their ticks.
+
+A dimension that opens gets a new data layer. The new data layer waits until the flush of each
+closed data layer is complete, also of a closed dimension with a different dimension key. Thus a
+dimension that opens again with the same dimension key answers no read request before that flush
+is complete. Each read then gets the changes of the save-all of step 1. The wait holds only the
+requests to the new data layer. No tick waits for it.
+
+The shutdown also waits for the flush of each closed dimension (SAVE-SHUTDOWN-001, step 3). A
+closed data layer gets no other request. Thus a column whose record write fails gets no new attempt
+(SAVE-IO-004), and its changes are lost. The data layer reports each failed write in a message that
+a user can see, for example the log of the server. The message gives the number of columns in the
+failed write.
+
+Results:
+
+- A player changes a block in column C of dimension D. The user closes D and at once opens D
+  again. A load of C gives the changed block.
+- After the flush, the region file of C holds the change, also when D does not open again.
+- No open of D follows during the flush. Then the game time of each other dimension advances at the
+  normal rate during the flush.
+
+Provenance: `design`. Reason: the game closes a dimension only at the shutdown. A close must not
+stop the other dimensions for the time of a disk write. A new open must not read a record that is
+older than the last change. Kind: semantic. Confidence: high.
+
+## SAVE-IO-007: An admission limit on dirty columns
+
+The data layer never refuses a write request and never drops one. A write request does not fail
+because of the number of requests that wait. The tick does not wait for a record write. Only the
+shutdown (SAVE-SHUTDOWN-001, step 3) and the new open of SAVE-IO-011 wait for record writes. A read
+request of a dirty column follows SAVE-IO-001.
+
+The plugin of the data layer has one setting for each value of the admission limit. These values
+are configuration of mcrs, not data of the game. The dirty columns reach the admission limit when
+their number or the sum of their bytes reaches the value of the setting (U5).
+
+While the dirty columns of a dimension are at the admission limit, each cell of that dimension
+does these things:
+
+- It delays the unload of each column. The column stays loaded.
+- It delays the load of each column that it does not hold yet. The sections of that column wait
+  for their load.
+
+When the record writes take the dirty columns below the admission limit, the cells do the delayed
+unloads and loads. The admission limit delays nothing else. A save-all, the periodic write of
+SAVE-COLUMN-002 and the close of SAVE-IO-011 can take the dirty columns above the admission limit.
+
+Results:
+
+- The record writes of a dimension are slower than its write requests, and a player moves in one
+  direction. The number of dirty columns stops its increase near the admission limit. The columns
+  behind the player stay loaded in the cells, and the cells load no column in front of the player.
+- The disk becomes fast again. Each change of the columns that the player left goes into its
+  region file. The cells then do the delayed unloads and loads.
+- During the slow writes, the game time of the dimension advances at the normal rate.
+
+Provenance: `design`. Reason: the memory of the dirty columns stays bounded under a slow disk. A
+wait of the tick stops the world for each player, and a drop loses changes. Kind: deviation.
+Confidence: high. SAVE-DEV-020 records the difference from the game.
 
 ## SAVE-IO-008: A missing column
 
@@ -1630,8 +1697,8 @@ succeeds.
 
 A batch and a flush write only dirty columns. A provisional column never becomes ready and never
 goes into a batch (SAVE-IO-004). A save-all writes the loaded columns of the world
-(SAVE-COLUMN-004), and no provisional column. At shutdown, the provisional columns go away with no
-write.
+(SAVE-COLUMN-004), and no provisional column. At the shutdown and at the close of a dimension
+(SAVE-IO-011), the provisional columns go away with no write.
 
 Results:
 
@@ -1702,7 +1769,8 @@ A shutdown request does these steps:
    arrive later.
 2. It asks the dimension coordinator for a save-all.
 3. It waits until no connection and no player that departs is left, and until the data layer has
-   flushed every dimension.
+   flushed every dimension. This includes each dimension that closed earlier and whose flush is
+   not complete (SAVE-IO-011).
 4. It writes `level.dat`, the weather, the game rules and the world clocks. Then it releases the
    lock of the save directory (SAVE-LOCK-002) and exits.
 
@@ -1997,6 +2065,15 @@ and `flock` attempts of E2 ran by hand with a script, and the fixture does not h
   around that column with items 1 to 3 of `player-death.md`, PLD-RSP-005. mcrs keeps the default
   spawn until a rule states the choice (SAVE-NEW-002, step 1, and SAVE-DEV-002).
 
+- **U5.** The admission limit has a value for the sum of the bytes of the dirty columns
+  (SAVE-IO-007). No rule states the size of one dirty column for this sum. It can be the memory of
+  the stored column or the payload length of its encode.
+
+- **U6.** A failed column stays dirty. It gets a new attempt only at a flush request or at a write
+  request of its region (SAVE-IO-004). At the admission limit, the cells delay their unloads, so
+  such a write request can fail to come. No rule states whether a failed column counts for the
+  admission limit, or what ends the delay after a disk failure (SAVE-IO-007).
+
 ## Intentional deviations
 
 ### SAVE-DEV-001: A world with no seed does not open
@@ -2269,3 +2346,17 @@ and `flock` attempts of E2 ran by hand with a script, and the fixture does not h
 - **Test:** a differential test of region files does not compare a generated column that did not
   change since it landed and whose light did not settle. It does not compare a column made again
   beside a full column, and it does not compare that full column.
+
+### SAVE-DEV-020: Dirty columns have an admission limit
+
+- **Rule:** SAVE-IO-007.
+- **Reference:** the game keeps its pending columns with no limit. Under a slow disk, the memory of
+  the pending columns increases while the players move.
+- **Reason:** the memory of the server stays bounded under a slow disk. A wait of the tick stops the
+  world for each player, and a drop loses changes. Thus the cells delay only their unloads and
+  their new loads.
+- **Visible to the client:** yes, only under a slow disk. The columns in front of a player start
+  their simulation later than in the game. No change is lost.
+- **Bug reference:** `none`.
+- **Test:** a differential test uses a disk that keeps up with the write requests. It does not
+  compare the tick in which a column loads or unloads under a slow disk.
