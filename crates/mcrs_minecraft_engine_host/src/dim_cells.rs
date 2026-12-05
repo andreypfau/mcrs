@@ -921,6 +921,16 @@ impl DimCells {
                 )
             });
             for input in puts {
+                if let StoreInput::Put { key, .. } = &input
+                    && dim.owner(*key) != Some(ticked.cell)
+                {
+                    tracing::error!(
+                        cell = ?ticked.cell,
+                        column = ?key,
+                        "a cell wrote a column that it does not own, the store refused the write"
+                    );
+                    continue;
+                }
                 dim.send(ticked.cell, input);
             }
         }
@@ -1139,10 +1149,13 @@ pub fn tick_dimensions(world: &mut World) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mcrs_engine_store::{ChunkVersion, StoreOutput};
     use mcrs_minecraft_command::CommandLevel;
-    use mcrs_engine_store::StoreOutput;
     use mcrs_minecraft_core::LookAnchor;
     use mcrs_minecraft_engine_world::owned_columns::region_partition;
+    use mcrs_minecraft_heightmap::ColumnHeightmapSet;
+    use mcrs_minecraft_region_disk::column_ticks::ColumnTicks;
+    use mcrs_minecraft_region_disk::stored_column::ChunkStatus;
     use std::num::NonZeroU32;
 
     use crate::command_handoff::SourceState;
@@ -1213,6 +1226,92 @@ mod tests {
             cells.dims[&opened].pending.is_none(),
             "the new disk was not installed after the old store flushed"
         );
+    }
+
+    #[test]
+    fn a_dimension_that_closes_before_its_disk_is_installed_keeps_its_writes() {
+        let mut labels = World::new();
+        let closed = labels.spawn_empty().id();
+        let mut cells = DimCells::default();
+        let cell = cells.add(closed, CellIndex(0), SubApp::new(), Placement::Inline);
+        cells.set_disk(closed, ColumnDisk::Memory(MemoryDisk::new()));
+        let key = ColumnPos::new(1, 0);
+        let Some(dim) = cells.dims.get_mut(&closed) else {
+            panic!("the closed dimension has no entry");
+        };
+        dim.send(
+            cell,
+            StoreInput::Put {
+                key,
+                chunk: VersionedChunk {
+                    version: ChunkVersion(1),
+                    chunk: column(7),
+                },
+            },
+        );
+
+        assert!(cells.remove(closed), "the closed dimension had an entry");
+        for retiring in cells.retiring.values_mut() {
+            retiring.stage = RetireStage::Saved;
+        }
+        cells.retire_saved();
+        let [closing] = cells.closing.as_mut_slice() else {
+            panic!("the closed dimension has no closing store");
+        };
+        closing.install_pending();
+        closing.store.send(cell, StoreInput::Get { key });
+        block_on(closing.store.answered());
+        let kept: Vec<i64> = closing
+            .store
+            .answers()
+            .filter_map(|answer| match answer.output {
+                StoreOutput::Found { chunk, .. } => Some(chunk.chunk.inhabited_time),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(kept, [7], "the write held for the pending disk was lost");
+    }
+
+    #[test]
+    fn a_save_of_all_columns_writes_the_held_inputs_of_a_closing_dimension() {
+        let mut labels = World::new();
+        let closed = labels.spawn_empty().id();
+        let mut cells = DimCells::default();
+        let cell = cells.add(closed, CellIndex(0), SubApp::new(), Placement::Inline);
+        cells.set_disk(closed, ColumnDisk::Memory(MemoryDisk::new()));
+        let key = ColumnPos::new(1, 0);
+        let Some(dim) = cells.dims.get_mut(&closed) else {
+            panic!("the closed dimension has no entry");
+        };
+        dim.send(
+            cell,
+            StoreInput::Put {
+                key,
+                chunk: VersionedChunk {
+                    version: ChunkVersion(1),
+                    chunk: column(7),
+                },
+            },
+        );
+        assert!(cells.remove(closed), "the closed dimension had an entry");
+
+        cells.flush_stores_and_wait();
+        assert!(!cells.save_failed(), "the save of all columns failed");
+        let Some(retiring) = cells.retiring.get_mut(&closed) else {
+            panic!("the closed dimension is no longer retiring");
+        };
+        retiring.dim.store.send(cell, StoreInput::Get { key });
+        block_on(retiring.dim.store.answered());
+        let kept: Vec<i64> = retiring
+            .dim
+            .store
+            .answers()
+            .filter_map(|answer| match answer.output {
+                StoreOutput::Found { chunk, .. } => Some(chunk.chunk.inhabited_time),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(kept, [7], "the save of all columns lost the held write");
     }
 
     #[test]
@@ -1327,5 +1426,78 @@ mod tests {
                 .collect();
             assert_eq!(sources, [position], "the owner of {position:?}");
         }
+    }
+
+    fn column(inhabited_time: i64) -> StoredColumn {
+        StoredColumn {
+            status: ChunkStatus::Full,
+            is_light_on: false,
+            inhabited_time,
+            last_update: 0,
+            min_section_y: 0,
+            sections: Vec::new(),
+            block_entities: Vec::new(),
+            unknown_block_entities: Vec::new(),
+            heightmaps: ColumnHeightmapSet::new(0, 0),
+            retrogen: None,
+            structures: Default::default(),
+            post_processing: Vec::new(),
+            upgrade_data: Default::default(),
+            blending_data: None,
+            ticks: ColumnTicks::default(),
+        }
+    }
+
+    #[test]
+    fn the_store_keeps_the_write_of_the_owner_and_refuses_a_write_of_another_cell() {
+        let label = Entity::PLACEHOLDER;
+        let mut cells = DimCells::default();
+        let first = cells.add(label, CellIndex(0), SubApp::new(), Placement::Inline);
+        let second = cells.add(label, CellIndex(1), SubApp::new(), Placement::Inline);
+        let partition = region_partition(NonZeroU32::MIN.saturating_add(1));
+        cells.divide(label, partition);
+        let key = ColumnPos::new(0, 0);
+        let (owner, other) = match partition.owner(column_key(key)) {
+            CellIndex(0) => (first, second),
+            _ => (second, first),
+        };
+
+        for (cell, version) in [(owner, 1), (other, 2)] {
+            let mut output = DimOutput::default();
+            output.store_inputs.push(StoreInput::Put {
+                key,
+                chunk: VersionedChunk {
+                    version: ChunkVersion(version),
+                    chunk: column(i64::try_from(version).unwrap_or_default()),
+                },
+            });
+            cells.outputs.push(DimTicked {
+                label,
+                cell,
+                output,
+            });
+        }
+        cells.send_to_stores();
+
+        let Some(dim) = cells.dims.get_mut(&label) else {
+            panic!("the dimension has no entry");
+        };
+        dim.send(owner, StoreInput::Get { key });
+        block_on(dim.store.answered());
+        let kept: Vec<(ChunkVersion, i64)> = dim
+            .store
+            .answers()
+            .filter_map(|answer| match answer.output {
+                StoreOutput::Found { chunk, .. } => {
+                    Some((chunk.version, chunk.chunk.inhabited_time))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            kept,
+            [(ChunkVersion(1), 1)],
+            "the store kept a write from a cell that does not own the column"
+        );
     }
 }

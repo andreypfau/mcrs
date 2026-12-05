@@ -88,6 +88,12 @@ impl<D: DiskStore> StoreStage<D> {
             if dirty.chunk.version <= chunk.version {
                 dirty.chunk = chunk;
                 dirty.encode = EncodeState::Due;
+            } else {
+                error!(
+                    kept = dirty.chunk.version.0,
+                    dropped = chunk.version.0,
+                    "the store dropped a write with a lower version than the unwritten one"
+                );
             }
             return;
         }

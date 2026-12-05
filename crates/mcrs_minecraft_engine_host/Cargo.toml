@@ -58,6 +58,7 @@ tracing.workspace = true
 mcrs_minecraft_engine_shared = { workspace = true, features = ["test-support"] }
 mcrs_minecraft_engine_player = { workspace = true, features = ["test-support"] }
 mcrs_minecraft_game_registries = { workspace = true, features = ["test-support"] }
+mcrs_minecraft_heightmap.workspace = true
 
 [features]
 world-access = ["mcrs_minecraft_engine_columns/world-access", "mcrs_minecraft_engine_block/world-access"]
