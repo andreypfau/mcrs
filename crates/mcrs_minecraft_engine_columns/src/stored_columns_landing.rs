@@ -664,4 +664,85 @@ pub(crate) mod tests {
                 .contains_key(&column)
         );
     }
+
+    #[test]
+    fn a_slow_store_keeps_its_reads_in_the_window_and_every_column_lands() {
+        use std::collections::VecDeque;
+
+        use crate::column_store::GET_WINDOW;
+
+        let columns: Vec<ColumnPos> = (0..i32::try_from(GET_WINDOW * 3).unwrap())
+            .map(|x| ColumnPos::new(x, 0))
+            .collect();
+        let mut world = World::new();
+        MessageRegistry::register_message::<SectionStageChanged>(&mut world);
+        world.init_resource::<PendingColumnHeightmaps>();
+        world.init_resource::<PendingColumnFacts>();
+        let mut index = SectionIndex::new();
+        let dim = world.spawn_empty().id();
+        let mut store = ColumnStoreLink::new(None);
+        let sections: Vec<Entity> = columns
+            .iter()
+            .map(|column| {
+                let pos = SectionPos::new(column.x, 0, column.z);
+                let section = world
+                    .spawn((SectionStage::Fetching, pos, InDimension(dim)))
+                    .id();
+                index.insert(pos, section);
+                store.take(*column, section);
+                section
+            })
+            .collect();
+        world.entity_mut(dim).insert((Dimension, index));
+        world.insert_resource(store);
+        let mut stored = empty_column();
+        stored.sections = vec![StoredSection {
+            blocks: mcrs_minecraft_engine_world::palette::ChunkBlocks::new(
+                mcrs_minecraft_engine_world::palette::SectionStates::homogeneous(
+                    mcrs_voxel::BlockStateId::AIR,
+                ),
+            ),
+            biomes: Default::default(),
+            block_light: None,
+            sky_light: None,
+        }];
+
+        let mut disk: VecDeque<ColumnPos> = VecDeque::new();
+        let mut sent = Vec::new();
+        for _ in 0..columns.len() {
+            world.resource_mut::<ColumnStoreLink>().take_sent(&mut sent);
+            disk.extend(sent.drain(..).filter_map(|input| match input {
+                StoreInput::Get { key } => Some(key),
+                _ => None,
+            }));
+            assert!(
+                disk.len() <= GET_WINDOW,
+                "{} reads wait in the store, over the window of {GET_WINDOW}",
+                disk.len()
+            );
+            let answers: Vec<_> = disk
+                .drain(..disk.len().min(2))
+                .map(|key| StoreOutput::Found {
+                    key,
+                    chunk: VersionedChunk {
+                        version: ChunkVersion::default(),
+                        chunk: stored.clone(),
+                    },
+                })
+                .collect();
+            if answers.is_empty() {
+                break;
+            }
+            world.resource_mut::<ColumnStoreLink>().receive(answers);
+            world.run_system_once(land_stored_columns).unwrap();
+        }
+
+        for section in sections {
+            assert_eq!(
+                world.get::<SectionStage>(section),
+                Some(&SectionStage::Loaded)
+            );
+        }
+        assert!(world.resource::<ColumnStoreLink>().reads.is_empty());
+    }
 }

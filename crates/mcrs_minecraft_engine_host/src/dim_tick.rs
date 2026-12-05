@@ -72,6 +72,7 @@ pub struct DimInput {
     pub(crate) column_requests: Vec<ColumnRequest>,
     pub(crate) cell_mail: CellMail,
     pub(crate) store_answers: Vec<ColumnStoreOutput>,
+    pub(crate) generated_answers: Vec<ColumnStoreOutput>,
 }
 
 #[derive(Default)]
@@ -233,6 +234,11 @@ fn apply_input(world: &mut World, _tick: Tick, input: DimInput) {
     {
         store.receive(input.store_answers);
     }
+    if !input.generated_answers.is_empty()
+        && let Some(mut store) = world.get_resource_mut::<ColumnStoreLink>()
+    {
+        store.receive_generated(input.generated_answers);
+    }
 }
 
 fn take_output(world: &mut World) -> DimOutput {
@@ -365,6 +371,7 @@ mod tests {
             column_requests: Vec::new(),
             cell_mail: CellMail::default(),
             store_answers: Vec::new(),
+            generated_answers: Vec::new(),
         }
     }
 

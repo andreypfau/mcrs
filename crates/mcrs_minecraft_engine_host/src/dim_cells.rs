@@ -416,6 +416,11 @@ impl DimCells {
         self.dims.contains_key(&label)
     }
 
+    #[must_use]
+    pub fn store_in_flight(&self, label: Entity) -> Option<u64> {
+        self.dims.get(&label).map(|dim| dim.store.in_flight())
+    }
+
     #[cfg(feature = "world-access")]
     pub fn labels(&self) -> impl Iterator<Item = Entity> + '_ {
         self.dims.keys().copied()
@@ -749,7 +754,7 @@ impl DimCells {
             if let Some(cell) = cells.get_mut(&cell) {
                 input.cell_mail = mem::take(&mut cell.inbox);
                 input.store_answers = mem::take(&mut cell.store_answers);
-                input.store_answers.append(&mut cell.generated);
+                input.generated_answers = mem::take(&mut cell.generated);
             }
             input
         }));
@@ -931,6 +936,7 @@ impl Globals {
             column_requests,
             cell_mail: CellMail::default(),
             store_answers: Vec::new(),
+            generated_answers: Vec::new(),
         }
     }
 }

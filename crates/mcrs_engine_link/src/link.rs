@@ -116,6 +116,11 @@ impl<S: Stage> Link<S> {
     }
 
     #[must_use]
+    pub fn in_flight(&self) -> u64 {
+        self.sent.wrapping_sub(self.answered)
+    }
+
+    #[must_use]
     pub fn inline_stage(&self) -> Option<&S> {
         match &self.far {
             FarEnd::Inline(end) => Some(end.stage()),
