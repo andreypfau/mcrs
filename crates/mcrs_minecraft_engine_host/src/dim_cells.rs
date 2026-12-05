@@ -499,11 +499,6 @@ impl DimCells {
         self.dims.contains_key(&label)
     }
 
-    #[must_use]
-    pub fn store_in_flight(&self, label: Entity) -> Option<u64> {
-        self.dims.get(&label).map(|dim| dim.store.in_flight())
-    }
-
     #[cfg(feature = "world-access")]
     pub fn labels(&self) -> impl Iterator<Item = Entity> + '_ {
         self.dims.keys().copied()

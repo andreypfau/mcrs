@@ -54,11 +54,6 @@ impl<D: DiskStore, R: Copy> SharedStore<D, R> {
         }
     }
 
-    #[must_use]
-    pub fn in_flight(&self) -> u64 {
-        self.link.in_flight()
-    }
-
     pub async fn answered(&mut self) {
         self.link.answered().await;
     }
