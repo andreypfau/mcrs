@@ -13,6 +13,7 @@ use mcrs_minecraft_item_icon::Overlays;
 use mcrs_minecraft_player_holders::PlayerHolders;
 
 use crate::hud_visibility::{HudVisibility, hud_hidden};
+use crate::level_loading_screen::LevelLoadingScreen;
 use crate::menu_stacks::MenuStacks;
 use mcrs_minecraft_gui_primitives::ItemIcons;
 use mcrs_minecraft_gui_primitives::SlotIcon;
@@ -75,11 +76,15 @@ pub(crate) fn hotbar_draw(
     holders: Query<&Slots>,
     icons: Query<&SlotIcon>,
     mut stacks: Local<HotbarStacks>,
-    (size, hud): (Res<GuiSize>, Option<Res<HudVisibility>>),
+    (size, hud, level_loading): (
+        Res<GuiSize>,
+        Option<Res<HudVisibility>>,
+        Query<(), With<LevelLoadingScreen>>,
+    ),
     mut layer: Single<&mut GuiLayer, With<HotbarLayer>>,
 ) {
     layer.redraw();
-    if hud_hidden(hud.as_deref()) {
+    if hud_hidden(hud.as_deref()) || !level_loading.is_empty() {
         return;
     }
     let Ok((player, player_menus, selected, mode)) = player.single() else {
@@ -111,6 +116,8 @@ impl Plugin for HotbarPlugin {
                 hotbar_draw
                     .run_if(
                         layer_stale::<HotbarLayer>()
+                            .or_else(any_match_filter::<Added<LevelLoadingScreen>>)
+                            .or_else(any_component_removed::<LevelLoadingScreen>)
                             .or_else(resource_exists_and_changed::<HudVisibility>)
                             .or_else(changed_or_removed::<PlayerHolders>())
                             .or_else(changed_or_removed::<Menus>())

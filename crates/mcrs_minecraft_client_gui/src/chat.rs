@@ -12,6 +12,7 @@ use crate::chat_view::{
 };
 use crate::edit_box_draw;
 use crate::hud_visibility::{HudVisibility, hud_hidden};
+use crate::level_loading_screen::LevelLoadingScreen;
 use mcrs_minecraft_client_world::GuiTick;
 use mcrs_minecraft_client_world::chat::Chat;
 use mcrs_minecraft_font::{ClientLanguage, Font, Hover, Span, SpanEvents, Wrap, text_spans, wrap};
@@ -271,10 +272,11 @@ fn input_box(
 }
 
 #[cfg_attr(mcrs_lint, mcrs::alloc_sites(27))]
-pub fn draw(
+pub(crate) fn draw(
     (chat, lines): (Res<Chat>, Res<crate::chat_input::ChatLines>),
     tick: Res<GuiTick>,
     input: Option<Single<&ChatScreen>>,
+    level_loading: Query<(), With<LevelLoadingScreen>>,
     (language, atlas, font): (
         Option<Res<ClientLanguage>>,
         Option<Res<GuiAtlasLayout>>,
@@ -291,6 +293,9 @@ pub fn draw(
     let (layer, tooltip) = &mut *layer;
     let mut out = layer.redraw();
     tooltip.clear();
+    if !level_loading.is_empty() {
+        return;
+    }
     let (Some(atlas), Some(font), Some(language)) = (atlas, font, language) else {
         return;
     };
@@ -394,6 +399,8 @@ impl Plugin for ChatDrawPlugin {
                 PostUpdate,
                 draw.in_set(GuiPhase::Draw).run_if(
                     layer_stale::<ChatLayer>()
+                        .or_else(any_match_filter::<Added<LevelLoadingScreen>>)
+                        .or_else(any_component_removed::<LevelLoadingScreen>)
                         .or_else(resource_changed::<Chat>)
                         .or_else(resource_changed::<crate::chat_input::ChatLines>)
                         .or_else(any_match_filter::<Changed<ChatScreen>>)
@@ -497,6 +504,66 @@ mod tests {
             );
         }
         use mcrs_minecraft_protocol_game::text::Text;
+
+        #[test]
+        fn the_closed_chat_hides_under_the_level_loading_screen_chb_hud_003() {
+            use mcrs_minecraft_model::resource_set::ResourceSet;
+
+            let mut chat = Chat::default();
+            chat.log.push(Text::text("hi"), 0, None);
+            let mut lines = crate::chat_input::ChatLines::default();
+            lines.lines.sync(&chat.log, None, |text, _, rows| {
+                rows.push(text_spans(text, corpus_language(), 0xFFFF_FFFF));
+            });
+            let mut app = App::new();
+            app.add_plugins(ChatDrawPlugin)
+                .insert_resource(chat)
+                .insert_resource(lines)
+                .insert_resource(GuiTick(20))
+                .insert_resource(ClientLanguage::load(ResourceSet::corpus().files()).unwrap())
+                .insert_resource(GuiConfig {
+                    scale: 1,
+                    cursor: None,
+                    frozen_ticks: None,
+                    advanced_tooltips: false,
+                })
+                .insert_resource(GuiSize {
+                    width: 400,
+                    height: 240,
+                    scale: 1,
+                })
+                .insert_resource(GuiPointer::default())
+                .init_resource::<Time<Real>>();
+            crate::menu_test_app::insert_gui_assets(app.world_mut());
+            app.update();
+            let mut layer = app
+                .world_mut()
+                .query_filtered::<&mut GuiLayer, With<ChatLayer>>();
+            let mut frame = |app: &mut App, change: fn(&mut World)| {
+                let world = app.world_mut();
+                change(world);
+                layer.single_mut(world).unwrap().redraw();
+                app.update();
+                !layer.single(app.world()).unwrap().quads().is_empty()
+            };
+            let open = |world: &mut World| {
+                world.spawn(LevelLoadingScreen);
+            };
+            let close = |world: &mut World| {
+                let mut screens = world.query_filtered::<Entity, With<LevelLoadingScreen>>();
+                let screen = screens.single(world).unwrap();
+                world.despawn(screen);
+            };
+            assert!(
+                (0..32).any(|_| !frame(&mut app, |_| {})),
+                "a frame without a change does not redraw the chat"
+            );
+            assert!(!frame(&mut app, open));
+            assert!(
+                frame(&mut app, close),
+                "the chat draws again in the first frame after the close"
+            );
+        }
 
         #[test]
         fn chat_log_003_and_chat_recv_005_the_hidden_hud_hides_the_closed_chat_and_the_overlay() {

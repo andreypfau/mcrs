@@ -197,7 +197,7 @@ Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
 - **Behavior:** the HUD draws the health bar when all these conditions are true:
   1. The HUD game mode is survival or adventure.
   2. The HUD is not hidden.
-  3. The level loading screen does not show.
+  3. The level loading screen does not show (`client-hotbar.md`, CHB-HUD-003).
 - **Postconditions:**
   - In creative mode and in spectator mode, the HUD draws no hearts and no food bar. It draws
     nothing in their place.
@@ -205,7 +205,8 @@ Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
     under the chat screen and under the death screen.
   - A change of the game mode shows in the first frame after the change.
 
-Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
+Provenance: `source_suggested`; `source_suggested_black_box_confirmed` for condition 3 in survival
+mode, by the experiment of `client-hotbar.md`, CHB-HUD-003. Kind: semantic. Confidence: medium.
 
 ---
 

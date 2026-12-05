@@ -54,6 +54,9 @@ and usage lines.
   Otherwise it is closed.
 - **Unsigned session**: a connection where the client has no profile key pair. An offline
   server always gives an unsigned session.
+- **HUD**: as `client-hotbar.md`, section 0.1, defines it.
+- **Hidden HUD**: as `client-health-hud.md`, section 0.1, defines it.
+- **Level loading screen**: as `client-title-screen.md`, section 0.1, defines it.
 
 ### 0.2 Provenance and confidence
 
@@ -472,11 +475,13 @@ a pack, and send a `disguised_chat` with it.
      units on each side. Its colour is black with the text background opacity, times the
      text colour. With "Chat", there is no backdrop.
 - **Postconditions:** the overlay shows for 3 s. It fades out during the last 1 s. The chat
-  visibility option does not hide it. It is hidden while the HUD is hidden.
+  visibility option does not hide it. It is hidden while the HUD is hidden, and while the level
+  loading screen shows (`client-hotbar.md`, CHB-HUD-003).
 
-Provenance: `source_suggested`. Kind: layout for steps 3 to 5, semantic for the rest.
-Confidence: medium. Experiment: send `set_action_bar_text` with `a`. Record the screen. The text
-stays opaque for 2 s, then fades for 1 s.
+Provenance: `source_suggested`; `source_suggested_black_box_confirmed` for the hidden overlay
+while the level loading screen shows, by the experiment of `client-hotbar.md`, CHB-HUD-003. Kind: layout for steps
+3 to 5, semantic for the rest. Confidence: medium. Experiment: send `set_action_bar_text` with
+`a`. Record the screen. The text stays opaque for 2 s, then fades for 1 s.
 
 ---
 
@@ -542,7 +547,10 @@ options, send one message and take a screenshot. The background covers x 0 to 33
   - When the chat is open, `a` = 1 for each line, and the age has no effect.
   - When the chat is closed, `a` = `clamp(10 · (1 − t / 200), 0, 1)²`.
   - The age uses the GUI tick (section 0.1). A frame adds no partial tick to the age.
-  - The closed chat draws only while no chat screen is open and the HUD is not hidden.
+  - The closed chat draws only while all these conditions are true:
+    1. No chat screen is open.
+    2. The HUD is not hidden.
+    3. The level loading screen does not show (`client-hotbar.md`, CHB-HUD-003).
 - **Postconditions:**
   - For `t` ≤ 180, `a` = 1. For `t` from 180 to 200, `a` = `((200 − t) / 20)²`. For
     `t` ≥ 200, the line is not drawn and has no background. At the tick rate 20, these limits
@@ -554,7 +562,9 @@ options, send one message and take a screenshot. The background covers x 0 to 33
   - The GUI tick continues while the chat is open. When the chat closes, each line gets the
     alpha of its age at that time. A line with `t` ≥ 200 is not drawn after the close.
 
-Provenance: `source_suggested`. Kind: semantic. Confidence: high. Experiments:
+Provenance: `source_suggested`; `source_suggested_black_box_confirmed` for condition 3 of the
+closed chat, and for an age that continues while the level loading screen shows, by the
+experiment of `client-hotbar.md`, CHB-HUD-003. Kind: semantic. Confidence: high. Experiments:
 
 1. Send a message and record the screen. The line is opaque for 9 s and gone after 10 s.
 2. In a local world, send a message. Wait 5 s and press Escape. Wait 20 s and close the pause
