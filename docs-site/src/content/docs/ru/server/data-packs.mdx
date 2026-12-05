@@ -6,6 +6,7 @@ sidebar:
 translated_from: 1cf84286c
 ---
 import Status from '~/components/Status.astro';
+import Media from '~/components/Media.astro';
 
 Эта страница для администратора, которому нужно добавить локальный датапак на сервер. Здесь описаны выбор паков и их приоритет, проверка реестров и лута, а также предпросмотр рельефа без запущенного сервера.
 
@@ -34,6 +35,13 @@ import Status from '~/components/Status.astro';
 ## Предпросмотр рельефа
 
 Тот же генератор работает без сервера и Bevy. Пример [`worldgen_preview`](https://github.com/PfauLabs/mcrs/blob/main/examples/worldgen_preview/README.md) записывает виды сверху и вертикальные срезы в PNG, в том числе для рельефа из дополнительных стандартных датапаков. API генератора описан на странице [mcrs как библиотека](/docs/ru/crates/use-as-library/#библиотечные-api).[^1097]
+
+<div class="mcrs-media-row">
+<Media src="picture/worldgen-preview-top-block.png" alt="Вид сверху на 384 на 384 блока: лес, равнины, река и озера" caption="top_block.png, цвет самого верхнего блока на карте" />
+<Media src="picture/worldgen-preview-height.png" alt="Серая карта высот той же области" caption="height.png, высота поверхности" />
+<Media src="picture/worldgen-preview-biome.png" alt="Карта биомов той же области сплошными цветами" caption="biome.png, свой цвет для каждого биома" />
+<Media src="picture/worldgen-preview-slice.png" alt="Вертикальный срез от верха мира до бедрока с пещерами" caption="slice_z0.png, вертикальный срез по z=0" />
+</div>
 
 ## Перезапуск после изменений
 

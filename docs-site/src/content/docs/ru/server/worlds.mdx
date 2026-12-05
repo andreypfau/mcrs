@@ -11,6 +11,7 @@ import { Aside } from '@astrojs/starlight/components';
 import Status from '~/components/Status.astro';
 import StatusRows from '~/components/StatusRows.astro';
 import Example from '~/components/Example.astro';
+import Media from '~/components/Media.astro';
 
 Эта страница для администратора, который хочет запустить сервер mcrs на каком-то мире. Сервер читает мир Java Edition той же версии игры и сохраняет мир и игроков. Измененные чанки возвращаются в файлы регионов из папки мира, поэтому правка блока переживает перезапуск.
 
@@ -49,6 +50,17 @@ cargo run --release -- "<path to a world folder>"
 | `MCRS_DEFAULT_GAMEMODE` | Режим игры нового игрока | `creative` |
 
 Генерация мира совпадает с ванилью в parity-тестах на эталонных сидах. Что покрывают эти тесты, рассказывает страница [Совпадение с ванилью](/docs/ru/concepts/parity/).
+
+<div class="mcrs-media-row">
+<Media src="picture/world-preset-normal.png" alt="Холмы, лес и озеро с высоты" caption="MCRS_WORLD_PRESET=normal, сид 0" />
+<Media src="picture/world-preset-flat.png" alt="Плоская трава до горизонта с высоты" caption="MCRS_WORLD_PRESET=flat" />
+</div>
+
+<div class="mcrs-media-row">
+<Media src="picture/client-forest-mountain-coast.jpg" alt="Лесистая гора, реки и побережье до горизонта" caption="Гора, реки и побережье до горизонта" />
+<Media src="picture/client-badlands-mountain-river.jpg" alt="Гора пустоши над лесом и рекой" caption="Пустошь над лесом и рекой" />
+<Media src="picture/client-spruce-forest-river.jpg" alt="Река через темный еловый лес" caption="Река в еловом лесу" />
+</div>
 
 ## Позиция входа игрока
 

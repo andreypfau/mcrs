@@ -7,6 +7,7 @@ translated_from: 1cf84286c
 ---
 import { fact } from '~/lib/facts.mjs';
 import Status from '~/components/Status.astro';
+import Media from '~/components/Media.astro';
 
 import { Aside } from '@astrojs/starlight/components';
 
@@ -62,11 +63,15 @@ import { Aside } from '@astrojs/starlight/components';
 
 `tick rate` принимает от 1 до 10000 тиков в секунду. `tick freeze` замораживает сервер и сообщает об этом клиентам, в том числе вошедшим после заморозки. `step` продвигает замороженный сервер на указанное число игровых тиков, а `sprint` выполняет указанное число тиков без обычной задержки. Это игровые тики; у [лаунчера MCP и инструментов управления клиентом](https://github.com/PfauLabs/mcrs/blob/main/tools/mcrs_minecraft_mcp/README.md) отдельные запросы ввода и ожидания кадров.
 
+<Media src="video/tick-freeze-pigs.mp4" autoplay alt="Свиньи в плоском мире замирают на бегу после tick freeze и снова бегут после tick unfreeze" caption="tick freeze, затем tick unfreeze. Записано при tick rate 10 и ускорено вдвое" />
+
 Общее для всех команд описано еще в трех группах спецификаций. Разбор описан в [command-parser.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/command-parser.md), типы аргументов - в файлах `argument-*.md`, а дерево команд, которое сервер отправляет клиенту, - в [commands-packet.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/commands-packet.md). Как команда находит игроков во всех измерениях, объясняет заметка [docs/command-dimensions.md](https://github.com/PfauLabs/mcrs/blob/main/docs/command-dimensions.md).
 
 ## Ввод команд
 
 Игрок вводит команды в чате. Сервер также читает свой стандартный ввод, и каждая строка выполняется в верхнем мире (overworld) как команда, источник которой - сам сервер. Если строк пришло много сразу, сервер распределяет их по обновлениям приложения и отправляет не больше 2000 строк за обновление. Ответы попадают в лог сервера. Код находится в `ConsolePlugin` из `crates/mcrs_minecraft_console`.
+
+<Media src="video/client-command-suggestions.mp4" autoplay alt="Ввод /tick fr в чате: подсказки сужаются от всех команд до freeze" caption="Подсказки при вводе команды" />
 
 ## Для авторов плагинов
 

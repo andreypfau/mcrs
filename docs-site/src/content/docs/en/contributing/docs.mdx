@@ -110,6 +110,7 @@ import StatusRows from '~/components/StatusRows.astro';
 import News from '~/components/News.astro';
 import Example from '~/components/Example.astro';
 import Demo from '~/components/Demo.astro';
+import Media from '~/components/Media.astro';
 import { Aside, Tabs, TabItem, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 ```
 
@@ -120,6 +121,7 @@ import { Aside, Tabs, TabItem, Card, CardGrid, LinkCard } from '@astrojs/starlig
 | `<News id="2026-11-29" />` | An entry from `docs-site/src/data/news.yml`. An entry is not edited after it is written; a later change is an item in a newer entry. Only a statement that was wrong when written may be fixed, with `corrected` set to the correction date. |
 | `<Example file="path" from="fn run" to="..." title="..." />` | A fragment of a repository file, cut at build time by text anchors. |
 | `<Demo src="/docs/demos/cows.html" title="..." />` | An interactive page in an iframe. |
+| `<Media src="picture/client-title-screen.png" alt="..." caption="..." />` | An image or an `.mp4` video from the media bucket, whose address is `MEDIA` in `docs-site/src/config.mjs`; the files live outside Git. Publish a short clip as an `.mp4` with `autoplay` instead of a GIF: it loops muted, and the reader can pause it. Wrap several in `<div class="mcrs-media-row">` to show them side by side. |
 | `Tabs` with `syncKey="jvm"` | Paper and mcrs side by side. |
 
 Every issue and pull request on the site goes through `Status`. Do not write `#78` as text, and do not put the state in words next to the badge. The state of an issue comes from `docs-site/src/data/issues.yml` and is one of `works`, `partial`, `wip`, `undecided` or `declined`. For that reason `state` next to `issue` fails the build, and so does an issue that is missing from the registry. A pull request carries its own state, because it belongs to one statement, so a merged pull request is `<Status pr={636} state="works" />`. A badge can also point to a document with `doc="docs/spec/login.md"`.

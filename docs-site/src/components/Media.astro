@@ -1,0 +1,35 @@
+---
+import { MEDIA } from "~/config.mjs";
+interface Props { src: string; alt: string; caption?: string; autoplay?: boolean }
+const { src, alt, caption, autoplay = false } = Astro.props;
+const resolved = new URL(src, MEDIA);
+const url = resolved.href;
+const close = Astro.locals.t("mcrs.media.close");
+const video = /\.(mp4|webm)$/i.test(resolved.pathname);
+---
+<figure class="mcrs-media">
+  {video ? (
+    <video src={url} aria-label={alt} autoplay={autoplay} controls muted loop playsinline preload="metadata"></video>
+  ) : (
+    <>
+      <a href={url}><img src={url} alt={alt} loading="lazy" decoding="async" /></a>
+      <dialog class="mcrs-lightbox" aria-label={caption ?? alt}>
+        <button type="button" aria-label={close}>×</button>
+        <img src={url} alt={alt} loading="lazy" />
+      </dialog>
+    </>
+  )}
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>
+<script>
+  for (const link of document.querySelectorAll<HTMLAnchorElement>(".mcrs-media > a")) {
+    const dialog = link.parentElement?.querySelector("dialog");
+    if (!dialog) continue;
+    link.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      dialog.showModal();
+    });
+    dialog.addEventListener("click", () => dialog.close());
+  }
+</script>

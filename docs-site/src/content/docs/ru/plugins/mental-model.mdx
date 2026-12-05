@@ -8,6 +8,7 @@ translated_from: 1cf84286c
 
 import Status from '~/components/Status.astro';
 import Demo from '~/components/Demo.astro';
+import Media from '~/components/Media.astro';
 import { Aside } from '@astrojs/starlight/components';
 
 mcrs построен на Bevy ECS (entity component system). Если вы писали плагины для Paper или Minestom, почти все, что вы знаете о Minecraft, пригодится и здесь. Отвыкать придется от трех привычек, и эта страница разбирает их по очереди.
@@ -94,6 +95,8 @@ Bevy сравнивает сигнатуры ваших систем. Если �
 Демо ниже прогоняет одно и то же стадо коров дважды: в порядке ванили и в порядке mcrs.
 
 <Demo src="/docs/demos/cows.html" title="Коровы: один тик, порядок ванили и порядок mcrs" footnote="Демо пока только на русском. Оно показывает идею на упрощенной модели и не запускает настоящий планировщик." />
+
+<Media src="video/server-pigs-50k-collision.mp4" alt="Загон, плотно набитый свиньями, которые ходят и толкают друг друга; в конце в чате результат /tick query" caption="Около 50 000 свиней в загоне ходят и сталкиваются друг с другом на настоящем сервере. В конце /tick query: средний тик 9,7 мс при бюджете 50 мс" />
 
 ## Одинаковый вход дает одинаковый результат
 

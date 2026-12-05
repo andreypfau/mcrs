@@ -107,8 +107,14 @@ verified:
 import { Aside } from '@astrojs/starlight/components';
 import Status from '~/components/Status.astro';
 import StatusRows from '~/components/StatusRows.astro';
+import Media from '~/components/Media.astro';
 
 mcrs has its own client, written in Rust on Bevy and wgpu. You can explore worlds, use inventory screens and chat, and see health and death in the native client. This page lists its current features and limits, the platforms that have been tried and the settings for its view distance.
+
+<div class="mcrs-media-row">
+<Media src="picture/client-vs-vanilla-minecraft.jpg" alt="A canyon with a turquoise lake, grey cliffs and badlands in vanilla Minecraft" caption="Vanilla Minecraft" />
+<Media src="picture/client-vs-vanilla-mcrs.jpg" alt="The same spot in the mcrs client" caption="The mcrs client, same spot" />
+</div>
 
 <StatusRows areas="client" />
 
@@ -134,6 +140,23 @@ mcrs has its own client, written in Rust on Bevy and wgpu. You can explore world
 | Death screen | The native client shows the server's death message and buttons to request respawn or leave for the title screen. Both buttons wait 20 ticks before they become active |
 | Pause menu and option screens | Works in the native client. Escape opens the pause menu. The video settings change the render distance, the frame limit, vsync and fullscreen while the client runs, and the client keeps the options in `options.json` in the game directory |
 | Joining the mcrs server or an embedded one | Works. A vanilla client of the same snapshot can also join the mcrs server in offline mode |
+
+<div class="mcrs-media-row">
+<Media src="picture/client-creative-inventory.png" alt="Creative inventory on the Building Blocks tab" caption="Creative inventory" />
+<Media src="picture/client-creative-survival-tab.png" alt="Survival tab of the creative inventory with the player figure" caption="Survival tab with the player figure" />
+<Media src="picture/client-container-item-tooltip.png" alt="Chest menu with a diamond sword tooltip that lists attack damage and speed" caption="Inventory screen with an item tooltip" />
+<Media src="picture/client-chat-command-suggestions.png" alt="Chat with /tick typed and its subcommands suggested above" caption="Command suggestions in chat" />
+<Media src="picture/client-game-mode-switcher.png" alt="Game mode switcher with four mode icons over the world" caption="Game mode switcher (F3+F4)" />
+<Media src="picture/client-pause-menu.png" alt="Pause menu over the world" caption="Pause menu" />
+<Media src="picture/client-light-levels-block.png" alt="A stone room with glowstone; orange block light numbers fall from 15 at the glowstone toward the walls" caption="Artificial light" />
+<Media src="picture/client-light-levels-sky.png" alt="The doorway of a stone room from inside; cyan sky light numbers fall from 14 at the doorway, and blue zeros sit on the stone" caption="Natural light" />
+</div>
+
+<div class="mcrs-media-row">
+<Media src="video/client-attack-pig-knockback.mp4" autoplay alt="A pig flashes red, flies back and runs off after a hit" caption="A hit with knockback, slowed down" />
+<Media src="video/client-hotbar-select.mp4" autoplay alt="The hotbar selection moves with the mouse wheel and the number keys" caption="Hotbar slot selection" />
+<Media src="video/client-chat-scroll-keeps-place.mp4" autoplay alt="Chat scrolled up stays in place while new messages arrive, then scrolls down to them" caption="Chat keeps its place while new messages arrive" />
+</div>
 
 ## What is missing
 
@@ -161,6 +184,12 @@ The native HUD draws normal or hardcore hearts, including half hearts, extra row
 
 On death, Respawn asks the server to revive the player; Title Screen leaves the world. In hardcore mode the first button is labeled Spectate and sends the same request. The screen closes when the player is alive again. If the server asks for immediate respawn, the client sends the request without opening the screen. The mcrs server currently returns the player to the world spawn; beds and respawn anchors are treated as missing, and hardcore rules, the full reset and packet resend after death are unfinished.[^1082]
 
+<div class="mcrs-media-row">
+<Media src="picture/client-hud-health-food.png" alt="Hearts and food bar above the hotbar in survival mode" caption="Health and food HUD" />
+<Media src="picture/client-death-screen.png" alt="Death screen with the message Steve was killed and the Respawn and Title Screen buttons" caption="Death screen" />
+<Media src="video/client-death-respawn.mp4" autoplay alt="The player dies, the death screen buttons become active, Respawn brings the player back" caption="Death and respawn" />
+</div>
+
 The native client adds the removable `HealthHudPlugin` and `DeathScreenPlugin` from `mcrs_minecraft_client_gui`; the browser entry point adds neither yet.[^1085]
 
 For clients without a window, scripted input and bot APIs, see [Automate the client](/docs/en/client/automation/).
@@ -169,9 +198,21 @@ For clients without a window, scripted input and bot APIs, see [Automate the cli
 
 The client asks for 32 columns of view by default, where a column is a stack of 16x16x16 sections. That is the vanilla maximum. You can raise it to 96 in the video settings or with `MCRS_VIEW`. The memory at 96 columns is not bounded yet.[^337] If your GPU or RAM is small, lower Render Distance in the video settings, or start the client with a smaller `MCRS_VIEW`, the number of columns it asks for.
 
+<div class="mcrs-media-row">
+<Media src="picture/client-view-distance-32.png" alt="View from a height with MCRS_VIEW=32" caption="32, the default" />
+<Media src="picture/client-view-distance-96.png" alt="The same view with MCRS_VIEW=96: rivers, a jungle and the sea appear behind the hills" caption="96, the maximum" />
+<Media src="picture/client-video-settings.png" alt="Video settings with Render Distance at 96 chunks" caption="Render Distance in the video settings" />
+</div>
+
 ## Build it from source to run it
 
 Build the client from source by following the [README Quick start](https://github.com/PfauLabs/mcrs#quick-start). The client starts on the title screen and runs its own server for the world you pick there. The game directory holds the worlds in `saves`, the options and the command history. It is `~/Library/Application Support/mcrs` on macOS, `$XDG_DATA_HOME/mcrs` or `~/.local/share/mcrs` on Linux and `%APPDATA%\mcrs` on Windows, and `MCRS_GAME_DIR` sets another folder. The other variables and options the client reads are on [Client variables](/docs/en/client/env-vars/). A world folder given as the argument is selected in the world list when it lies in `saves`. The client reads textures and models from the official game jar, because the repository ships no Mojang art.
+
+<div class="mcrs-media-row">
+<Media src="picture/client-title-screen.png" alt="Title screen with the Singleplayer, Options and Quit Game buttons" caption="Title screen" />
+<Media src="picture/client-create-world.png" alt="Create world screen with a world name typed in" caption="Creating a world" />
+<Media src="picture/client-world-list.png" alt="Select World screen that lists one saved world" caption="World list" />
+</div>
 
 The native client opens its window while block definitions load on a background task. Packet delivery and terrain streaming wait for the definitions. Preparing the data pack still happens before the window opens. The browser build loads definitions synchronously.[^1057]
 
@@ -182,7 +223,7 @@ A detailed guide for players will come before the alpha. Until then, this page g
 The server and its world rules are on [Worlds and saves](/docs/en/server/worlds/).
 
 [^826]: <Status pr={826} state="works" /> Turns on the Wayland backend of the client next to X11.
-[^337]: <Status issue={337} /> Tracks a bound on the client's memory at 96 columns.
+[^337]: <Status issue={337} /> A memory cap for the client at a render distance of 96 chunks.
 [^1057]: <Status pr={1057} state="works" /> Defers native block definitions until after the window opens.
 [^1062]: <Status pr={1062} state="works" /> Adds name tags and records native Windows and WebGL2 checks.
 [^1082]: <Status pr={1082} state="works" /> Adds player health, death and world-spawn respawn, with reset and spawn-point limits.

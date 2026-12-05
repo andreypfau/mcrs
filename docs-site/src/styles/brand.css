@@ -51,3 +51,13 @@
 @media (min-width: 50rem) {
   .sl-markdown-content table:not(:where(.not-content *)) { display: table; width: 100%; }
 }
+
+.mcrs-media > a { cursor: zoom-in; }
+.mcrs-media > a img, .mcrs-media > video { display: block; width: 100%; height: auto; border: 1px solid var(--sl-color-hairline); }
+.mcrs-media figcaption { margin-top: 0.35rem; font-size: var(--sl-text-sm); color: var(--sl-color-gray-2); }
+.mcrs-media-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; }
+.mcrs-media-row > .mcrs-media { margin: 0; }
+.mcrs-lightbox { margin: auto; max-width: 95vw; max-height: 95vh; padding: 0; border: 0; background: transparent; overflow: visible; cursor: zoom-out; }
+.mcrs-lightbox::backdrop { background: rgb(0 0 0 / 0.85); }
+.mcrs-lightbox img { display: block; max-width: 95vw; max-height: 95vh; width: auto; height: auto; }
+.mcrs-lightbox button { position: fixed; top: 1rem; inset-inline-end: 1rem; width: 2.5rem; height: 2.5rem; border: 0; border-radius: 50%; background: rgb(0 0 0 / 0.6); color: #fff; font-size: 1.6rem; line-height: 1; cursor: pointer; }

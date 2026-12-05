@@ -15,6 +15,7 @@
   "mcrs.table.works": "Works",
   "mcrs.table.missing": "Missing",
   "mcrs.demo.open": "open separately",
+  "mcrs.media.close": "Close",
   "mcrs.sidebar.toggle": "Collapse or expand the panel",
   "mcrs.freshness.title": "Docs date",
   "mcrs.freshness.text": "These docs were checked against commit {commit} of {date}. They are updated in batches, so main can have changes that are not described here yet.",

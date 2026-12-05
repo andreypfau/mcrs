@@ -71,6 +71,7 @@ verified:
 ---
 import { fact } from '~/lib/facts.mjs';
 import Status from '~/components/Status.astro';
+import Media from '~/components/Media.astro';
 
 import { Aside } from '@astrojs/starlight/components';
 
@@ -126,11 +127,15 @@ The `attribute` command reads the effective or base value and sets or resets the
 
 `tick rate` accepts 1 through 10000 ticks per second. `tick freeze` freezes the server and informs clients, including players who join while frozen. `step` advances a frozen server by the requested game ticks, and `sprint` runs a requested number of ticks without the normal delay. These are game ticks; the [MCP launcher and client-control tools](https://github.com/PfauLabs/mcrs/blob/main/tools/mcrs_minecraft_mcp/README.md) have separate input and frame-wait requests.
 
+<Media src="video/tick-freeze-pigs.mp4" autoplay alt="Pigs on a flat world stop mid-run after tick freeze and run again after tick unfreeze" caption="tick freeze, then tick unfreeze. Recorded at tick rate 10 and played at double speed" />
+
 Three more groups of specs cover what all commands share. Parsing is in [command-parser.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/command-parser.md), argument types are in the `argument-*.md` files, and the command tree that the server sends to the client is in [commands-packet.md](https://github.com/PfauLabs/mcrs/blob/main/docs/spec/commands-packet.md). The note [docs/command-dimensions.md](https://github.com/PfauLabs/mcrs/blob/main/docs/command-dimensions.md) explains how a command finds players in every dimension.
 
 ## Typing commands
 
 A player types commands in chat. The server also reads its standard input, and each line runs in the overworld as a command whose source is the server itself. When many lines arrive at once, the server spreads them over several app updates and sends at most 2000 lines per update. The answers go to the server log. The code is `ConsolePlugin` in `crates/mcrs_minecraft_console`.
+
+<Media src="video/client-command-suggestions.mp4" autoplay alt="Typing /tick fr in chat; suggestions narrow from all commands to freeze" caption="Suggestions while typing a command" />
 
 ## For plugin authors
 

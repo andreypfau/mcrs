@@ -78,6 +78,7 @@ verified:
 
 import { Aside } from '@astrojs/starlight/components';
 import Status from '~/components/Status.astro';
+import Media from '~/components/Media.astro';
 
 This page is a map for a contributor who wants to read the renderer. It gives the idea of each part in a few lines and sends you to the notes that hold the rules and the numbers, so it does not repeat them.
 
@@ -127,7 +128,14 @@ Only the full path of the mobs is built. The renderer runs the entity passes whe
 
 A mob that is far away does not need its full rig, the set of bones that poses the model. For each pair of a model and a texture, the renderer bakes a small set of views. A set has 16 yaws and 9 elevations at 64 by 64 texels and takes about 4.7 MB. A far mob is then drawn as an impostor, which is one quad that shows the nearest view. The renderer bakes a set lazily, when a model and a texture first appear on an active mob. Full rigs have a cap, and impostors have none. The note records the cost of each step and the choices that did not help.
 
+<Media src="picture/client-mobs-near-and-far.png" alt="Fifty pigs on a flat world, from a few blocks away to the horizon" caption="Pigs from 8 to 125 blocks away" />
+
 A player draws through the same passes. Its skin is a layer of the entity textures that the renderer writes when the skin arrives, so a new skin needs no rebuild. A player with a skin keeps the full rig at each distance, because a baked view would keep an old skin. The server sends the pose of each player, and the client draws another player sneaking, swimming, crawling, sleeping, gliding or in a spin attack with the animations in `assets/mcrs/entity/animations/player.animation.json`. The camera and the ray that finds the target block follow the eye height of the pose of the local player.[^970] A program with no server, such as a world viewer, adds a player with `host_living_entity` from `mcrs_minecraft_entity_visual`, moves it through its `Motion` component, and gives it a model with the `PlayerModel` component and a skin with the `PlayerSkin` component. The rules are in `docs/spec/client-player-render.md`.
+
+<div class="mcrs-media-row">
+<Media src="picture/client-player-pose-standing.png" alt="Another player named Alex standing" caption="Another player standing" />
+<Media src="picture/client-player-pose-sneaking.png" alt="The same player crouching, turned sideways" caption="The same player sneaking" />
+</div>
 
 The survival inventory screen and the survival tab of the creative inventory draw the local player through the same passes. `ShowsFigure` on the top screen supplies its `FigurePlacement`. The cull, the pose and the expand run a second time for this figure view, and `FigureDraw` draws its faces into a render pass of the host.
 
@@ -142,6 +150,12 @@ Chat, screens and tooltips flatten text through `mcrs_minecraft_text_flatten`. S
 ## Name tags and sign text
 
 Name tags face the camera above players and named mobs. A host's `NameTag` takes precedence over the custom name from entity data; a player's profile name is the fallback. A mob also needs `SyncedData.name_visible`. Tags appear at distances below 64 blocks, or below 32 while crouching. Invisible entities and entities marked `CameraEntity` have no tag. A normal tag draws faint text through blocks and opaque text with depth; a crouching tag draws once with depth.[^1062]
+
+<div class="mcrs-media-row">
+<Media src="picture/client-name-tag.png" alt="Another player with the name Alex above the head" caption="A player's name tag" />
+<Media src="picture/client-name-tag-through-wall.png" alt="A stone brick wall with the tag Alex showing through it" caption="The tag shows faintly through a wall" />
+<Media src="picture/client-name-tag-sneaking-hidden.png" alt="The same wall with no tag, because the player behind it is crouching" caption="A crouching player's tag stays hidden" />
+</div>
 
 `NameTagPlugin` in `mcrs_minecraft_client::name_tag` is included by `ClientTerrainPlugin`. A host can add it after the renderer and entity plugins, set `NameTag` on an entity and mark the camera's entity with `CameraEntity`. The client does not yet supply the crosshair target, hidden-HUD state or passenger state to the visibility check, so those rules do not affect tags yet. Team visibility and a score line below the name are also absent. The text pass works on the minimal WebGL2 path even though that path draws no entity models.[^1062]
 
