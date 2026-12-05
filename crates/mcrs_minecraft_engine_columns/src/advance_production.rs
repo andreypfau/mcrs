@@ -92,3 +92,47 @@ pub(crate) fn advance_production(
             || production.is_viewed(column)
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use bevy_ecs::entity::Entity;
+    use bevy_ecs::message::MessageRegistry;
+    use bevy_ecs::system::RunSystemOnce;
+    use bevy_ecs::world::World;
+    use mcrs_minecraft_engine_world::block_update::BlockPlaced;
+
+    use super::*;
+
+    #[test]
+    fn a_refused_column_in_the_loaded_area_leaves_no_production_work() {
+        let column = ColumnPos::new(0, 0);
+        let mut world = World::new();
+        MessageRegistry::register_message::<BlockPlaced>(&mut world);
+        let mut loading = ColumnLoading::bounded(0..=0);
+        loading.add_ticket(column);
+        world.spawn((
+            loading,
+            ColumnIndex::default(),
+            DimensionTypeConfig::new(0, 16),
+        ));
+        let store = ColumnStoreLink::new(None);
+        let mut production = ColumnProduction::default();
+        production.want(column, &store);
+        world.insert_resource(store);
+        world.insert_resource(production);
+        world.run_system_once(advance_production).unwrap();
+        assert!(
+            !world.resource::<ColumnProduction>().is_idle(),
+            "a loaded column waits for its sections"
+        );
+
+        world
+            .resource_mut::<ColumnStoreLink>()
+            .refuse(column, vec![Entity::PLACEHOLDER]);
+        world.run_system_once(advance_production).unwrap();
+        assert!(
+            world.resource::<ColumnProduction>().is_idle(),
+            "a column whose generation failed leaves no production work"
+        );
+    }
+}

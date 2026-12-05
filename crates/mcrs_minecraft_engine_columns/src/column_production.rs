@@ -29,6 +29,8 @@ pub struct ColumnProduction {
     lit: Vec<ColumnLight>,
     halo_changes: Vec<BlockChange>,
     views: Vec<ChunkTrackingView>,
+    dropped: FxHashSet<ColumnPos>,
+    failed: FxHashSet<ColumnPos>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,6 +80,7 @@ impl ColumnProduction {
     }
 
     pub(crate) fn want(&mut self, column: ColumnPos, store: &ColumnStoreLink) {
+        self.failed.remove(&column);
         self.wanted
             .entry(column)
             .or_insert_with(|| Wanted::new(Delivery::Version, store.last_written(column)))
@@ -99,18 +102,42 @@ impl ColumnProduction {
         if self.fetching.contains_key(&column) {
             return;
         }
+        if store.is_refused(column) {
+            self.drop_wanted(column);
+            return;
+        }
         let source = if loading.is_some_and(|loading| loading.is_column_loaded(column)) {
             Source::Dimension
+        } else if self.failed.contains(&column) {
+            self.drop_wanted(column);
+            return;
         } else if store.origin(column) != ColumnOrigin::Generation {
             store.fetch(column);
             Source::DataLayer(ChunkVersion::default())
-        } else {
-            if store.generates() {
-                store.fetch(column);
-            }
+        } else if store.generates() {
+            store.fetch(column);
             Source::Generation
+        } else {
+            self.drop_wanted(column);
+            return;
         };
         self.fetching.insert(column, source);
+    }
+
+    fn drop_wanted(&mut self, column: ColumnPos) {
+        if self.wanted.remove(&column).is_some() {
+            self.dropped.insert(column);
+        }
+    }
+
+    pub(crate) fn has_dropped(&self) -> bool {
+        !self.dropped.is_empty()
+    }
+
+    pub(crate) fn release_dropped(&mut self, mut released: impl FnMut(ColumnPos) -> bool) {
+        let wanted = &self.wanted;
+        self.dropped
+            .retain(|column| wanted.contains_key(column) || !released(*column));
     }
 
     fn arrive(&mut self, column: ColumnPos, stored: StoredColumn, source: Source, lights: Lights) {
@@ -129,6 +156,12 @@ impl ColumnProduction {
         {
             wanted.content = Some(Content { stored, source });
         }
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn wants(&self, column: ColumnPos) -> bool {
+        self.wanted.contains_key(&column)
     }
 
     pub(crate) fn is_viewed(&self, column: ColumnPos) -> bool {
@@ -151,6 +184,8 @@ impl ColumnProduction {
         let views = &self.views;
         self.wanted
             .retain(|column, _| views.iter().any(|view| view.reaches(*column, 0)));
+        self.failed
+            .retain(|column| views.iter().any(|view| view.reaches(*column, 1)));
         let Some(rows) = rows else {
             return;
         };
@@ -299,7 +334,22 @@ impl ColumnProduction {
                 }
                 FetchedAnswer::Unheld => {
                     self.fetching.remove(&column);
-                    self.wanted.remove(&column);
+                    self.drop_wanted(column);
+                    if self.is_viewed(column) {
+                        self.failed.insert(column);
+                    }
+                    if self.lit_world.contains(&column) {
+                        continue;
+                    }
+                    for near in column.square(1) {
+                        if self
+                            .wanted
+                            .get(&near)
+                            .is_some_and(|wanted| waits_for_ring(wanted, lights))
+                        {
+                            self.drop_wanted(near);
+                        }
+                    }
                 }
             }
         }
@@ -321,9 +371,9 @@ impl ColumnProduction {
         );
         pending.sort_unstable();
         for column in pending.drain(..) {
-            let Some((_, index, _)) =
-                dim_row.filter(|(loading, ..)| loading.is_column_loaded(column))
-            else {
+            let Some((_, index, _)) = dim_row.filter(|(loading, ..)| {
+                loading.is_column_loaded(column) && !store.is_refused(column)
+            }) else {
                 self.fetching.remove(&column);
                 self.fetch(column, None, store);
                 continue;
@@ -373,15 +423,14 @@ impl ColumnProduction {
             let Some(wanted) = self.wanted.get(&column) else {
                 continue;
             };
-            let Some(content) = &wanted.content else {
+            if wanted.content.is_none() {
                 self.fetch(column, loading, store);
                 continue;
-            };
+            }
             if wanted.light != Ask::NotAsked {
                 continue;
             }
-            let final_light = content.stored.is_lit() && wanted.delivery == Delivery::Version;
-            if lights == Lights::No || final_light {
+            if !waits_for_ring(wanted, lights) {
                 self.finish(column, None, loading, store);
                 continue;
             }
@@ -398,6 +447,15 @@ impl ColumnProduction {
             }
         }
     }
+}
+
+fn waits_for_ring(wanted: &Wanted, lights: Lights) -> bool {
+    wanted.light == Ask::NotAsked
+        && lights == Lights::Yes
+        && wanted
+            .content
+            .as_ref()
+            .is_some_and(|content| !content.stored.is_lit() || wanted.delivery != Delivery::Version)
 }
 
 fn check_left_columns(
@@ -511,6 +569,25 @@ mod tests {
 
     fn view(x: i32, z: i32, distance: u8) -> ChunkTrackingView {
         ChunkTrackingView::new(SectionPos::new(x, 0, z), distance, 2)
+    }
+
+    #[test]
+    fn a_dimension_without_generation_drops_a_column_outside_its_loaded_area() {
+        let column = ColumnPos::new(40, 0);
+        let mut store = ColumnStoreLink::new(None);
+        let mut production = ColumnProduction::default();
+        let mut views = vec![view(40, 0, 2)];
+        production.screen(&mut views, None, &mut store);
+        production.want(column, &store);
+        let mut pending = Vec::new();
+        let loading = ColumnLoading::bounded(0..=0);
+        production.move_wanted(Some(&loading), &mut store, Lights::No, &mut pending);
+
+        assert!(
+            production.is_idle(),
+            "a column that nothing can produce leaves no production work"
+        );
+        assert!(store.is_idle(), "the store gets no read for it");
     }
 
     #[test]

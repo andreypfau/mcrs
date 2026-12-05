@@ -355,6 +355,10 @@ impl ColumnStoreLink {
         true
     }
 
+    pub(crate) fn is_refused(&self, column: ColumnPos) -> bool {
+        self.refused.contains_key(&column)
+    }
+
     pub(crate) fn release_refused(&mut self, column: ColumnPos, section: Entity) {
         let Some(held) = self.refused.get_mut(&column) else {
             return;
