@@ -477,24 +477,49 @@ impl StructureIndex {
 
     #[cfg(any(test, feature = "test-support"))]
     pub fn starts_reaching(&self, column: ColumnPos) -> Vec<(ColumnPos, Start)> {
-        if self.tables.live.is_empty() {
-            return Vec::new();
-        }
-        let footprint = footprint(column);
-        let mut view = self.view(AquiferMemory::default());
+        self.starts_reaching_each(&[column])
+            .into_iter()
+            .next()
+            .unwrap_or_default()
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn starts_reaching_each(&self, columns: &[ColumnPos]) -> Vec<Vec<(ColumnPos, Start)>> {
         let radius = MAX_STRUCTURE_DISTANCE;
-        let min = ColumnPos::new(column.x - radius, column.z - radius);
-        let max = ColumnPos::new(column.x + radius, column.z + radius);
-        let mut starts = Vec::new();
-        for gated in self.gated_chunks(min, max) {
-            if let Some(start) = self.start_in(&mut view, gated.set, gated.chunk)
-                && start.bounds.intersects(footprint)
-            {
-                starts.push((gated.chunk, start));
-            }
-        }
-        self.in_step_order(&mut starts);
-        starts
+        let corner = |pick: fn(i32, i32) -> i32| {
+            columns
+                .iter()
+                .copied()
+                .reduce(|a, b| ColumnPos::new(pick(a.x, b.x), pick(a.z, b.z)))
+        };
+        let (Some(min), Some(max)) = (corner(i32::min), corner(i32::max)) else {
+            return Vec::new();
+        };
+        let mut view = self.view(AquiferMemory::default());
+        let window: Vec<(ColumnPos, Start)> = self
+            .gated_chunks(
+                ColumnPos::new(min.x.saturating_sub(radius), min.z.saturating_sub(radius)),
+                ColumnPos::new(max.x.saturating_add(radius), max.z.saturating_add(radius)),
+            )
+            .into_iter()
+            .filter_map(|gated| {
+                let start = self.start_in(&mut view, gated.set, gated.chunk)?;
+                Some((gated.chunk, start))
+            })
+            .collect();
+        let reaching = |&column: &ColumnPos| {
+            let footprint = footprint(column);
+            let mut starts: Vec<(ColumnPos, Start)> = window
+                .iter()
+                .filter(|(chunk, start)| {
+                    chunk.chebyshev_distance(column) <= radius && start.bounds.intersects(footprint)
+                })
+                .cloned()
+                .collect();
+            self.in_step_order(&mut starts);
+            starts
+        };
+        columns.iter().map(reaching).collect()
     }
 
     fn step_key(&self, chunk: ColumnPos, start: &Start) -> (DecorationStep, u32, i32, i32) {

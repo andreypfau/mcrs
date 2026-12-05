@@ -213,15 +213,13 @@ fn assert_tiles_agree(index: &StructureIndex, centre: ColumnPos) -> (usize, usiz
         tiles.entry(tile).or_insert_with(|| index.tile_starts(tile));
     }
     let (mut crowded, mut crossing, mut found) = (0, 0, 0);
-    for column in columns {
+    let expected = index.starts_reaching_each(&columns);
+    for (column, expected) in columns.into_iter().zip(expected) {
         let new = index.reaching(column, |tile| tiles[&tile].as_slice());
-        assert_eq!(new, index.starts_reaching(column), "{column:?}");
+        assert_eq!(new, expected, "{column:?}");
         assert_eq!(
             index.beard_from(column, new.iter().map(|(_, start)| start)),
-            index.beard_from(
-                column,
-                index.starts_reaching(column).iter().map(|(_, start)| start)
-            ),
+            index.beard_from(column, expected.iter().map(|(_, start)| start)),
             "{column:?}"
         );
         crowded += usize::from(new.len() >= 2);
