@@ -445,7 +445,9 @@ impl ColumnStoreLink {
     }
 
     pub(crate) fn put_lit(&mut self, column: ColumnPos, chunk: VersionedChunk<StoredColumn>) {
-        self.sent.push(StoreInput::Put { key: column, chunk });
+        if owned_columns::owns(self.owned.as_ref(), column) {
+            self.sent.push(StoreInput::Put { key: column, chunk });
+        }
     }
 
     pub(crate) fn settle(&mut self, column: ColumnPos, chunk: StoredColumn) {
@@ -649,8 +651,12 @@ impl Plugin for ColumnStorePlugin {
 mod tests {
     use super::*;
     use bevy_ecs::entity::Entity;
+    use core::num::NonZeroU32;
     use mcrs_engine_cell::CellIndex;
     use mcrs_minecraft_engine_world::entity::player::chunk_view::ChunkTrackingView;
+    use mcrs_minecraft_engine_world::owned_columns::region_partition;
+
+    use crate::stored_columns_landing::tests::empty_column;
     use mcrs_voxel::SectionPos;
 
     #[test]
@@ -809,5 +815,31 @@ mod tests {
             matches!(sent.as_slice(), [StoreInput::Get { key }] if Some(key) == columns.last()),
             "the disk answer frees the slot for the waiting read"
         );
+    }
+
+    #[test]
+    fn only_the_owner_writes_a_relit_column_back() {
+        let column = ColumnPos::new(0, 0);
+        let partition = region_partition(NonZeroU32::new(2).expect("two cells"));
+        for index in 0..2 {
+            let owned = OwnedColumns::new(partition, CellIndex(index));
+            let mut link = ColumnStoreLink::new(Some(owned));
+            link.put_lit(
+                column,
+                VersionedChunk {
+                    version: ChunkVersion::default(),
+                    chunk: empty_column(),
+                },
+            );
+            let mut sent = Vec::new();
+            link.take_sent(&mut sent);
+            let put = matches!(sent.as_slice(), [StoreInput::Put { key, .. }] if *key == column);
+            assert_eq!(
+                put,
+                owned.owns(column),
+                "cell {index} owns {}",
+                owned.owns(column)
+            );
+        }
     }
 }
