@@ -476,6 +476,8 @@ The rules of a dimension world with a data layer:
   change near the column is asked for again.
 - The dimension does not read what the stages of cold space make. Thus the simulation does not
   depend on when a cold column is done.
+- The last tick of a dimension that closes while the server runs waits for its player file writes.
+  This keeps the order of the writes of one player.
 
 ---
 
