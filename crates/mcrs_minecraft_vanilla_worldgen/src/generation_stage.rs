@@ -1,7 +1,7 @@
 use bevy_tasks::{Task, TaskPool, TaskPoolBuilder};
 use mcrs_engine_link::{InFlight, Step, TaskOutcome};
 use mcrs_minecraft_anvil::{ChunkStructures, StructureStart};
-use mcrs_minecraft_engine_columns::GenerationAnswer;
+use mcrs_minecraft_engine_columns::{GenerationAnswer, GenerationOutcome, GenerationPin};
 use mcrs_minecraft_engine_world::aoi::min_column_distance;
 use mcrs_minecraft_engine_world::entity::player::chunk_view::ChunkTrackingView;
 use mcrs_minecraft_engine_world::loading_rings::LOADING_RINGS;
@@ -18,7 +18,7 @@ use mcrs_minecraft_worldgen_generator::staging::{
 use mcrs_minecraft_worldgen_generator::task::ColumnSource;
 use mcrs_minecraft_worldgen_structure::piece::PieceContext;
 use mcrs_voxel::ColumnPos;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::BTreeSet;
 use std::mem;
 use std::num::NonZeroUsize;
@@ -62,6 +62,8 @@ pub(crate) struct SchedulerConfig {
 
 pub(crate) const IN_FLIGHT_PER_THREAD: usize = 8;
 
+pub(crate) const GENERATION_ATTEMPTS: u8 = 3;
+
 pub(crate) fn available_threads() -> NonZeroUsize {
     std::thread::available_parallelism().unwrap_or(NonZeroUsize::MIN.saturating_add(3))
 }
@@ -81,6 +83,7 @@ pub(crate) struct GenerationStage {
     pub(crate) ctx: Option<FillContext>,
     rows: Range<i32>,
     pub(crate) priority_index: FxHashMap<ColumnPos, ColumnKey>,
+    pinned: FxHashSet<ColumnPos>,
     pub(crate) in_flight: InFlight<InFlightStage, Option<Task<()>>>,
     pub(crate) touched: Vec<ColumnPos>,
     pub(crate) fresh: BTreeSet<ColumnKey>,
@@ -90,6 +93,8 @@ pub(crate) struct GenerationStage {
     views: Vec<ChunkTrackingView>,
     players: Vec<ColumnPos>,
     abandoned: Vec<ColumnPos>,
+    pub(crate) attempts: FxHashMap<ColumnPos, u8>,
+    failed: Vec<ColumnPos>,
     pub(crate) store: StagingStore,
     pub(crate) config: SchedulerConfig,
     pub(crate) fill_scratches: Vec<GenerationScratch>,
@@ -114,7 +119,7 @@ impl mcrs_engine_link::Stage for GenerationStage {
                 self.planner.reset();
                 self.wake_parked();
             }
-            GenerationInput::Want(col) => self.want(col),
+            GenerationInput::Want { column, pin } => self.want(column, pin),
             GenerationInput::Views(views) => self.screen(views),
         }
     }
@@ -127,23 +132,36 @@ impl mcrs_engine_link::Stage for GenerationStage {
         for column in self.abandoned.drain(..) {
             step.emit(GenerationAnswer {
                 column,
-                stored: None,
+                outcome: GenerationOutcome::Missing,
+            });
+        }
+        for column in self.failed.drain(..) {
+            step.emit(GenerationAnswer {
+                column,
+                outcome: GenerationOutcome::Failed,
             });
         }
         self.dispatch(step);
         self.emit_generated(step);
         self.retain_plans();
+        self.release_attempts();
     }
 
     fn has_work(&self) -> bool {
         let dispatchable = self.ctx.is_some()
             && self.occupied() < self.config.max_in_flight
             && !(self.forgotten.is_empty() && self.touched.is_empty() && self.fresh.is_empty());
-        dispatchable || !self.abandoned.is_empty() || !self.climbed.is_empty()
+        dispatchable
+            || !self.abandoned.is_empty()
+            || !self.failed.is_empty()
+            || !self.climbed.is_empty()
     }
 
     fn is_idle(&self) -> bool {
-        self.priority_index.is_empty() && self.in_flight.is_empty() && self.abandoned.is_empty()
+        self.priority_index.is_empty()
+            && self.in_flight.is_empty()
+            && self.abandoned.is_empty()
+            && self.failed.is_empty()
     }
 }
 
@@ -157,6 +175,7 @@ impl GenerationStage {
             ctx: None,
             rows,
             priority_index: FxHashMap::default(),
+            pinned: FxHashSet::default(),
             in_flight: InFlight::default(),
             touched: Vec::new(),
             fresh: BTreeSet::new(),
@@ -166,6 +185,8 @@ impl GenerationStage {
             views: Vec::new(),
             players: Vec::new(),
             abandoned: Vec::new(),
+            attempts: FxHashMap::default(),
+            failed: Vec::new(),
             store: StagingStore::default(),
             config,
             fill_scratches: Vec::new(),
@@ -196,7 +217,10 @@ impl GenerationStage {
         self.forgotten.push(col);
     }
 
-    fn want(&mut self, col: ColumnPos) {
+    fn want(&mut self, col: ColumnPos, pin: GenerationPin) {
+        if pin == GenerationPin::Ticket {
+            self.pinned.insert(col);
+        }
         if self.priority_index.contains_key(&col) {
             return;
         }
@@ -226,7 +250,7 @@ impl GenerationStage {
             };
             let mut abandoned = false;
             for key in stale {
-                if !self.within_views(key.col, LOADING_RINGS) {
+                if !self.pinned.contains(&key.col) && !self.within_views(key.col, LOADING_RINGS) {
                     self.abandon(key);
                     abandoned = true;
                 }
@@ -252,9 +276,14 @@ impl GenerationStage {
         trace!("Canceling stale column {:?}", key);
         let col = key.col;
         self.fresh.remove(&key);
-        if self.priority_index.remove(&col).is_some() {
+        if self.unwant(col).is_some() {
             self.abandoned.push(col);
         }
+    }
+
+    fn unwant(&mut self, col: ColumnPos) -> Option<ColumnKey> {
+        self.pinned.remove(&col);
+        self.priority_index.remove(&col)
     }
 
     fn halo_reach(&self) -> i32 {
@@ -270,9 +299,26 @@ impl GenerationStage {
 
     fn evict_outside_halo(&mut self) {
         let reach = self.halo_reach();
+        let fill_reach = self.fill_reach();
         let views = &self.views;
+        let pinned = &self.pinned;
+        let side = usize::try_from(fill_reach.saturating_mul(2).saturating_add(1)).unwrap_or(0);
+        let square_is_smaller = side.saturating_mul(side) < pinned.len();
+        let feeds_a_pin = |col: ColumnPos| {
+            if pinned.is_empty() {
+                false
+            } else if square_is_smaller {
+                col.square(fill_reach).any(|near| pinned.contains(&near))
+            } else {
+                pinned
+                    .iter()
+                    .any(|&wanted| wanted.chebyshev_distance(col) <= fill_reach)
+            }
+        };
         self.store.retain(|col, stage| {
-            stage.in_flight() || views.iter().any(|view| view.reaches(col, reach))
+            stage.in_flight()
+                || views.iter().any(|view| view.reaches(col, reach))
+                || feeds_a_pin(col)
         });
     }
 
@@ -333,8 +379,8 @@ impl GenerationStage {
             ..
         } = outcome
         else {
-            self.store.forget(col);
-            tracing::error!(?col, "the generation of a column ended without a result");
+            error!(?col, "the generation of a column ended without a result");
+            self.fail(col);
             return;
         };
         if self.outside_halo(col) && !self.feeds_a_wanted_column(col) {
@@ -379,6 +425,41 @@ impl GenerationStage {
                 self.store.set_stage(col, Stage::Merged(rung as u8));
             }
         }
+    }
+
+    pub(crate) fn fail(&mut self, col: ColumnPos) {
+        self.store.forget(col);
+        if !self.feeds_a_wanted_column(col) {
+            self.attempts.remove(&col);
+            return;
+        }
+        let attempts = self.attempts.entry(col).or_default();
+        *attempts = attempts.saturating_add(1);
+        if *attempts < GENERATION_ATTEMPTS {
+            self.forgotten.push(col);
+            return;
+        }
+        self.attempts.remove(&col);
+        let done = top_of_ladder(self.rungs());
+        for wanted in col.square(self.fill_reach()) {
+            if self.store.stage(wanted).is_some_and(|at| at >= done) {
+                continue;
+            }
+            if let Some(key) = self.unwant(wanted) {
+                self.fresh.remove(&key);
+                self.failed.push(wanted);
+            }
+        }
+    }
+
+    fn release_attempts(&mut self) {
+        if self.attempts.is_empty() {
+            return;
+        }
+        let reach = self.fill_reach();
+        let wanted = &self.priority_index;
+        self.attempts
+            .retain(|col, _| col.square(reach).any(|u| wanted.contains_key(&u)));
     }
 
     pub(crate) fn wake_parked(&mut self) {
@@ -472,7 +553,7 @@ impl GenerationStage {
         let ticks = generated_ticks::column_ticks(&merged.ticks, &ctx.blocks);
         let structures = structures_for(ctx, &self.planner, col);
 
-        self.priority_index.remove(&col);
+        self.unwant(col);
         self.fresh.remove(&key);
         self.store.set_stage(col, Stage::Delivered);
         self.store.take_entities(col);
@@ -506,7 +587,9 @@ impl GenerationStage {
         };
         Some(GenerationAnswer {
             column: col,
-            stored,
+            outcome: stored.map_or(GenerationOutcome::Missing, |stored| {
+                GenerationOutcome::Generated(Box::new(stored))
+            }),
         })
     }
 }

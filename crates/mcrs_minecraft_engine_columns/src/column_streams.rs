@@ -76,6 +76,7 @@ impl Plugin for ColumnStreamPlugin {
                     report_player_views,
                     land_viewed_columns,
                     requeue_unlit_columns,
+                    requeue_unwanted_loaded_columns.run_if(columns_dropped),
                     raise_wanted_columns.run_if(columns_queued),
                 )
                     .chain()
@@ -210,6 +211,10 @@ fn columns_queued(dims: Query<&ColumnStreams>) -> bool {
 
 fn columns_ready(dims: Query<&ColumnStreams>) -> bool {
     dims.iter().any(|streams| !streams.ready.is_empty())
+}
+
+fn columns_dropped(production: Res<ColumnProduction>) -> bool {
+    production.has_dropped()
 }
 
 fn columns_awaited(dims: Query<&ColumnStreams>) -> bool {
@@ -397,6 +402,27 @@ fn requeue_unlit_columns(
             streams.set(column, Pending::Queued);
         }
     }
+}
+
+fn requeue_unwanted_loaded_columns(
+    mut dims: Query<(&mut ColumnStreams, &ColumnLoading)>,
+    store: Res<ColumnStoreLink>,
+    mut production: ResMut<ColumnProduction>,
+) {
+    production.release_dropped(|column| {
+        let mut released = true;
+        for (mut streams, loading) in &mut dims {
+            if streams.state(column) != Some(Pending::Fetching) {
+                continue;
+            }
+            if loading.is_column_loaded(column) && !store.is_refused(column) {
+                streams.set(column, Pending::Queued);
+            } else {
+                released = false;
+            }
+        }
+        released
+    });
 }
 
 fn raise_wanted_columns(
@@ -657,5 +683,162 @@ fn publish_ready_columns(
         }
         let light = stored_light(light_gated.is_some(), has_sky_light);
         encode_ready(&mut taken, direct_bits, light, &mut versions);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy_ecs::message::MessageRegistry;
+    use bevy_ecs::prelude::World;
+    use bevy_ecs::schedule::Schedule;
+    use mcrs_engine_store::StoreOutput;
+    use mcrs_minecraft_engine_world::block_update::BlockPlaced;
+    use mcrs_minecraft_engine_world::loading_rings::LOADING_RINGS;
+    use mcrs_minecraft_engine_world::world::dimension::Dimension;
+    use mcrs_minecraft_engine_world::world::storage::column::{ColumnSections, ColumnSlot};
+    use mcrs_minecraft_heightmap::ColumnHeightmapSet;
+
+    use super::*;
+    use crate::advance_production::advance_production;
+    use crate::column_production::Lights;
+    use crate::column_store::ReadFrom;
+    use crate::heightmap::PendingColumnHeightmaps;
+    use crate::stored_columns_landing::{PendingColumnFacts, land_stored_columns};
+
+    #[test]
+    fn a_fetching_column_that_nothing_produces_streams_again_when_the_dimension_loads_it() {
+        let ticket = ColumnPos::new(0, 0);
+        let lit = ColumnPos::new(1, 0);
+        let outer = ColumnPos::new(LOADING_RINGS, 0);
+        let far = ColumnPos::new(40, 0);
+        let mut store = ColumnStoreLink::new(None);
+        let mut production = ColumnProduction::default();
+        let mut streams = ColumnStreams::default();
+        for column in [lit, outer, far] {
+            streams.subscribed.insert(column);
+            streams.set(column, Pending::Fetching);
+            production.want(column, &store);
+        }
+        production.move_wanted(None, &mut store, Lights::No, &mut Vec::new());
+        let mut world = World::new();
+        world.insert_resource(store);
+        world.insert_resource(production);
+        let dim = world.spawn((streams, ColumnLoading::bounded(0..=0))).id();
+        let mut schedule = Schedule::default();
+        schedule.add_systems((requeue_unwanted_loaded_columns, raise_wanted_columns).chain());
+        schedule.run(&mut world);
+
+        let Some(mut loading) = world.get_mut::<ColumnLoading>(dim) else {
+            panic!("the dimension keeps its loading area");
+        };
+        loading.add_ticket(ticket);
+        schedule.run(&mut world);
+
+        let Some(streams) = world.get::<ColumnStreams>(dim) else {
+            panic!("the dimension keeps its streams");
+        };
+        let production = world.resource::<ColumnProduction>();
+        assert_eq!(streams.state(lit), Some(Pending::Awaiting));
+        assert!(!production.wants(lit));
+        assert_eq!(streams.state(outer), Some(Pending::Fetching));
+        assert!(
+            production.wants(outer),
+            "a loaded column outside the lit area comes from the dimension through production"
+        );
+        assert_eq!(streams.state(far), Some(Pending::Fetching));
+        assert!(
+            !production.wants(far),
+            "a column outside the loaded area stays out of production"
+        );
+    }
+
+    #[test]
+    fn a_ticket_column_that_waits_for_a_failed_neighbour_asks_the_generator_once() {
+        let waiting = ColumnPos::new(LOADING_RINGS, 0);
+        let outside: Vec<ColumnPos> = (-1..=1)
+            .map(|z| ColumnPos::new(LOADING_RINGS + 1, z))
+            .collect();
+        let mut world = World::new();
+        MessageRegistry::register_message::<BlockPlaced>(&mut world);
+        MessageRegistry::register_message::<SectionStageChanged>(&mut world);
+        world.init_resource::<PendingColumnHeightmaps>();
+        world.init_resource::<PendingColumnFacts>();
+        world.insert_resource(LightGated);
+        let mut store = ColumnStoreLink::new(None);
+        store.generate_through_world();
+        world.insert_resource(store);
+        world.insert_resource(ColumnProduction::default());
+        let column = world
+            .spawn((ColumnSections::new(0, 0), ColumnHeightmapSet::new(16, 0)))
+            .id();
+        let mut index = ColumnIndex::default();
+        index.insert(
+            waiting,
+            ColumnSlot {
+                entity: column,
+                section_count: 0,
+            },
+        );
+        let mut loading = ColumnLoading::bounded(0..=0);
+        loading.add_ticket(ColumnPos::new(0, 0));
+        let mut streams = ColumnStreams::default();
+        streams.subscribed.insert(waiting);
+        streams.set(waiting, Pending::Queued);
+        world.spawn((
+            Dimension,
+            SectionIndex::new(),
+            index,
+            DimensionTypeConfig::new(0, 16),
+            loading,
+            streams,
+        ));
+        world.spawn(SentChunkView(Some(ChunkTrackingView::new(
+            SectionPos::new(LOADING_RINGS, 0, 0),
+            4,
+            4,
+        ))));
+        let mut schedule = Schedule::default();
+        schedule.add_systems(
+            (
+                land_stored_columns,
+                requeue_unwanted_loaded_columns.run_if(columns_dropped),
+                raise_wanted_columns.run_if(columns_queued),
+                advance_production,
+            )
+                .chain(),
+        );
+        let mut asks = Vec::new();
+        let mut asked: FxHashMap<ColumnPos, usize> = FxHashMap::default();
+        for _ in 0..12 {
+            schedule.run(&mut world);
+            let mut store = world.resource_mut::<ColumnStoreLink>();
+            let mut answers = Vec::new();
+            for &column in &outside {
+                if store
+                    .read_of(column)
+                    .is_some_and(|read| read.from == ReadFrom::Store)
+                {
+                    answers.push(StoreOutput::Missing { key: column });
+                }
+            }
+            store.take_generation_asks(&mut asks);
+            for ask in asks.drain(..) {
+                *asked.entry(ask.column).or_default() += 1;
+                answers.push(StoreOutput::Failed { key: ask.column });
+            }
+            store.receive(answers);
+        }
+
+        for column in &outside {
+            assert_eq!(
+                asked.get(column).copied(),
+                Some(1),
+                "a failed neighbour of {column:?} is generated once while a ticket holds the waiting column"
+            );
+        }
+        assert!(
+            world.resource::<ColumnProduction>().wants(waiting),
+            "the waiting column stays unsent"
+        );
     }
 }

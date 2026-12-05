@@ -13,7 +13,7 @@ use mcrs_minecraft_engine_world::entity::player::Player;
 use mcrs_minecraft_engine_world::world::lifecycle::trace::{ColumnTraceLog, TraceEvent};
 use mcrs_minecraft_engine_world::world::storage::column::ColumnPosComponent;
 use mcrs_minecraft_environment::WorldClocks;
-use mcrs_voxel::{ColumnPos, SectionPos};
+use mcrs_voxel::SectionPos;
 
 use crate::cell_mail;
 use crate::cell_mail::{CellInbox, CellMail};
@@ -25,7 +25,7 @@ use crate::player_roster::{ForeignPlayers, OwnPlayers, RosterRow};
 use crate::to_muxer::ClientOutput;
 use mcrs_minecraft_engine_columns::{
     ColumnProduction, ColumnRequests, ColumnStoreInput, ColumnStoreLink, ColumnStoreOutput,
-    RemoteTicket,
+    GenerationWant, RemoteTicket,
 };
 use mcrs_minecraft_engine_player::OrderedPlayer;
 use mcrs_minecraft_engine_player::{Departure, PlayerTransfer};
@@ -72,6 +72,7 @@ pub struct DimInput {
     pub(crate) column_requests: Vec<ColumnRequest>,
     pub(crate) cell_mail: CellMail,
     pub(crate) store_answers: Vec<ColumnStoreOutput>,
+    pub(crate) generated_answers: Vec<ColumnStoreOutput>,
 }
 
 #[derive(Default)]
@@ -88,7 +89,7 @@ pub struct DimOutput {
     pub(crate) server_edits: Vec<ServerEdit>,
     pub(crate) cell_mail: CellMail,
     pub(crate) store_inputs: Vec<ColumnStoreInput>,
-    pub(crate) generation_asks: Vec<ColumnPos>,
+    pub(crate) generation_asks: Vec<GenerationWant>,
     pub(crate) player_save_failed: bool,
 }
 
@@ -233,6 +234,11 @@ fn apply_input(world: &mut World, _tick: Tick, input: DimInput) {
     {
         store.receive(input.store_answers);
     }
+    if !input.generated_answers.is_empty()
+        && let Some(mut store) = world.get_resource_mut::<ColumnStoreLink>()
+    {
+        store.receive_generated(input.generated_answers);
+    }
 }
 
 fn take_output(world: &mut World) -> DimOutput {
@@ -365,6 +371,7 @@ mod tests {
             column_requests: Vec::new(),
             cell_mail: CellMail::default(),
             store_answers: Vec::new(),
+            generated_answers: Vec::new(),
         }
     }
 

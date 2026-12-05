@@ -6,4 +6,5 @@ pub enum StoreOutput<K, C> {
     Provisional { key: K, chunk: C },
     Missing { key: K },
     Unreadable { key: K },
+    Failed { key: K },
 }

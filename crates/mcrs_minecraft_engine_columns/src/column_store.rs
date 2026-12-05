@@ -1,3 +1,5 @@
+use std::collections::VecDeque;
+use std::collections::hash_map::Entry;
 use std::vec;
 
 use bevy_app::{App, FixedUpdate, Last, Plugin};
@@ -27,6 +29,9 @@ use crate::column_asks::{
     ColumnAnswer, ColumnAsk, ColumnHold, ColumnOrigin, Hold, OtherColumns, OwnerReply,
     answer_column_asks, column_asks_pending,
 };
+use crate::column_generation::{
+    GenerationAnswer, GenerationOutcome, GenerationPin, GenerationWant,
+};
 use crate::column_light::ColdStageLandSet;
 use crate::column_production::ColumnProduction;
 use crate::column_store_mail::ColumnStoreMail;
@@ -48,6 +53,25 @@ pub type ColumnStoreInput = StoreInput<ColumnPos, StoredColumn>;
 
 pub type ColumnStoreOutput = StoreOutput<ColumnPos, StoredColumn>;
 
+impl From<GenerationAnswer> for ColumnStoreOutput {
+    fn from(answer: GenerationAnswer) -> Self {
+        let key = answer.column;
+        match answer.outcome {
+            GenerationOutcome::Generated(chunk) => StoreOutput::Found {
+                key,
+                chunk: VersionedChunk {
+                    version: ChunkVersion::default(),
+                    chunk: *chunk,
+                },
+            },
+            GenerationOutcome::Missing => StoreOutput::Missing { key },
+            GenerationOutcome::Failed => StoreOutput::Failed { key },
+        }
+    }
+}
+
+pub(crate) const GET_WINDOW: usize = 64;
+
 pub struct ColumnStorePlugin {
     owned: Option<OwnedColumns>,
 }
@@ -67,7 +91,7 @@ pub struct ColumnStoreLink {
     written: ChunkVersion,
     pub(crate) reads: FxHashMap<ColumnPos, ColumnRead>,
     pub(crate) viewed: Vec<ViewedColumn>,
-    pub(crate) fetched: Vec<FetchedColumn>,
+    pub(crate) fetched: VecDeque<FetchedColumn>,
     written_columns: FxHashMap<ColumnPos, ChunkVersion>,
     others: OtherColumns,
     asked: Vec<ColumnAsk>,
@@ -75,9 +99,14 @@ pub struct ColumnStoreLink {
     out_answers: Vec<ColumnAnswer>,
     out_holds: Vec<ColumnHold>,
     generation: Generation,
-    generation_asks: Vec<ColumnPos>,
+    generation_asks: Vec<GenerationWant>,
     provisional: FxHashSet<ColumnPos>,
     interest_checks: Vec<ColumnPos>,
+    refused: FxHashMap<ColumnPos, Vec<Entity>>,
+    written_checks: Vec<ColumnPos>,
+    waiting_gets: VecDeque<ColumnPos>,
+    gets_by_column: FxHashMap<ColumnPos, u32>,
+    gets_in_flight: usize,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -92,6 +121,25 @@ pub(crate) struct ColumnRead {
     pub(crate) produced: Produced,
     pub(crate) at_least: ChunkVersion,
     pub(crate) from: ReadFrom,
+    get: GetTurn,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GetTurn {
+    Sent,
+    Waiting,
+}
+
+impl ColumnRead {
+    fn new() -> Self {
+        Self {
+            sections: Vec::new(),
+            produced: Produced::No,
+            at_least: ChunkVersion::default(),
+            from: ReadFrom::Store,
+            get: GetTurn::Sent,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,7 +195,7 @@ impl ColumnStoreLink {
         self.generation == Generation::World
     }
 
-    pub fn take_generation_asks(&mut self, out: &mut Vec<ColumnPos>) {
+    pub fn take_generation_asks(&mut self, out: &mut Vec<GenerationWant>) {
         out.append(&mut self.generation_asks);
     }
 
@@ -159,7 +207,12 @@ impl ColumnStoreLink {
             return false;
         };
         read.from = ReadFrom::Generation;
-        self.generation_asks.push(column);
+        let pin = if read.sections.is_empty() {
+            GenerationPin::View
+        } else {
+            GenerationPin::Ticket
+        };
+        self.generation_asks.push(GenerationWant { column, pin });
         true
     }
 
@@ -186,6 +239,7 @@ impl ColumnStoreLink {
             && self.out_holds.is_empty()
             && self.generation_asks.is_empty()
             && self.interest_checks.is_empty()
+            && self.written_checks.is_empty()
     }
 
     pub(crate) fn report(&mut self, hold: ColumnHold) {
@@ -234,7 +288,7 @@ impl ColumnStoreLink {
                     chunk: *chunk,
                 },
             }),
-            OwnerReply::NotHeld => self.sent.push(StoreInput::Get { key }),
+            OwnerReply::NotHeld => self.get_from_store(key),
         }
     }
 
@@ -253,12 +307,82 @@ impl ColumnStoreLink {
     }
 
     pub fn receive(&mut self, answers: Vec<ColumnStoreOutput>) {
+        for answer in &answers {
+            let (StoreOutput::Found { key, .. }
+            | StoreOutput::Provisional { key, .. }
+            | StoreOutput::Missing { key }
+            | StoreOutput::Unreadable { key }
+            | StoreOutput::Failed { key }) = answer;
+            self.note_answered(*key);
+        }
         self.answers.extend(answers);
+        self.send_waiting_gets();
+    }
+
+    pub fn receive_generated(&mut self, answers: Vec<ColumnStoreOutput>) {
+        self.answers.extend(answers);
+    }
+
+    fn note_answered(&mut self, column: ColumnPos) {
+        let Some(gets) = self.gets_by_column.get_mut(&column) else {
+            return;
+        };
+        *gets = gets.saturating_sub(1);
+        if *gets == 0 {
+            self.gets_by_column.remove(&column);
+        }
+        self.gets_in_flight = self.gets_in_flight.saturating_sub(1);
+    }
+
+    fn get_from_store(&mut self, column: ColumnPos) {
+        if self
+            .reads
+            .get(&column)
+            .is_some_and(|read| read.get == GetTurn::Waiting)
+        {
+            return;
+        }
+        let turn = if self.gets_in_flight < GET_WINDOW {
+            self.send_get(column);
+            GetTurn::Sent
+        } else {
+            self.waiting_gets.push_back(column);
+            GetTurn::Waiting
+        };
+        if let Some(read) = self.reads.get_mut(&column) {
+            read.get = turn;
+        }
+    }
+
+    fn send_get(&mut self, column: ColumnPos) {
+        self.sent.push(StoreInput::Get { key: column });
+        let gets = self.gets_by_column.entry(column).or_default();
+        *gets = gets.saturating_add(1);
+        self.gets_in_flight = self.gets_in_flight.saturating_add(1);
+    }
+
+    fn send_waiting_gets(&mut self) {
+        while self.gets_in_flight < GET_WINDOW {
+            let Some(column) = self.waiting_gets.pop_front() else {
+                return;
+            };
+            let Some(read) = self.reads.get_mut(&column) else {
+                continue;
+            };
+            if read.get != GetTurn::Waiting {
+                continue;
+            }
+            read.get = GetTurn::Sent;
+            self.send_get(column);
+        }
     }
 
     pub(crate) fn put(&mut self, column: ColumnPos, chunk: StoredColumn) {
         self.written = self.written.next();
         self.written_columns.insert(column, self.written);
+        if self.generates() {
+            self.written_checks.push(column);
+        }
         self.report(ColumnHold {
             column,
             hold: Hold::Written,
@@ -273,7 +397,7 @@ impl ColumnStoreLink {
         if let Some(read) = self.reads.get_mut(&column) {
             read.at_least = self.written;
             read.from = ReadFrom::Store;
-            self.sent.push(StoreInput::Get { key: column });
+            self.get_from_store(column);
         }
     }
 
@@ -294,6 +418,13 @@ impl ColumnStoreLink {
         if self.provisional.contains(&column) {
             self.interest_checks.push(column);
         }
+        self.check_written(column);
+    }
+
+    pub(crate) fn check_written(&mut self, column: ColumnPos) {
+        if self.generates() && self.written_columns.contains_key(&column) {
+            self.written_checks.push(column);
+        }
     }
 
     pub(crate) fn release_provisional(&mut self, in_interest: impl Fn(ColumnPos) -> bool) {
@@ -307,41 +438,78 @@ impl ColumnStoreLink {
         }
     }
 
+    pub(crate) fn release_written(&mut self, in_use: impl Fn(ColumnPos) -> bool) {
+        for column in self.written_checks.drain(..) {
+            if !self.reads.contains_key(&column) && !in_use(column) {
+                self.written_columns.remove(&column);
+            }
+        }
+    }
+
     pub(crate) fn put_lit(&mut self, column: ColumnPos, chunk: VersionedChunk<StoredColumn>) {
-        self.sent.push(StoreInput::Put { key: column, chunk });
+        if owned_columns::owns(self.owned.as_ref(), column) {
+            self.sent.push(StoreInput::Put { key: column, chunk });
+        }
     }
 
     pub(crate) fn settle(&mut self, column: ColumnPos, chunk: StoredColumn) {
         self.sent.push(StoreInput::Settle { key: column, chunk });
     }
 
+    pub(crate) fn refuse(&mut self, column: ColumnPos, sections: Vec<Entity>) {
+        if !sections.is_empty() {
+            self.refused.insert(column, sections);
+        }
+    }
+
+    pub(crate) fn refuses(&mut self, column: ColumnPos, section: Entity) -> bool {
+        let Some(held) = self.refused.get_mut(&column) else {
+            return false;
+        };
+        if !held.contains(&section) {
+            held.push(section);
+        }
+        true
+    }
+
+    pub(crate) fn is_refused(&self, column: ColumnPos) -> bool {
+        self.refused.contains_key(&column)
+    }
+
+    pub(crate) fn release_refused(&mut self, column: ColumnPos, section: Entity) {
+        let Some(held) = self.refused.get_mut(&column) else {
+            return;
+        };
+        held.retain(|&kept| kept != section);
+        if held.is_empty() {
+            self.refused.remove(&column);
+        }
+    }
+
     fn read(&mut self, column: ColumnPos) -> &mut ColumnRead {
-        let origin = self.origin(column);
-        self.reads.entry(column).or_insert_with(|| {
-            let from = match (self.owned, origin, self.generation) {
-                (Some(owned), ColumnOrigin::Owner, _) => {
-                    self.out_asks.push(ColumnAsk {
-                        from: owned.index(),
-                        column,
-                    });
-                    ReadFrom::Store
-                }
-                _ => {
-                    self.sent.push(StoreInput::Get { key: column });
-                    ReadFrom::Store
-                }
-            };
-            ColumnRead {
-                sections: Vec::new(),
-                produced: Produced::No,
-                at_least: ChunkVersion::default(),
-                from,
+        if let Entry::Vacant(vacant) = self.reads.entry(column) {
+            vacant.insert(ColumnRead::new());
+            match (self.owned, self.origin(column)) {
+                (Some(owned), ColumnOrigin::Owner) => self.out_asks.push(ColumnAsk {
+                    from: owned.index(),
+                    column,
+                }),
+                _ => self.get_from_store(column),
             }
-        })
+        }
+        self.reads.entry(column).or_insert_with(ColumnRead::new)
     }
 
     pub(crate) fn take(&mut self, column: ColumnPos, section: Entity) {
-        self.read(column).sections.push(section);
+        let read = self.read(column);
+        let pins = read.from == ReadFrom::Generation && read.sections.is_empty();
+        read.sections.push(section);
+        if pins {
+            self.generation_asks.push(GenerationWant {
+                column,
+                pin: GenerationPin::Ticket,
+            });
+        }
     }
 
     pub(crate) fn fetch(&mut self, column: ColumnPos) {
@@ -356,8 +524,20 @@ impl ColumnStoreLink {
         self.viewed.drain(..)
     }
 
-    pub(crate) fn take_fetched(&mut self) -> vec::Drain<'_, FetchedColumn> {
-        self.fetched.drain(..)
+    pub(crate) fn next_fetched(&mut self) -> Option<FetchedColumn> {
+        self.fetched.pop_front()
+    }
+
+    pub(crate) fn read_of(&self, column: ColumnPos) -> Option<&ColumnRead> {
+        self.reads.get(&column)
+    }
+
+    pub(crate) fn take_read(&mut self, column: ColumnPos) -> Option<ColumnRead> {
+        self.reads.remove(&column)
+    }
+
+    pub(crate) fn push_fetched(&mut self, column: ColumnPos, answer: FetchedAnswer) {
+        self.fetched.push_back(FetchedColumn { column, answer });
     }
 }
 
@@ -473,8 +653,12 @@ impl Plugin for ColumnStorePlugin {
 mod tests {
     use super::*;
     use bevy_ecs::entity::Entity;
+    use core::num::NonZeroU32;
     use mcrs_engine_cell::CellIndex;
     use mcrs_minecraft_engine_world::entity::player::chunk_view::ChunkTrackingView;
+    use mcrs_minecraft_engine_world::owned_columns::region_partition;
+
+    use crate::stored_columns_landing::tests::empty_column;
     use mcrs_voxel::SectionPos;
 
     #[test]
@@ -570,5 +754,94 @@ mod tests {
 
         link.release_provisional(|column| production.is_viewed(column));
         assert_eq!(releases(&mut link), [left]);
+    }
+
+    #[test]
+    fn a_section_that_joins_a_view_read_in_generation_pins_the_column_by_its_ticket() {
+        let column = ColumnPos::new(3, 4);
+        let mut link = ColumnStoreLink::new(None);
+        link.generate_through_world();
+        link.fetch(column);
+        assert!(
+            link.read_generated(column),
+            "the view read goes to generation"
+        );
+        let mut asks = Vec::new();
+        link.take_generation_asks(&mut asks);
+        assert_eq!(
+            asks,
+            [GenerationWant {
+                column,
+                pin: GenerationPin::View
+            }]
+        );
+
+        asks.clear();
+        link.take(column, Entity::PLACEHOLDER);
+        link.take(column, Entity::PLACEHOLDER);
+        link.take_generation_asks(&mut asks);
+        assert_eq!(
+            asks,
+            [GenerationWant {
+                column,
+                pin: GenerationPin::Ticket
+            }],
+            "the first section raises the pin once"
+        );
+    }
+
+    #[test]
+    fn a_generated_answer_frees_no_disk_read_slot() {
+        let mut link = ColumnStoreLink::new(None);
+        let columns: Vec<ColumnPos> = (0..=i32::try_from(GET_WINDOW).expect("a small window"))
+            .map(|x| ColumnPos::new(x, 0))
+            .collect();
+        for &column in &columns {
+            link.take(column, Entity::PLACEHOLDER);
+        }
+        let mut sent = Vec::new();
+        link.take_sent(&mut sent);
+        assert_eq!(sent.len(), GET_WINDOW, "the last read waits for a slot");
+
+        link.receive_generated(vec![StoreOutput::Missing { key: columns[0] }]);
+        sent.clear();
+        link.take_sent(&mut sent);
+        assert!(
+            sent.is_empty(),
+            "the disk read of the column is still in flight"
+        );
+
+        link.receive(vec![StoreOutput::Missing { key: columns[0] }]);
+        link.take_sent(&mut sent);
+        assert!(
+            matches!(sent.as_slice(), [StoreInput::Get { key }] if Some(key) == columns.last()),
+            "the disk answer frees the slot for the waiting read"
+        );
+    }
+
+    #[test]
+    fn only_the_owner_writes_a_relit_column_back() {
+        let column = ColumnPos::new(0, 0);
+        let partition = region_partition(NonZeroU32::new(2).expect("two cells"));
+        for index in 0..2 {
+            let owned = OwnedColumns::new(partition, CellIndex(index));
+            let mut link = ColumnStoreLink::new(Some(owned));
+            link.put_lit(
+                column,
+                VersionedChunk {
+                    version: ChunkVersion::default(),
+                    chunk: empty_column(),
+                },
+            );
+            let mut sent = Vec::new();
+            link.take_sent(&mut sent);
+            let put = matches!(sent.as_slice(), [StoreInput::Put { key, .. }] if *key == column);
+            assert_eq!(
+                put,
+                owned.owns(column),
+                "cell {index} owns {}",
+                owned.owns(column)
+            );
+        }
     }
 }
