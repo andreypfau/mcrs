@@ -371,7 +371,7 @@ pub(crate) mod tests {
 
     use mcrs_minecraft_resource::ResourceLocationBuf;
 
-    use crate::column_generation::{GenerationWant, Pin};
+    use crate::column_generation::{GenerationPin, GenerationWant};
     use bevy_ecs::message::{MessageRegistry, Messages};
     use bevy_ecs::system::RunSystemOnce;
     use bevy_ecs::world::World;
@@ -619,7 +619,7 @@ pub(crate) mod tests {
             asks,
             [GenerationWant {
                 column,
-                pin: Pin::Ticket
+                pin: GenerationPin::Ticket
             }],
             "a column read for its sections goes to the world generator pinned by its ticket"
         );

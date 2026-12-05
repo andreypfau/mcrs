@@ -6,7 +6,7 @@ use mcrs_minecraft_anvil::{ChunkStructures, SavedPiece};
 use mcrs_minecraft_biome::Biome;
 use mcrs_minecraft_biome::source::MultiNoiseBiomeSource;
 use mcrs_minecraft_chunk::VoxelId;
-use mcrs_minecraft_engine_columns::{GenerationAnswer, GenerationOutcome, Pin};
+use mcrs_minecraft_engine_columns::{GenerationAnswer, GenerationOutcome, GenerationPin};
 use mcrs_minecraft_engine_world::entity::player::chunk_view::ChunkTrackingView;
 use mcrs_minecraft_engine_world::palette::ChunkBlocks;
 use mcrs_minecraft_region_disk::stored_column::StoredColumn;
@@ -610,7 +610,7 @@ fn want(link: &mut Link<GenerationStage>, col: ColumnPos) {
 fn view_want(column: ColumnPos) -> GenerationInput {
     GenerationInput::Want {
         column,
-        pin: Pin::View,
+        pin: GenerationPin::View,
     }
 }
 
@@ -859,7 +859,7 @@ fn a_column_pinned_by_a_ticket_is_generated_while_a_view_crosses_the_abandon_lin
         end.receive(view_want(col));
         end.receive(GenerationInput::Want {
             column: col,
-            pin: Pin::Ticket,
+            pin: GenerationPin::Ticket,
         });
         let reach = end.stage().fill_reach();
         let mut staged: BTreeMap<ColumnPos, Stage> = BTreeMap::new();

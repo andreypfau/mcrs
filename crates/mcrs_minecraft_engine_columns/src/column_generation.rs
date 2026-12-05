@@ -5,7 +5,7 @@ use mcrs_voxel::ColumnPos;
 use mcrs_minecraft_region_disk::stored_column::StoredColumn;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Pin {
+pub enum GenerationPin {
     View,
     Ticket,
 }
@@ -13,7 +13,7 @@ pub enum Pin {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GenerationWant {
     pub column: ColumnPos,
-    pub pin: Pin,
+    pub pin: GenerationPin,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,7 +21,7 @@ pub struct GenerationAsk {
     pub label: Entity,
     pub cell: CellId,
     pub column: ColumnPos,
-    pub pin: Pin,
+    pub pin: GenerationPin,
 }
 
 #[derive(Clone, Debug)]

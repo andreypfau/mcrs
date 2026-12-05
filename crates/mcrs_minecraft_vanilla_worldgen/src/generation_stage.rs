@@ -1,7 +1,7 @@
 use bevy_tasks::{Task, TaskPool, TaskPoolBuilder};
 use mcrs_engine_link::{InFlight, Step, TaskOutcome};
 use mcrs_minecraft_anvil::{ChunkStructures, StructureStart};
-use mcrs_minecraft_engine_columns::{GenerationAnswer, GenerationOutcome, Pin};
+use mcrs_minecraft_engine_columns::{GenerationAnswer, GenerationOutcome, GenerationPin};
 use mcrs_minecraft_engine_world::aoi::min_column_distance;
 use mcrs_minecraft_engine_world::entity::player::chunk_view::ChunkTrackingView;
 use mcrs_minecraft_engine_world::loading_rings::LOADING_RINGS;
@@ -217,8 +217,8 @@ impl GenerationStage {
         self.forgotten.push(col);
     }
 
-    fn want(&mut self, col: ColumnPos, pin: Pin) {
-        if pin == Pin::Ticket {
+    fn want(&mut self, col: ColumnPos, pin: GenerationPin) {
+        if pin == GenerationPin::Ticket {
             self.pinned.insert(col);
         }
         if self.priority_index.contains_key(&col) {

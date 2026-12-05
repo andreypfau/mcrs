@@ -29,7 +29,9 @@ use crate::column_asks::{
     ColumnAnswer, ColumnAsk, ColumnHold, ColumnOrigin, Hold, OtherColumns, OwnerReply,
     answer_column_asks, column_asks_pending,
 };
-use crate::column_generation::{GenerationAnswer, GenerationOutcome, GenerationWant, Pin};
+use crate::column_generation::{
+    GenerationAnswer, GenerationOutcome, GenerationPin, GenerationWant,
+};
 use crate::column_light::ColdStageLandSet;
 use crate::column_production::ColumnProduction;
 use crate::column_store_mail::ColumnStoreMail;
@@ -206,9 +208,9 @@ impl ColumnStoreLink {
         };
         read.from = ReadFrom::Generation;
         let pin = if read.sections.is_empty() {
-            Pin::View
+            GenerationPin::View
         } else {
-            Pin::Ticket
+            GenerationPin::Ticket
         };
         self.generation_asks.push(GenerationWant { column, pin });
         true
@@ -505,7 +507,7 @@ impl ColumnStoreLink {
         if pins {
             self.generation_asks.push(GenerationWant {
                 column,
-                pin: Pin::Ticket,
+                pin: GenerationPin::Ticket,
             });
         }
     }
@@ -770,7 +772,7 @@ mod tests {
             asks,
             [GenerationWant {
                 column,
-                pin: Pin::View
+                pin: GenerationPin::View
             }]
         );
 
@@ -782,7 +784,7 @@ mod tests {
             asks,
             [GenerationWant {
                 column,
-                pin: Pin::Ticket
+                pin: GenerationPin::Ticket
             }],
             "the first section raises the pin once"
         );

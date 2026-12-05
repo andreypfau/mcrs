@@ -8,7 +8,7 @@ use bevy_ecs::system::{Local, Res, ResMut};
 use bevy_ecs::world::World;
 use mcrs_engine_cell::CellId;
 use mcrs_engine_link::{Link, Placement};
-use mcrs_minecraft_engine_columns::{ForeignViews, GenerationAnswer, Pin};
+use mcrs_minecraft_engine_columns::{ForeignViews, GenerationAnswer, GenerationPin};
 use mcrs_minecraft_engine_host::DimCells;
 
 use mcrs_minecraft_engine_world::world::dimension_builders::DimensionBuild;
@@ -42,7 +42,7 @@ struct WorldStage {
 
 struct Askers {
     cells: Vec<CellId>,
-    pin: Pin,
+    pin: GenerationPin,
 }
 
 impl WorldGeneration {
@@ -61,7 +61,7 @@ impl WorldGeneration {
 }
 
 impl WorldStage {
-    fn ask(&mut self, cell: CellId, column: ColumnPos, pin: Pin) {
+    fn ask(&mut self, cell: CellId, column: ColumnPos, pin: GenerationPin) {
         let askers = self.askers.entry(column).or_insert(Askers {
             cells: Vec::new(),
             pin,
