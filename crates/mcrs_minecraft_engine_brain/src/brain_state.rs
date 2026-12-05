@@ -8,7 +8,7 @@ use mcrs_minecraft_mob_control::LookDefaults;
 use mcrs_minecraft_mob_control::MobControl;
 use mcrs_minecraft_mob_control::Rotations;
 
-#[derive(Component, Clone, Copy, Debug, PartialEq)]
+#[derive(Component, Clone, Debug, PartialEq)]
 pub struct BrainState {
     pub kind: &'static EntityTypeData,
     pub rules: &'static BrainRules,

@@ -71,8 +71,8 @@ document states what they compute.
 - **Move operation**: the state of the move control: `wait`, `move_to`, `strafe` or `jump`.
 - **Mob speed**: the f32 value that the move control sets last. The walker tick uses it as the
   speed of PHY-GRV-010.
-- **Temporary position**: the point `(x, floor(y + 0.5), z)` of a mob that a navigation on the
-  ground uses for its checks (PATH-FOL-001).
+- **Temporary position**: the point of a mob that a navigation on the ground uses for its checks
+  (PATH-FOL-001).
 - **Navigating mob**: a mob whose navigation has a path that is not done.
 
 ### 0.2 Provenance
@@ -559,9 +559,14 @@ the reach range, the speed modifier, and optionally `L` and the node multiplier.
 point, a set of block targets or an entity. PATH-REQ-004 reads the kind. A request of a mob on the
 ground does these steps:
 
-1. For a single block target: if the column of the target is not loaded, give no path. Else adjust
-   the target with PATH-REQ-002. A request for an entity uses the block position of the entity as
-   a block target.
+1. For a request for a point or for an entity that gives no `L` of its own: if the column of the
+   target is not loaded, give no path. Else adjust the target with PATH-REQ-002. A request for an
+   entity uses the block position of the entity as a block target. A recompute (PATH-RCP-002) is
+   such a request.
+
+   A request that gives its own `L` skips this step. The search then uses the block position of
+   the target with no change, also when its column is not loaded. A request for a set of block
+   targets also skips this step, also for a set of one position.
 2. Give no path when the set of targets is empty, the mob is below the lowest `y` of the
    dimension, or the mob cannot update a path. A mob on the ground can update a path when its
    on-ground flag is true, it is in a liquid, or it is a passenger.
@@ -581,9 +586,11 @@ egg goal asks again after 40 ticks, so the summoned piglin starts to walk at tic
 block target `p` in this way, unless the mob can path to targets below the surface:
 
 1. If `p` is air, go down from `p.y - 1` while the block is air. If a block that is not air is found
-   above the lowest `y`, the target is the block above it. Stop.
-2. Else (all air down to the lowest `y`), go up from `p.y + 1` while the block is air, up to the
-   highest `y`. Let `p` be the first position that is not air.
+   at or above the lowest `y`, the target is the block above it. Stop.
+2. Else (all air down to and at the lowest `y`), go up from `p.y + 1` while the block is air, up
+   to the highest `y`. Let `p` be the first position that is not air. When each block up to the
+   highest `y` is air, `p` is the position one above the highest `y`. A position above the highest
+   `y` is air, so step 3 gives that position as the target.
 3. If `p` is not solid (`block-support.md`, SUP-SOLID-001), the target is `p`.
 4. Else go up from `p.y + 1` while the block is solid. The target is the first
    position that is not solid.
@@ -609,9 +616,11 @@ from a request in this way:
    A result of no path includes each early stop of PATH-REQ-001, steps 1 and 2.
 2. If the result comes from a search, apply the cauldron rule to each node in order: when the
    node is at a block of the tag `cauldrons`, compare its old `y` with the `y` of the next node.
-   Move the node up by 1. When the old `y` is not less than the `y` of the next node, the next
-   node also takes the `y` of the moved node. A request that gives the current path
-   (PATH-REQ-001, step 3) skips this step.
+   Move the node up by 1. When the old `y` is not less than the `y` of the next node, a copy of
+   the moved node replaces the next node. The copy has the `x` and the `z` of the next node, and
+   the `y` and each other field (PATH-SRC-002) of the moved node. Thus the next node also gets
+   the path type and the malus of the moved node, and the corner rule of PATH-FOL-002 reads that
+   path type. A request that gives the current path (PATH-REQ-001, step 3) skips this step.
 3. If the result is done (its next node index is the node count, also for 0 nodes), the navigation
    drops its path. Stop.
 4. The path changes when the navigation has no unfinished path, or when the node positions of the
@@ -651,6 +660,17 @@ follower runs in each tick in step 4 of AIT-VAN-001. It counts its ticks. It doe
    - the on-ground flag is false;
    - the block `x` and the block `z` of the mob equal those of the point of the next node.
 5. If the path is not done, give the move control the wanted position (PATH-FOL-005).
+
+The temporary position is `(x, ty, z)`, with the `x` and the `z` of the mob. `ty` comes from
+these cases:
+
+- When `can_float` is true and the mob is in a fluid of the tag `entity_floatable`, look at the
+  column of the mob block position, from the mob block `y` up. `ty` is the first `y` whose block
+  has no fluid of the tag. When each block from the mob block `y` to the mob block `y` plus 16 has
+  a fluid of the tag, `ty` is the mob block `y`.
+- Else `ty = floor(y + 0.5)`.
+
+The first case comes from the reference only. No experiment covers it.
 
 The point of a node is `(x + k × 0.5, y, z + k × 0.5)`, where `k = int(width + 1.0F)`. For a width
 less than 1, the point is the bottom centre of the node.
