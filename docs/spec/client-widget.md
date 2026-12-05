@@ -236,7 +236,7 @@ Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
      units.
   6. In a world, the client draws the world and then the HUD before the background of the
      screen. Each background of this rule and of WID-SCR-008 draws over them. The exception is
-     the level loading screen: the HUD does not draw (WID-SCR-008).
+     the level loading screen: the HUD does not draw (`client-hotbar.md`, CHB-HUD-003).
 - **Postconditions:**
   - in the vanilla resource pack, each pixel of the two textures is `40000000`. The texture
     darkens the content behind it by the alpha 64/255;
@@ -248,7 +248,8 @@ Provenance: `source_suggested`. Kind: semantic. Confidence: medium.
 Provenance: `source_suggested`; `black_box_confirmed` for the pixel values of
 `assets/minecraft/textures/gui/menu_background.png` and
 `assets/minecraft/textures/gui/inworld_menu_background.png` of the client jar (16 × 16 pixels,
-each `40000000`). Kind: layout. Confidence: medium.
+each `40000000`). `source_suggested_black_box_confirmed` for the exception of step 6, by the
+experiment of `client-hotbar.md`, CHB-HUD-003. Kind: layout. Confidence: medium.
 
 ### WID-SCR-005: Blur behind a screen
 
@@ -352,7 +353,7 @@ Provenance: `source_suggested`. Kind: layout. Confidence: medium.
 | Error screen of the saves folder | a vertical gradient from `FF402020` to `FF501010`; no panorama, no blur, no menu background texture | — | `client-world-screens.md`, WORLD-LIST-007 |
 | Connect screen, disconnected screen | default | — | `client-title-screen.md`, TITLE-PAN-004, step 5 |
 | Message screen | the panorama, the blur, `menu_background.png` | the panorama, the blur, `inworld_menu_background.png`; the panorama covers the world | TITLE-PAN-004, step 3 |
-| Level loading screen, not for a portal | as the message screen | as the message screen; the HUD does not draw | TITLE-PAN-004, step 4 |
+| Level loading screen with the panorama | as the message screen | as the message screen; the HUD does not draw | TITLE-PAN-004, step 4 |
 | Pause screen with its menu | — | default | `client-menu.md`, MENU-PAUSE-001 |
 | Pause screen with no menu | — | no background; the world and the HUD show unchanged | `client-menu.md`, MENU-PAUSE-008 |
 | Death screen, and the confirmation of its title screen button | — | a vertical gradient from `60500000` to `A0803030`; no blur, no menu background texture | `player-death.md`, PLD-SCR-004 |
@@ -365,8 +366,9 @@ Provenance: `source_suggested`. Kind: layout. Confidence: medium.
 - **Edge cases:**
   - the death gradient has the alpha `60` at the top and `A0` at the bottom. Thus the world
     is more red and more dark at the bottom of the window;
-  - a level loading screen for a nether portal or an end portal draws an image of the portal
-    over the full window. It is out of scope;
+  - a level loading screen after a change to or from the nether or the end draws the image of
+    a portal over the full window (`client-title-screen.md`, TITLE-PAN-004, step 4). The
+    images are out of scope;
   - the screen of the end poem and the credits is out of scope.
 
 Provenance: `source_suggested`. Kind: layout. Confidence: medium.

@@ -25,6 +25,9 @@ wheel is in `entity-physics.md`, PHY-INP-022. The selected slot and the two pack
 - **Creative flag**: as `client-block-breaking.md`, section 0.1, defines it. It is the bit 0x08 of
   the flags of `player_abilities`.
 - **HUD**: the GUI that the client draws over the world in each frame while it is in a world.
+  `client-crosshair.md`, CHR-ORD-001, items 3 to 6, lists its parts.
+- **Hidden HUD**: as `client-health-hud.md`, section 0.1, defines it.
+- **Level loading screen**: as `client-title-screen.md`, section 0.1, defines it.
 - **Hotbar keys**: the nine key bindings `key.hotbar.1` to `key.hotbar.9`. The key binding
   `key.hotbar.k` stands for the hotbar slot `k − 1`.
 - **Press**: one transition of a key binding from up to down, while no screen is open. A repeat of
@@ -64,7 +67,7 @@ Each rule that comes from the reference keeps the label `source_suggested`.
 | `CHB-MODE` | the game mode that the rules read, and a change of the game mode |
 | `CHB-KEY` | the hotbar keys |
 | `CHB-SYN` | `set_carried_item` and `set_held_slot` in the client |
-| `CHB-HUD` | the hotbar in the HUD for each game mode |
+| `CHB-HUD` | the hotbar in the HUD for each game mode, and the frames with no HUD |
 | `CHB-DEV` | intentional deviations |
 
 ### 0.4 Scope
@@ -75,6 +78,7 @@ In scope:
 - the moments when the client sends `set_carried_item`;
 - the result of a clientbound `set_held_slot` in the client;
 - which game mode draws the hotbar, and what the HUD draws in its place in spectator mode;
+- the frames in which the HUD draws no part (CHB-HUD-003);
 - the selected slot after a change of the game mode.
 
 Out of scope:
@@ -289,7 +293,8 @@ Provenance: `source_suggested`. Kind: semantic. Confidence: high.
      vanilla client sets it to 0. An implementation can keep the old value.
 - **Postconditions:** the server sends `set_held_slot` in the same tick as the `respawn` packet
   (`inventory.md`, INV-SEL-003; `dimension-change.md`, row 16 of the sequence). The level loading
-  screen covers the HUD at that time. Thus a player does not see the value of step 2.
+  screen shows at that time, and the HUD draws no hotbar (CHB-HUD-003). Thus a player does not see
+  the value of step 2.
 
 Provenance: `source_suggested`. Kind: unspecified. Confidence: medium.
 
@@ -306,10 +311,12 @@ Provenance: `source_suggested`. Kind: unspecified. Confidence: medium.
   3. the frame of the off-hand slot, when the off-hand slot does not hold the empty stack;
   4. the stack of each hotbar slot and of the off-hand slot;
   5. the selected item name, and the hotbar attack indicator, when their own rules show them.
-- **Postconditions:** the HUD reads the selected slot in each frame. A change shows in the next
-  frame.
+- **Postconditions:**
+  - The HUD reads the selected slot in each frame. A change shows in the next frame that draws the hotbar.
+  - While the level loading screen shows, the HUD draws no part of the hotbar (CHB-HUD-003).
 
-Provenance: `source_suggested`. Kind: semantic. Confidence: high.
+Provenance: `source_suggested`; `source_suggested_black_box_confirmed` for the second
+postcondition, by the experiment of CHB-HUD-003. Kind: semantic. Confidence: high.
 
 ### CHB-HUD-002: No hotbar in spectator mode
 
@@ -328,6 +335,70 @@ Provenance: `source_suggested`. Kind: semantic. Confidence: high.
     rules. This rule does not hide them.
 
 Provenance: `source_suggested`. Kind: semantic. Confidence: high.
+
+### CHB-HUD-003: No HUD while the level loading screen shows
+
+- **Inputs:** a frame in a world; the open screen.
+- **Behavior:**
+  1. While the level loading screen is the open screen, the HUD draws no part.
+  2. Step 1 applies to each part of the HUD that has its own rule:
+     - the crosshair and the crosshair attack indicator (`client-crosshair.md`, CHR-SHOW-001);
+     - the hotbar (CHB-HUD-001);
+     - the health bar and the food bar (`client-health-hud.md`, CHH-SHOW-001);
+     - the closed chat (`client-chat.md`, CHAT-LOG-003);
+     - the overlay message (`client-chat.md`, CHAT-RECV-005).
+  3. Step 1 applies also to the other parts of the HUD that `client-crosshair.md`,
+     CHR-ORD-001, items 3 to 6, lists. Examples are the camera overlays, the boss bars, the
+     sleep overlay, the title and the player list.
+  4. Step 1 applies with the hidden HUD on and off.
+  5. Step 1 applies also to a level loading screen that draws the image of a portal
+     (`client-title-screen.md`, TITLE-PAN-004, step 4).
+- **Postconditions:**
+  - The level loading screen draws its background over the full window
+    (`client-title-screen.md`, TITLE-PAN-004, step 4). Thus no part of the HUD shows under it.
+  - The toasts and the debug screen are not parts of the HUD. Step 1 does not hide them
+    (`client-crosshair.md`, CHR-ORD-001, item 7).
+  - The client keeps the messages and the overlay message that arrive while the level loading
+    screen shows. The level loading screen does not pause the game. Thus the GUI tick of
+    `client-chat.md` and the time left of the overlay message continue (CHAT-LOG-003,
+    CHAT-RECV-005).
+  - In the closed chat, a chat line that arrives during the level loading screen shows after the
+    close only for the rest of its 200 GUI ticks, 10 s at the tick rate 20 (CHAT-LOG-003). The open
+    chat shows the line whatever its age. An example is a message that the server sends during a change of the
+    dimension.
+  - The joining player gets no line `multiplayer.player.joined`, "%s joined the game", for its
+    own join. Thus no join line shows after the level loading screen of the join. Each other
+    player gets the line.
+  - The HUD draws again in the first frame after the level loading screen closes
+    (`client-title-screen.md`, TITLE-LOAD-003). Each other screen lets the HUD draw under the
+    screen (`client-widget.md`, WID-SCR-004, step 6).
+
+Provenance: `source_suggested_black_box_confirmed` for steps 1, 2 and 5, and for the
+postconditions on the background, the toasts, the kept messages, the join line and the first
+frame after the close. In step 3, the boss bar and the title are confirmed. `source_suggested`
+for step 4, for the other parts of step 3 and for the debug screen. Kind: semantic.
+Confidence: high. Experiment:
+
+1. Start the vanilla server in survival mode, with the difficulty peaceful. Join it with the
+   vanilla client, and capture the client window several times a second.
+2. During the level loading screen of the join, the window shows the blurred and darkened
+   panorama and "Loading terrain...". No chat line, hotbar, heart, food icon or crosshair
+   shows. The toast of the unverified chat shows over the screen.
+3. In the first capture after the close, the hotbar, the hearts, the food bar and the
+   crosshair show. No join line of `multiplayer.player.joined` shows, and the client log has no
+   such chat line.
+4. From the console, send `say` with a text. Then teleport the player to the nether with
+   `execute in minecraft:the_nether run tp`, and send `say` again at once. The level loading
+   screen shows the image of the nether portal for about 1 s, with no part of the HUD.
+5. After the close, the HUD shows the two lines and the line of the advancement. Each line goes
+   away about 10 s after its arrival. Thus the line that arrived during the screen shows for
+   about 9 s after the close.
+6. Show a boss bar, a title for 20 s and an overlay message with `bossbar`, `title` and
+   `title ... actionbar`. Teleport the player to the nether, back to the overworld, to the end
+   and back to the overworld, and send a new overlay message before each teleport. The level
+   loading screens show no boss bar, title or overlay message. In the first capture after each
+   close, the boss bar and the title show again, and the overlay message shows while its time
+   is left.
 
 ---
 
