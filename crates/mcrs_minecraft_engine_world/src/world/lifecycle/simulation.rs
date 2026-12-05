@@ -184,7 +184,16 @@ fn shift_coverage(
         return;
     }
     if let Some(old) = old {
-        coverage.lower(old.outside(new, owned), |pos| changed(pos, Change::Stopped));
+        coverage.lower(
+            old.outside(new, owned),
+            |pos| changed(pos, Change::Stopped),
+            |section| {
+                tracing::error!(
+                    ?section,
+                    "lowered a simulated section that was never raised"
+                )
+            },
+        );
     }
     if let Some(new) = new {
         coverage.raise(new.outside(old, owned), |pos| changed(pos, Change::Started));

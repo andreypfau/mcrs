@@ -34,9 +34,15 @@ impl<P: Copy + Eq + Hash> Coverage<P> {
         }
     }
 
-    pub fn lower(&mut self, positions: impl IntoIterator<Item = P>, mut left: impl FnMut(P)) {
+    pub fn lower(
+        &mut self,
+        positions: impl IntoIterator<Item = P>,
+        mut left: impl FnMut(P),
+        mut unheld: impl FnMut(P),
+    ) {
         for pos in positions {
             let Some(count) = self.counts.get_mut(&pos) else {
+                unheld(pos);
                 continue;
             };
             *count = count.saturating_sub(1);
@@ -45,5 +51,22 @@ impl<P: Copy + Eq + Hash> Coverage<P> {
                 left(pos);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lowering_a_position_never_raised_reports_it() {
+        let mut coverage = Coverage::<u32>::default();
+        coverage.raise([1, 2], |_| {});
+        let mut left = Vec::new();
+        let mut unheld = Vec::new();
+        coverage.lower([2, 3], |pos| left.push(pos), |pos| unheld.push(pos));
+        assert_eq!(left, [2]);
+        assert_eq!(unheld, [3]);
+        assert!(coverage.contains(1));
     }
 }

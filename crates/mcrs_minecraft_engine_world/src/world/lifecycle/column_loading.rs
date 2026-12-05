@@ -60,15 +60,29 @@ impl ColumnLoading {
             pending_release,
             cooling,
         } = self;
-        tickets.lower(once(column), |column| {
-            covered.lower(column.square(LOADING_RINGS), |unloaded| {
-                cooling.push(unloaded);
-                for pos in sections_of(unloaded, section_y) {
-                    pending_spawn.swap_remove(&pos);
-                    pending_release.insert(pos);
-                }
-            });
-        });
+        tickets.lower(
+            once(column),
+            |ticket| {
+                covered.lower(
+                    ticket.square(LOADING_RINGS),
+                    |unloaded| {
+                        cooling.push(unloaded);
+                        for pos in sections_of(unloaded, section_y) {
+                            pending_spawn.swap_remove(&pos);
+                            pending_release.insert(pos);
+                        }
+                    },
+                    |column| {
+                        tracing::error!(
+                            ?column,
+                            ?ticket,
+                            "lowered a covered column that was never raised"
+                        )
+                    },
+                );
+            },
+            |column| tracing::error!(?column, "removed a ticket that was never added"),
+        );
     }
 
     #[cfg(test)]
