@@ -1,7 +1,7 @@
 use bevy_tasks::{Task, TaskPool, TaskPoolBuilder};
 use mcrs_engine_link::{InFlight, Step, TaskOutcome};
 use mcrs_minecraft_anvil::{ChunkStructures, StructureStart};
-use mcrs_minecraft_engine_columns::GenerationAnswer;
+use mcrs_minecraft_engine_columns::{GenerationAnswer, GenerationOutcome};
 use mcrs_minecraft_engine_world::aoi::min_column_distance;
 use mcrs_minecraft_engine_world::entity::player::chunk_view::ChunkTrackingView;
 use mcrs_minecraft_engine_world::loading_rings::LOADING_RINGS;
@@ -62,6 +62,8 @@ pub(crate) struct SchedulerConfig {
 
 pub(crate) const IN_FLIGHT_PER_THREAD: usize = 8;
 
+pub(crate) const GENERATION_ATTEMPTS: u8 = 3;
+
 pub(crate) fn available_threads() -> NonZeroUsize {
     std::thread::available_parallelism().unwrap_or(NonZeroUsize::MIN.saturating_add(3))
 }
@@ -90,6 +92,8 @@ pub(crate) struct GenerationStage {
     views: Vec<ChunkTrackingView>,
     players: Vec<ColumnPos>,
     abandoned: Vec<ColumnPos>,
+    pub(crate) attempts: FxHashMap<ColumnPos, u8>,
+    failed: Vec<ColumnPos>,
     pub(crate) store: StagingStore,
     pub(crate) config: SchedulerConfig,
     pub(crate) fill_scratches: Vec<GenerationScratch>,
@@ -127,23 +131,36 @@ impl mcrs_engine_link::Stage for GenerationStage {
         for column in self.abandoned.drain(..) {
             step.emit(GenerationAnswer {
                 column,
-                stored: None,
+                outcome: GenerationOutcome::Missing,
+            });
+        }
+        for column in self.failed.drain(..) {
+            step.emit(GenerationAnswer {
+                column,
+                outcome: GenerationOutcome::Failed,
             });
         }
         self.dispatch(step);
         self.emit_generated(step);
         self.retain_plans();
+        self.release_attempts();
     }
 
     fn has_work(&self) -> bool {
         let dispatchable = self.ctx.is_some()
             && self.occupied() < self.config.max_in_flight
             && !(self.forgotten.is_empty() && self.touched.is_empty() && self.fresh.is_empty());
-        dispatchable || !self.abandoned.is_empty() || !self.climbed.is_empty()
+        dispatchable
+            || !self.abandoned.is_empty()
+            || !self.failed.is_empty()
+            || !self.climbed.is_empty()
     }
 
     fn is_idle(&self) -> bool {
-        self.priority_index.is_empty() && self.in_flight.is_empty() && self.abandoned.is_empty()
+        self.priority_index.is_empty()
+            && self.in_flight.is_empty()
+            && self.abandoned.is_empty()
+            && self.failed.is_empty()
     }
 }
 
@@ -166,6 +183,8 @@ impl GenerationStage {
             views: Vec::new(),
             players: Vec::new(),
             abandoned: Vec::new(),
+            attempts: FxHashMap::default(),
+            failed: Vec::new(),
             store: StagingStore::default(),
             config,
             fill_scratches: Vec::new(),
@@ -333,8 +352,8 @@ impl GenerationStage {
             ..
         } = outcome
         else {
-            self.store.forget(col);
-            tracing::error!(?col, "the generation of a column ended without a result");
+            error!(?col, "the generation of a column ended without a result");
+            self.fail(col);
             return;
         };
         if self.outside_halo(col) && !self.feeds_a_wanted_column(col) {
@@ -379,6 +398,41 @@ impl GenerationStage {
                 self.store.set_stage(col, Stage::Merged(rung as u8));
             }
         }
+    }
+
+    pub(crate) fn fail(&mut self, col: ColumnPos) {
+        self.store.forget(col);
+        if !self.feeds_a_wanted_column(col) {
+            self.attempts.remove(&col);
+            return;
+        }
+        let attempts = self.attempts.entry(col).or_default();
+        *attempts = attempts.saturating_add(1);
+        if *attempts < GENERATION_ATTEMPTS {
+            self.forgotten.push(col);
+            return;
+        }
+        self.attempts.remove(&col);
+        let done = top_of_ladder(self.rungs());
+        for wanted in col.square(self.fill_reach()) {
+            if self.store.stage(wanted).is_some_and(|at| at >= done) {
+                continue;
+            }
+            if let Some(key) = self.priority_index.remove(&wanted) {
+                self.fresh.remove(&key);
+                self.failed.push(wanted);
+            }
+        }
+    }
+
+    fn release_attempts(&mut self) {
+        if self.attempts.is_empty() {
+            return;
+        }
+        let reach = self.fill_reach();
+        let wanted = &self.priority_index;
+        self.attempts
+            .retain(|col, _| col.square(reach).any(|u| wanted.contains_key(&u)));
     }
 
     pub(crate) fn wake_parked(&mut self) {
@@ -506,7 +560,9 @@ impl GenerationStage {
         };
         Some(GenerationAnswer {
             column: col,
-            stored,
+            outcome: stored.map_or(GenerationOutcome::Missing, |stored| {
+                GenerationOutcome::Generated(Box::new(stored))
+            }),
         })
     }
 }

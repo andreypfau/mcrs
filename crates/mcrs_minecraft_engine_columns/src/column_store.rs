@@ -78,6 +78,7 @@ pub struct ColumnStoreLink {
     generation_asks: Vec<ColumnPos>,
     provisional: FxHashSet<ColumnPos>,
     interest_checks: Vec<ColumnPos>,
+    refused: FxHashMap<ColumnPos, Vec<Entity>>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -315,6 +316,32 @@ impl ColumnStoreLink {
         self.sent.push(StoreInput::Settle { key: column, chunk });
     }
 
+    pub(crate) fn refuse(&mut self, column: ColumnPos, sections: Vec<Entity>) {
+        if !sections.is_empty() {
+            self.refused.insert(column, sections);
+        }
+    }
+
+    pub(crate) fn refuses(&mut self, column: ColumnPos, section: Entity) -> bool {
+        let Some(held) = self.refused.get_mut(&column) else {
+            return false;
+        };
+        if !held.contains(&section) {
+            held.push(section);
+        }
+        true
+    }
+
+    pub(crate) fn release_refused(&mut self, column: ColumnPos, section: Entity) {
+        let Some(held) = self.refused.get_mut(&column) else {
+            return;
+        };
+        held.retain(|&kept| kept != section);
+        if held.is_empty() {
+            self.refused.remove(&column);
+        }
+    }
+
     fn read(&mut self, column: ColumnPos) -> &mut ColumnRead {
         let origin = self.origin(column);
         self.reads.entry(column).or_insert_with(|| {
@@ -358,6 +385,18 @@ impl ColumnStoreLink {
 
     pub(crate) fn take_fetched(&mut self) -> vec::Drain<'_, FetchedColumn> {
         self.fetched.drain(..)
+    }
+
+    pub(crate) fn read_of(&self, column: ColumnPos) -> Option<&ColumnRead> {
+        self.reads.get(&column)
+    }
+
+    pub(crate) fn take_read(&mut self, column: ColumnPos) -> Option<ColumnRead> {
+        self.reads.remove(&column)
+    }
+
+    pub(crate) fn push_fetched(&mut self, column: ColumnPos, answer: FetchedAnswer) {
+        self.fetched.push(FetchedColumn { column, answer });
     }
 }
 

@@ -6,9 +6,10 @@ use mcrs_minecraft_anvil::{ChunkStructures, SavedPiece};
 use mcrs_minecraft_biome::Biome;
 use mcrs_minecraft_biome::source::MultiNoiseBiomeSource;
 use mcrs_minecraft_chunk::VoxelId;
-use mcrs_minecraft_engine_columns::GenerationAnswer;
+use mcrs_minecraft_engine_columns::{GenerationAnswer, GenerationOutcome};
 use mcrs_minecraft_engine_world::entity::player::chunk_view::ChunkTrackingView;
 use mcrs_minecraft_engine_world::palette::ChunkBlocks;
+use mcrs_minecraft_region_disk::stored_column::StoredColumn;
 use mcrs_minecraft_resource::{ResourceKeyBuf, ResourceLocationBuf};
 use mcrs_minecraft_worldgen_density::aquifer_cells::AquiferCells;
 use mcrs_minecraft_worldgen_generator::ColumnBlocks;
@@ -38,8 +39,15 @@ fn all_rows(y_sections: &[i32]) -> Range<i32> {
     first..last + 1
 }
 
+fn stored(answer: GenerationAnswer) -> Option<StoredColumn> {
+    match answer.outcome {
+        GenerationOutcome::Generated(stored) => Some(*stored),
+        GenerationOutcome::Missing | GenerationOutcome::Failed => None,
+    }
+}
+
 fn generated_blocks(answer: GenerationAnswer) -> Option<BTreeMap<i32, ChunkBlocks>> {
-    let stored = answer.stored?;
+    let stored = stored(answer)?;
     let rows = stored.min_section_y..;
     Some(
         rows.zip(stored.sections)
@@ -738,7 +746,7 @@ fn a_column_that_left_every_view_is_abandoned() {
     block_on(link.answered());
     let abandoned: Vec<ColumnPos> = link
         .outputs()
-        .filter(|answer| answer.stored.is_none())
+        .filter(|answer| matches!(answer.outcome, GenerationOutcome::Missing))
         .map(|answer| answer.column)
         .collect();
     assert_eq!(abandoned, [stale], "a stale column is dropped");
@@ -769,9 +777,9 @@ fn a_column_wanted_outside_every_view_after_the_views_arrived_is_generated() {
     end.receive(GenerationInput::Want(col));
     let mut answered = false;
     for _ in 0..10_000 {
-        answered |= end
-            .step()
-            .any(|answer| answer.column == col && answer.stored.is_some());
+        answered |= end.step().any(|answer| {
+            answer.column == col && matches!(answer.outcome, GenerationOutcome::Generated(_))
+        });
         if answered || !end.wait() {
             break;
         }
@@ -816,6 +824,112 @@ fn a_fill_that_finishes_outside_every_view_is_not_staged() {
         end.stage().store.stage(col),
         None,
         "the fill of a column that left every view is not staged"
+    );
+}
+
+#[test]
+fn a_column_whose_generation_keeps_failing_is_answered_and_asked_again() {
+    use mcrs_minecraft_worldgen_generator::tests::{bare_fill_context, build_beta_router};
+
+    let alone = bare_fill_context(Arc::new(build_beta_router()));
+    let laddered = fill_context(Consumer::ModernOre).ctx;
+    assert!(laddered.rungs() > 0, "the neighbours of the column feed it");
+    for mut ctx in [alone, laddered] {
+        let rungs = ctx.rungs();
+        ctx.router = None;
+        let mut end = InlineEnd::new(GenerationStage::new(
+            SchedulerConfig {
+                max_in_flight: 1,
+                max_dispatch_per_pass: 1,
+                num_threads: 1,
+            },
+            all_rows(&ctx.y_sections),
+        ));
+        end.receive(GenerationInput::Context(Box::new(ctx)));
+        let col = ColumnPos::new(0, 0);
+        for ask in 0..2 {
+            end.receive(GenerationInput::Want(col));
+            let mut answers = Vec::new();
+            for _ in 0..1_000 {
+                answers.extend(end.step().filter_map(|answer| match answer.outcome {
+                    GenerationOutcome::Failed => Some(answer.column),
+                    _ => None,
+                }));
+                assert!(
+                    rungs == 0 || !end.stage().is_in_flight(col),
+                    "a neighbour fails before the column itself fills"
+                );
+                if !end.wait() && !end.stage().has_work() {
+                    break;
+                }
+            }
+            let stage = end.stage();
+            assert_eq!(answers, [col], "{rungs} rungs, ask {ask}");
+            assert!(
+                stage.priority_index.is_empty(),
+                "{rungs} rungs, ask {ask}: the column is no longer wanted"
+            );
+            assert!(stage.is_idle(), "{rungs} rungs, ask {ask}");
+            assert!(stage.attempts.is_empty(), "{rungs} rungs, ask {ask}");
+        }
+    }
+}
+
+#[test]
+fn a_column_that_fails_after_a_neighbour_released_its_base_gets_an_answer() {
+    let ctx = fill_context(Consumer::ModernOre).ctx;
+    assert!(ctx.rungs() > 0, "the neighbours of the column feed it");
+    let mut end = InlineEnd::new(GenerationStage::new(
+        SchedulerConfig {
+            max_in_flight: 1,
+            max_dispatch_per_pass: 1,
+            num_threads: 1,
+        },
+        all_rows(&ctx.y_sections),
+    ));
+    end.receive(GenerationInput::Context(Box::new(ctx)));
+    let wanted = [ColumnPos::new(0, 0), ColumnPos::new(1, 0)];
+    for col in wanted {
+        end.receive(GenerationInput::Want(col));
+    }
+    let released = |stage: &GenerationStage, col: ColumnPos| {
+        !stage.is_in_flight(col)
+            && stage
+                .store
+                .stage(col)
+                .is_some_and(|at| at >= Stage::Filled && at < Stage::Delivered)
+            && col.square(1).any(|neighbour| {
+                stage
+                    .store
+                    .stage(neighbour)
+                    .is_some_and(|at| at >= Stage::Merging(0))
+            })
+    };
+    let mut failed = None;
+    let mut answered = Vec::new();
+    for step in 0..2_000 {
+        answered.extend(end.step().map(|answer| answer.column));
+        if failed.is_none() {
+            let stage = end.stage();
+            if let Some(col) = wanted.into_iter().find(|&col| released(stage, col)) {
+                end.stage_mut().fail(col);
+                failed = Some(col);
+            }
+        }
+        if failed.is_some_and(|col| answered.contains(&col)) {
+            break;
+        }
+        assert!(
+            end.wait() || end.stage().has_work(),
+            "step {step}: the stage went idle with {failed:?} unanswered"
+        );
+    }
+    let Some(failed) = failed else {
+        panic!("no wanted column waited while a neighbour merged");
+    };
+    assert!(
+        answered.contains(&failed),
+        "{failed:?} got no answer after its retry"
     );
 }
 
@@ -1003,7 +1117,7 @@ fn a_generated_mineshaft_leaves_its_cave_spider_spawner_in_a_stored_column() {
     }
     block_on(link.answered());
 
-    let stored: Vec<_> = link.outputs().filter_map(|answer| answer.stored).collect();
+    let stored: Vec<_> = link.outputs().filter_map(stored).collect();
     assert_eq!(stored.len(), wanted.len(), "a wanted column was not stored");
     assert!(
         stored
@@ -1047,7 +1161,7 @@ fn without_rooms(structures: &ChunkStructures) -> ChunkStructures {
 fn a_generated_monument_is_saved_and_its_rooms_are_rebuilt_from_the_seed_once() {
     let (dim, answer) = generated_monument_column();
     let column = answer.column;
-    let structures = answer.stored.expect("the column was stored").structures;
+    let structures = stored(answer).expect("the column was stored").structures;
     a_generated_monument_start_and_references_are_saved_with_the_column(&dim, column, &structures);
     a_saved_monument_without_its_rooms_gets_the_generated_graph_from_the_seed(
         &dim,
@@ -1083,7 +1197,7 @@ fn a_generated_monument_start_and_references_are_saved_with_the_column(
     let touched = link
         .outputs()
         .find(|answer| answer.column == neighbour)
-        .and_then(|answer| answer.stored)
+        .and_then(stored)
         .expect("the neighbour was stored")
         .structures;
     assert!(touched.starts.is_empty());

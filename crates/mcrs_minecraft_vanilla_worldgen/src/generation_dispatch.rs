@@ -15,7 +15,7 @@ use mcrs_minecraft_worldgen_generator::stages::{
 };
 use mcrs_minecraft_worldgen_generator::staging::{Stage, StagingStore};
 use mcrs_voxel::ColumnPos;
-use tracing::trace;
+use tracing::{error, trace};
 
 use crate::generation_stage::{
     GenerationStage, InFlightStage, StageOutput, StageResult, top_of_ladder,
@@ -427,6 +427,11 @@ impl Dispatcher<'_, '_> {
             },
             Owed::Run(rung) => {
                 let Some(region) = generation.store.region(v, rung) else {
+                    error!(
+                        ?v,
+                        "a column cannot build its region from the bases of its neighbours"
+                    );
+                    generation.fail(v);
                     return;
                 };
                 let starts = match (ctx.plan_inputs(), ctx.structure_steps(rung)) {

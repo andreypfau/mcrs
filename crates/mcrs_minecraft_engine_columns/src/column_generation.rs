@@ -16,21 +16,29 @@ pub struct GenerationAsk {
 #[derive(Clone, Debug)]
 pub struct GenerationAnswer {
     pub column: ColumnPos,
-    pub stored: Option<StoredColumn>,
+    pub outcome: GenerationOutcome,
+}
+
+#[derive(Clone, Debug)]
+pub enum GenerationOutcome {
+    Generated(Box<StoredColumn>),
+    Missing,
+    Failed,
 }
 
 impl From<GenerationAnswer> for ColumnStoreOutput {
     fn from(answer: GenerationAnswer) -> Self {
         let key = answer.column;
-        match answer.stored {
-            Some(chunk) => StoreOutput::Found {
+        match answer.outcome {
+            GenerationOutcome::Generated(chunk) => StoreOutput::Found {
                 key,
                 chunk: VersionedChunk {
                     version: ChunkVersion::default(),
-                    chunk,
+                    chunk: *chunk,
                 },
             },
-            None => StoreOutput::Missing { key },
+            GenerationOutcome::Missing => StoreOutput::Missing { key },
+            GenerationOutcome::Failed => StoreOutput::Failed { key },
         }
     }
 }

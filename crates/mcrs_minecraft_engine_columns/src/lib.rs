@@ -27,7 +27,7 @@ mod wanted_column;
 pub use block_entity_packet::packet_entry;
 pub use cold_columns::{SaveRequest, columns_cooling};
 pub use cold_light_edit::ColdLightEdit;
-pub use column_generation::{GenerationAnswer, GenerationAsk};
+pub use column_generation::{GenerationAnswer, GenerationAsk, GenerationOutcome};
 pub use column_light::{ColdStageLandSet, ColumnLight, LitSection};
 pub use column_production::ColumnProduction;
 pub use column_store::{
